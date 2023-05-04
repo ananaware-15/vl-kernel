@@ -33,7 +33,7 @@ public class GlobalConstants {
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
     public static final String MESSAGE_FLOW_DEFAULT_PAUSE_TYPE = "workflow-manager:messageFlowPayload:v1";
-    public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
+    public static final String TL_203_MPF_BATCH_PROCESSING = "TL_203_MPF_Batch_Processing";
     public static final String MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY = "messageType or payload is empty";
     public static final String MESSAGE_CLASS_MISSING = "messageType %s is missing messageClass";
     public static final String INVALID_DESTINATION_REGION = "destinationRegion [%s] is not a valid TL region";

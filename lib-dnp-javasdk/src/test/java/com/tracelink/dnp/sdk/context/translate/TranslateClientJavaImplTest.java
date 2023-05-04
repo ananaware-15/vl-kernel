@@ -4,11 +4,13 @@ import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.github.jknack.handlebars.internal.lang3.LocaleUtils;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.exception.TLRedisClientException;
@@ -19,6 +21,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -33,13 +36,14 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class})
+@PrepareForTest({RedisClientHolder.class, TranslateClientImpl.class})
 public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
@@ -54,6 +58,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String USER_TOKEN_LOCALE_DE = "de";
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
+    private static SolutionClientImpl solutionClient;
 
 
     @Before
@@ -63,8 +68,10 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), EN_LANG, EN_LANG);
+        solutionClient = new SolutionClientImpl("xyz",
+                DATASPACE, contextLogger, ignoreSolutionIdLookupException);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }
@@ -186,8 +193,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testEmptyLanguage_TranslateWithTokenLanguage() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -205,8 +212,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testEmptyLanguage_InvalidTokenLanguage_TranslateWithUSDefaultLanguage() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "INVALID_LOCALE", "INVALID_LANGUAGE");
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                "INVALID_LOCALE", "INVALID_LANGUAGE");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -414,8 +421,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "INVALID_LOCALE", EN_LANG);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                "INVALID_LOCALE", EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
@@ -541,15 +548,24 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+
+        SolutionIdResolver mockSolutionIdResolver = Mockito.mock(SolutionIdResolver.class);
+        try {
+            PowerMockito.whenNew(SolutionIdResolver.class)
+                    .withArguments(isA(ContextLogger.class), isA(boolean.class))
+                    .thenReturn(mockSolutionIdResolver);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        when(mockSolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(mockSolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(mockSolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE))
                 .thenReturn(Single.just("rootSolution3"));
+
+
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                 List.of(detailedKey3));
@@ -724,15 +740,23 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+
+        SolutionIdResolver mockSolutionIdResolver = Mockito.mock(SolutionIdResolver.class);
+        try {
+            PowerMockito.whenNew(SolutionIdResolver.class)
+                    .withArguments(isA(ContextLogger.class), isA(boolean.class))
+                    .thenReturn(mockSolutionIdResolver);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+
+        when(mockSolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(mockSolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
-                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
+        when(mockSolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE))
                 .thenReturn(Single.just("rootSolution3"));
+
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                 List.of(detailedKey3));
@@ -762,8 +786,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testInvalidIETFLanguageKey() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient
+                , USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String v1 = "hello apt default";
@@ -795,8 +819,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testInvalidIETFLanguageKeyV2() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);

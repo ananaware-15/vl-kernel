@@ -61,7 +61,6 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     @Override
     public void beforeEach() throws Exception {
         super.beforeEach();
-        mockFeatureToggleClient();
         mockStatic(RedisClientHolder.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))

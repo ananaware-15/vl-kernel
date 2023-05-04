@@ -12,7 +12,8 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -38,6 +39,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -56,7 +59,7 @@ import static org.mockito.Mockito.doReturn;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
+@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdResolver.class, SolutionIdUtils.class})
 public class EventUtilsTest extends JavaTestBase {
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
@@ -68,36 +71,12 @@ public class EventUtilsTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
-                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "en_US", "en-US");
+        SolutionClientImpl solutionClient = new SolutionClientImpl("xyz",
+                DATASPACE, contextLogger, ignoreSolutionIdLookupException);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+                "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
-    }
-
-    @Test
-    public void testConvertHeadersInternalToExternalV1SuccessEmptyErr() {
-        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-
-        HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
-                .withIsErr(true)
-                .withEventName("Random")
-                .withErrCode("");
-        String code = "";
-        HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
-        assertThat(extHeader.getErrCode(), is("200_OK"));
-    }
-
-    @Test
-    public void testConvertHeadersInternalToExternalV1SuccessNullErr() {
-        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-
-        HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
-                .withIsErr(true)
-                .withEventName("Random")
-                .withErrCode(null);
-        String code = "";
-        HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
-        assertThat(extHeader.getErrCode(), is("200_OK"));
     }
 
     @Test
@@ -481,7 +460,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromProcessNetworkId() {
         dnpContextBuilder.getHeader().setProcessNetworkId("processNetworkId");
         dnpContextBuilder.getHeader().setServiceId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
                 .test()
                 .assertNoErrors();
     }
@@ -490,7 +469,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromAppNameOwnerId() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
                 .test()
                 .assertNoErrors();
     }
@@ -499,8 +478,60 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolution() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testGetSolutionDisableSolutionIdLookup() {
+        dnpContextBuilder.getModuleContext().getConfigMap().put(DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+        dnpContextBuilder.getModuleContext().getConfigMap().put(SOLUTION_ID_KEY, "xyz");
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+                .map(solutionClient -> {
+                    assertEquals(solutionClient.id(), "xyz");
+                    return solutionClient;
+                })
+                .test()
+                .assertNoErrors();
+        dnpContextBuilder.getModuleContext().getConfigMap().remove(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+    }
+
+    @Test
+    public void testGetEventType() {
+        String eventType = "app:" + EventUtils.DataObjectEventType.CREATE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.BROWSE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.BULK_READ.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.DELETE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.IDENTITY.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.QUERY.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.READ.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.UPDATE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + "INVALID";
+        assertTrue(EventUtils.getEventType(eventType).isFailure());
+    }
+
+    @Test
+    public void TestCreateHeaders() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+        EventUtils eventUtils2 = new EventUtils(eventUtils, contextLogger);
+        HeadersInternalRequestHeaderV2 headerV2 =
+                new HeadersInternalRequestHeaderV2()
+                        .withEventName("event")
+                        .withContext(new HeaderContextV2()
+                                .withAppName("Test")
+                                .withAuthzToken("token"))
+                        .withDataspace(DATASPACE)
+                        .withLicensePlate("LP");
+        assertNotNull(eventUtils2.createHeaderV2(headerV2));
+        assertEquals("Test", eventUtils2.getAppName(headerV2).blockingGet());
     }
 }

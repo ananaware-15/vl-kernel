@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -43,6 +44,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -125,50 +127,107 @@ public class MPFController {
      * to be saved in kafka. Either the Kafka Producer or Kafka Consumer will commit the message.
      *
      * @param consumerRecord incoming consumer record from MPFKafkaConsumer
+     * @param offsetTracker track which messages eligible for commit
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
-    public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord) {
-        return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
-                        + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
-                .andThen(Single.just(consumerRecord.value()))
-                .flatMap(this::decodeInputKafkaMessage)
-                .flatMap(MessageAdapter::captureKafkaThrottleMetric)
-                .observeOn(Schedulers.io())
-                .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
-                        .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
-                        .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
-                .flatMap(messageAdapter -> {
-                    if (messageAdapter.shouldMessageBeSkipped()) {
-                        // skip the record
-                        Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
-                                .ifPresent(Counter::increment);
-                        messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
-                                + messageAdapter.getS3ObjectId());
+    public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
+                                                 OffsetTracker offsetTracker) {
+        if (offsetTracker != null) {
+            return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
+                    + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
+                    .andThen(Single.just(consumerRecord.value()))
+                    .flatMap(this::decodeInputKafkaMessage)
+                    .flatMap(MessageAdapter::captureKafkaThrottleMetric)
+                    .flatMap(messageAdapter -> updateRecordWithMessageId(messageAdapter, consumerRecord, offsetTracker))
+                    .observeOn(Schedulers.io())
+                    .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
+                            .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
+                            .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
+                    .flatMap(messageAdapter -> {
+                        if (messageAdapter.shouldMessageBeSkipped()) {
+                            // skip the record
+                            Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
+                                    .ifPresent(Counter::increment);
+                            messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
+                                    + messageAdapter.getS3ObjectId());
 
-                        return Single.just(true).doOnSuccess(ign ->
-                                messageAdapter.getMessageLogger().info("Skipping message. Successfully committed "
-                                        + "message to kafka with s3 object id: {}", messageAdapter.getS3ObjectId()));
-                    } else {
-                        messageAdapter.setConsumedTime();
-                        return processRecord(messageAdapter, consumerRecord)
-                                .doOnSuccess(ign -> messageAdapter.getMessageLogger()
-                                        .info("Successfully processed and committed message to kafka "
-                                                + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
-                                .onErrorResumeNext(err -> {
-                                    messageAdapter.getMessageLogger().error("Failed to process message."
-                                            + " Something went wrong, committing the message with exception", err);
-                                    // TODO For notification handlers, only retry those failed ones
-                                    return Single.just(true);
-                                });
-                    }
-                })
-                .onErrorResumeNext(err -> {
-                    getLogger().error("Error occurred while processing message before reaching Adapter. "
-                            + "Committing message with exception.", err);
-                    return Single.just(true);
-                })
-                .observeOn(Schedulers.io());
+                            return offsetTracker.setHandlers(consumerRecord, Map.of())
+                                    .flatMapCompletable(procAndPayload -> offsetTracker
+                                            .postMessageProcessing(consumerRecord, true))
+                                    .andThen(Single.just(true))
+                                    .doOnSuccess(ign ->
+                                            messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
+                                                            + "committed message to kafka with s3 object id: {}",
+                                                    messageAdapter.getS3ObjectId()));
+                        } else {
+                            messageAdapter.setConsumedTime();
+                            return processRecord(messageAdapter, consumerRecord, offsetTracker)
+                                    .doOnSuccess(ign -> messageAdapter.getMessageLogger()
+                                            .info("Successfully processed and committed message to kafka "
+                                                    + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                    .onErrorResumeNext(err -> {
+                                        messageAdapter.getMessageLogger().error("Failed to process message."
+                                                + " Something went wrong, committing the message with exception", err);
+                                        // TODO For notification handlers, only retry those failed ones
+                                        return Single.just(true);
+                                    }).flatMap(bool -> offsetTracker.postMessageProcessing(consumerRecord)
+                                            .andThen(Single.just(bool)));
+
+                        }
+                    })
+                    .onErrorResumeNext(err -> {
+                        getLogger().error("Error occurred while processing message before reaching Adapter. "
+                                + "Committing message with exception.", err);
+                        return offsetTracker.setHandlers(consumerRecord, Map.of())
+                                .flatMapCompletable(procAndPayload -> offsetTracker
+                                        .postMessageProcessing(consumerRecord, true))
+                                .andThen(Single.just(true));
+                    })
+                    .observeOn(Schedulers.io());
+        } else {
+            return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
+                    + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
+                    .andThen(Single.just(consumerRecord.value()))
+                    .flatMap(this::decodeInputKafkaMessage)
+                    .flatMap(MessageAdapter::captureKafkaThrottleMetric)
+                    .observeOn(Schedulers.io())
+                    .flatMap(messageAdapter -> getApplicationHaveMessageFlowService(RedisClientHolder
+                            .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
+                            .map(messageServices -> checkIfNeedToBeSkipped(messageAdapter, messageServices)))
+                    .flatMap(messageAdapter -> {
+                        if (messageAdapter.shouldMessageBeSkipped()) {
+                            // skip the record
+                            Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
+                                    .ifPresent(Counter::increment);
+                            messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
+                                    + messageAdapter.getS3ObjectId());
+
+                            return Single.just(true).doOnSuccess(ign ->
+                                    messageAdapter.getMessageLogger().info("Skipping message. Successfully committed"
+                                            + " message to kafka with s3 object id: {}",
+                                            messageAdapter.getS3ObjectId()));
+                        } else {
+                            messageAdapter.setConsumedTime();
+                            return processRecord(messageAdapter, consumerRecord, null)
+                                    .doOnSuccess(ign -> messageAdapter.getMessageLogger()
+                                            .info("Successfully processed and committed message to kafka "
+                                                    + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
+                                    .onErrorResumeNext(err -> {
+                                        messageAdapter.getMessageLogger().error("Failed to process message."
+                                                + " Something went wrong, committing the message with exception", err);
+                                        // TODO For notification handlers, only retry those failed ones
+                                        return Single.just(true);
+                                    });
+                        }
+                    })
+                    .onErrorResumeNext(err -> {
+                        getLogger().error("Error occurred while processing message before reaching Adapter. "
+                                + "Committing message with exception.", err);
+                        return Single.just(true);
+                    })
+                    .observeOn(Schedulers.io());
+        }
     }
 
     /**
@@ -182,11 +241,18 @@ public class MPFController {
      *     Single(false) if the producer committed the message to kafka.
      */
     private Single<Boolean> processRecord(MessageAdapter messageAdapter,
-                                          KafkaConsumerRecord<String, String> consumerRecord) {
+                                          KafkaConsumerRecord<String, String> consumerRecord,
+                                          OffsetTracker offsetTracker) {
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
                 .flatMap(payload -> getMessageProcessors(messageAdapter, payload))
+                .flatMap(map -> {
+                    if (offsetTracker != null) {
+                        return offsetTracker.setHandlers(consumerRecord, map);
+                    }
+                    return Single.just(map);
+                })
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
                 .flatMapSingle(processorPair -> messageAdapter
                         .processMessage(processorPair.getValue(), processorPair.getKey()))
@@ -523,6 +589,24 @@ public class MPFController {
                 .map(pair -> Pair.of(pair.getLeft()
                         + StringUtils.joinWith(COLON_DELIMITER, messageAdapter.getMessageService()), pair.getRight()));
 
+    }
+
+    private Single<MessageAdapter> updateRecordWithMessageId(MessageAdapter messageAdapter,
+                                                             KafkaConsumerRecord<String, String> consumerRecord,
+                                                             OffsetTracker offsetTracker) {
+        return getMessageProcessingIdTypePair(messageAdapter)
+                .flatMapCompletable(messageProcessingIdTypePair -> offsetTracker
+                        .updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair))
+                .andThen(Single.just(messageAdapter));
+
+    }
+
+    private Maybe<Pair<String, String>> getMessageProcessingIdTypePair(MessageAdapter messageAdapter) {
+        if (messageAdapter.getMessage() instanceof Message) {
+            var message = (Message) messageAdapter.getMessage();
+            return Maybe.just(Pair.of(message.getMessageProcessingId(), message.getMessageType()));
+        }
+        return Maybe.empty();
     }
 
     /**

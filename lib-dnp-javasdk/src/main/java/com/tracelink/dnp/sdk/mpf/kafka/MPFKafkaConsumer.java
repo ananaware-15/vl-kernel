@@ -6,7 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -45,6 +48,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -56,6 +60,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
+    private final OffsetTracker offsetTracker;
     private volatile boolean shuttingDown = false;
     private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
@@ -98,6 +103,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.pipelineManager = pipelineManager;
         this.config = config;
         this.mpfController = mpfController;
+        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
+                config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs());
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
@@ -255,6 +262,26 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return observable disposable
      */
     private Completable poll() {
+        if (isBatchProcessing()) {
+            return pollWithBatchProcessing();
+        } else {
+            return pollWithoutBatchProcessing();
+        }
+    }
+
+    private boolean isBatchProcessing() {
+        boolean isBatchProcessing = false;
+        if (pipelineManager.getTLContext() instanceof DnpContext) {
+            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
+                    (DnpContext) pipelineManager.getTLContext());
+        } else if (pipelineManager.getTLContext() instanceof DnpContextRx) {
+            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
+                    (DnpContextRx) pipelineManager.getTLContext());
+        }
+        return isBatchProcessing;
+    }
+
+    private Completable pollWithoutBatchProcessing() {
         return consumerRecordObservable
                 .buffer(config.getConsumerPollIntervalMs(),
                         TimeUnit.MILLISECONDS, Schedulers.io(),
@@ -263,7 +290,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record),
+                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record, null),
                                 messageProcessingTimer)
                                 .map(hasProcessed -> record))
                         // TODO: TLNK-48569 Optimize to process by topic-partition
@@ -283,10 +310,33 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 });
     }
 
+    private Completable pollWithBatchProcessing() {
+        return consumerRecordObservable
+                .buffer(config.getConsumerPollIntervalMs(),
+                        TimeUnit.MILLISECONDS, Schedulers.io(),
+                        config.getConsumerMaxPollRecords())
+                .takeUntil(ign -> shuttingDown)
+                .filter(this::shouldProcessRecords)
+                .concatMapCompletable(records -> Observable.fromIterable(records)
+                        .concatMapSingle(offsetTracker::appendRecord)
+                        .flatMapSingle(record -> wrapMetricInSingle(
+                                mpfController.processConsumerRecord(record, offsetTracker),
+                                messageProcessingTimer))
+                        .ignoreElements())
+                .onErrorResumeNext(th -> {
+                    getLogger().warn("Error encountered while consuming messages", th);
+                    isProcessing.set(0);
+                    return th instanceof CommitFailedException
+                            ? handleOffsetCommitError(th)
+                            : Completable.complete();
+                });
+
+    }
+
     /**
      * The partitions for which the records polled are paused. The processing flag is set to true
      */
-    private void pausePartitions() {
+    public void pausePartitions() {
         if (isConsumerPaused.get()) {
             getLogger().warn("Message processing should be paused");
         }
@@ -298,7 +348,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * The partitions that were paused as part of the batch processing are resumed here.
      */
-    private void resumePartition() {
+    public void resumePartition() {
         if (isProcessing.get() < 1) {
             getLogger().warn("Processing is not started to resume");
         }
@@ -334,7 +384,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param records list of KafkaConsumerRecords
      * @return a Completable
      */
-    private Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
+    protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Single.fromCallable(isConsumerClosed::get)
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.fromAction(() -> getLogger().info("{} messages were processed, but will not"
@@ -401,7 +451,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         });
     }
 
-    private boolean isProcessing() {
+    public boolean isProcessing() {
         return isProcessing.get() > 0;
     }
 

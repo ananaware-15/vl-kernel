@@ -270,15 +270,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = false;
-        if (pipelineManager.getTLContext() instanceof DnpContext) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContext) pipelineManager.getTLContext());
-        } else if (pipelineManager.getTLContext() instanceof DnpContextRx) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContextRx) pipelineManager.getTLContext());
-        }
-        return isBatchProcessing;
+        return FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
+                pipelineManager.getDnpContextRx());
     }
 
     private Completable pollWithoutBatchProcessing() {

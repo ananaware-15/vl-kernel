@@ -31,7 +31,6 @@ public class TLDBProcessorChainRxBase extends TLDBClientRxImpl {
                                                                     TLDBDelegator.WriteContextPack packContext,
                                                                     TLDBDelegator dbRx) {
 
-        // key: base schema Id, value: context
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getWriteContext().getContextLogger();

@@ -234,8 +234,6 @@ public abstract class TLDBClientBase {
                         "ProcessorChain: schema version is invalid from data.");
             }
             var subType = ProcessChainUtils.extractSubType(jsonNode);
-            contextLogger.debug("zliTest: processCreateRequest: extracted schemaId: {}, schemaVersion: {}, subType: {}",
-                    schemaId, schemaVersion, subType);
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             pipelineRequestContext.setSubType(subType);
@@ -473,7 +471,6 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
-        contextLogger.info("zliTest: enter getAndProcessCustomization, effectiveSolutionId: {}", effectiveSolutionId);
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
@@ -489,7 +486,6 @@ public abstract class TLDBClientBase {
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(
-                     // SoluitionId, base schemaId, subType
             Map<Triple<String, String, String>, TLCustomizationCache.Customization> customizationMap,
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,

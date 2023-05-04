@@ -970,7 +970,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of insertion.
      */
     public Single<WriteResult> insertOne(String json, WriteContextPack contextPack) {
-        defaultLogger.info("zliTest: enter insertOne, json: {}, contextPack: {}", json, contextPack.toString());
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
         Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
         return getDbInstance(writeContext.getLogger())
@@ -1023,17 +1022,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
                     String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
                     contextLogger.debug("SubType checking" + Thread.currentThread().getName());
-
-                    contextLogger.info("zliTest: validateSubTypeFieldAgainstSchema SubType checking");
-
                     if (requestedSubType != null && !requestedSubType.isBlank()) {
                         String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
                         int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
                         String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId,
                                 String.valueOf(requestedSchemaVersion));
-                        contextLogger.info("zliTest: validateSubTypeFieldAgainstSchema SubType != null, "
-                                + "requestedSchemaId: {}, requestedSchemaVersion: {}",
-                                requestedSchemaId, requestedSchemaVersion);
+
                         // It gets called only once for the first PipelineRequestContext and then the result is
                         // stored in schemaVsSubTypeExistenceMap to prevent subsequent calls to getSchema for the
                         // remaining PipelineRequestContexts to improving performance.
@@ -1043,20 +1037,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 .flatMapCompletable(schema -> {
                                     JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(schema);
                                     if (jsonNode.get("properties").get("subType") != null) {
-                                        contextLogger.info("zliTest: validateSubTypeFieldAgainstSchema "
-                                                + "jsonNode.get(\"properties\").get(\"subType\") != null, "
-                                                + "requestedSchemaId: {}, requestedSchemaVersion: {}",
-                                                requestedSchemaId, requestedSchemaVersion);
                                         contextLogger.debug("SubType exists for schema {}. Its value "
                                                 + "has been cached", primaryKey);
                                         schemaVsSubTypeExistenceMap.put(primaryKey, true);
                                         return Completable.complete();
                                     } else {
-                                        contextLogger.info("zliTest: validateSubTypeFieldAgainstSchema "
-                                                + "jsonNode.get(\"properties\").get(\"subType\") == null, "
-                                                + "requestedSchemaId: {}, "
-                                                + "requestedSchemaVersion: {}",
-                                                requestedSchemaId, requestedSchemaVersion);
                                         String id = ProcessChainUtils.extractId(requestedPayloadJsonNode);
                                         String dbPrimaryKey = DbUtils.generatePrimaryKey(requestedSchemaId, id);
                                         String errorMsg = "Error: schema doesn't support subType. Primary Key: "
@@ -1486,6 +1471,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setSkipDerivedFieldWithRelationshipLookup(
                 contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
         writeContext.setSubTypeMap(contextPack.getSubTypeMap());
+        writeContext.setSolutionId(contextPack.getSolutionId());
         return writeContext;
     }
 

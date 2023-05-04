@@ -69,6 +69,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     /**
      * Shut down the coordinator.
      */
+    @Override
     public void close() {
         messenger.unsubscribe(appConfigSubId);
         messenger.unsubscribe(debugConfigSubId);
@@ -188,9 +189,14 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
     private void processFileContentsChange(JsonObject data) {
         FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
-        logger.info("ApplicationCoordinator notified of change to file {}", message.getFilename());
-        Path file = Path.of(message.getFilename());
-        fileSystem.invalidateCacheFile(file);
+        String filename = message.getFilename();
+        logger.info("ApplicationCoordinator notified of change to file {}", filename);
+
+        // Invalidate the cache for the file
+        fileSystem.invalidateCacheFile(Path.of(filename));
+
+        // Publish the message saying cache invalidated
+        messenger.publish(VerticleTopic.FILE_CACHED_INVALIDATED, data);
     }
 
     private boolean isFunctionAvailable(String functionName, PolyglotSource source) {

@@ -13,6 +13,11 @@ public enum VerticleTopic {
     FILE_CONTENTS_CHANGE,
 
     /**
+     * The cache for a source file has been invalidated
+     */
+    FILE_CACHED_INVALIDATED,
+
+    /**
      * JavaScript hot reload configuration has changed
      */
     HOT_RELOAD_CONFIG_CHANGE,

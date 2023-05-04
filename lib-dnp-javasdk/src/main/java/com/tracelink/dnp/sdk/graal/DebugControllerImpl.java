@@ -29,6 +29,7 @@ public class DebugControllerImpl {
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final String appConfigSubId;
     private final String poolCreateSubId;
+    private final String invalCacheSubId;
     private JsContextOptions currentContextOptions = null;
 
     private DebugControllerImpl(Builder builder) {
@@ -40,6 +41,7 @@ public class DebugControllerImpl {
         this.poolSupplier = builder.poolSupplier;
         this.appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
         this.poolCreateSubId = messenger.subscribe(VerticleTopic.CONTEXT_POOL_CREATED, this::onPoolCreate);
+        this.invalCacheSubId = messenger.subscribe(VerticleTopic.FILE_CACHED_INVALIDATED, this::onFileCacheInvalidated);
 
         processConfigChange(builder.config);
     }
@@ -50,6 +52,7 @@ public class DebugControllerImpl {
     public void shutdown() {
         messenger.unsubscribe(appConfigSubId);
         messenger.unsubscribe(poolCreateSubId);
+        messenger.unsubscribe(invalCacheSubId);
     }
 
     /**
@@ -82,14 +85,18 @@ public class DebugControllerImpl {
         return Maybe.just(data)
                 .map(ContextPoolCreatedMessage::fromData)
                 .filter(message -> message.getPoolType() == ContextPoolType.DEBUG)
-                .flatMapCompletable(this::processPoolCreate)
-                .onErrorComplete();
+                .flatMapCompletable(ign -> performNOOPs());
     }
 
-    private Completable processPoolCreate(ContextPoolCreatedMessage message) {
+    private Completable onFileCacheInvalidated(JsonObject data) {
+        return performNOOPs();
+    }
+
+    private Completable performNOOPs() {
         return Observable.fromIterable(currentContextOptions.getHandlers())
                 .map(this::performNOOPs)
-                .flatMapCompletable(Completable::mergeArrayDelayError);
+                .flatMapCompletable(Completable::mergeArrayDelayError)
+                .onErrorComplete();
     }
 
     private Completable[] performNOOPs(String name) {

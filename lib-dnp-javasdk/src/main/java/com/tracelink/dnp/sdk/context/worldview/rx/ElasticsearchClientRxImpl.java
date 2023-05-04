@@ -125,8 +125,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * Any exception that occurs while converting this payload to a BulkRequest or while sending the BulkRequest
      * will trigger an OnError.
      *
-     * @param indexType type of ES index to write to
-     * @param payload   list of json documents (each as String), to be indexed
+     * @param indexType  type of ES index to write to
+     * @param payload    list of json documents (each as String), to be indexed
+     * @param apiVersion The version of WV ES API
      * @return A Single {@link BulkResponse} object containing the information returned by Amazon elasticsearch for
      *     the index request.
      */

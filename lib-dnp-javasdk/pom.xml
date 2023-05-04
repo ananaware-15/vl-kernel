@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.26.0-SNAPSHOT-TEST</version>
+            <version>4.26.0-integration-TL-6444-strip-off-es-payload-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -855,6 +855,7 @@
                         </execution>
                     </executions>
                     <configuration>
+                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

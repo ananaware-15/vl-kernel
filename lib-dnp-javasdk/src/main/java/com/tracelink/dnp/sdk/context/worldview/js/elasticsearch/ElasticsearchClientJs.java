@@ -57,6 +57,7 @@ public class ElasticsearchClientJs {
      *
      * @param esIndexType  - Elasticsearch index type
      * @param payload - List of documents to be indexed
+     * @param esApiVersion - The version of WV ES API
      * @return Bulk response for index action
      */
     @JsFunction(description = "Index document into elasticsearch",
@@ -111,6 +112,38 @@ public class ElasticsearchClientJs {
     }
 
     /**
+     * Update existing documents into Elasticsearch
+     *
+     * @param esIndexType  - Elasticsearch index type
+     * @param payload - List of documents to be indexed
+     * @param esApiVersion - The version of WV ES API
+     * @return Bulk response for update action
+     */
+    @JsFunction(description = "Update existing documents in Elasticsearch",
+            parameters = {
+                    @JsParameter(type = JsESIndexType.class,
+                            name = "esIndexType",
+                            description = "Elasticsearch index type"),
+                    @JsParameter(type = String.class,
+                            name = "payload",
+                            description = "A list of documents to be indexed"),
+                    @JsParameter(type = JsESApiVersion.class,
+                            name = "esApiVersion",
+                            description = "Elasticsearch api version")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
+                    description = "Bulk response for update action"))
+    @HostAccess.Export
+    public Value update(String esIndexType, List<String> payload, String esApiVersion) {
+        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+        ESApiVersionEnum apiVersion = JsESApiVersion.convert(esApiVersion);
+        var result = delegate.update(indexType, payload, apiVersion)
+                .map(JsBulkResponse::fromElasticsearchResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Index new documents into Elasticsearch
      *
      * @param esIndexType  - Elasticsearch index type
@@ -133,6 +166,38 @@ public class ElasticsearchClientJs {
     public Value create(String esIndexType, List<String> payload) {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.create(indexType, payload)
+                .map(JsBulkResponse::fromElasticsearchResponse);
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Index new documents into Elasticsearch
+     *
+     * @param esIndexType  - Elasticsearch index type
+     * @param payload - List of documents to be indexed
+     * @param esApiVersion - The version of WV ES API
+     * @return Bulk response for create action
+     */
+    @JsFunction(description = "Index new documents into Elasticsearch",
+            parameters = {
+                    @JsParameter(type = JsESIndexType.class,
+                            name = "esIndexType",
+                            description = "Elasticsearch index type"),
+                    @JsParameter(type = String.class,
+                            name = "payload",
+                            description = "A list of documents to be indexed"),
+                    @JsParameter(type = JsESApiVersion.class,
+                            name = "esApiVersion",
+                            description = "Elasticsearch api version")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsBulkResponse.class,
+                    description = "Bulk response for create action"))
+    @HostAccess.Export
+    public Value create(String esIndexType, List<String> payload, String esApiVersion) {
+        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+        ESApiVersionEnum apiVersion = JsESApiVersion.convert(esApiVersion);
+        var result = delegate.create(indexType, payload, apiVersion)
                 .map(JsBulkResponse::fromElasticsearchResponse);
         return jsJava.toPromiseJson(result);
     }

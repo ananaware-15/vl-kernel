@@ -7,6 +7,10 @@ import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.Arrays;
 
+/**
+ * This class provides a utility method to convert a string representation of an Elasticsearch API version to
+ * an enumerated type {@link ESApiVersionEnum}
+ */
 @JsEnum(displayName = "ESApiVersion",
         description = "ES api version",
         values = {
@@ -18,10 +22,11 @@ public class JsESApiVersion {
             + Arrays.toString(ESApiVersionEnum.values());
 
     /**
-     * Convert from String to {@link ESApiVersionEnum}.
+     * Converts the given Elasticsearch API version string to an enumerated type {@link ESApiVersionEnum}.
      *
-     * @param esApiVersion - User input
-     * @return {@link ESApiVersionEnum}
+     * @param esApiVersion the Elasticsearch API version string to convert.
+     * @return {@link ESApiVersionEnum} value corresponding to the given Elasticsearch API version string.
+     * @throws IllegalArgumentException if the given Elasticsearch API version string is invalid.
      */
     public static ESApiVersionEnum convert(String esApiVersion) {
         return Try.ofNullable(esApiVersion)

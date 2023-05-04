@@ -4,7 +4,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import io.reactivex.Maybe;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -65,7 +64,7 @@ public class ElasticsearchMappingCacheTest {
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
-        Maybe<Set<String>> indexedFieldSetSingle = ElasticsearchMappingCache.getIndexedFieldSet(schemaId, appName, contextLogger);
+        Maybe<Set<String>> indexedFieldSetSingle = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
 
         Mockito.verify(schemasRepo, Mockito.times(1)).getESMappingsForApp(appName);
         assertEquals(expectedIndexedFields.size(), indexedFieldSetSingle.blockingGet().size());
@@ -86,7 +85,7 @@ public class ElasticsearchMappingCacheTest {
                 .thenReturn(List.of());
 
         // This call will parse and load schema into cache and then return it.
-        Maybe<Set<String>> indexedFieldSetSingle = ElasticsearchMappingCache.getIndexedFieldSet(schemaId, appName, contextLogger);
+        Maybe<Set<String>> indexedFieldSetSingle = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
         Mockito.verify(schemasRepo, Mockito.times(1)).getESMappingsForApp(appName);
         // Check for mapping is empty
         assertTrue(indexedFieldSetSingle.blockingGet().isEmpty());
@@ -108,7 +107,7 @@ public class ElasticsearchMappingCacheTest {
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
-        Maybe<Set<String>> indexedFieldSetSingle1 = ElasticsearchMappingCache.getIndexedFieldSet(schemaId, appName, contextLogger);
+        Maybe<Set<String>> indexedFieldSetSingle1 = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
 
         // 1st call - This call will parse and load schema into cache and then return it.
         Mockito.verify(schemasRepo, Mockito.times(1)).getESMappingsForApp(appName);
@@ -116,7 +115,7 @@ public class ElasticsearchMappingCacheTest {
         assertEquals(expectedIndexedFields, indexedFieldSetSingle1.blockingGet());
 
         // 2nd call - This call will get ES Mapping from local cache
-        Maybe<Set<String>> indexedFieldSetSingle2 = ElasticsearchMappingCache.getIndexedFieldSet(schemaId, appName, contextLogger);
+        Maybe<Set<String>> indexedFieldSetSingle2 = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
         Mockito.verify(schemasRepo, Mockito.times(1)).getESMappingsForApp(appName);
         assertEquals(expectedIndexedFields.size(), indexedFieldSetSingle2.blockingGet().size());
         assertEquals(expectedIndexedFields, indexedFieldSetSingle2.blockingGet());

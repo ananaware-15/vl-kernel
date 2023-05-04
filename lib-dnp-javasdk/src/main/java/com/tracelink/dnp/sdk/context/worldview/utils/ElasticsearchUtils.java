@@ -1,8 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -11,7 +8,6 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
-import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -35,8 +31,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -86,8 +80,9 @@ public class ElasticsearchUtils {
 
     private static Map<String, Set<String>> schemaVsIndexedFieldsMap = new HashMap<>();
 
-    public static Maybe<Set<String>> getESMappingIndexedFieldSet(String schemaId, String appName, ContextLogger contextLogger) {
-        return ElasticsearchMappingCache.getIndexedFieldSet(schemaId, appName, contextLogger)
+    public static Maybe<Set<String>> getESMappingStoredFieldSet(String schemaId, String appName,
+                                                                ContextLogger contextLogger) {
+        return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger)
                 .switchIfEmpty(Maybe.empty());
     }
 

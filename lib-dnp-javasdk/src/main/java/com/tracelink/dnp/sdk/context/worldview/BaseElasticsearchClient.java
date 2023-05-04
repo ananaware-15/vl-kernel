@@ -951,6 +951,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .limit(1).findFirst().orElse(new HashMap<>());
     }
 
+    /**
+     * Validates a JSON payload against an Elasticsearch (ES) mapping. The validation strips off any fields from
+     * the payload whose index and store set as false.
+     *
+     * @param payload    the JSON payload to be validated.
+     * @param apiVersion the ES API version.
+     * @return a Single that emits the validated JSON payload as a string.
+     * @throws BadRequestException if the payload could not be translated to JSON.
+     */
     protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
         // Version V1 is to maintain the backward compatibility
         // Skip the strip off logic
@@ -962,13 +971,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return Single.fromCallable(() -> JsonObject.fromJson(payload).get()
                         .getString(SCHEMA_ID))
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap(schemaId -> ElasticsearchUtils.getESMappingIndexedFieldSet(schemaId, application, contextLogger)
+                .flatMap(schemaId -> ElasticsearchUtils.getESMappingStoredFieldSet(schemaId, application, contextLogger)
                         .switchIfEmpty(Single.error(new RuntimeException("Indexed field set is empty"))))
-                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(), indexedFieldSet, null))
+                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),
+                        indexedFieldSet, null))
                 .map(JsonObject::toString);
     }
 
-    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> indexedFields, String parentField) {
+    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> indexedFields,
+                                                                 String parentField) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();

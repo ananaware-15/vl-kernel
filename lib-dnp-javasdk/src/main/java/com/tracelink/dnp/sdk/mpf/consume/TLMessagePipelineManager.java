@@ -75,8 +75,6 @@ public class TLMessagePipelineManager {
      */
     public void setDnpContextRx(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
-        FeatureToggleClient.initialize(dnpContextRx).blockingGet();
-
     }
 
     public DnpContextRx getDnpContextRx() {

@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -84,5 +86,11 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
     @Override
     public String getName() {
         return String.format("%s:%s", messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE);
+    }
+
+    @Override
+    public Completable preCommitHook(DnpContextRx dnpContextRx,
+                                     List<Pair<String, String>> messageProcessingIdTypePairs) {
+        return Completable.complete();
     }
 }

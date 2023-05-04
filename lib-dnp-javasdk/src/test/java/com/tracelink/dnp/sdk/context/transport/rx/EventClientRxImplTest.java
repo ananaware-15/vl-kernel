@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -445,9 +444,6 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendConditionSuccessWithPrefixNotFound() {
-        PowerMockito.when(prefixLookupManager.getEventPrefix(anyString(), anyString(), anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new KeyNotFoundException()));
-
         CommonConditionV1 condition = mockCommonConditionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
         DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
@@ -576,9 +572,6 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendTransitionSuccessWithPrefixNotFound() {
-        PowerMockito.when(prefixLookupManager.getEventPrefix(anyString(), anyString(), anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new KeyNotFoundException()));
-
         CommonTransitionV1 transition = mockCommonTransitionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
 

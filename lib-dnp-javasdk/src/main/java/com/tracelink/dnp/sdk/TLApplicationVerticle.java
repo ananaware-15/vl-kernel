@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
@@ -339,8 +340,13 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         .observeOn(Schedulers.io())
                                         .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
+                .andThen(Completable.defer(this::initFeatureToggleClient))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
+    }
+
+    private Completable initFeatureToggleClient() {
+        return FeatureToggleClient.initialize((DnpContextRx) rxDelegate.startupContext);
     }
 
     private Completable loadSdkSchemasToCacheRepo() {

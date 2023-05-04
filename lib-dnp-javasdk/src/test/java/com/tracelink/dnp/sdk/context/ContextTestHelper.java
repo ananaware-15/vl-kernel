@@ -10,14 +10,11 @@ import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.ElasticsearchClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.featureflags.FeatureFlags;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -31,7 +28,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistr
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
@@ -108,8 +105,6 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isA;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.spy;
@@ -121,7 +116,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @PrepareForTest({DnpContextImpl.class, DnpContextRxImpl.class, BackendRegistries.class, DefaultMetricRegistry.class,
         MPFConfigRetriever.class, ProducerRegistry.class, Schedulers.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
-        SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
+        SolutionIdResolver.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
         NotificationMessageUtils.class, MessageUtils.class})
 public class ContextTestHelper {
@@ -135,8 +130,6 @@ public class ContextTestHelper {
     protected DnpContextBuilder dnpContextBuilder;
     protected ApplicationCoordinator applicationCoordinator;
     protected CachedFileSystem fileSystem;
-
-    protected static final String SOLUTION_ID = "xyz";
 
     @Mock
     protected ContextLogger contextLogger;
@@ -200,8 +193,6 @@ public class ContextTestHelper {
 
         vaultClient = PowerMockito.mock(VaultClient.class);
         mockSecretClientRx(vaultClient);
-        mockSolutionClient();
-        mockFeatureToggleClient();
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(this.getClass()));
         when(contextLogger.createChildLogger()).thenReturn(contextLogger);
@@ -456,35 +447,6 @@ public class ContextTestHelper {
                     TimeUnit.MILLISECONDS);
             return timerId;
         }).when(vertx).setTimer(anyLong(), any());
-    }
-
-    protected static void mockSolutionClient() {
-        // Mock solution ID retrieval from cache
-        PowerMockito.spy(SolutionIdCache.class);
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isNull(),
-                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Single.just(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isNull(),
-                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
-                any(EventClient.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Try.success(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isA(String.class), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Single.just(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isA(String.class), isNull(), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Single.just(SOLUTION_ID));
-        PowerMockito.when(SolutionIdCache.getSolutionId(isA(String.class), isNull(), isNull(), isA(String.class),
-                any(EventClientRx.class), any(ContextLogger.class), isA(Boolean.class)))
-                .thenReturn(Single.just(SOLUTION_ID));
     }
 
     public static void mockFeatureToggleClient() {

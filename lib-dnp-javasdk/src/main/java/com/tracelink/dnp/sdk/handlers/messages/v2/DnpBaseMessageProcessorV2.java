@@ -25,6 +25,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -57,6 +58,7 @@ import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -257,6 +259,49 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
                 .map(context -> mpfIntermediateMessage);
+    }
+
+    /**
+     * Build the DnpContext for the message processor preCommitHook, using the type of processor passed in.
+     *
+     * @param type                  Type of message processor. Values are RX and JS
+     * @param contextReqsCarrier    MPFContextReqsCarrier
+     * @param contextLogger         ContextLogger
+     * @return Built DNP Context stored in a Single
+     */
+    public Single<TLContext> buildTlContextForPreCommitHook(DnpContextBuilder.BuilderType type,
+                                                            MPFContextReqsCarrier contextReqsCarrier,
+                                                            ContextLogger contextLogger) {
+
+        var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
+        return DnpContextBuilder.ofType(type)
+                .withConfig(moduleConfig)
+                .withHeader(createHeadersForPreCommitHook(moduleContext))
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withVaultKeyLoader(contextReqsCarrier.getVaultKeyLoader())
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(contextReqsCarrier.getPolicyVerifier())
+                .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
+                .withJsContextPoolSupplier(contextReqsCarrier.getPoolSupplier())
+                .withHandlerDisableLinking(isHandlerDisableLinking)
+                .build()
+                // Throw an error if context is not built
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")));
+    }
+
+    private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext) {
+        var headerContext = new HeaderContextV2()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAuthzToken("");
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
+                .withDataspace(GlobalConstants.STARTUP_DATASPACE);
     }
 
     /**
@@ -737,5 +782,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .filter(message -> !MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .map(message -> (MPFPayloadBase) message)
                 .toList();
+    }
+
+    @Override
+    public Completable preCommitHook(DnpContextRx dnpContextRx,
+                                     List<Pair<String, String>> messageProcessingIdTypePairs) {
+        return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
     }
 }

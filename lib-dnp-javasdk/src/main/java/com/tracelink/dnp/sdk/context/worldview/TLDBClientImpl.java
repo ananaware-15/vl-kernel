@@ -143,6 +143,9 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     @Override
     public Try<WriteResult> insertOne(String json, WriteContext writeContext) {
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
+        // suyType
+        // subTypeSubVersion
+        // solutionId
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         return blockingTry(getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(modifiedJson))

@@ -839,14 +839,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
-                throw new BadRequestException(SCHEMA_ID + " cannot be empty");
+                throw new BadRequestException(SCHEMA_IDS + " cannot be empty");
             }
             return Completable.complete();
         }).andThen(Observable
                 .fromArray(schemaIds)
                 .map((schemaId) -> {
+                    if (schemaId == null || schemaId.trim().length() == 0) {
+                        throw new BadRequestException(SCHEMA_IDS + " cannot have a empty schemaId");
+                    }
                     if (schemaValidator.getSchema(schemaId) == null) {
-                        throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
+                        throw new BadRequestException("Schema for " + schemaId + " is not found");
                     }
                     return new StringBuilder()
                             .append("(")

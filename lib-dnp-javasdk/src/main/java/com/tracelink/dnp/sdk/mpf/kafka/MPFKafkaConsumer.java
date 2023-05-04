@@ -268,8 +268,24 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        return FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                pipelineManager.getDnpContextRx());
+        boolean isFFClientInitializationStarted = false;
+        while(true) {
+            try {
+                return FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
+                        pipelineManager.getDnpContextRx());
+            } catch (NullPointerException npe) {
+                if (!isFFClientInitializationStarted) {
+                    FeatureToggleClient.initialize(pipelineManager.getDnpContextRx()).subscribe();
+                    isFFClientInitializationStarted = true;
+                }
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    // Ignore the exception.
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
     }
 
     private Completable pollWithoutBatchProcessing() {

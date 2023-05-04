@@ -229,39 +229,45 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             List<MessageStackEntry> updatedMessageStack, TLMessageFlowState messageFlowState,
             String destinationRegion) {
         return Json.encode(timerMessage.getPayload()).toSingle()
-                .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV2()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.Data()
-                                        .withTimerName(PAUSE_TIMER_NAME + timerMessage.getTimerName())
-                                        .withMessageType(timerMessage.getMessageType())
-                                        .withMessageService(timerMessage.getMessageService())
-                                        .withPayload(payloadJson)
-                                        .withRunAtTime(System.currentTimeMillis()
-                                                + timerMessage.getMsUntilExecute())
-                                        .withIsRecurring(timerMessage.getRecurIntervalType() != null)
-                                        .withTimerRecurringInterval(timerMessage.getRecurIntervalType() != null
-                                                ? timerMessage.getRecurIntervalType()
-                                                    .toMillis(timerMessage.getRecurInterval())
-                                                : 0L)
-                                        .withAuthZToken(header.getContext().getAuthzToken())
-                                        .withLicensePlate(header.getLicensePlate())
-                                        .withLocalizationCode(header.getLocalizationCode())
-                                        .withProcessNetworkIdentifier(finalProcessNetworkId)
-                                        .withContextualOwner(header.getContextualOwner())
-                                        .withOwnerIdentifier(header.getContext().getOwnerId())
-                                        .withStack(Json.encode(updatedMessageStack).orElse(""))
-                                        .withHeaderStack(Json.encode(header.getStack()).orElse(""))
-                                        .withRegion(destinationRegion)
-                                        .withCurrentRetryCount(currentRetryCount)
-                                        .withMaxRetryCount(maxRetryCount)
-                                        .withParkBackOffInSeconds(parkBackOffInSeconds)
-                                        .withMessageFlowStatus(Json.convertValue(messageFlowState,
-                                                        MessageFlowStatusTypeDefinition.class)
-                                                .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
-                                ),
-                        header,
-                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient)));
+                .flatMap(payloadJson -> MultiRegionMessageUtils.getCurrentTLRegion(contextLogger)
+                        .flatMap(currentRegion -> NotificationMessageUtils.createFactMessage(contextLogger,
+                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
+                                new MessageServiceManagerTimerMessagePayloadV2()
+                                        .withData(new com.tracelink.dnp.pojos.messageservicemanager
+                                                .timermessagepayloadv2.Data()
+                                                .withTimerName(null == destinationRegion
+                                                        || currentRegion.isPresent()
+                                                        && currentRegion.equals(destinationRegion)
+                                                        ? PAUSE_TIMER_NAME + timerMessage.getTimerName()
+                                                        : timerMessage.getTimerName())
+                                                .withMessageType(timerMessage.getMessageType())
+                                                .withMessageService(timerMessage.getMessageService())
+                                                .withPayload(payloadJson)
+                                                .withRunAtTime(System.currentTimeMillis()
+                                                        + timerMessage.getMsUntilExecute())
+                                                .withIsRecurring(timerMessage.getRecurIntervalType() != null)
+                                                .withTimerRecurringInterval(timerMessage.getRecurIntervalType() != null
+                                                        ? timerMessage.getRecurIntervalType()
+                                                        .toMillis(timerMessage.getRecurInterval())
+                                                        : 0L)
+                                                .withAuthZToken(header.getContext().getAuthzToken())
+                                                .withLicensePlate(header.getLicensePlate())
+                                                .withLocalizationCode(header.getLocalizationCode())
+                                                .withProcessNetworkIdentifier(finalProcessNetworkId)
+                                                .withContextualOwner(header.getContextualOwner())
+                                                .withOwnerIdentifier(header.getContext().getOwnerId())
+                                                .withStack(Json.encode(updatedMessageStack).orElse(""))
+                                                .withHeaderStack(Json.encode(header.getStack()).orElse(""))
+                                                .withRegion(destinationRegion)
+                                                .withCurrentRetryCount(currentRetryCount)
+                                                .withMaxRetryCount(maxRetryCount)
+                                                .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                                .withMessageFlowStatus(Json.convertValue(messageFlowState,
+                                                                MessageFlowStatusTypeDefinition.class)
+                                                        .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
+                                        ),
+                                header,
+                                disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient))));
 
     }
 

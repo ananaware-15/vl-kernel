@@ -892,6 +892,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertNull(payload.getData().getRegion());
         assertFalse(payload.getData().getIsRecurring());
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
+                        MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                "pauseDurationTimer-TimerName");
     }
 
     @Test
@@ -913,6 +916,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
         assertFalse(payload.getData().getIsRecurring());
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
+                        MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                "TimerName");
     }
 
     @Test
@@ -1044,6 +1050,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(S3ClientRx.class), any(ContextLogger.class));
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
                 .getData().getPayload(), updatedPayload);
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                "pauseDurationTimer-TimerName");
     }
 
     @Test
@@ -1066,6 +1075,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 MessageServiceManagerTimerMessagePayloadV2.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
+                        MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                "TimerName");
     }
 
     @Test

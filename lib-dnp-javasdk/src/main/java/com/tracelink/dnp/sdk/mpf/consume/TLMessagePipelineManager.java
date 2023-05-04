@@ -68,6 +68,11 @@ public class TLMessagePipelineManager {
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
+    /**
+     * Set dnpContextRx and initialize FeatureToggleClient
+     *
+     * @param dnpContextRx DnpContextRx
+     */
     public void setDnpContextRx(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
         FeatureToggleClient.initialize(dnpContextRx).blockingGet();

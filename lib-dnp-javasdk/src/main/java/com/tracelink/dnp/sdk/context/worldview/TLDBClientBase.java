@@ -234,6 +234,8 @@ public abstract class TLDBClientBase {
                         "ProcessorChain: schema version is invalid from data.");
             }
             var subType = ProcessChainUtils.extractSubType(jsonNode);
+            contextLogger.debug("zliTest: processCreateRequest: extracted schemaId: {}, schemaVersion: {}, subType: {}",
+                    schemaId, schemaVersion, subType);
             pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
             pipelineRequestContext.setObjectSchemaName(schemaId);
             pipelineRequestContext.setSubType(subType);
@@ -471,6 +473,7 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         String effectiveSolutionId = PropertiesUtils.isLocal() ? "" : solutionId;
+        contextLogger.info("zliTest: enter getAndProcessCustomization, effectiveSolutionId: {}", effectiveSolutionId);
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_AND_PROCESS_CUSTOMIZATION_TIME)
                 .get()
                 .record(() ->
@@ -486,6 +489,7 @@ public abstract class TLDBClientBase {
     }
 
     protected Single<PipelineRequestContextPack> processCustomization(
+                     // SoluitionId, base schemaId, subType
             Map<Triple<String, String, String>, TLCustomizationCache.Customization> customizationMap,
             String solutionId,
             Map<String, List<PipelineRequestContext>> contextMap,
@@ -495,7 +499,7 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         return Single.just(customizationMap)
-                .flatMap(mapPair -> {
+                .doOnSuccess(ignored -> {
                     // only insert custom schemas, skip any base schemas
                     var schemaRegistryInfo = customizationMap.values().stream()
                             .filter(customization -> !customization.isBaseSchema())
@@ -505,12 +509,10 @@ public abstract class TLDBClientBase {
                     contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
                             + "new schemas to insert to TLDB.", schemaRegistryInfo.size());
                     if (!schemaRegistryInfo.isEmpty()) {
-                        return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
-                                .map(writeResults -> customizationMap);
+                        dbRx.getInternalDatabase().getSchemaManager().loadSchema(schemaRegistryInfo);
                     }
-                    return Single.just(mapPair);
                 })
-                .flatMap(mapPair -> {
+                .flatMap(map -> {
                     for (String schemaId : contextMap.keySet()) {
                         for (var pipelineRequestContext: contextMap.get(schemaId)) {
                             var subType = pipelineRequestContext.getSubType();
@@ -527,9 +529,11 @@ public abstract class TLDBClientBase {
                                                 + "for schemaId: {}, and schemaVersion: {}, content: {}",
                                         schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
                                         schemaRegistryInfo.getSchemaContent());
-                                packContext.getExtendedSchemaMap()
-                                        .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
-                                                schemaRegistryInfo.getSchemaVersion()));
+                                packContext.getSubTypeMap()
+                                        .put(Pair.of(schemaId, subType), Triple.of(
+                                                schemaRegistryInfo.getSchemaId(),
+                                                schemaRegistryInfo.getSchemaVersion(),
+                                                schemaRegistryInfo.getSubVersion()));
                             }
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation

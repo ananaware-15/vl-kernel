@@ -511,8 +511,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                              ContextLogger contextLogger) {
         return redisClient
                 .init()
-                .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIds,
-                        client, contextLogger))
+                .flatMap(client -> {
+                    contextLogger.info("zliTest: enter getCustomization, solutionId: {}, schemaIds: {}",
+                            solutionId, schemaIds.toString());
+                    return tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIds,
+                            client, contextLogger)
+                            .doOnSuccess(map -> {
+                                contextLogger.info("zliTest:tlCustomizationCache.getCustomizationFromRedisWithSubType,"
+                                        + " doOnSuccess, map: {}", map.toString());
+                            });
+                })
                 .onErrorResumeNext(Single::error);
     }
 

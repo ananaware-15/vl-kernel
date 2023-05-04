@@ -66,6 +66,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -431,7 +432,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void timerPublishRequestMultiRegionTest() {
-        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        MessageStackEntry messageStackEntry = new MessageStackEntry()
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withMessageProcessingId("parent_id")
+                .withMessageProcessingStartedTime(Instant.now().toEpochMilli())
+                .withOwnerId("owner");
         String stackJson = Json.encode(List.of(messageStackEntry));
         TimerRequestHolder timerRequestHolder = new TimerRequestHolder(null,
                 ACTIVITY_MESSAGE_TYPE,
@@ -450,6 +455,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 1000L,
                 null)
                 .withDestinationRegion(OTHER_REGION);
+
+        Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), any(S3ClientRx.class),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(parent));
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
                 .test()

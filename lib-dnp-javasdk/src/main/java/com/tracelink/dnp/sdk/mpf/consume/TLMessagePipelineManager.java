@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -67,8 +68,10 @@ public class TLMessagePipelineManager {
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
-    public void setDnpContextRx(DnpContextRx tlContext) {
-        this.dnpContextRx = tlContext;
+    public void setDnpContextRx(DnpContextRx dnpContextRx) {
+        this.dnpContextRx = dnpContextRx;
+        FeatureToggleClient.initialize(dnpContextRx).blockingGet();
+
     }
 
     public DnpContextRx getDnpContextRx() {

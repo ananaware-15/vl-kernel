@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
@@ -13,10 +12,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
-import com.tracelink.dnp.sdk.graal.FileMonitor;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
-import com.tracelink.dnp.sdk.graal.JsConfigOptions;
 import com.tracelink.dnp.sdk.graal.JsEntitySet;
 import com.tracelink.dnp.sdk.handlers.conditions.DnpConditionProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -48,7 +45,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     private final JsEntitySet jsEntities = new JsEntitySet();
     private final ApplicationEntitySet appEntities = new ApplicationEntitySet();
     private HotReloadControllerImpl hotReloadController = null;
-    private FileMonitor fileMonitor = null;
     private DebugControllerImpl debugController = null;
 
     DnpApplicationVerticleDelegateJs(TLApplicationVerticle parent) {
@@ -60,13 +56,11 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
         return super.onInitialize()
                 .andThen(Single.defer(this::createStartupContext)
                         .flatMapCompletable(contextJs -> initHotReload(contextJs)
-                                .andThen(Completable.defer(() -> initDebugging(contextJs)))))
-                .andThen(Completable.fromAction(() -> processConfigChange(parent.moduleContext.getConfigMap())));
+                                .andThen(Completable.defer(() -> initDebugging(contextJs)))));
     }
 
     private Completable initHotReload(DnpContextJs contextJs) {
         ModuleContext moduleContext = parent.moduleContext;
-        ContextLogger logger = defaultLogger;
 
         return HotReloadControllerImpl.builder()
                 .withContext(contextJs)
@@ -78,17 +72,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .build()
                 .onSuccess(hrc -> this.hotReloadController = hrc)
                 .onSuccess(hrc -> HotReloadRegistry.registerController(moduleContext, hrc, defaultLogger))
-                .onFailure(ex -> logger.error("Failed to create HotReloadController", ex))
-                .flatMap(hrc -> FileMonitor.builder()
-                        .withVertx(parent.getVertx())
-                        .withRootDirectory(moduleContext.getDeployedAt())
-                        .withLogger(logger)
-                        .withMessenger(parent.getMessenger())
-                        .build()
-                        .onSuccess(fm -> fileMonitor = fm)
-                        .onSuccess(fm -> logger.info("Created FileMonitor for " + fm.getRootDirectory()))
-                        .onFailure(ex -> logger.error("Failed to create FileMonitor for "
-                                + moduleContext.getDeployedAt(), ex)))
+                .onFailure(ex -> defaultLogger.error("Failed to create HotReloadController", ex))
                 .toCompletable();
     }
 
@@ -102,21 +86,9 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .withMessenger(parent.getMessenger())
                 .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .build()
-                .onSuccess(dbg -> debugController = dbg)
+                .onSuccess(dbg -> this.debugController = dbg)
                 .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
                 .toCompletable();
-    }
-
-    @Override
-    protected Completable onConfigChange(Map<String, Object> configMap) {
-        return super.onConfigChange(configMap)
-                .andThen(Completable.fromAction(() -> processConfigChange(configMap)));
-    }
-
-    private void processConfigChange(Map<String, Object> configMap) {
-        JsConfigOptions jsConfigOptions = new JsConfigOptions(configMap);
-        Optional.ofNullable(hotReloadController).ifPresent(hrc -> hrc.enable(jsConfigOptions.isEnableHotReload()));
-        Optional.ofNullable(fileMonitor).ifPresent(fm -> fm.enable(jsConfigOptions.isEnableHotReload()));
     }
 
     @Override

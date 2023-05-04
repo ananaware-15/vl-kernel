@@ -205,7 +205,9 @@ public class HotReloadControllerImpl implements HotReloadController {
     private Single<Path> writeString(Path path, String contents) {
         return verifyCode(path, contents)
                 .flatMap(cnt -> Single.fromCallable(() -> Files.writeString(path, cnt, StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)));
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)))
+                .doOnSuccess(p -> messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE,
+                        new FileContentsChangeMessage(p.toString())));
     }
 
     private Single<String> verifyCode(Path path, String contents) {

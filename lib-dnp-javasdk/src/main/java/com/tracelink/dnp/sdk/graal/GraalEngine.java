@@ -43,6 +43,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -117,7 +118,7 @@ public class GraalEngine implements PolyglotEngine {
     private String deployedAt = ".";
 
     @FunctionalInterface
-    public interface GraalConsumer<T> {
+    public interface GraalConsumer<T> extends Consumer<T> {
 
         /**
          * Performs this operation on the given argument.
@@ -126,26 +127,6 @@ public class GraalEngine implements PolyglotEngine {
          */
         @HostAccess.Export
         void accept(T value);
-
-        /**
-         * Returns a composed {@code Consumer} that performs, in sequence, this
-         * operation followed by the {@code after} operation. If performing either
-         * operation throws an exception, it is relayed to the caller of the
-         * composed operation.  If performing this operation throws an exception,
-         * the {@code after} operation will not be performed.
-         *
-         * @param after the operation to perform after this operation
-         * @return a composed {@code Consumer} that performs in sequence this operation followed by the {@code after}
-         *         operation
-         * @throws NullPointerException if {@code after} is null
-         */
-        default java.util.function.Consumer<T> andThen(java.util.function.Consumer<? super T> after) {
-            Objects.requireNonNull(after);
-            return (T value) -> {
-                accept(value);
-                after.accept(value);
-            };
-        }
     }
 
     /**
@@ -359,9 +340,7 @@ public class GraalEngine implements PolyglotEngine {
     @Override
     public GraalEngine initialize(PolyglotEngineBuilder builder) {
         ModuleContext moduleContext = builder.getModuleContext();
-        JsConfigOptions configOptions = new JsConfigOptions(moduleContext.getConfigMap());
-        ContextBuildOptions buildOptions = new ContextBuildOptions()
-                .withEnableHotReload(configOptions.isEnableHotReload());
+        ContextBuildOptions buildOptions = new ContextBuildOptions();
 
         return withBuildOptions(buildOptions).withDeployedAt(moduleContext.getDeployedAt());
     }

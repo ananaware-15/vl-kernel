@@ -28,6 +28,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.ref.WeakReference;
@@ -431,7 +432,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return Single of message stack
      */
     public static Single<List<MessageStackEntry>> updateStackForTimerRequest(List<MessageStackEntry> stack) {
-        return Single.fromCallable(() -> null != stack && !stack.isEmpty())
+        return Single.fromCallable(() -> CollectionUtils.isNotEmpty(stack))
               .flatMap(stackIsPopulated -> stackIsPopulated
                       ? clearStackIfNeeded(stack)
                       : Single.just(Collections.emptyList()));

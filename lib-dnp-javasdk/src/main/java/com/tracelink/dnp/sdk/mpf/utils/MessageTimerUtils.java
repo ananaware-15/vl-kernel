@@ -195,8 +195,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                             .withMessageService(message.getMessageService())
                             .withPayload(payloadJson)
                             .withMessageType(message.getMessageType())
-                            .withTimerName(PAUSE_TIMER_NAME
-                                    + createTimerNameForRetry(message.getMessageProcessingId()))
+                            .withTimerName(createTimerNameForRetry(message.getMessageProcessingId()))
                             .withMsUntilExecute(waitIntervalSeconds * 1000)
                             .withRecurInterval(0)
                             .withRecurIntervalType(null);
@@ -418,6 +417,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return Name to use for timer to retry failed message.
      */
     public static String createTimerNameForRetry(String messageProcessingId) {
-        return messageProcessingId.replaceAll(":", "_");
+        return PAUSE_TIMER_NAME + messageProcessingId.replaceAll(":", "_");
     }
 }

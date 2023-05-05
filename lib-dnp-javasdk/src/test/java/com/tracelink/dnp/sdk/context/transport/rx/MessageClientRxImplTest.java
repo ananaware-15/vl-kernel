@@ -894,7 +894,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertFalse(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
                         MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
-                "pauseDurationTimer-TimerName");
+                "TimerName");
     }
 
     @Test
@@ -1052,7 +1052,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .getData().getPayload(), updatedPayload);
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
-                "pauseDurationTimer-TimerName");
+                "TimerName");
     }
 
     @Test

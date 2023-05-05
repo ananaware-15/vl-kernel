@@ -110,6 +110,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private void initializeOffsetTracker() {
+        getLogger().debug("MPF_BATCH: Initializing OffsetTracker");
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
                 config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs());
     }

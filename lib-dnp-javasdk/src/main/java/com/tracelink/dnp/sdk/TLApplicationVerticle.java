@@ -300,8 +300,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
         return Completable.complete()
                 .observeOn(Schedulers.io())
-                .andThen(Completable.defer(this::initFeatureToggleClient))
                 .andThen(Completable.defer(this::loadSdkSchemasToCacheRepo))
+                .andThen(Completable.defer(this::initFeatureToggleClient))
                 .andThen(Completable.defer(() -> initializeDelegates
                         .flatMapCompletable(list -> Observable.fromIterable(list)
                                 .flatMapCompletable(pair -> Single.just(pair)

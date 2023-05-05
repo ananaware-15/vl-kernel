@@ -310,7 +310,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
     }
-    
 
     private Completable loadSdkSchemasToCacheRepo() {
         return copySdkSchemasToTempDir(moduleContext.getAppName())

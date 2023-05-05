@@ -79,7 +79,8 @@ public class TLMessagePipelineManager {
     public void setTLContext(TLContext tlContext) {
         this.tlContext = tlContext;
         if (tlContext instanceof DnpContextRx) {
-            FeatureToggleClient.check("TL_DUMMY_FLAG", false, (DnpContextRx) tlContext);
+            // Call check here to initialize FeatureToggleClient early
+            FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false, (DnpContextRx) tlContext);
         }
     }
 

@@ -77,7 +77,7 @@ public class TLMessagePipelineManager {
      */
     public void setDnpContextRx(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
-        FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false, dnpContextRx);
+        FeatureToggleClient.check("TL_DUMMY_FLAG", false, dnpContextRx);
     }
 
     public DnpContextRx getDnpContextRx() {

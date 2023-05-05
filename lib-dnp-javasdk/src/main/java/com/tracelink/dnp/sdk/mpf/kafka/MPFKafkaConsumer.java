@@ -261,18 +261,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable poll() {
         getLogger().debug("MPF_BATCH: Start polling");
-        return isBatchProcessing()
-                .flatMapCompletable(isBatchProcessing -> {
-                    if (isBatchProcessing) {
-                        return pollWithBatchProcessing();
-                    } else {
-                        return pollWithoutBatchProcessing();
-                    }
-                });
+        if (isBatchProcessing()) {
+            return pollWithBatchProcessing();
+        } else {
+            return pollWithoutBatchProcessing();
+        }
+
     }
 
-    private Single<Boolean> isBatchProcessing() {
-        return FeatureToggleClient.checkWithWait(TL_203_MPF_BATCH_PROCESSING, false,
+    private Boolean isBatchProcessing() {
+        return FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
                 pipelineManager.getDnpContextRx());
     }
 

@@ -33,6 +33,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
+
 /**
  * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
  * and updating the message pipelines if there are any configuration changes
@@ -75,6 +77,7 @@ public class TLMessagePipelineManager {
      */
     public void setDnpContextRx(DnpContextRx dnpContextRx) {
         this.dnpContextRx = dnpContextRx;
+        FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false, dnpContextRx);
     }
 
     public DnpContextRx getDnpContextRx() {

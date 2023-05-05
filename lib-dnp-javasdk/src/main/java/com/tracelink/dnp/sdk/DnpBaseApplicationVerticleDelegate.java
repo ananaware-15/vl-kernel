@@ -137,9 +137,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     }
                 })
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
-                .ignoreElement()
-                .andThen(Completable.defer(() -> {
-                    if (startupContext instanceof DnpContextRx) {
+                .flatMapCompletable(context -> Completable.defer(() -> {
+                    if (context instanceof DnpContextRx) {
                         return FeatureToggleClient.initialize((DnpContextRx) startupContext);
                     }
                     return Completable.complete();

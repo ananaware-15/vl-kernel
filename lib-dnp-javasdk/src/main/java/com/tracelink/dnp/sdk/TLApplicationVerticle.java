@@ -307,14 +307,10 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                                         .observeOn(Schedulers.io())
                                         .flatMap(this::registerDelegateConsumers)
                                         .ignoreElement()))))
-                .andThen(Completable.defer(this::initFeatureToggleClient))
                 .andThen(Completable.defer(this::registerDefaultEventHandlers))
                 .andThen(Completable.defer(this::logSchemasForApp));
     }
-
-    private Completable initFeatureToggleClient() {
-        return FeatureToggleClient.initialize((DnpContextRx) rxDelegate.startupContext);
-    }
+    
 
     private Completable loadSdkSchemasToCacheRepo() {
         return copySdkSchemasToTempDir(moduleContext.getAppName())

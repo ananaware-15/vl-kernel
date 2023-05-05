@@ -166,24 +166,31 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                     .execute(callback);
         }
 
+        logger.info("SJK Initializing new context 0");
+
         Value bindings = context.getBindings(JsUtils.LANG);
+        logger.info("SJK Initializing new context 1");
 
         // Remove specific features that we don't want to expose
         for (String identifier : Arrays.asList("exit", "quit", "Packages", "java", "javafx", "javax", "org", "edu")) {
             bindings.removeMember(identifier);
         }
 
+        logger.info("SJK Initializing new context 2");
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
         bindings.putMember("log", logger);
         bindings.putMember("io", IO_INSTANCE);
+        logger.info("SJK Initializing new context 3");
 
         context.enter();
         polyfillScripts.forEach(context::eval);
         context.leave();
+        logger.info("SJK Initializing new context 4");
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
+        logger.info("SJK Initializing new context 5");
     }
 
     @SuppressWarnings("unused")

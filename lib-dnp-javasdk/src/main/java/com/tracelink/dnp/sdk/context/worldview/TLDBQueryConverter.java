@@ -123,28 +123,31 @@ public class TLDBQueryConverter implements QueryBuilder {
                                                 wvClause = toWorldviewPredicate((Predicate) clause, emptyAllowedIndexes)
                                                         .get();
                                             } else {
-                                                var term = (Term) clause;
-                                                var attributeName = term.getAttributeName();
-                                                var constants = term.getConstants();
-                                                if (emptyAllowedIndexes.contains(attributeName)) {
-                                                    if (constants.length == 0) {
-                                                        constants = new Object[]{"TL_NULL_VALUE"};
-                                                    } else {
-                                                        for (int i = 0; i < constants.length; i++) {
-                                                            if (((String)constants[i]).length() == 0) {
-                                                                constants[i] = "TL_EMPTY_VALUE";
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                var modifiedTerm = Term.builder()
-                                                        .setSchemaId(term.getSchemaId())
-                                                        .setComparisonOperator(term.getComparisonOperator())
-                                                        .setFtsInfo(term.getFtsInfo())
-                                                        .setAttributeName(attributeName)
-                                                        .setConstants(constants)
-                                                        .build();
-                                                wvClause = CONVERTER.toWorldviewTerm(modifiedTerm).get();
+                                                //remove from here
+//                                                var term = (Term) clause;
+//                                                var attributeName = term.getAttributeName();
+//                                                var constants = term.getConstants();
+//                                                if (emptyAllowedIndexes.contains(attributeName)) {
+//                                                    if (constants.length == 0) {
+//                                                        constants = new Object[]{"TL_NULL_VALUE"};
+//                                                    } else {
+//                                                        for (int i = 0; i < constants.length; i++) {
+//                                                            if (((String)constants[i]).length() == 0) {
+//                                                                constants[i] = "TL_EMPTY_VALUE";
+//                                                            }
+//                                                        }
+//                                                    }
+//                                                }
+//                                                var modifiedTerm = Term.builder()
+//                                                        .setSchemaId(term.getSchemaId())
+//                                                        .setComparisonOperator(term.getComparisonOperator())
+//                                                        .setFtsInfo(term.getFtsInfo())
+//                                                        .setAttributeName(attributeName)
+//                                                        .setConstants(constants)
+//                                                        .build();
+                                                //till here and move to docker-wv-server
+                                                wvClause = CONVERTER.toWorldviewTerm((Term)clause,
+                                                        emptyAllowedIndexes).get();
                                             }
                                             return wvClause;
                                         })
@@ -171,14 +174,15 @@ public class TLDBQueryConverter implements QueryBuilder {
                 );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toWorldviewTerm(Term term) {
+    private Try<com.tracelink.wv.common.model.query.terms.Term> toWorldviewTerm(Term term,
+                                                                                List<String> emptyAllowedIndexes) {
         Try<com.tracelink.wv.common.model.query.terms.Term> wvTerm;
         switch (term.getComparisonOperator()) {
             case EQ:
-                wvTerm = toEquals(term);
+                wvTerm = toEquals(term, emptyAllowedIndexes);
                 break;
             case NE:
-                wvTerm = toNotEquals(term);
+                wvTerm = toNotEquals(term, emptyAllowedIndexes);
                 break;
             case GT:
                 wvTerm = toGreaterThan(term);
@@ -205,7 +209,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                 wvTerm = toOpenClosed(term);
                 break;
             case IN:
-                wvTerm = toIn(term);
+                wvTerm = toIn(term, emptyAllowedIndexes);
                 break;
             case WILDCARD:
                 if (StringUtils.isEmpty(term.getAttributeName())) {
@@ -247,7 +251,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         return wvTerm.peek(t -> t.setOrigSchemaId(term.getSchemaId()));
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toEquals(Term term) {
+    private Try<com.tracelink.wv.common.model.query.terms.Term> toEquals(Term term, List<String> emptyAllowedIndexes) {
         return Try.of(
                 () -> {
                     Equals wvTerm;
@@ -258,9 +262,13 @@ public class TLDBQueryConverter implements QueryBuilder {
                                 "toWorldviewTerm: Empty attributeName in query, comparisonOperator: EQ");
                     }
                     if (ArrayUtils.isEmpty(term.getConstants()) || term.getConstants()[0] == null) {
-                        throw new UnsupportedOperationException("unsupported type: term constant missing or null");
+                        if (!emptyAllowedIndexes.contains(attributeName)) {
+                            throw new UnsupportedOperationException("unsupported type: term constant missing or null");
+                        } else {
+                            wvTerm = equal(schemaId, attributeName, (String) null);
+                            return wvTerm;
+                        }
                     }
-
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
                         wvTerm = equal(schemaId, attributeName, (String) constant);
@@ -281,7 +289,8 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toNotEquals(Term term) {
+    private Try<com.tracelink.wv.common.model.query.terms.Term> toNotEquals(Term term,
+                                                                            List<String> emptyAllowedIndexes) {
         return Try.of(
                 () -> {
                     NotEquals wvTerm;
@@ -290,6 +299,14 @@ public class TLDBQueryConverter implements QueryBuilder {
                     if (StringUtils.isEmpty(attributeName)) {
                         throw new ValidationException(
                                 "toWorldviewTerm: Empty attributeName in query, comparisonOperator: NE");
+                    }
+                    if (ArrayUtils.isEmpty(term.getConstants()) || term.getConstants()[0] == null) {
+                        if (!emptyAllowedIndexes.contains(attributeName)) {
+                            throw new UnsupportedOperationException("unsupported type: term constant missing or null");
+                        } else {
+                            wvTerm = notEqual(schemaId, attributeName, (String) null);
+                            return wvTerm;
+                        }
                     }
                     Object constant = term.getConstants()[0];
                     if (constant instanceof String) {
@@ -560,7 +577,7 @@ public class TLDBQueryConverter implements QueryBuilder {
         );
     }
 
-    private Try<com.tracelink.wv.common.model.query.terms.Term> toIn(Term term) {
+    private Try<com.tracelink.wv.common.model.query.terms.Term> toIn(Term term, List<String> emptyAllowedIndexes) {
         return Try.of(
                 () -> {
                     In wvTerm;

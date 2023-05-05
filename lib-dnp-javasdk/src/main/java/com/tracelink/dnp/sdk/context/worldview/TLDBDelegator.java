@@ -1469,25 +1469,25 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private JsonObject handleNullEmptyResponse(JsonObject jsonObject) {
-       for (String key: jsonObject.fieldNames()) {
-           defaultLogger.info("Current key is:" +key);
-           Object nestedObject = jsonObject.getValue(key);
-           if ( nestedObject instanceof JsonObject) {
-               handleNullEmptyResponse((JsonObject) nestedObject);
-               if (((JsonObject) nestedObject).fieldNames().isEmpty()) {
-                   defaultLogger.info("Key {} is empty, deleting", key);
-                   jsonObject.remove(key);
-               }
-           } else {
-               String value = (String) nestedObject;
-               if (value.equals("TL_NULL_VALUE")){
-                   jsonObject.remove(key);
-               } else if ( value.equals("TL_EMPTY_VALUE")) {
-                   jsonObject.put(key, "");
-               }
-           }
 
-       }
+        for (String key: jsonObject.fieldNames()) {
+            defaultLogger.info("Current key is:" + key);
+            Object nestedObject = jsonObject.getValue(key);
+            if (nestedObject instanceof JsonObject) {
+                handleNullEmptyResponse((JsonObject) nestedObject);
+                if (((JsonObject) nestedObject).fieldNames().isEmpty()) {
+                    defaultLogger.info("Key {} is empty, deleting", key);
+                    jsonObject.remove(key);
+                }
+            } else {
+                String value = (String) nestedObject;
+                if (value.equals("TL_NULL_VALUE")) {
+                    jsonObject.remove(key);
+                } else if (value.equals("TL_EMPTY_VALUE")) {
+                    jsonObject.put(key, "");
+                }
+            }
+        }
         return jsonObject;
     }
 

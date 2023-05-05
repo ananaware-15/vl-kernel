@@ -161,5 +161,6 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
         Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
         metricRegistry.timer(METRIC_PREFIX + metric, tags).record(elapsed);
         stopwatch.reset().start();
+        System.out.println(">>> SJK recordTime " + metric + ": " + elapsed.toMillis());
     }
 }

@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -27,6 +28,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.lang.ref.WeakReference;
@@ -39,6 +41,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType.MessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
@@ -419,5 +423,39 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      */
     public static String createTimerNameForRetry(String messageProcessingId) {
         return messageProcessingId.replaceAll(":", "_");
+    }
+
+    /**
+     * Update the message stack for building a timer request.
+     *
+     * @param stack Stack to update
+     * @return Single of message stack
+     */
+    public static Single<List<MessageStackEntry>> updateStackForTimerRequest(List<MessageStackEntry> stack) {
+        return Single.fromCallable(() -> CollectionUtils.isNotEmpty(stack))
+              .flatMap(stackIsPopulated -> stackIsPopulated
+                      ? clearStackIfNeeded(stack)
+                      : Single.just(Collections.emptyList()));
+    }
+
+    /**
+     * Clear the stack, if the last entry is a FACT message.
+     *
+     * @param stack Stack to update
+     * @return Single of message stack
+     */
+    private static Single<List<MessageStackEntry>> clearStackIfNeeded(List<MessageStackEntry> stack) {
+        String messageType = stack.get(stack.size() - 1).getMessageType();
+        if (MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(messageType)) {
+            return Single.just(stack);
+        }
+
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+                .map(redisMessageType -> {
+                    if (redisMessageType.getMessageClass() == FACT) {
+                        return Collections.emptyList();
+                    }
+                    return stack;
+                });
     }
 }

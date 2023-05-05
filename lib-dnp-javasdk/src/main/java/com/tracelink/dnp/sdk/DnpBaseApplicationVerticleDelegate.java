@@ -131,9 +131,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
                 .doOnSuccess(ctx -> {
                     startupContext = ctx;
-                    if (startupContext instanceof DnpContextRx) {
-                        messagePipelineManager.setDnpContextRx((DnpContextRx) startupContext);
-                    }
+                    messagePipelineManager.setTLContext(startupContext);
                 })
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .ignoreElement()

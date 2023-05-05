@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -45,7 +46,7 @@ public class TLMessagePipelineManager {
     private final MPFConfigRetriever mpfConfigRetriever;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
-    private DnpContextRx dnpContextRx;
+    private TLContext tlContext;
     private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
@@ -71,17 +72,19 @@ public class TLMessagePipelineManager {
     }
 
     /**
-     * Set dnpContextRx and initialize FeatureToggleClient
+     * Set TLContext and initialize FeatureToggleClient
      *
-     * @param dnpContextRx DnpContextRx
+     * @param tlContext TLContext
      */
-    public void setDnpContextRx(DnpContextRx dnpContextRx) {
-        this.dnpContextRx = dnpContextRx;
-        FeatureToggleClient.check("TL_DUMMY_FLAG", false, dnpContextRx);
+    public void setTLContext(TLContext tlContext) {
+        this.tlContext = tlContext;
+        if (tlContext instanceof DnpContextRx) {
+            FeatureToggleClient.check("TL_DUMMY_FLAG", false, (DnpContextRx) tlContext);
+        }
     }
 
-    public DnpContextRx getDnpContextRx() {
-        return dnpContextRx;
+    public TLContext getTLContext() {
+        return tlContext;
     }
 
     /**

@@ -269,7 +269,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        return FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
+        return FeatureToggleClient.checkWithWait(TL_203_MPF_BATCH_PROCESSING, false,
                 pipelineManager.getDnpContextRx());
     }
 

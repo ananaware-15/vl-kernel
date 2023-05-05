@@ -5,7 +5,6 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
@@ -137,12 +136,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     }
                 })
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
-                .flatMapCompletable(context -> Completable.defer(() -> {
-                    if (context instanceof DnpContextRx) {
-                        return FeatureToggleClient.initialize((DnpContextRx) startupContext);
-                    }
-                    return Completable.complete();
-                }))
+                .ignoreElement()
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))

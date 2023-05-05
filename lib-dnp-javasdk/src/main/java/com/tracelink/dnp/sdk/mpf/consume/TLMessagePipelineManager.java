@@ -71,11 +71,6 @@ public class TLMessagePipelineManager {
         this.messageHandlerRegistry = messageHandlerRegistry;
     }
 
-    /**
-     * Set TLContext and initialize FeatureToggleClient
-     *
-     * @param tlContext TLContext
-     */
     public void setTLContext(TLContext tlContext) {
         this.tlContext = tlContext;
     }

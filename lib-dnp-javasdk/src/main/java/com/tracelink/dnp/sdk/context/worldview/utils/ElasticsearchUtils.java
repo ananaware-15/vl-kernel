@@ -78,8 +78,6 @@ public class ElasticsearchUtils {
         return esMapping;
     }
 
-    private static Map<String, Set<String>> schemaVsIndexedFieldsMap = new HashMap<>();
-
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String schemaId, String appName,
                                                                 ContextLogger contextLogger) {
         return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger)

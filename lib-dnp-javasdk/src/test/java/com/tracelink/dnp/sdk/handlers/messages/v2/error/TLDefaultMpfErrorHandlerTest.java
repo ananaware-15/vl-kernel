@@ -137,7 +137,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == retrialConfiguration.getParkBackOffInSeconds() * 2 *
                         payloadV2.getData().getCurrentRetryCount() * 1000)
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()
-                        .get(0).getPayload()).get("key").equals("value"));
+                        .get(0).getPayload()).get("key").equals("value"))
+                .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
     }
 
     @Test

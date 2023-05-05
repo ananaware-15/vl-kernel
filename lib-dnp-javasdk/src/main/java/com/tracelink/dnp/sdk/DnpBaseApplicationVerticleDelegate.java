@@ -130,6 +130,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModules))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
+                .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .flatMapCompletable(ctx -> {
                     startupContext = ctx;
                     messagePipelineManager.setTLContext(startupContext);
@@ -139,7 +140,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         return Completable.complete();
                     }
                 })
-                .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))

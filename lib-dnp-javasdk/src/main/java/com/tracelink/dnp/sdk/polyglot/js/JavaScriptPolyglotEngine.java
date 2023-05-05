@@ -150,6 +150,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
     protected void initializeContext(Context context) {
         super.initializeContext(context);
 
+        logger.info("SJK Initializing new context A : " + codecInstalled.get());
         // install the codec if needed
         if (codecInstalled.compareAndSet(false, true)) {
             // register a default codec to allow JSON messages directly from GraalJS to the JVM world

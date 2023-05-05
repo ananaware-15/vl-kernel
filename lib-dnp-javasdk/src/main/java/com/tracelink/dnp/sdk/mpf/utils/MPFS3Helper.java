@@ -226,7 +226,8 @@ public class MPFS3Helper {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
                     String publishedDate = getDateFromEpochTime(messageProcessingStartedTime);
-                    return mpfs3Client.readV2MessageFromLegacyS3(s3ObjectId, ownerId, publishedDate, dataspace, s3VersionId)
+                    return mpfs3Client.readV2MessageFromLegacyS3(s3ObjectId, ownerId, publishedDate, dataspace,
+                                    s3VersionId)
                             .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                             .map(responseBytes -> {
                                 String responseString = new String(responseBytes.asByteArray());
@@ -364,10 +365,7 @@ public class MPFS3Helper {
         Single<Message> decodedMessage;
         if (getLatestVersion) {
             decodedMessage = getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfS3Client)
-                    .onErrorResumeNext(getMPFMessageFromS3(messageStackEntry.getMessageProcessingId(),
-                            messageStackEntry.getMessageProcessingStartedTime(),
-                            messageStackEntry.getOwnerId(updatedMessageContextHeaders.getContext().getOwnerId()),
-                            messageStackEntry.getDataspace(updatedMessageContextHeaders.getDataspace())))
+                    .onErrorResumeNext(getMPFMessageFromS3(messageStackEntry, mpfS3Client))
                     .flatMap(responseBytes -> {
                         String responseString = new String(responseBytes.asByteArray());
                         String versionId = responseBytes.response().versionId();

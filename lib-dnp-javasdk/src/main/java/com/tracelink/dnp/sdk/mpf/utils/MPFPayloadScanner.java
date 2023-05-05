@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -29,6 +30,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -47,6 +50,7 @@ public class MPFPayloadScanner implements TLCache {
     public static final String CLASS_SEPARATOR = "|";
 
     private volatile Cache<String, List<String>> presignedUrlFieldCache;
+    private final Map<String, Observable<List<String>>> observableMap = new ConcurrentHashMap<>();
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
@@ -194,7 +198,16 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName,
                                                        List<String> fields) {
-        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
+        return Single.fromCallable(() -> fields == null)
+                .flatMap(isNull -> {
+                    if (isNull) {
+                        return Single.fromObservable(observableMap.computeIfAbsent(payloadSchemaName, name ->
+                                getObjectAndPopulateCache(eventClient, payloadSchemaName)
+                                        .toObservable().replay(1).autoConnect()));
+                    } else {
+                        return Single.just(fields);
+                    }
+                });
     }
 
     /**
@@ -208,7 +221,16 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName,
                                                        List<String> fields) {
-        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
+        return Single.fromCallable(() -> fields == null)
+                .flatMap(isNull -> {
+                    if (isNull) {
+                        return Single.fromObservable(observableMap.computeIfAbsent(payloadSchemaName, name ->
+                                getObjectAndPopulateCache(eventClient, payloadSchemaName)
+                                        .toObservable().replay(1).autoConnect()));
+                    } else {
+                        return Single.just(fields);
+                    }
+                });
     }
 
     /**
@@ -322,6 +344,7 @@ public class MPFPayloadScanner implements TLCache {
         traversModeledObject(attributes, "", urlPaths);
         presignedUrlFieldCache.put(payloadSchemaName, urlPaths);
         cacheSizeCounter.increment();
+        observableMap.remove(payloadSchemaName);
         return urlPaths;
     }
 

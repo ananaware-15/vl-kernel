@@ -87,10 +87,17 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
      */
     @HostAccess.Export
     public void registerCodec(Class<?> codecClass) {
-        INSTALLED_CODECS.computeIfAbsent(codecClass.getName(),
-                name -> vertx.eventBus()
-                        .unregisterCodec(name)
-                        .registerCodec(new JavaScriptObjectMessageCodec(name)));
+        logger.info("SJK registerCodec {} : {}",
+                codecClass.getName(), INSTALLED_CODECS.containsKey(codecClass.getName()));
+
+        INSTALLED_CODECS.computeIfAbsent(codecClass.getName(), name -> {
+            logger.info("SJK unregisterCodec " + name);
+            vertx.eventBus().unregisterCodec(name);
+            logger.info("SJK registerCodec " + name);
+            vertx.eventBus().registerCodec(new JavaScriptObjectMessageCodec(name));
+            logger.info("SJK registerCodec DONE " + name);
+            return vertx.eventBus();
+        });
     }
 
     /**
@@ -155,16 +162,19 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         if (codecInstalled.compareAndSet(false, true)) {
             // register a default codec to allow JSON messages directly from GraalJS to the JVM world
             final HostExportConsumer<?> callback = value -> registerCodec(value.getClass());
+            logger.info("SJK Initializing new context B");
 
             context.eval(
                     Source.newBuilder(LANG.id(), "(function (fn) { fn({}); })", "<class-lookup>")
                             .cached(false).internal(true).buildLiteral())
                     .execute(callback);
+            logger.info("SJK Initializing new context C");
 
             context.eval(
                     Source.newBuilder(LANG.id(), "(function (fn) { fn([]); })", "<class-lookup>")
                             .cached(false).internal(true).buildLiteral())
                     .execute(callback);
+            logger.info("SJK Initializing new context D");
         }
 
         logger.info("SJK Initializing new context 0");

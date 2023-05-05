@@ -274,9 +274,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (pipelineManager.getTLContext() instanceof DnpContext) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
                     (DnpContext) pipelineManager.getTLContext());
+            getLogger().debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
         } else if (pipelineManager.getTLContext() instanceof DnpContextRx) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
                     (DnpContextRx) pipelineManager.getTLContext());
+            getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
         return isBatchProcessing;
     }

@@ -60,7 +60,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
-    private final OffsetTracker offsetTracker;
+    private OffsetTracker offsetTracker;
     private volatile boolean shuttingDown = false;
     private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
@@ -103,12 +103,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.pipelineManager = pipelineManager;
         this.config = config;
         this.mpfController = mpfController;
-        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs());
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
+    }
+
+    private void initializeOffsetTracker() {
+        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
+                config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs());
     }
 
     private ContextLogger getLogger() {
@@ -263,6 +266,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable poll() {
         if (isBatchProcessing()) {
+            initializeOffsetTracker();
             return pollWithBatchProcessing();
         } else {
             return pollWithoutBatchProcessing();

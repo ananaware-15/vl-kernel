@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.26.0-integration-TL-6444-strip-off-es-payload-SNAPSHOT</version>
+            <version>4.26.0</version>
         </dependency>
 
         <dependency>

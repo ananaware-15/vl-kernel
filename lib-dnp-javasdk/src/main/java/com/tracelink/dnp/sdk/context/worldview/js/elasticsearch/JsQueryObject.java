@@ -69,6 +69,9 @@ public class JsQueryObject {
             throw new BadRequestException("Please use schemaIds. For querying a single schema,"
                     + " please use schemaIds with a single item array as the value");
         }
+        if (!json.containsKey(SCHEMAID) && !json.containsKey(SCHEMAIDS)) {
+            throw new BadRequestException("SchemaIds/SchemaId cannot be null/empty");
+        }
         if (json.containsKey(SCHEMAIDS) && (json.containsKey(QUERYSTRINGQUERY) || json.containsKey(NESTEDQUERIES))) {
             throw new BadRequestException("When using schemaIds, please use "
                     + "nestedQuery/queryStringQuery inside a queryObject.query field");

@@ -22,7 +22,6 @@ public class DnpContextJsTest extends ContextTestHelper {
     @Before
     public void before() throws Exception {
         super.beforeEach();
-        mockFeatureToggleClient();
     }
 
     @Test

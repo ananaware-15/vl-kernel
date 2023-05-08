@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.adminutils.PrefixLookup;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
@@ -13,6 +12,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -41,7 +41,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 /**
  * The PrefixLookupManager implementation class based on vertx
  */
-public class PrefixLookupManagerVertex implements PrefixLookup {
+public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     static final String REDIS_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
     static final String REDIS_HOME_REGION_ROUTING_HASH = "HOME_REGION_ROUTING";
@@ -139,8 +139,10 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      *
      * @return - PrefixLookupManager
      */
-    public Single<PrefixLookupManagerVertex> initializeRedisClient() {
-        return RedisClientHolder.getInstance(host, port, vertx)
+    public Single<PrefixLookupManager> initializeRedisClient() {
+        return initialized
+                ? Single.just(this)
+                : RedisClientHolder.getInstance(host, port, vertx)
                 .init()
                 .doOnSuccess(client -> {
                     redisClient = client;
@@ -148,11 +150,6 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
                     initialized = true;
                 })
                 .map(x -> this);
-    }
-
-    @Override
-    public Single<List<String>> searchKeyByString(String match) {
-        return Single.just(Lists.newArrayList());
     }
 
     private static String getKey(HeadersInternalRequestHeaderV2 headerV2) {
@@ -175,6 +172,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param logger   - the logger
      * @return Pair of header and prefix
      */
+    @Override
     public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveTlRegionPrefixViaRedis(
             HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
 
@@ -225,6 +223,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param awsRegion - the AWS Region
      * @return the TL Region
      */
+    @Override
     public Single<String> getTlRegionFromRedis(String awsRegion) {
         return regionUtils.getTlRegion(awsRegion);
     }
@@ -236,6 +235,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param logger   - Context logger
      * @return True if the route exists; false otherwise
      */
+    @Override
     public Single<Boolean> hasEventRoute(HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
         return resolvePrefix(headerV2, logger)
                 .map(ign -> true)
@@ -249,6 +249,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param logger   - the logger
      * @return Pair of updated header and prefix
      */
+    @Override
     public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolvePrefix(
             final HeadersInternalRequestHeaderV2 headerV2,
             ContextLogger logger) {
@@ -318,6 +319,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param logger   - the logger
      * @return Pair of header and prefix
      */
+    @Override
     public Single<Pair<HeadersInternalRequestHeaderV2, String>> resolveOlympusPrefix(
             HeadersInternalRequestHeaderV2 headerV2, ContextLogger logger) {
 
@@ -361,6 +363,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param messageClass   - MessageClass for type
      * @return the pair of prefix for message handler and owner id
      */
+    @Override
     public Single<Pair<String, String>> getMsgHandlerPrefix(String appName, String owner,
                                                             String messageService, String messageType,
                                                             MPFMessageClass messageClass) {
@@ -415,6 +418,7 @@ public class PrefixLookupManagerVertex implements PrefixLookup {
      * @param defaultErrorMessageHandlerOwner Owner id that would be used for default error message handler.
      * @return Single with a pair of prefix and owner
      */
+    @Override
     public Single<Pair<String, String>> getErrorMsgHandlerPrefix(String appName, String owner, String messageService,
                                                                  String moduleContextPrefix,
                                                                  String defaultErrorMessageHandlerOwner) {

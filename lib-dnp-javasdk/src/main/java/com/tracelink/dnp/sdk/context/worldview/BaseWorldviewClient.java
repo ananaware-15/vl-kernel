@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -236,6 +237,46 @@ public abstract class BaseWorldviewClient {
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId
                                         + " and schemaIds and subTypes: " + schemaIdsAndSubTypes, ex)));
     }
+
+    /**
+     * Get latest customizations from redis
+     *
+     * @param solutionId solutionId
+     * @param schemaId   schemaId
+     * @return Customization
+     * @throws WvClientException in case of redis client is null
+     */
+    protected Single<Optional<TLCustomizationCache.Customization>> getLatestCustomizationFromRedisS3(
+            String solutionId, String schemaId, DnpContextRx dnpContextRx)
+            throws WvClientException {
+        if (redisClient == null) {
+            return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
+        }
+        // TODO: Setting it to null when fetching customization from Redis for now, we will need to change this
+        //  when subType support for s3 is added in the future
+        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
+        return redisClient.init().flatMap(tlRedisClient ->
+                tlCustomizationCache.getCustomizationFromRedisWithSubTypeS3(solutionId, schemaIdsAndSubTypes,
+                                tlRedisClient, contextLogger, dnpContextRx)
+                        .map(customizationMap -> {
+                            if (customizationMap.size() == 0) {
+                                contextLogger.debug(
+                                        String.format("Redis did not return any customization for solutionId: %s "
+                                                + "and schemaIds and subTypes: %s", solutionId, schemaIdsAndSubTypes));
+                            } else {
+                                schemaValidator.loadSchema(customizationMap.values().stream()
+                                                .filter(customization -> !customization.isBaseSchema())
+                                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                                .collect(Collectors.toList()),
+                                        contextLogger);
+                            }
+                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, null)));
+                        })
+                        .doOnError(ex -> contextLogger.error(
+                                "Unable to fetch customization from Redis for solutionId: " + solutionId
+                                        + " and schemaIds and subTypes: " + schemaIdsAndSubTypes, ex)));
+    }
+
 
     /**
      * Get solutionId from solutionClient

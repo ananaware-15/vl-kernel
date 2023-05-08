@@ -8,13 +8,12 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.lang3.RandomUtils;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -35,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
@@ -57,8 +57,11 @@ public class HotReloadControllerImplTest {
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
+    private final AtomicInteger fileContentsChange = new AtomicInteger();
+    private final AtomicReference<String> fileContentsChangeName = new AtomicReference<>();
     private HotReloadControllerImpl controller;
     private GraalContext graalContext;
+    private String subId;
 
     @BeforeClass
     public static void beforeAll() throws IOException {
@@ -76,10 +79,14 @@ public class HotReloadControllerImplTest {
         TestUtils.setupThreading();
         onChangeCount.set(0);
         noopCount.set(0);
+        fileContentsChange.set(0);
+        fileContentsChangeName.set(null);
 
         JsEntitySet jsEntities = new JsEntitySet();
         IntStream.range(0, ENTITY_COUNT)
-                .mapToObj(i -> createEntity(String.format(FILENAME_FORMAT, i)))
+                .mapToObj(i -> String.format("path/to/file/" + FILENAME_FORMAT, i))
+                .map(relativeName -> Path.of(TARGET_DIRECTORY, relativeName))
+                .map(name -> createEntity(name.toString()))
                 .forEach(jsEntities::add);
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -104,16 +111,24 @@ public class HotReloadControllerImplTest {
                 .build()
                 .get();
         controller.enable(true);
+
+        subId = MESSENGER.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, data ->
+                Completable.fromAction(() -> {
+                    FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
+                    fileContentsChange.getAndIncrement();
+                    fileContentsChangeName.set(message.getFilename());
+                }));
     }
 
     @After
     public void afterEach() {
         controller.shutdown();
+        MESSENGER.unsubscribe(subId);
     }
 
     @Test
     public void testWriteFile() throws IOException {
-        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, 0);
         String contents = Files.readString(SCRIPT_LOCATION);
 
         // Write file
@@ -122,8 +137,12 @@ public class HotReloadControllerImplTest {
                 .assertNoErrors();
 
         // Read it back
-        String read = Files.readString(Path.of(TARGET_DIRECTORY, relativeName));
+        Path target = Path.of(TARGET_DIRECTORY, relativeName);
+        String read = Files.readString(target);
         assertThat(read, is(contents));
+
+        // Verify FILE_CONTENTS_CHANGE was sent
+        verifyOnFileChange(target, true);
     }
 
     @Test
@@ -159,18 +178,8 @@ public class HotReloadControllerImplTest {
     }
 
     @Test
-    public void testOnFileChange() {
-        int filenum = RandomUtils.nextInt(0, ENTITY_COUNT);
-        String filename = String.format(FILENAME_FORMAT, filenum);
-
-        MESSENGER.publish(VerticleTopic.FILE_CONTENTS_CHANGE, new JsonObject().put("filename", filename));
-        assertThat(onChangeCount.get(), is(ENTITY_COUNT));
-        assertThat(noopCount.get(), is(1));
-    }
-
-    @Test
     public void testWriteLibraryFile() throws IOException {
-        String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
+        String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, 0);
         String contents = Files.readString(SCRIPT_LOCATION);
 
         // Write file
@@ -179,8 +188,12 @@ public class HotReloadControllerImplTest {
                 .assertNoErrors();
 
         // Read it back
-        String read = Files.readString(Path.of(TARGET_DIRECTORY, "node_modules", LIBRARY_NAME, relativeName));
+        Path target = Path.of(TARGET_DIRECTORY, "node_modules", LIBRARY_NAME, relativeName);
+        String read = Files.readString(target);
         assertThat(read, is(contents));
+
+        // Verify FILE_CONTENTS_CHANGE was sent
+        verifyOnFileChange(target, false);
     }
 
     @Test
@@ -249,6 +262,14 @@ public class HotReloadControllerImplTest {
                 .test()
                 .assertError(BadRequestException.class)
                 .assertError(ex -> ex.getMessage().contains(HotReloadControllerImpl.DISABLED_MSG));
+    }
+
+    private void verifyOnFileChange(Path target, boolean expectNoop) {
+        assertThat(fileContentsChange.get(), is(1));
+        assertThat(fileContentsChangeName.get(), is(target.toString()));
+
+        assertThat(onChangeCount.get(), is(ENTITY_COUNT));
+        assertThat(noopCount.get(), is(expectNoop ? 1 : 0));
     }
 
     private JsEntity createEntity(String name) {

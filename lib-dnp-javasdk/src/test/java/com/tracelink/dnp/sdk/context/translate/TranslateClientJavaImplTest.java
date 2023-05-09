@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
@@ -57,7 +56,6 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
     private static final String USER_TOKEN_LOCALE_DE = "de";
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
-    private static SolutionClientImpl solutionClient;
 
 
     @Before
@@ -67,10 +65,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = new SolutionClientImpl("xyz",
-                DATASPACE, contextLogger, ignoreSolutionIdLookupException);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                EN_LANG, EN_LANG);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }
@@ -192,8 +188,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testEmptyLanguage_TranslateWithTokenLanguage() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -211,8 +207,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testEmptyLanguage_InvalidTokenLanguage_TranslateWithUSDefaultLanguage() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                "INVALID_LOCALE", "INVALID_LANGUAGE");
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, "INVALID_LOCALE", "INVALID_LANGUAGE");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -420,8 +416,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                "INVALID_LOCALE", EN_LANG);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, "INVALID_LOCALE", EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
@@ -785,8 +781,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testInvalidIETFLanguageKey() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient
-                , USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String v1 = "hello apt default";
@@ -818,8 +814,8 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
 
     @Test
     public void testInvalidIETFLanguageKeyV2() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);

@@ -32,7 +32,11 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.utils.*;
+import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -388,7 +392,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     SolutionClient solutionClient = dnpContext.solution();
                     assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(PropertiesUtils.getLocalSolutionId()));
+                    assertThat(solutionClient.id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -448,7 +452,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     SolutionClient solutionClient = dnpContext.solution();
                     assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(PropertiesUtils.getLocalSolutionId()));
+                    assertThat(solutionClient.id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

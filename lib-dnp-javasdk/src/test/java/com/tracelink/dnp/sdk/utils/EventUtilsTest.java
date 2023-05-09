@@ -12,7 +12,6 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -72,10 +71,8 @@ public class EventUtilsTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        SolutionClientImpl solutionClient = new SolutionClientImpl("xyz",
-                DATASPACE, contextLogger, ignoreSolutionIdLookupException);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                "en_US", "en-US");
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
     }

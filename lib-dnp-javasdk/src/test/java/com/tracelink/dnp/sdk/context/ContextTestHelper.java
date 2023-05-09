@@ -123,6 +123,8 @@ public class ContextTestHelper {
     protected ModuleContext moduleContext;
     protected DnpContextBuilder dnpContextBuilder;
 
+    protected static final String SOLUTION_ID = "xyz";
+
     @Mock
     protected ContextLogger contextLogger;
 

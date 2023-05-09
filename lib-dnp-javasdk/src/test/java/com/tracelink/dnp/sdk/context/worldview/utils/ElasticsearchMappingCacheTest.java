@@ -49,29 +49,6 @@ public class ElasticsearchMappingCacheTest {
     }
 
     /**
-     * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
-     */
-    @Test
-    public void testGetIndexedFieldSet_fromSchemaRepo() {
-        String schemaId = "tlqe:dnpHike";
-        String appName = "testApp";
-
-        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        Set<String> expectedIndexedFields = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName" , "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.name.local").collect(Collectors.toSet());
-
-        when(SchemasRepo.getInstance(null, contextLogger))
-                .thenReturn(schemasRepo);
-        when(schemasRepo.getESMappingsForApp(appName))
-                .thenReturn(Collections.singletonList(dnpHikeMapping));
-
-        Maybe<Set<String>> indexedFieldSetSingle = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
-
-        Mockito.verify(schemasRepo, Mockito.times(1)).getESMappingsForApp(appName);
-        assertEquals(expectedIndexedFields.size(), indexedFieldSetSingle.blockingGet().size());
-        assertEquals(expectedIndexedFields, indexedFieldSetSingle.blockingGet());
-    }
-
-    /**
      * Test that the indexed field set is empty if the Elasticsearch mapping is not found in the SchemasRepo.
      */
     @Test
@@ -92,7 +69,7 @@ public class ElasticsearchMappingCacheTest {
     }
 
     /**
-     * Test retrieving an indexed field set from cache on 2nd call
+     * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
     @Test
     public void testGetIndexedFieldSet_fromLocalCache() {
@@ -100,16 +77,15 @@ public class ElasticsearchMappingCacheTest {
         String appName = "testApp";
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        Set<String> expectedIndexedFields = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName" , "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.name.local").collect(Collectors.toSet());
+        Set<String> expectedIndexedFields = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName" , "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local").collect(Collectors.toSet());
 
         when(SchemasRepo.getInstance(null, contextLogger))
                 .thenReturn(schemasRepo);
         when(schemasRepo.getESMappingsForApp(appName))
                 .thenReturn(Collections.singletonList(dnpHikeMapping));
 
-        Maybe<Set<String>> indexedFieldSetSingle1 = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
-
         // 1st call - This call will parse and load schema into cache and then return it.
+        Maybe<Set<String>> indexedFieldSetSingle1 = ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
         Mockito.verify(schemasRepo, Mockito.times(1)).getESMappingsForApp(appName);
         assertEquals(expectedIndexedFields.size(), indexedFieldSetSingle1.blockingGet().size());
         assertEquals(expectedIndexedFields, indexedFieldSetSingle1.blockingGet());

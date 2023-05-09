@@ -963,6 +963,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
         // Version V1 is to maintain the backward compatibility
         // Skip the strip off logic
+        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
+
         if (apiVersion == ESApiVersionEnum.V1) {
             return Single.just(payload);
         }
@@ -999,7 +1001,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
                 if (absoluteField.contains(".") && !indexedFields.contains(absoluteField)) {
-                    fieldIterator.remove();
+                    jsonObject.putNull(field);
                 }
             }
         }

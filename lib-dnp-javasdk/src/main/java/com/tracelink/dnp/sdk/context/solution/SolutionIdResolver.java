@@ -230,8 +230,8 @@ public class SolutionIdResolver {
             // The apps solution is corrupted. This error is fatal for an app.
             return Maybe.error(new SolutionIdLookupException(
                     appName + " with owner id " + ownerId + " solution id corrupted: " + solutionId));
-        } else if (StringUtils.isEmpty(solutionId)
-                || solutionId.equals(NO_SOLUTION_FOUND)) { // If the solution id is NO_SOLUTION_FOUND or empty
+        } else if (solutionId.equals(NO_SOLUTION_FOUND)
+                || solutionId.isEmpty()) { // If the solution id is NO_SOLUTION_FOUND or empty
             // return an empty string this was put into redis on purpose from NOS and is a valid use case
             return Maybe.just(EMPTY);
         } else {

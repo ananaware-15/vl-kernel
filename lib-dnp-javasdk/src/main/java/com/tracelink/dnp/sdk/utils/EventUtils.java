@@ -8,6 +8,8 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
@@ -21,6 +23,8 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -474,8 +478,8 @@ public class EventUtils {
             return Maybe.just(new SolutionClientImpl(solutionId, dataspace,
                     logger, ignoreSolutionIdLookupException));
         } else {
-            SolutionIdResolver solutionIdResolver = new SolutionIdResolver(logger, ignoreSolutionIdLookupException);
-            return solutionIdResolver.getSolutionId(appName, ownerId, processNetworkId, dataspace)
+            return SolutionIdResolver.getSolutionId(appName, ownerId, processNetworkId,
+                    dataspace, logger, ignoreSolutionIdLookupException)
                     .onErrorResumeNext(ex ->
                             Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
                     .map(solutionId -> new SolutionClientImpl(solutionId, dataspace,

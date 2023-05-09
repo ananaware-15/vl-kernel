@@ -24,13 +24,6 @@ import static org.apache.commons.lang3.StringUtils.EMPTY;
 
 
 public class SolutionIdResolver {
-    ContextLogger logger;
-    boolean ignoreSolutionIdLookupException;
-
-    public SolutionIdResolver(ContextLogger logger, boolean ignoreSolutionIdLookupExceptionception) {
-        this.logger = logger;
-        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupExceptionception;
-    }
 
     /**
      * Get the solution id by appName and owner or by processNetwork id
@@ -39,24 +32,34 @@ public class SolutionIdResolver {
      * @param ownerId                           - Owner ID
      * @param processNetworkId                  - Process Network ID
      * @param dataspace                         - Dataspace
+     * @param logger                            - Context logger
+     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
      * @return The solution id
      */
-    public Single<String> getSolutionId(String appName,
+    public static Single<String> getSolutionId(String appName,
                                                String ownerId,
                                                String processNetworkId,
-                                               String dataspace) {
-        return getSolutionId(appName, ownerId, processNetworkId, EMPTY, dataspace);
+                                               String dataspace,
+                                               ContextLogger logger,
+                                               Boolean ignoreSolutionIdLookupException) {
+        return getSolutionId(appName, ownerId, processNetworkId, EMPTY, dataspace,
+                logger, ignoreSolutionIdLookupException);
     }
 
     /**
      * Get the solution id by service id
      * @param serviceId                         - Service Id
      * @param dataspace                         - Dataspace
+     * @param logger                            - Context Logger
+     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
      * @return The solution id
      */
-    public Single<String> getSolutionId(String serviceId,
-                                               String dataspace) {
-        return getSolutionId(EMPTY, EMPTY, EMPTY, serviceId, dataspace);
+    public static Single<String> getSolutionId(String serviceId,
+                                               String dataspace,
+                                               ContextLogger logger,
+                                               Boolean ignoreSolutionIdLookupException) {
+        return getSolutionId(EMPTY, EMPTY, EMPTY, serviceId, dataspace,
+                logger, ignoreSolutionIdLookupException);
     }
 
 
@@ -70,36 +73,43 @@ public class SolutionIdResolver {
      * @param processNetworkId                  - Process Network ID
      * @param serviceId                         - Service ID
      * @param dataspace                         - Dataspace
+     * @param logger                            - Context logger
+     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
      * @return The solution id
      */
-    public Single<String> getSolutionId(String appName,
-                                        String ownerId,
-                                        String processNetworkId,
-                                        String serviceId,
-                                        String dataspace) {
+    public static Single<String> getSolutionId(String appName,
+                                               String ownerId,
+                                               String processNetworkId,
+                                               String serviceId,
+                                               String dataspace,
+                                               ContextLogger logger,
+                                               Boolean ignoreSolutionIdLookupException) {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            return getSolutionIdInternal(dataspace, serviceId,
-                            processNetworkId, appName, ownerId).toSingle();
+            return getSolutionIdInternal(logger, dataspace, serviceId,
+                            processNetworkId, appName, ownerId, ignoreSolutionIdLookupException).toSingle();
         }
     }
 
-    private Maybe<String> getSolutionIdInternal(String dataspace,
-                                                String serviceId,
-                                                String processNetworkId,
-                                                String appName,
-                                                String ownerId) {
+    private static Maybe<String> getSolutionIdInternal(ContextLogger logger,
+                                                       String dataspace,
+                                                       String serviceId,
+                                                       String processNetworkId,
+                                                       String appName,
+                                                       String ownerId,
+                                                       Boolean ignoreSolutionIdLookupException) {
         logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
         if (ignoreSolutionIdLookupException) {
             return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
                     .onErrorResumeNext(ex -> handleRedisError(ex, logger, ignoreSolutionIdLookupException))
                     .toMaybe()
                     .flatMap(solutionId ->
-                            validateSolutionId(appName, ownerId, solutionId));
+                            validateSolutionId(logger, appName, ownerId,
+                                    solutionId, ignoreSolutionIdLookupException));
         } else {
             // Create SolutionIdUtils instance
-            return getTLRedisClient().flatMapMaybe(tlRedisClient -> {
+            return getTLRedisClient(logger).flatMapMaybe(tlRedisClient -> {
                 SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
                 // check to see if a population was in progress
                 return solutionIdUtils.getPopulationStatus(logger, dataspace)
@@ -117,7 +127,8 @@ public class SolutionIdResolver {
                                                 ignoreSolutionIdLookupException))
                                         .toMaybe()
                                         .flatMap(solutionId ->
-                                                validateSolutionId(appName, ownerId, solutionId)));
+                                                validateSolutionId(logger, appName, ownerId,
+                                                        solutionId, ignoreSolutionIdLookupException)));
             });
         }
     }
@@ -132,14 +143,14 @@ public class SolutionIdResolver {
      * @param ownerId           - Owner Id
      * @return the solution id
      */
-    public Single<String> getSolutionIdFromRedis(ContextLogger logger,
+    public static Single<String> getSolutionIdFromRedis(ContextLogger logger,
                                                         String dataspace,
                                                         String serviceId,
                                                         String processNetworkId,
                                                         String appName,
                                                         String ownerId) {
         // Create redis client instance
-        return getTLRedisClient().flatMap(tlRedisClient -> {
+        return getTLRedisClient(logger).flatMap(tlRedisClient -> {
             logger.debug("Getting solution id from redis with serviceId: " + serviceId
                     + ", appName+Owner: " + appName + ownerId
                     + ", processNetworkId: " + processNetworkId
@@ -180,7 +191,7 @@ public class SolutionIdResolver {
      * @return Rewrite this
      *
      */
-    private Single<String> handleRedisError(Throwable err,
+    private static Single<String> handleRedisError(Throwable err,
                                                    ContextLogger logger,
                                                    Boolean ignoreSolutionIdLookupException) {
         logger.debug("Received Error From Redis");
@@ -197,7 +208,7 @@ public class SolutionIdResolver {
         }
     }
 
-    private Single<String> handleGetPopulationStatusResponse(String response, ContextLogger logger) {
+    private static Single<String> handleGetPopulationStatusResponse(String response, ContextLogger logger) {
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
             logger.error("Solution Id Population in progress");
@@ -210,13 +221,20 @@ public class SolutionIdResolver {
 
     /**
      * Validates the String that we got back from Redis. This is successful redis response.
-     * But solution id value may be corrupted or empty.
+     * But solution id value may be corrupted or empty. In the case that it is empty, this
+     * function WILL call NOS getSolutionId (Via Rx Call) IF the feature flag is set to true.
+     * @param logger                            - ContextLogger
      * @param appName                           - App Name
      * @param ownerId                           - Owner ID
      * @param solutionId                        - Solution ID
+     * @param ignoreSolutionIdLookupException   - ignoreSolutionIdLookupException
      * @return Maybe of type String, can be equal to solutionId, empty, or a SolutionIdLookupException
      */
-    private Maybe<String> validateSolutionId(String appName, String ownerId, String solutionId) {
+    private static Maybe<String> validateSolutionId(ContextLogger logger,
+                                                    String appName,
+                                                    String ownerId,
+                                                    String solutionId,
+                                                    Boolean ignoreSolutionIdLookupException) {
         List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
         // If the solution id is corrupted
         if (corruptionSolutionIds.contains(solutionId)) {
@@ -239,7 +257,7 @@ public class SolutionIdResolver {
         }
     }
 
-    private Single<TLRedisClient> getTLRedisClient() {
+    private static Single<TLRedisClient> getTLRedisClient(ContextLogger logger) {
         return TLRedisClientRegistry.getProvider().getClient(new TLRedisClientConfig().withLogger(logger))
                 .doOnError(error -> logger.error("Unable to get Redis client: ", error));
     }

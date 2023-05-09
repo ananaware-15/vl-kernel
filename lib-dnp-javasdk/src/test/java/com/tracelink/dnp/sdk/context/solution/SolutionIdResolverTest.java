@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.solution;
 
+import com.google.common.cache.CacheStats;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
@@ -31,12 +32,14 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.ArrayList;
 
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.BASE_SOLUTION_CORRUPTED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.CUSTOMER_SOLUTION_CORRUPTED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.NO_SOLUTION_FOUND;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.COMPLETED;
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
+import static com.tracelink.dnp.sdk.context.solution.SolutionIdResolver.getSolutionId;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,6 +62,7 @@ public class SolutionIdResolverTest {
     private static final String OWNER_ID = "prometheus";
     private static final String PROCESS_NETWORK_ID = "12345";
     private static final String DATASPACE = "default";
+    private CacheStats before;
 
     private static final ContextLogger mockedContextLogger = UnitTestUtils.createUnitTestLogger(SolutionIdResolverTest.class);
 
@@ -68,7 +72,6 @@ public class SolutionIdResolverTest {
     private Headers headers;
     private EventHeaders eventHeaders;
     private SolutionIdUtils solutionIdUtils;
-    private SolutionIdResolver solutionIdResolver;
 
 
     @BeforeClass
@@ -91,7 +94,6 @@ public class SolutionIdResolverTest {
         configurationClient = mock(ConfigurationClientImpl.class);
 
         when(dnpContext.configuration()).thenReturn(configurationClient);
-        solutionIdResolver = new SolutionIdResolver(mockedContextLogger, false);
 
 
         // Mock Redis Client
@@ -129,7 +131,8 @@ public class SolutionIdResolverTest {
     public void nonKeyNotFoundErrorFromRedisNonRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE
+                , mockedContextLogger, false)
                 .test()
                 .assertError(InternalServerErrorException.class);
     }
@@ -138,8 +141,7 @@ public class SolutionIdResolverTest {
     public void nonKeyNotFoundErrorFromRedisNonRxIgnoreTrue() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        solutionIdResolver = new SolutionIdResolver(mockedContextLogger, true);
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedContextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -148,7 +150,7 @@ public class SolutionIdResolverTest {
     public void nonKeyNotFoundErrorFromRedisRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(InternalServerErrorException.class);
     }
@@ -164,7 +166,7 @@ public class SolutionIdResolverTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingServiceIdNonRx() {
-        solutionIdResolver.getSolutionId(SERVICE_ID, DATASPACE)
+        getSolutionId(SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .doOnSuccess(id ->  // retrieved item not yet in cache
                         assertThat(id, is(SOLUTION_ID_BY_SERVICE)))
                 .test()
@@ -173,7 +175,7 @@ public class SolutionIdResolverTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingServiceIdRx() {
-        solutionIdResolver.getSolutionId(SERVICE_ID, DATASPACE)
+        getSolutionId(SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .doOnSuccess(id ->  // retrieved item not yet in cache
                         assertThat(id, is(SOLUTION_ID_BY_SERVICE))
                 )
@@ -183,7 +185,7 @@ public class SolutionIdResolverTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingProcessNetworkIdNonRx() {
-        solutionIdResolver.getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE)
+        getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE, mockedContextLogger, false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
                 })
@@ -194,7 +196,7 @@ public class SolutionIdResolverTest {
     @Test
 
     public void redisFoundValidSolutionIdUsingProcessNetworkIdRx() {
-        solutionIdResolver.getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE)
+        getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE, mockedContextLogger, false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
                 })
@@ -204,7 +206,7 @@ public class SolutionIdResolverTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingAppNameOwnerIdNonRx() {
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                 })
@@ -214,7 +216,7 @@ public class SolutionIdResolverTest {
 
     @Test
     public void redisFoundValidSolutionIdUsingAppNameOwnerIdRx() {
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                 })
@@ -227,7 +229,7 @@ public class SolutionIdResolverTest {
 
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, "", "", DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, "", "", DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -236,8 +238,7 @@ public class SolutionIdResolverTest {
     public void redisFoundBaseSolutionCorruptedNonRxIgnore() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
-        solutionIdResolver = new SolutionIdResolver(mockedContextLogger, true);
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -246,7 +247,7 @@ public class SolutionIdResolverTest {
     public void redisFoundBaseSolutionCorruptedRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -255,8 +256,7 @@ public class SolutionIdResolverTest {
     public void redisFoundBaseSolutionCorruptedRxIgnore() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(BASE_SOLUTION_CORRUPTED));
-        solutionIdResolver = new SolutionIdResolver(mockedContextLogger, true);
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -265,7 +265,7 @@ public class SolutionIdResolverTest {
     public void redisFoundCustomerSolutionCorruptedNonRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -274,8 +274,7 @@ public class SolutionIdResolverTest {
     public void redisFoundCustomerSolutionCorruptedNonRxIgnore() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
-        solutionIdResolver = new SolutionIdResolver(mockedContextLogger, true);
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -284,7 +283,7 @@ public class SolutionIdResolverTest {
     public void redisFoundCustomerSolutionCorruptedRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -293,8 +292,7 @@ public class SolutionIdResolverTest {
     public void redisFoundCustomerSolutionCorruptedRxIgnore() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(CUSTOMER_SOLUTION_CORRUPTED));
-        solutionIdResolver = new SolutionIdResolver(mockedContextLogger, true);
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -303,7 +301,7 @@ public class SolutionIdResolverTest {
     public void redisFoundNoSolutionFoundNonRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(NO_SOLUTION_FOUND));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertNoErrors();
     }
@@ -312,7 +310,7 @@ public class SolutionIdResolverTest {
     public void redisFoundNoSolutionFoundRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.just(NO_SOLUTION_FOUND));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertNoErrors();
     }
@@ -323,7 +321,7 @@ public class SolutionIdResolverTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(IN_PROGRESS.value()));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }
@@ -334,7 +332,7 @@ public class SolutionIdResolverTest {
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(IN_PROGRESS.value()));
-        solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
+        getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE, mockedContextLogger, false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
     }

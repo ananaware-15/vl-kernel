@@ -51,6 +51,8 @@ public class TranslateClientImpl implements TranslateClient {
     private final String solutionId;
     private final String dataspace;
     private boolean ignoreSolutionIdLookupException;
+    private EventClientRx eventClientRx;
+    private EventClient eventClient;
     private final String locale;
     private final String language;
 
@@ -60,12 +62,14 @@ public class TranslateClientImpl implements TranslateClient {
      * @param solutionId                        solutionId
      * @param dataspace                         dataspace
      * @param ignoreSolutionIdLookupException   ignoreSolutionIdLookupException
+     * @param events                            rxEventClient
      * @param locale                            locale decoded from the auth token
      * @param language                          language decoded from the auth token
      */
     public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
                                String dataspace, boolean ignoreSolutionIdLookupException,
-                               String locale, String language) {
+                               EventClientRx events, String locale,
+                               String language) {
         this.dataspace = dataspace;
         this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
         this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
@@ -73,6 +77,7 @@ public class TranslateClientImpl implements TranslateClient {
         this.redisClient = dnpContextBuilder.getRedisClient();
         this.solutionId = solutionId;
         this.logger = dnpContextBuilder.getLogger();
+        this.eventClientRx = events;
     }
 
     /**
@@ -82,6 +87,7 @@ public class TranslateClientImpl implements TranslateClient {
      * @param dataspace                         dataspace
      * @param ignoreSolutionIdLookupException   ignoreSolutionIdLookupException
      * @param contextLogger                     logger
+     * @param events                            rxEventClient
      * @param locale                            locale decoded from the auth token
      * @param language                          language decoded from the auth token
      */
@@ -89,6 +95,7 @@ public class TranslateClientImpl implements TranslateClient {
                                String solutionId,
                                String dataspace,
                                boolean ignoreSolutionIdLookupException, ContextLogger contextLogger,
+                               EventClientRx events,
                                String locale, String language) {
         this.dataspace = dataspace;
         this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
@@ -97,6 +104,59 @@ public class TranslateClientImpl implements TranslateClient {
         this.redisClient = redisClient;
         this.solutionId = solutionId;
         this.logger = contextLogger;
+        this.eventClientRx = events;
+    }
+
+    /**
+     * TranslateClientImpl
+     *  @param redisClient                      redisClient
+     * @param solutionId                        solutionId
+     * @param dataspace                         dataspace
+     * @param ignoreSolutionIdLookupException   ignoreSolutionIdLookupException
+     * @param contextLogger                     logger
+     * @param events                            nonRxEventClient
+     * @param locale                            locale decoded from the auth token
+     * @param language                          language decoded from the auth token
+     */
+    public TranslateClientImpl(RedisClient redisClient,
+                               String solutionId, String dataspace,
+                               boolean ignoreSolutionIdLookupException,
+                               ContextLogger contextLogger,
+                               EventClient events,
+                               String locale, String language) {
+        this.dataspace = dataspace;
+        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
+        this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
+        this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
+        this.redisClient = redisClient;
+        this.solutionId = solutionId;
+        this.logger = contextLogger;
+        this.eventClient = events;
+    }
+
+    /**
+     * TranslateClientImpl
+     * @param dnpContextBuilder dnpContextBuilder
+     * @param solutionId    solutionClient
+     * @param ignoreSolutionIdLookupException ignoreSolutionIdLookupException
+     * @param dataspace     dataspace
+     * @param events nonRxEventClient
+     * @param locale locale decoded from the auth token
+     * @param language language decoded from the auth token
+     */
+    public TranslateClientImpl(DnpContextBuilder dnpContextBuilder, String solutionId,
+                               String dataspace,
+                               boolean ignoreSolutionIdLookupException,
+                               EventClient events,
+                               String locale, String language) {
+        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
+        this.dataspace = dataspace;
+        this.locale = StringUtils.defaultIfBlank(locale, DEFAULT_LOCALE);
+        this.language = StringUtils.defaultIfBlank(language, DEFAULT_LANG);
+        this.redisClient = dnpContextBuilder.getRedisClient();
+        this.solutionId = solutionId;
+        this.logger = dnpContextBuilder.getLogger();
+        eventClient = events;
     }
 
     private static Map<String, String> filterResponse(Map<String, String> redisMap) {
@@ -266,8 +326,12 @@ public class TranslateClientImpl implements TranslateClient {
                 .distinct()
                 .collect(Collectors.toList());
 
-        Map<String, String> rootSolutionId = appNames.stream().filter(StringUtils::isNotEmpty)
-                .map(this::getRootSolutions)
+        Map<String, String> rootSolutionId = Objects.isNull(eventClient)
+                ? appNames.stream().filter(StringUtils::isNotEmpty)
+                .map(this::getRootSolutionsRx)
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight))
+                : appNames.stream().filter(StringUtils::isNotEmpty)
+                .map(this::getRootSolutionsNonRx)
                 .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
         //  With TLNK-48776, TLNK-58895:validate language/locale string
         //  --- if null OR empty, use user token's language/locale
@@ -314,10 +378,18 @@ public class TranslateClientImpl implements TranslateClient {
         return isValidIETF(code) ? code : DEFAULT_LANG;
     }
 
-    private Pair<String, String> getRootSolutions(String applicationName) {
-        SolutionIdResolver solutionIdResolver = new SolutionIdResolver(logger, ignoreSolutionIdLookupException);
-        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(solutionIdResolver.getSolutionId(applicationName,
-                        GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID, dataspace))
+    private Pair<String, String> getRootSolutionsNonRx(String appName) {
+        return Pair.of(appName, ScheduledRxUtils.tryFromSingle(
+                SolutionIdResolver.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                        GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
+                        logger, ignoreSolutionIdLookupException))
+                .orElse("rootDefault"));
+    }
+
+    private Pair<String, String> getRootSolutionsRx(String applicationName) {
+        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(SolutionIdResolver.getSolutionId(applicationName,
+                        GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
+                        logger, ignoreSolutionIdLookupException))
                 .onFailure(error -> logger.error("No Root solution found using default value", error))
                 .orElse("rootDefault"));
     }

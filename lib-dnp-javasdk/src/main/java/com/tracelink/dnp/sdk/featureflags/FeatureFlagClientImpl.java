@@ -4,16 +4,20 @@ import com.launchdarkly.sdk.LDUser;
 import com.launchdarkly.sdk.server.Components;
 import com.launchdarkly.sdk.server.LDClient;
 import com.launchdarkly.sdk.server.LDConfig;
-import com.launchdarkly.sdk.server.integrations.DynamoDb;
+import com.launchdarkly.sdk.server.integrations.Redis;
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureFlagClient;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.redisclient.utils.RedisEnvironment;
 import org.graalvm.polyglot.HostAccess;
+
+import java.net.URI;
 
 import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.CLIENT_PREFIX;
 import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.DELIMITER;
-import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.TABLE_NAME_SUFFIX;
+import static com.tracelink.dnp.sdk.featureflags.FeatureFlagClientProviderImpl.REDIS_PREFIX;
 
 public class FeatureFlagClientImpl implements FeatureFlagClient {
 
@@ -47,23 +51,20 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
     /**
      * Constructor for FeatureFlagClientImpl
      *
-     * @param sdkKey    launchDarkly sdk key
+     * @param sdkKey launchDarkly sdk key
      * @param clientKey relay proxy client key
      */
     @HostAccess.Export
     public FeatureFlagClientImpl(String sdkKey, String clientKey) {
-        String namespacePrefix = CLIENT_PREFIX + clientKey;
-        // relay proxy is using dynamoDB for accessing cached feature flags
-        // every environment will have its own table, example table name - devkubvir-devtest03-ld-relay
-        String tableName =  FeatureFlagUtils.getEnvironmentCluster() + DELIMITER
-                + FeatureFlagUtils.getEnvironmentNamespace() + DELIMITER + TABLE_NAME_SUFFIX;
-
+        String prefix = CLIENT_PREFIX + clientKey;
+        // relay Proxy is using Redis for cache/store
+        String redisUri = REDIS_PREFIX + RedisEnvironment.getRedisAddr() + DELIMITER + RedisEnvironment.getRedisPort();
         LDConfig config = new LDConfig.Builder()
                 .dataSource(Components.externalUpdatesOnly())
-                .dataStore(Components.persistentDataStore(DynamoDb.dataStore(tableName)
-                        .prefix(namespacePrefix)))
+                .dataStore(Components.persistentDataStore(Redis.dataStore()
+                        .uri(URI.create(redisUri))
+                        .prefix(prefix)))
                 .build();
-
         this.ldClient = new LDClient(sdkKey, config);
     }
 

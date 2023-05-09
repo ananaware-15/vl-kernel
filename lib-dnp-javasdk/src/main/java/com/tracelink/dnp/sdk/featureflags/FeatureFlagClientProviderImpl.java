@@ -13,8 +13,8 @@ public class FeatureFlagClientProviderImpl implements FeatureFlagClientProvider 
     public static final String LD_KEY = "sdk_key";
     public static final String CLIENT_KEY = "client_key";
     public static final String CLIENT_PREFIX = "ld-flags-";
-    public static final String TABLE_NAME_SUFFIX = "ld-relay";
-    public static final String DELIMITER = "-";
+    public static final String REDIS_PREFIX = "redis://";
+    public static final String DELIMITER = ":";
 
     @Override
     @HostAccess.Export

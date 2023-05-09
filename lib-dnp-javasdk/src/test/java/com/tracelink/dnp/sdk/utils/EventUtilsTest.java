@@ -511,7 +511,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionDisableSolutionIdLookup() {
         dnpContextBuilder.getModuleContext().getConfigMap().put(DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
         dnpContextBuilder.getModuleContext().getConfigMap().put(SOLUTION_ID_KEY, "xyz");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .map(solutionClient -> {
                     assertEquals(solutionClient.id(), "xyz");
                     return solutionClient;

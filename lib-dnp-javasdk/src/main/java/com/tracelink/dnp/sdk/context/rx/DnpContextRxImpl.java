@@ -34,7 +34,7 @@ import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
@@ -228,6 +228,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     return this;
                 })
                 .flatMapMaybe(ctx -> {
+                    SolutionIdCache.setStartupContextRx(this);
                     return createSolutionClient(builder, metricRegistry, logger);
                 })
                 .map(solutionClient -> {
@@ -317,7 +318,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                            ContextLogger logger) {
         Timer solutionClientInitTimer = metricRegistry.timer(this.getClass(), "solutionClientInit");
         var sample = Timer.start();
-        return EventUtils.createSolutionClient(builder, logger)
+        return EventUtils.createSolutionClient(builder, logger, true)
                 .doOnEvent((ign, ex) -> sample.stop(solutionClientInitTimer));
     }
 

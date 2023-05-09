@@ -26,7 +26,7 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.secret.SecretClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
@@ -156,7 +156,8 @@ public class DnpContextImpl implements DnpContext {
                     return this;
                 })
                 .flatMapMaybe(dnpContext -> {
-                    return EventUtils.createSolutionClient(builder, logger);
+                    SolutionIdCache.setStartupContext(this);
+                    return EventUtils.createSolutionClient(builder, logger, false);
                 })
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;

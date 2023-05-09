@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -379,14 +379,15 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {
-        return Pair.of(appName, ScheduledRxUtils.tryFromSingle(SolutionIdResolver.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
-                GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
-                logger, ignoreSolutionIdLookupException)).orElse("rootDefault"));
+        return Pair.of(appName, SolutionIdCache.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                GlobalConstants.PROMETHEUS_OWNER_ID, dataspace, eventClient,
+                logger, ignoreSolutionIdLookupException).orElse("rootDefault"));
     }
 
     private Pair<String, String> getRootSolutionsRx(String applicationName) {
-        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(SolutionIdResolver.getSolutionId(applicationName,
+        return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
                         GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
+                        eventClientRx,
                         logger, ignoreSolutionIdLookupException))
                 .onFailure(error -> logger.error("No Root solution found using default value", error))
                 .orElse("rootDefault"));

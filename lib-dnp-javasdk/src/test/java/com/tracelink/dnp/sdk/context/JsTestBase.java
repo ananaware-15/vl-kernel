@@ -148,6 +148,7 @@ public class JsTestBase extends ContextTestHelper {
 
         HeadersInternalRequestHeaderV2 header = createRequestHeader();
 
+        mockFeatureToggleClient();
 
         dnpContextBuilder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)

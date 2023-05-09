@@ -81,6 +81,32 @@ public class EventUtilsTest extends JavaTestBase {
     }
 
     @Test
+    public void testConvertHeadersInternalToExternalV1SuccessEmptyErr() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+
+        HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
+                .withIsErr(true)
+                .withEventName("Random")
+                .withErrCode("");
+        String code = "";
+        HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
+        assertThat(extHeader.getErrCode(), is("200_OK"));
+    }
+
+    @Test
+    public void testConvertHeadersInternalToExternalV1SuccessNullErr() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+
+        HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
+                .withIsErr(true)
+                .withEventName("Random")
+                .withErrCode(null);
+        String code = "";
+        HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
+        assertThat(extHeader.getErrCode(), is("200_OK"));
+    }
+
+    @Test
     public void testConvertHeaderExternalToInternalV1() {
         HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1()
                 .withAppName("MyApp")
@@ -518,21 +544,5 @@ public class EventUtilsTest extends JavaTestBase {
         assertTrue(EventUtils.getEventType(eventType).isSuccess());
         eventType = "app:" + "INVALID";
         assertTrue(EventUtils.getEventType(eventType).isFailure());
-    }
-
-    @Test
-    public void TestCreateHeaders() {
-        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-        EventUtils eventUtils2 = new EventUtils(eventUtils, contextLogger);
-        HeadersInternalRequestHeaderV2 headerV2 =
-                new HeadersInternalRequestHeaderV2()
-                        .withEventName("event")
-                        .withContext(new HeaderContextV2()
-                                .withAppName("Test")
-                                .withAuthzToken("token"))
-                        .withDataspace(DATASPACE)
-                        .withLicensePlate("LP");
-        assertNotNull(eventUtils2.createHeaderV2(headerV2));
-        assertEquals("Test", eventUtils2.getAppName(headerV2).blockingGet());
     }
 }

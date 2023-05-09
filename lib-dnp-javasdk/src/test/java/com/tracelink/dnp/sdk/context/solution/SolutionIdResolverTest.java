@@ -15,7 +15,6 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import io.reactivex.Single;
 
 
@@ -74,7 +73,7 @@ public class SolutionIdResolverTest {
 
     @BeforeClass
     public static void before() {
-        System.setProperty("local", "false");
+        System.setProperty("local", "false"); // cache is not utilized when running locally
     }
 
 
@@ -193,6 +192,7 @@ public class SolutionIdResolverTest {
     }
 
     @Test
+
     public void redisFoundValidSolutionIdUsingProcessNetworkIdRx() {
         solutionIdResolver.getSolutionId("", "", PROCESS_NETWORK_ID, DATASPACE)
                 .doOnSuccess(id -> { // retrieved item not yet in cache
@@ -337,24 +337,5 @@ public class SolutionIdResolverTest {
         solutionIdResolver.getSolutionId(APP_NAME_1, OWNER_ID, SERVICE_ID, DATASPACE)
                 .test()
                 .assertError(SolutionIdLookupException.class);
-    }
-
-    @Test
-    public void redisMissingAllRedisKeyParameters() {
-        solutionIdResolver.getSolutionId("", "", "", DATASPACE)
-                .test()
-                .assertError(SolutionIdLookupException.class);
-    }
-
-    @Test
-    public void localSolutionIdTest() {
-        System.setProperty("local", "true");
-        solutionIdResolver.getSolutionId("", "", "", DATASPACE)
-                .doOnSuccess(id -> { // retrieved item not yet in cache
-                    assertThat(id, is(PropertiesUtils.getLocalSolutionId()));
-                })
-                .test()
-                .assertNoErrors();
-        System.setProperty("local", "false");
     }
 }

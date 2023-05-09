@@ -149,7 +149,8 @@ public class SolutionIdResolver {
             if (StringUtils.isNotEmpty(processNetworkId)) {
                 // Look in redis for the solution id using the processNetwork id
                 return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
-            } else if (StringUtils.isNotEmpty(serviceId)) {
+            }
+            else if (StringUtils.isNotEmpty(serviceId)) {
                 // Look in redis for the solution id using the serviceId
                 return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
             } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {

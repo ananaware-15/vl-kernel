@@ -106,7 +106,7 @@ public class ElasticsearchMappingCache {
             }
             return Pair.of(schemaName, storedFields);
         } catch (JsonProcessingException e) {
-            throw new RuntimeException(e);
+            throw new RuntimeException("Error while parsing the ES Mapping",e);
         }
     }
 

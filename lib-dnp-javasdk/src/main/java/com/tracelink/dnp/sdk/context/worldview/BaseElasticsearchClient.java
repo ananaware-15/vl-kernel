@@ -952,8 +952,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     /**
-     * Validates a JSON payload against an Elasticsearch (ES) mapping. The validation strips off any fields from
-     * the payload whose index and store set as false.
+     * Validates a JSON payload against an Elasticsearch (ES) mapping.
      *
      * @param payload    the JSON payload to be validated.
      * @param apiVersion the ES API version.
@@ -980,7 +979,15 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .map(JsonObject::toString);
     }
 
-    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> indexedFields,
+    /**
+     * To strips off the fields from the payload whose store property in ES Mapping set as false.
+     *
+     * @param jsonObject   The JSON object to be validated
+     * @param storedFields The set of stored fields
+     * @param parentField  The name of the parent field, if any.
+     * @return The validated JSON object with false attributes removed.
+     */
+    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
                                                                  String parentField) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         while (fieldIterator.hasNext()) {
@@ -988,19 +995,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
-                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), indexedFields, absoluteField);
+                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields, absoluteField);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
-                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), indexedFields, absoluteField);
+                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields, absoluteField);
                     }
                 }
             } else {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
-                if (absoluteField.contains(".") && !indexedFields.contains(absoluteField)) {
+                if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
                     jsonObject.putNull(field);
                 }
             }

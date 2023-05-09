@@ -470,22 +470,21 @@ public class EventUtils {
                 IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION,
                 false);
 
-        // Only use the solution id in the helm charts,
-        // if disableSolutionIdLookup is true
-        if (disableSolutionIdLookup) {
-            String solutionId = StringUtils.defaultString(
-                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId, dataspace,
-                    logger, ignoreSolutionIdLookupException));
-        } else {
-            return SolutionIdResolver.getSolutionId(appName, ownerId, processNetworkId,
-                    dataspace, logger, ignoreSolutionIdLookupException)
-                    .onErrorResumeNext(ex ->
-                            Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
-                    .map(solutionId -> new SolutionClientImpl(solutionId, dataspace,
-                            logger, ignoreSolutionIdLookupException))
-                    .toMaybe();
-        }
+            // Only use the solution id in the helm charts,
+            // if disableSolutionIdLookup is true and the feature flag is turned off
+            if (disableSolutionIdLookup) {
+                String solutionId = StringUtils.defaultString(
+                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, logger, ignoreSolutionIdLookupException));
+            } else {
+                return SolutionIdResolver.getSolutionId(appName, ownerId, processNetworkId,
+                        dataspace, logger, ignoreSolutionIdLookupException)
+                        .onErrorResumeNext(ex ->
+                                Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace,
+                                logger, ignoreSolutionIdLookupException))
+                        .toMaybe();
+            }
     }
     
     /**

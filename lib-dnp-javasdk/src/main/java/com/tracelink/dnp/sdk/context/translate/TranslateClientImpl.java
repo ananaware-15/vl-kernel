@@ -379,11 +379,9 @@ public class TranslateClientImpl implements TranslateClient {
     }
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {
-        return Pair.of(appName, ScheduledRxUtils.tryFromSingle(
-                SolutionIdResolver.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
-                        GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
-                        logger, ignoreSolutionIdLookupException))
-                .orElse("rootDefault"));
+        return Pair.of(appName, ScheduledRxUtils.tryFromSingle(SolutionIdResolver.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
+                GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
+                logger, ignoreSolutionIdLookupException)).orElse("rootDefault"));
     }
 
     private Pair<String, String> getRootSolutionsRx(String applicationName) {

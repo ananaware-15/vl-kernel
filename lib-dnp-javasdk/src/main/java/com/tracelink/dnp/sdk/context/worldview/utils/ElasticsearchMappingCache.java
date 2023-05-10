@@ -8,15 +8,15 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The class is a cache of Elasticsearch mappings for an application.
@@ -34,7 +34,7 @@ public class ElasticsearchMappingCache {
      * Initializes schemaVsStoredFieldsMap with an empty HashMap.
      */
     private ElasticsearchMappingCache() {
-        this.schemaVsStoredFieldsMap = new HashMap<>();
+        this.schemaVsStoredFieldsMap = new ConcurrentHashMap<>();
     }
 
     /**
@@ -48,8 +48,7 @@ public class ElasticsearchMappingCache {
     public static Maybe<Set<String>> getStoredFieldSet(String schemaId, String appName, ContextLogger contextLogger) {
         return INSTANCE.parseAndCacheESMapping(appName, schemaId, contextLogger)
                 .map(schemaVsStoredFieldsMap -> schemaVsStoredFieldsMap.getOrDefault(schemaId, Set.of()))
-                .filter(Objects::nonNull)
-                .flatMap(Maybe::just)
+                .toMaybe()
                 .defaultIfEmpty(Collections.emptySet());
     }
 
@@ -72,7 +71,8 @@ public class ElasticsearchMappingCache {
         return Observable.fromIterable(SchemasRepo.getInstance(null, contextLogger)
                         .getESMappingsForApp(appName))
                 .map(this::parseESMapping)
-                .filter(pair -> !pair.getLeft().isBlank() && !schemaVsStoredFieldsMap.containsKey(pair.getLeft()))
+                .filter(pair -> StringUtils.isNotBlank(pair.getLeft())
+                        && !schemaVsStoredFieldsMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> schemaVsStoredFieldsMap.put(pair.getLeft(), pair.getRight()))
                 .ignoreElements()
                 .andThen(Single.just(schemaVsStoredFieldsMap));

@@ -21,6 +21,8 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
+import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -53,7 +55,6 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus
 import static com.tracelink.dnp.sdk.context.solution.SolutionIdCache.getSolutionId;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.apache.logging.log4j.util.Strings.EMPTY;
-import static org.hamcrest.Matchers.emptyOrNullString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -158,6 +159,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
         when(NetworkAdminClient.getSolutionId(anyString(), anyString(),  isA(EventClient.class), any()))
                 .thenReturn(Try.success(SOLUTION_ID_BY_APPNAME_OWNER));
+        when(NetworkAdminClient.generateResolveProcessNetworkRequest(anyString(), anyString(), anyString()))
+                .thenCallRealMethod();
 
         mockStatic(MapUtils.class);
 
@@ -333,6 +336,38 @@ public class SolutionIdCacheTest {
                     assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
                 })
                 .toSingle()
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void redisFoundThreeTimesProcessNetworkIdThenAppNameOwnerTwoTimesRx() {
+        updateRedisMockAndProcessNetworkMock(true, true);
+        // Let's take a look at this...
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
+                .doOnSuccess(id -> { // retrieved item not yet in cache
+                    assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
+                })
+                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false))
+                .doOnSuccess(id -> { // retrieved item that was just loaded to cache
+                    assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
+                })
+                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedEventClientRx, mockedContextLogger,  false))
+                .doOnSuccess(id -> { // retrieved another item not yet in cache
+                    assertThat(id, is(SOLUTION_ID_BY_PROCESS_NETWORK));
+                })
+                .flatMap(id -> {
+                    when(NetworkAdminClient.resolveProcessNetwork(any(ContextLogger.class), any(EventClientRx.class), anyString(), anyString(), anyString()))
+                            .thenCallRealMethod();
+                    return getSolutionId(APP_NAME_1, OWNER_ID, EMPTY, DATASPACE, mockedEventClientRx, mockedContextLogger,  false);
+                })
+                .doOnSuccess(id -> { // retrieved another item not yet in cache
+                    assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
+                })
+                .flatMap(id -> getSolutionId(APP_NAME_1, OWNER_ID, EMPTY, DATASPACE, mockedEventClientRx, mockedContextLogger,  false))
+                .doOnSuccess(id -> { // retrieved another item not yet in cache
+                    assertThat(id, is(SOLUTION_ID_BY_APPNAME_OWNER));
+                })
                 .test()
                 .assertNoErrors();
     }
@@ -815,9 +850,19 @@ public class SolutionIdCacheTest {
     private void updateRedisMockAndProcessNetworkMock(boolean useRedis, boolean resolveProcessNetwork) {
         if (resolveProcessNetwork) {
             when(NetworkAdminClient.resolveProcessNetwork(any(ContextLogger.class), any(EventClient.class), anyString(), anyString(), anyString()))
-                    .thenReturn(Try.success(PROCESS_NETWORK_ID));
+                    .thenCallRealMethod();
             when(NetworkAdminClient.resolveProcessNetwork(any(ContextLogger.class), any(EventClientRx.class), anyString(), anyString(), anyString()))
-                    .thenReturn(Single.just(PROCESS_NETWORK_ID));
+                    .thenCallRealMethod();
+
+            NetworkAdministrationResolveProcessNetworkResponseV1 resolveProcessNetworkResponseV1 =
+                    new NetworkAdministrationResolveProcessNetworkResponseV1()
+                            .withProcessNetworkId(PROCESS_NETWORK_ID)
+                            .withOwnerId(OWNER_ID)
+                            .withAppName(APP_NAME_1);
+            when(mockedEventClient.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                    .thenReturn(Try.success(resolveProcessNetworkResponseV1));
+            when(mockedEventClientRx.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                    .thenReturn(Single.just(resolveProcessNetworkResponseV1));
         } else {
             when(NetworkAdminClient.resolveProcessNetwork(any(ContextLogger.class), any(EventClient.class), anyString(), anyString(), anyString()))
                     .thenReturn(Try.success(EMPTY));

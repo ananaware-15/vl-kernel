@@ -694,7 +694,6 @@ public class SolutionIdCache {
 
     private static String checkCacheForEntry(String serviceId, String appName,
                                              String ownerId, String processNetworkId) throws BadRequestException {
-
         // If we have a processNetworkId
         if (StringUtils.isNotEmpty(processNetworkId)) {
             // Check a cache entry for the key processNetworkId_appName_OwnerId

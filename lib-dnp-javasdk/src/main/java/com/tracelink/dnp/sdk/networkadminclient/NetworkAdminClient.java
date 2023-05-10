@@ -161,7 +161,7 @@ public class NetworkAdminClient {
         return requestQuery;
     }
 
-    private static NetworkAdministrationResolveProcessNetworkV1 generateResolveProcessNetworkRequest(
+    public static NetworkAdministrationResolveProcessNetworkV1 generateResolveProcessNetworkRequest(
             String appName, String ownerId, String processNetworkId) {
         return new NetworkAdministrationResolveProcessNetworkV1()
                 .withProcessNetworkId(processNetworkId)
@@ -220,11 +220,18 @@ public class NetworkAdminClient {
             return Single.just(EMPTY);
         } else {
             return Single.fromCallable(() -> generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
-                    .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req.toString()))
                     .flatMap(req -> eventClientRx.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
-                            NetworkAdministrationGetSolutionIdResponseV1.class))
-                    .doOnSuccess(resp -> logger.debug("Received response from NOS: {}" + resp.toString()))
-                    .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
+                            NetworkAdministrationResolveProcessNetworkResponseV1.class))
+                    .doOnSuccess(resp -> logger.debug("Received response from NOS: {}", resp))
+                    .map(resolveProcessNetworkResponseV1 -> {
+                        if (resolveProcessNetworkResponseV1.getProcessNetworkId().equals(processNetworkId)
+                                && resolveProcessNetworkResponseV1.getOwnerId().equals(ownerId)
+                                && resolveProcessNetworkResponseV1.getAppName().equals(appName)) {
+                            return processNetworkId;
+                        } else {
+                            return EMPTY;
+                        }
+                    })
                     .doOnError(ex -> logger.warn("Failed to retrieve Solution ID", ex));
         }
 

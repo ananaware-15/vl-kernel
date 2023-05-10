@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -973,7 +974,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                         .getString(SCHEMA_ID))
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
                 .flatMap(schemaId -> ElasticsearchUtils.getESMappingStoredFieldSet(schemaId, application, contextLogger)
-                        .switchIfEmpty(Single.error(new RuntimeException("Indexed field set is empty"))))
+                        .switchIfEmpty(Single.error(new InternalServerErrorException("Stored field set is empty"))))
                 .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),
                         indexedFieldSet, null))
                 .map(JsonObject::toString);

@@ -86,8 +86,7 @@ public class ElasticsearchUtils {
      */
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String schemaId, String appName,
                                                                 ContextLogger contextLogger) {
-        return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger)
-                .switchIfEmpty(Maybe.empty());
+        return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
     }
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,

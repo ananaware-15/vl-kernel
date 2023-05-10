@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -86,7 +87,7 @@ public class ElasticsearchMappingCache {
      */
     private Pair<String, Set<String>> parseESMapping(String esMapping) {
         try {
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = Json.IMPL.getMapper();
             JsonNode root = mapper.readTree(esMapping);
             JsonNode properties = root.get("properties");
 

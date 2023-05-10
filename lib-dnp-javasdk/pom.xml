@@ -756,6 +756,8 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
+                        <param>schemas/events/network-administration:resolve-processNetwork:v1</param>
+                        <param>schemas/events/network-administration:resolve-processNetwork-response:v1</param>
                         <param>schemas/events/network-administration:query-serviceAssociatesSolution:v1</param>
                         <param>schemas/events/network-administration:query-serviceAssociatesSolution-response:v1</param>
                         <param>schemas/events/network-administration:get-tlRegion:v1</param>

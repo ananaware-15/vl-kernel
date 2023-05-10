@@ -13,6 +13,8 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.NetworkAdministrationQueryServiceAssociatesSolutionV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionv1.Predicate;
+import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
@@ -20,9 +22,13 @@ import org.apache.commons.lang3.StringUtils;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.apache.commons.lang3.StringUtils.EMPTY;
+
 public class NetworkAdminClient {
     private static final String APP_NAME = "network-administration";
-    private static final String EVENT_NAME = APP_NAME + ":get-solutionId:v1";
+    private static final String GET_SOLUTION_ID_EVENT_NAME = APP_NAME + ":get-solutionId:v1";
+
+    private static final String RESOLVE_PROCESSNETWORK_EVENT_NAME = APP_NAME + ":resolve-processNetwork:v1";
     private static final String QUERY_SERVICE_ASSOCIATES_SOLUTION_SCHEMA =
             APP_NAME + ":query-serviceAssociatesSolution";
     public static final String QUERY_SERVICE_ASSOCIATES_SOLUTION_V1 = QUERY_SERVICE_ASSOCIATES_SOLUTION_SCHEMA + ":v1";
@@ -41,9 +47,9 @@ public class NetworkAdminClient {
                                             String ownerId,
                                             EventClient eventClient,
                                             ContextLogger logger) {
-        return Try.success(generateRequest(appName, ownerId))
+        return Try.success(generateGetSolutionIdRequest(appName, ownerId))
                 .peek(req -> logger.debug("Sending request to NOS: {}", req))
-                .flatMap(req -> eventClient.send(EVENT_NAME, APP_NAME, req,
+                .flatMap(req -> eventClient.send(GET_SOLUTION_ID_EVENT_NAME, APP_NAME, req,
                         NetworkAdministrationGetSolutionIdResponseV1.class))
                 .peek(resp -> logger.debug("Received response from NOS: {}", resp))
                 .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
@@ -64,16 +70,16 @@ public class NetworkAdminClient {
                                                String ownerId,
                                                EventClientRx eventClientRx,
                                                ContextLogger logger) {
-        return Single.fromCallable(() -> generateRequest(appName, ownerId))
+        return Single.fromCallable(() -> generateGetSolutionIdRequest(appName, ownerId))
                 .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req.toString()))
-                .flatMap(req -> eventClientRx.send(EVENT_NAME, APP_NAME, req,
+                .flatMap(req -> eventClientRx.send(GET_SOLUTION_ID_EVENT_NAME, APP_NAME, req,
                         NetworkAdministrationGetSolutionIdResponseV1.class))
                 .doOnSuccess(resp -> logger.debug("Received response from NOS: {}" + resp.toString()))
                 .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
                 .doOnError(ex -> logger.warn("Failed to retrieve Solution ID", ex));
     }
 
-    private static NetworkAdministrationGetSolutionIdV1 generateRequest(String appName, String ownerId) {
+    private static NetworkAdministrationGetSolutionIdV1 generateGetSolutionIdRequest(String appName, String ownerId) {
         return new NetworkAdministrationGetSolutionIdV1().withApplicationName(appName).withOwnerId(ownerId);
     }
 
@@ -153,6 +159,75 @@ public class NetworkAdminClient {
                         .withMaximumResults(10000)
                         .withKeyFormat(NetworkAdministrationQueryServiceAssociatesSolutionV1.KeyFormat.OBJECT_ID);
         return requestQuery;
+    }
+
+    private static NetworkAdministrationResolveProcessNetworkV1 generateResolveProcessNetworkRequest(
+            String appName, String ownerId, String processNetworkId) {
+        return new NetworkAdministrationResolveProcessNetworkV1()
+                .withProcessNetworkId(processNetworkId)
+                .withAppName(appName)
+                .withOwnerId(ownerId);
+    }
+
+
+
+    /**
+     * This function allows the kernel to resolve processNetworks before making the call to redis
+     * @param logger                - context logger
+     * @param eventClient           - event client
+     * @param appName               - app name
+     * @param ownerId               - owner id
+     * @param processNetworkId      - processNetwork
+     * @return Try.success of processNetwork if resolved, else empty
+     */
+    public static Try<String> resolveProcessNetwork(ContextLogger logger, EventClient eventClient,
+                                                    String appName, String ownerId, String processNetworkId) {
+        // If we werent passed in a processNetwork, no need to resolve it. Just return empty string
+        if (StringUtils.isEmpty(processNetworkId)) {
+            return Try.success(EMPTY);
+        } else {
+            return Try.success(generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
+                    .peek(req -> logger.debug("Sending request to NOS: {}", req))
+                    .flatMap(req -> eventClient.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
+                            NetworkAdministrationResolveProcessNetworkResponseV1.class))
+                    .peek(resp -> logger.debug("Received response from NOS: {}", resp))
+                    .map(resolveProcessNetworkResponseV1 -> {
+                        if (resolveProcessNetworkResponseV1.getProcessNetworkId().equals(processNetworkId)
+                                && resolveProcessNetworkResponseV1.getOwnerId().equals(ownerId)
+                                && resolveProcessNetworkResponseV1.getAppName().equals(appName)) {
+                            return processNetworkId;
+                        } else {
+                            return EMPTY;
+                        }
+                    })
+                    .onFailure(ex -> logger.warn("Failed to retrieve Solution ID", ex));
+        }
+    }
+
+    /**
+     * This function allows the kernel to resolve processNetworks before making the call to redis
+     * @param logger                - context logger
+     * @param eventClientRx         - event client
+     * @param appName               - app name
+     * @param ownerId               - owner id
+     * @param processNetworkId      - processNetwork
+     * @return Single of processNetwork if resolved, else empty
+     */
+    public static Single<String> resolveProcessNetwork(ContextLogger logger, EventClientRx eventClientRx,
+                                                       String appName, String ownerId, String processNetworkId) {
+        // If we werent passed in a processNetwork, no need to resolve it. Just return empty string
+        if (StringUtils.isEmpty(processNetworkId)) {
+            return Single.just(EMPTY);
+        } else {
+            return Single.fromCallable(() -> generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
+                    .doOnSuccess(req -> logger.debug("Sending request to NOS: {}" + req.toString()))
+                    .flatMap(req -> eventClientRx.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
+                            NetworkAdministrationGetSolutionIdResponseV1.class))
+                    .doOnSuccess(resp -> logger.debug("Received response from NOS: {}" + resp.toString()))
+                    .map(NetworkAdministrationGetSolutionIdResponseV1::getSolutionId)
+                    .doOnError(ex -> logger.warn("Failed to retrieve Solution ID", ex));
+        }
+
     }
 
     /**

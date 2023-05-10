@@ -1406,9 +1406,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             })
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
-                                byte[] bytes = jsonObject.getJsonObject(JsonAttributes.DATA) != null
-                                        ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
-                                        : new JsonObject().toBytes().get();
+                                byte[] bytes = jsonObject.toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;

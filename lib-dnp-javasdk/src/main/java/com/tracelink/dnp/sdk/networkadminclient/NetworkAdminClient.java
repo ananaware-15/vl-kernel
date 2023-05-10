@@ -161,6 +161,13 @@ public class NetworkAdminClient {
         return requestQuery;
     }
 
+    /**
+     * Helper method to generate the resolveProcessNetworkRequest
+     * @param appName           - app name
+     * @param ownerId           - owner id
+     * @param processNetworkId  - process network id
+     * @return NetworkAdministrationResolveProcessNetworkV1 with parameters set
+     */
     public static NetworkAdministrationResolveProcessNetworkV1 generateResolveProcessNetworkRequest(
             String appName, String ownerId, String processNetworkId) {
         return new NetworkAdministrationResolveProcessNetworkV1()

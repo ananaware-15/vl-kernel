@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -43,7 +44,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
@@ -119,7 +119,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, MessageAdapterV2Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
-        PrefixLookupManagerVertex.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class})
+        PrefixLookupManager.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class})
 public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -247,7 +247,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         mockStatic(TLAuthzTokenFactory.class);
         when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
 
-        PrefixLookupManagerVertex prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManager prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));

@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -38,22 +39,23 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
+import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
+import io.reactivex.Single;
+import io.vertx.core.json.Json;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -71,10 +73,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-
-import io.reactivex.Single;
-import io.vertx.core.json.Json;
-import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -115,7 +113,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, MessageAdapterV1Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
-        PrefixLookupManagerVertex.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class})
+        PrefixLookupManager.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class})
 public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -137,7 +135,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
     private static MPFS3Client mpfs3Client;
 
     private static Vertx vertx;
-    private static PrefixLookupManagerVertex prefixLookupManager;
+    private static PrefixLookupManager prefixLookupManager;
     private static TLAuthzTokenFactory tlAuthzTokenFactory;
     private static TLAuthzTokenClient tlAuthzTokenClient;
 
@@ -256,7 +254,7 @@ public class MessageAdapterV1ImplTest extends MPFTestBaseHelper {
         mockStatic(TLAuthzTokenFactory.class);
         when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
 
-        prefixLookupManager = mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));

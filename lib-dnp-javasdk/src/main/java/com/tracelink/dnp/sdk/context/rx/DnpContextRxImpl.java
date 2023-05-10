@@ -34,7 +34,7 @@ import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
@@ -227,13 +227,18 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
-                .flatMapMaybe(ctx -> createSolutionClient(builder, metricRegistry, logger))
+                .flatMapMaybe(ctx -> {
+                    SolutionIdCache.setStartupContextRx(this);
+                    return createSolutionClient(builder, metricRegistry, logger);
+                })
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
                     policyClientInitTimer.record(() -> this.policyClient =
                             new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
                     translateClientInitTimer.record(() ->
-                            this.translateClient = new TranslateClientImpl(builder, solutionClient,
+                            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                                    this.headers.event().dataSpace(),
+                                    solutionClient.isIgnoreSolutionIdLookupException(), transportClient.events(),
                                     tokenClient.getLocale(), tokenClient.getLanguage()));
                     return this;
                 })
@@ -313,7 +318,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                                                            ContextLogger logger) {
         Timer solutionClientInitTimer = metricRegistry.timer(this.getClass(), "solutionClientInit");
         var sample = Timer.start();
-        return EventUtils.createSolutionClient(builder, logger)
+        return EventUtils.createSolutionClient(builder, logger, true)
                 .doOnEvent((ign, ex) -> sample.stop(solutionClientInitTimer));
     }
 

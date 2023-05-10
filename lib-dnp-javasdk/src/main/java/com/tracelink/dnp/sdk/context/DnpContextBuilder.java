@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -18,7 +19,6 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -26,7 +26,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
@@ -59,7 +58,7 @@ public class DnpContextBuilder {
     private Message message = null;
     private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
-    private PrefixLookupManagerVertex prefixLookupManager;
+    private PrefixLookupManager prefixLookupManager;
     private PolicyVerifier policyVerifier;
     private ApplicationCoordinator applicationCoordinator;
     // Linking disablement at the handler is default to false (i.e. enabled)
@@ -229,11 +228,11 @@ public class DnpContextBuilder {
         return redisClient;
     }
 
-    public PrefixLookupManagerVertex getPrefixLookupManager() {
+    public PrefixLookupManager getPrefixLookupManager() {
         return prefixLookupManager;
     }
 
-    public DnpContextBuilder withPrefixLookupManager(PrefixLookupManagerVertex prefixLookupManager) {
+    public DnpContextBuilder withPrefixLookupManager(PrefixLookupManager prefixLookupManager) {
         this.prefixLookupManager = prefixLookupManager;
         return this;
     }

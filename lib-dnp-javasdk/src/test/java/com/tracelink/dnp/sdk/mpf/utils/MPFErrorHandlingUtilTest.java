@@ -469,7 +469,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(value -> EnvironmentUtils.getDefaultParkMessageBackoffSeconds() ==
                         MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getParkBackOffInSeconds())
                 .assertValue(value -> currentRetryCount + 1 ==
-                        MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getCurrentRetryCount());
+                        MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getCurrentRetryCount())
+                .assertValue(value -> MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getTimerName().contains("pauseDurationTimer-"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfS3Client, times(0)).putObjectAsBytes(anyString(), any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -512,7 +513,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(value -> EnvironmentUtils.getDefaultParkMessageBackoffSeconds() ==
                         MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getParkBackOffInSeconds())
                 .assertValue(value -> currentRetryCount + 1 ==
-                        MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getCurrentRetryCount());
+                        MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getCurrentRetryCount())
+                .assertValue(value -> MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getTimerName().contains("pauseDurationTimer-"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfS3Client, times(1)).putObjectAsBytes(eq(multiRegionResponse.createS3TransferMessageKeyForSelf()),
                 any(), eq(S3TypeEnum.TRANSFER));

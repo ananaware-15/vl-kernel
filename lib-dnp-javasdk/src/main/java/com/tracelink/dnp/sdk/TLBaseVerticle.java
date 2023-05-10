@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupRegistry;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
@@ -15,7 +17,6 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -29,7 +30,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.AbstractVerticle;
 import io.vertx.reactivex.core.Context;
@@ -61,7 +61,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
     private final VerticleMessenger verticleMessenger = new VerticleMessenger();
-    private PrefixLookupManagerVertex prefixLookupManager;
+    private PrefixLookupManager prefixLookupManager;
     private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private MetricRegistry metricRegistry;
 
@@ -295,18 +295,16 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         return Completable.complete();
     }
 
-    protected Single<PrefixLookupManagerVertex> createPrefixLookupManager() {
+    protected Single<PrefixLookupManager> createPrefixLookupManager() {
         String redisAddr = RedisEnvironment.getRedisAddr();
         int redisPort = RedisEnvironment.getRedisPort();
         baseLogger.info("Redis Server address: {}, port: {}", redisAddr, redisPort);
 
-        return Single.fromCallable(() ->
-                PrefixLookupManagerVertex.build(vertx, baseLogger, moduleContext.getConfigMap()))
-                .flatMap(manager -> manager.initializeRedisClient().subscribeOn(Schedulers.io()));
+        return PrefixLookupRegistry.getProvider().getManager(vertx, baseLogger, moduleContext.getConfigMap());
     }
 
 
-    public PrefixLookupManagerVertex getPrefixLookupManager() {
+    public PrefixLookupManager getPrefixLookupManager() {
         return prefixLookupManager;
     }
 

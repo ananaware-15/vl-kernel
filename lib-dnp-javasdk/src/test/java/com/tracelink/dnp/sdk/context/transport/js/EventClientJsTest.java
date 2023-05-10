@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
@@ -12,7 +13,6 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -145,7 +145,7 @@ public class EventClientJsTest extends JsTestBase {
 
     @Test(timeout = TIMEOUT)
     public void testHandleEventThenThrowPrefix() {
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
         when(prefixLookupManager.resolvePrefix(any(), any()))

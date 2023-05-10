@@ -3,10 +3,10 @@ package com.tracelink.dnp.sdk.handlers.events;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -61,7 +61,7 @@ public class ProcessorTestBase extends ContextTestHelper {
                 defaultConfig,
                 vaultKeyLoader,
                 PowerMockito.mock(PolicyVerifier.class),
-                PowerMockito.mock(PrefixLookupManagerVertex.class),
+                PowerMockito.mock(PrefixLookupManager.class),
                 memcachedClientDelegateMap,
                 moduleContext);
 

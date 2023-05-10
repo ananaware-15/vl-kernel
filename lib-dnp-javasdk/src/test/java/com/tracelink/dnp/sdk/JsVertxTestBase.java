@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -167,7 +167,7 @@ public class JsVertxTestBase extends JsTestBase {
         PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
         Whitebox.setInternalState(parentVerticle, policyVerifier, TLApplicationVerticle.class);
 
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         Whitebox.setInternalState(parentVerticle, prefixLookupManager, TLBaseVerticle.class);
 
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
@@ -217,7 +217,7 @@ public class JsVertxTestBase extends JsTestBase {
                 .test()
                 .awaitDone(25, TimeUnit.SECONDS);
 
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
         PowerMockito.when(prefixLookupManager.resolvePrefix(any(), any()))

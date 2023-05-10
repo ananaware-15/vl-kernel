@@ -74,7 +74,7 @@ public class DnpContextBuilderTest extends ContextTestHelper {
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
 
         mockTLDBClientRxInit();
-
+        mockFeatureToggleClient();
     }
 
     @Test

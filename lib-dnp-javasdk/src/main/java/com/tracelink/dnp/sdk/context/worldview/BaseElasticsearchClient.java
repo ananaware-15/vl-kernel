@@ -2,21 +2,25 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
@@ -947,4 +951,70 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .getJsonObject("properties").getMap())
                 .limit(1).findFirst().orElse(new HashMap<>());
     }
+
+    /**
+     * Validates a JSON payload against an Elasticsearch (ES) mapping.
+     *
+     * @param payload    the JSON payload to be validated.
+     * @param apiVersion the ES API version.
+     * @return a Single that emits the validated JSON payload as a string.
+     * @throws BadRequestException if the payload could not be translated to JSON.
+     */
+    protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
+        // Version V1 is to maintain the backward compatibility
+        // Skip the strip off logic
+        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
+
+        if (apiVersion == ESApiVersionEnum.V1) {
+            return Single.just(payload);
+        }
+
+        // Version V2 : Strip off the field whose index and store set as false in ES mapping
+        return Single.fromCallable(() -> JsonObject.fromJson(payload).get()
+                        .getString(SCHEMA_ID))
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
+                .flatMap(schemaId -> ElasticsearchUtils.getESMappingStoredFieldSet(schemaId, application, contextLogger)
+                        .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
+                                + "are set to true. No data in the payload will be stored."))))
+                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),
+                        indexedFieldSet, null))
+                .map(JsonObject::toString);
+    }
+
+    /**
+     * To strips off the fields from the payload whose store property in ES Mapping set as false.
+     *
+     * @param jsonObject   The JSON object to be validated
+     * @param storedFields The set of stored fields
+     * @param parentField  The name of the parent field, if any.
+     * @return The validated JSON object with false attributes removed.
+     */
+    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
+                                                                 String parentField) {
+        Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
+        while (fieldIterator.hasNext()) {
+            String field = fieldIterator.next();
+            String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
+            // This field is valid, recursively validate any nested objects
+            if (jsonObject.getValue(field) instanceof JsonObject) {
+                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields, absoluteField);
+            } else if (jsonObject.getValue(field) instanceof JsonArray) {
+                // If the field is an array, validate each item in the array
+                JsonArray jsonArray = jsonObject.getJsonArray(field);
+                for (int i = 0; i < jsonArray.size(); i++) {
+                    if (jsonArray.getValue(i) instanceof JsonObject) {
+                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields, absoluteField);
+                    }
+                }
+            } else {
+                // This field is not valid, remove it from the object
+                // Skip top level (metadata fields)
+                if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                    jsonObject.putNull(field);
+                }
+            }
+        }
+        return jsonObject;
+    }
+
 }

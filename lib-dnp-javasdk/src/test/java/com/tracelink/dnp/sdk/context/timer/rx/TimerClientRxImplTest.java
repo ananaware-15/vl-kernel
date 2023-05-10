@@ -47,6 +47,7 @@ public class TimerClientRxImplTest extends ContextTestHelper {
         childLogger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         PowerMockito.when(contextLogger.createChildLogger()).thenReturn(childLogger);
 
+        mockFeatureToggleClient();
 
         DnpContextBuilder builder = createBuilder();
         timerClient = new TimerClientRxImpl(builder.getVertx(), (DnpContextRxImpl) builder.buildRx().blockingGet());

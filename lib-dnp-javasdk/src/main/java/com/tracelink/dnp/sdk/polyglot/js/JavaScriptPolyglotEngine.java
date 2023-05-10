@@ -164,10 +164,14 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
             final HostExportConsumer<?> callback = value -> registerCodec(value.getClass());
             logger.info("SJK Initializing new context B");
 
-            context.eval(
-                    Source.newBuilder(LANG.id(), "(function (fn) { fn({}); })", "<class-lookup>")
-                            .cached(false).internal(true).buildLiteral())
-                    .execute(callback);
+            Source objLookup = Source.newBuilder(LANG.id(), "(function (fn) { fn({}); })", "<class-lookup>")
+                    .cached(false).internal(true).buildLiteral();
+            logger.info("SJK Initializing new context B.1");
+
+            Value eval = context.eval(objLookup);
+            logger.info("SJK Initializing new context B.2 {}", eval.isNull());
+
+            eval.execute(callback);
             logger.info("SJK Initializing new context C");
 
             context.eval(

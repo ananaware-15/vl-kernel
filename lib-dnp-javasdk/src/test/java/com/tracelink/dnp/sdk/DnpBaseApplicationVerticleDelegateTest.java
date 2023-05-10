@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -18,6 +20,7 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -52,7 +55,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "javax.net.ssl.*", "org.xml.*", "javax.management.*", "sun.security.ssl.*"})
-@PrepareForTest({Schedulers.class, BackendRegistries.class, RedisClientHolder.class})
+@PrepareForTest({Schedulers.class, BackendRegistries.class, RedisClientHolder.class, FeatureToggleClient.class})
 public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
     private static final String MODULE_NAME = "module-qe";
@@ -61,10 +64,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     @Override
     public void beforeEach() throws Exception {
         super.beforeEach();
+        mockFeatureToggleClient();
         mockStatic(RedisClientHolder.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+        when(FeatureToggleClient.initialize(any(DnpContextRx.class))).thenReturn(Completable.complete());
     }
 
     @Test

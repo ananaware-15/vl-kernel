@@ -45,9 +45,6 @@ public class EngineDebugOptions {
     @JsonProperty("inspect.Path")
     private String path = uuid();
 
-    @JsonProperty("inspect.Suspend")
-    private boolean inspectSuspend = false;
-
     @JsonProperty("debuggingSource")
     private String debuggingSource = "";
 
@@ -82,16 +79,6 @@ public class EngineDebugOptions {
     public EngineDebugOptions withPath(String path) {
         this.path = path;
         return this;
-    }
-
-    @JsonProperty("inspect.Suspend")
-    public boolean isInspectSuspend() {
-        return inspectSuspend;
-    }
-
-    @JsonProperty("inspect.Suspend")
-    public void setInspectSuspend(boolean inspectSuspend) {
-        this.inspectSuspend = inspectSuspend;
     }
 
     @JsonProperty("debuggingSource")
@@ -158,6 +145,7 @@ public class EngineDebugOptions {
         if (StringUtils.isNoneEmpty(inspect, path)) {
             map.put("inspect", inspect);
             map.put("inspect.Path", path);
+            map.put("inspect.Suspend", "false");
         }
 
         return map;

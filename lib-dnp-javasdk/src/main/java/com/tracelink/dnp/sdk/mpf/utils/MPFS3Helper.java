@@ -87,8 +87,8 @@ public class MPFS3Helper {
             "Error occurred during copy of presignedUrl field [%s], will try to finish publishing the message";
     static final String PRESIGNED_URL_GENERATE_FAILED =
             "Failed to generate presignedUrl for field %s of payload with schema name %s";
-    private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/date=\\d{8}/.+/.+",
-            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MPFS3PATHPATTERN =
+            Pattern.compile("^(static/|transfer/).+/mpf-system/date=\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
     private static final Pattern MPFS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/date=\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern MPFS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/date=\\d{8}/.+/.+",
@@ -1299,6 +1299,7 @@ public class MPFS3Helper {
      * @param ownerId                      owner id partition where message is stored.
      * @param messageProcessingStartedTime Message processing started time of message.
      * @param dataspace                    dataspace partition where message is stored.
+     * @param useLegacyKey                 Boolean to indicate whether a regular key or a legacy key should be generated
      * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
      */
     public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,

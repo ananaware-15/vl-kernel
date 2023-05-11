@@ -108,9 +108,9 @@ public class PolyglotContextImpl implements PolyglotContext {
      */
     @Override
     public Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs) {
-        logger.trace(() -> String.format("Executing source [%s] : %s %s",
-                source.getSimpleName(), functionName, Arrays.toString(functionArgs)));
-
+//        logger.trace(() -> String.format("Executing source [%s] : %s %s",
+//                source.getSimpleName(), functionName, Arrays.toString(functionArgs)));
+//
         return Try.of(() -> {
             context.enter();
 

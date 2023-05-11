@@ -81,8 +81,6 @@ public class SolutionIdCache {
         if (startupContextRx == null) {
             synchronized (LOCK) {
                 if (startupContextRx == null) {
-                    context.log().info("Initializing the FeatureToggleClient");
-                    FeatureToggleClient.initialize(context);
                     startupContextRx = context;
                 }
             }
@@ -279,12 +277,12 @@ public class SolutionIdCache {
 
         try {
             temp = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
-                    false, getStartupContextRx());
+                    true, getStartupContextRx());
         } catch (NullPointerException nullPointerException) {
             logger.warn("Failed to check value of TL_2564_REDIS_SOLUTION_ID. Using default value");
         }
 
-        final boolean useRedisForSolutionIdLookup = temp;
+        final boolean useRedisForSolutionIdLookup = false;
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             logger.info("Using redis for solution id lookup");

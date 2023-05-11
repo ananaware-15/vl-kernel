@@ -450,16 +450,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void errorResponseSendRequestTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
-        legacyMessage.getStack().forEach(entry -> {
-            entry.setDataspace(MPFBaseUtil.DATASPACE);
-            entry.setOwnerId(OWNER_ID);
-        });
         MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         Message legacyParentMessage = MPFBaseUtil.createMockLegacyMessage(parentMessage);
         Message legacyGrandParentMessage = MPFBaseUtil.createMockLegacyMessage(grandParentMessage);
         when(mpfs3Helper.getMPFMessageFromS3(eq(legacyMessage.determineS3MessageKey()),
                 any(MPFS3Client.class))).thenReturn(Single.just(createMockGetObjectResponse(Json.encode(legacyMessage), null)));
-        System.out.println("parentKey: " + legacyParentMessage.determineS3MessageKey());
         when(mpfs3Helper.getMPFMessageFromS3(eq(legacyParentMessage.determineS3MessageKey()),
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(legacyParentMessage), VERSION_ID)));

@@ -488,10 +488,6 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     public void deciderUpdateChildListForActivityTest_upstreamLegacyMessage() throws Exception {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
         legacyMessage.getContext().setPublishingOwnerId(OWNER_ID);
-        legacyMessage.getStack().forEach(entry -> {
-            entry.setDataspace(MPFBaseUtil.DATASPACE);
-            entry.setOwnerId(OWNER_ID);
-        });
         MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withRequest(new TLRequestMessageV2()

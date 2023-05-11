@@ -388,8 +388,6 @@ public class MPFS3Helper {
                                               ContextLogger messageLogger) {
         Single<Message> decodedMessage;
         if (getLatestVersion) {
-            System.out.println("getAndDecodeS3File() messageKey: " + messageStackEntry.determineS3MessageKey());
-            System.out.println("getAndDecodeS3File() messageStackEntry: " + Json.encode(messageStackEntry));
             decodedMessage = getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfS3Client)
                     .onErrorResumeNext(err -> getMPFMessageFromS3(messageStackEntry, mpfS3Client))
                     .flatMap(responseBytes -> {
@@ -461,7 +459,7 @@ public class MPFS3Helper {
                             .map(message -> message.withS3VersionId(versionId))
                             .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
                                     + " key: " + s3MessageKey));
-                }).doOnSuccess(x -> System.out.println("getAndDecodeS3File()"));
+                });
     }
 
     /**
@@ -922,13 +920,13 @@ public class MPFS3Helper {
                         currentRegion.orElse(message.getOriginatingTLRegion())))
                 .flatMapCompletable(isMultiRegion -> Single.fromCallable(() -> getURIFromURL(currentFieldValue))
                         .flatMapCompletable(uri -> {
-                            boolean isStaticMpfS3 = isStaticMPFS3Location(uri);
+                            boolean isStaticMpfS3 = isStaticMPFS3Location(uri) || isLegacyStaticMpfS3Location(uri);
                             boolean isUri = !isUrl(currentFieldValue);
                             if (!isUri && !isStaticMpfS3) {
                                 // Copy non-MPF static URLs to MPF S3 locations
                                 return s3ClientHolder.copyPreSignedUrlFile(fieldNames, fieldPathKey, payload, index,
                                         logger, message, currentFieldValue, isMultiRegion);
-                            } else if (isMPFS3Location(uri)) {
+                            } else if (isMPFS3Location(uri) || isLegacyKey(uri)) {
                                 // Replace MPF-static URLs with URIs, copy to transfer if multi-region,
                                 // and update message size
                                 return updateMPFLocationToUriAndCopyFileIfNeeded(fieldNames,

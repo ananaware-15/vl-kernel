@@ -1006,7 +1006,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     private Single<Message> updateLatestChildAndHistory(Message outgoingResponse, String requestS3VersionId,
                                                         ContextLogger logger) {
-        System.out.println("updateLatestChildAndHistory() messageKey: " + outgoingResponse.determineS3MessageKey());
         return mpfS3Helper
                 .getAndDecodeS3File(outgoingResponse.determineS3MessageKey(), mpfS3Client, logger)
                 .flatMap(message -> mpfS3Helper.getAndDecodeS3File(outgoingResponse.determineS3MessageKey(),

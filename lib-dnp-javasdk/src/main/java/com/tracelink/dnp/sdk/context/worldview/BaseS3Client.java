@@ -1696,6 +1696,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
             }
+            contextLogger.debug("Model in isDeltaCalulationNeeded: {}", model);
             return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
         }
         return false;

@@ -30,6 +30,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.common.protocol.types.Field;
 
+import javax.validation.constraints.Null;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,6 +81,8 @@ public class SolutionIdCache {
         if (startupContextRx == null) {
             synchronized (LOCK) {
                 if (startupContextRx == null) {
+                    context.log().info("Initializing the FeatureToggleClient");
+                    FeatureToggleClient.initialize(context);
                     startupContextRx = context;
                 }
             }
@@ -272,11 +275,19 @@ public class SolutionIdCache {
                                                        String appName,
                                                        String ownerId,
                                                        Boolean ignoreSolutionIdLookupException) {
+        boolean temp = false;
 
-        boolean useRedisForSolutionIdLookup =
-                FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, getStartupContextRx());
+        try {
+            temp = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
+                    false, getStartupContextRx());
+        } catch (NullPointerException nullPointerException) {
+            logger.warn("Failed to check value of TL_2564_REDIS_SOLUTION_ID. Using default value");
+        }
+
+        final boolean useRedisForSolutionIdLookup = temp;
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
+            logger.info("Using redis for solution id lookup");
             logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
             if (ignoreSolutionIdLookupException) {
                 return getSolutionIdFromRedis(logger, dataspace, serviceId, processNetworkId, appName, ownerId)
@@ -577,6 +588,7 @@ public class SolutionIdCache {
                 return Maybe.just(EMPTY);
             }
         } else { // We got something back from Redis
+            logger.info("Solution id from redis: " + solutionId);
             List<String> corruptionSolutionIds = List.of(BASE_SOLUTION_CORRUPTED, CUSTOMER_SOLUTION_CORRUPTED);
             // If the solution id is corrupted
             if (corruptionSolutionIds.contains(solutionId)) {

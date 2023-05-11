@@ -230,15 +230,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     return this;
                 })
                 .flatMapMaybe(ctx -> {
-                    //TODO if this doesnt "fix" the issue of the later lookup failing then remove this
-                    try {
-                        FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, this);
-                        SolutionIdCache.setStartupContextRx(this);
-                    } catch (NullPointerException npe) {
-                        // Ignore this NPE. If the FeatureToggleClient hasnt been initialized (first time)
-                        // then this may throw NPE but we are calling it so that the check later on inside
-                        // createSolutionClient wont get NPE because the Client is initialized
-                    }
+                    SolutionIdCache.setStartupContextRx(this);
                     return createSolutionClient(builder, metricRegistry, logger);
                 })
                 .map(solutionClient -> {

@@ -64,13 +64,9 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
 
         ContextLogger logger = dnpContext.log();
         logger.trace("PolyglotExecutor [{}:{}] (timeout {} ms)", source.getName(), functionName, timeout);
-        Stopwatch stopwatch = Stopwatch.createStarted();
         return contextPool.borrowObject(logger).toSingle()
-                .doOnSuccess(ign -> recordTime(stopwatch, "borrowObject"))
                 .doOnSuccess(dnpContext::initialize)
-                .doOnSuccess(ign -> recordTime(stopwatch, "dnpContextInitialize"))
                 .flatMap(ctxRef -> execute(ctxRef.data(), source, logger, timeout, functionName, functionArgs)
-                        .doOnSuccess(ign -> recordTime(stopwatch, "execute"))
                         .doOnDispose(() -> ctxRef.forceRelease(true))
                         .doOnEvent((val, ex) -> {
                             if (forceReleaseContext || (ex instanceof TimeoutException)) {
@@ -79,7 +75,6 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                 ctxRef.release();
                             }
                         }))
-                .doOnSuccess(ign -> recordTime(stopwatch, "release"))
                 .onErrorResumeNext(ex -> ex instanceof TimeoutException
                         ? Single.error(
                         new TimeoutException("Timeout executing " + source.getSimpleName() + ":" + functionName))
@@ -154,12 +149,5 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
         } else {
             return interop.toGuestObject(obj);
         }
-    }
-
-    private void recordTime(Stopwatch stopwatch, String metric) {
-        Duration elapsed = stopwatch.stop().elapsed();
-        Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
-        metricRegistry.timer(METRIC_PREFIX + metric, tags).record(elapsed);
-        stopwatch.reset().start();
     }
 }

@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
@@ -30,7 +31,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -198,7 +198,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildRx()
@@ -304,7 +304,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .buildRx()

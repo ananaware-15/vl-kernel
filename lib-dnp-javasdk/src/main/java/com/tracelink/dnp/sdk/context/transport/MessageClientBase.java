@@ -506,6 +506,8 @@ public class MessageClientBase {
             return new Gson().fromJson(requestHolder.getStack(),
                     new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
         })
+        .flatMap(listFromGson ->
+                MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
@@ -516,9 +518,9 @@ public class MessageClientBase {
                 .flatMap(message -> mpfs3Helper.getS3Client(contextReqs, message)
                         .flatMap(s3Client -> updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper,
                                         new EventClientHolder(context))
-                                        .flatMap(intermideateMessage -> isForwardingOutboundMessage(intermideateMessage)
-                                                ? Single.just(intermideateMessage)
-                                                : createOutboundMessageIfNeeded(intermideateMessage, s3Client, false)
+                                        .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
+                                                ? Single.just(updatedMessage)
+                                                : createOutboundMessageIfNeeded(updatedMessage, s3Client, false)
                                                 .flatMap(outboundMessage -> RequestMessageUtils
                                                         .updateChildListForRequestCreatedFromTimer(logger, message,
                                                                 mpfs3Helper, s3Client, outboundMessage))))
@@ -729,7 +731,8 @@ public class MessageClientBase {
     /**
      * Saves the given multi region message to S3 to the static bucket of the originating region.
      *
-     * @param message Multi-region message to save to S3.
+     * @param message       Multi-region message to save to S3.
+     *
      * @return Completable
      */
     private Completable saveMultiRegionMessageToS3(Message message, S3ClientRx s3ClientRx) {
@@ -846,8 +849,8 @@ public class MessageClientBase {
                         .flatMap(adapter -> (updatePayloadForPresignedUrls
                                 ? updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper, holder)
                                 : Single.just(message))
-                                .flatMap(updatedMessage ->
-                                        createOutboundMessageIfNeeded(updatedMessage, s3Client, wasMessagePreCreated))
+                                .flatMap(updatedMessage -> createOutboundMessageIfNeeded(updatedMessage, s3Client,
+                                        wasMessagePreCreated))
                                 .flatMap(updatedMessage -> adapter
                                         .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper, wasMessagePreCreated)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
@@ -969,6 +972,7 @@ public class MessageClientBase {
      * @param message              Outgoing message
      * @param s3ClientRx           Worldview s3 client
      * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
+     *
      * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
      */
     private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,

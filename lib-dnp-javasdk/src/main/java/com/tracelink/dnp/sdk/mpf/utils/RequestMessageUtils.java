@@ -311,7 +311,7 @@ public class RequestMessageUtils {
                                                                             S3ClientRx s3Client,
                                                                             Message outboundMessage) {
         if (requestMessage.getStack().isEmpty()) {
-            return Single.just(requestMessage);
+            return Single.just(outboundMessage);
         }
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
         return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry, s3Client, logger)

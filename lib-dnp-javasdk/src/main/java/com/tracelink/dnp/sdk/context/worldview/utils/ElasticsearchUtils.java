@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -30,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
@@ -72,6 +74,19 @@ public class ElasticsearchUtils {
         // disable indexing fields not yet specified in the mapping
         esMapping.add("{\"dynamic\": \"strict\"}");
         return esMapping;
+    }
+
+    /**
+     * Retrieves the Elasticsearch mapping stored field set for a given schema Id and application name.
+     *
+     * @param schemaId      the schema ID
+     * @param appName       the application name associated with the mapping
+     * @param contextLogger the logger to be used for logging
+     * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     */
+    public static Maybe<Set<String>> getESMappingStoredFieldSet(String schemaId, String appName,
+                                                                ContextLogger contextLogger) {
+        return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
     }
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,

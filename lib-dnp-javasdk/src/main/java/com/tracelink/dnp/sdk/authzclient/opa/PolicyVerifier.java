@@ -32,6 +32,10 @@ public class PolicyVerifier {
     private static final String NULL_SOLUTION_ID_ERROR = "Solution id cannot be null";
     private static final String NULL_SOLUTION_ID_ALLOW =
             "The app doesn't have a Solution ID yet, but permitting request.";
+
+    static final String ALLOW_KEY = "allow";
+
+    private static final JsonObject DEFAULT_ALLOW_RESULT = new JsonObject().put(ALLOW_KEY, true);
     private final TLOpaClient opaClient;
     private InternalVerifier internalVerifier;
 
@@ -84,15 +88,17 @@ public class PolicyVerifier {
             return EMPTY_JSON;
         }
 
+        if (rawEvalResult.equals(DEFAULT_ALLOW_RESULT)) {
+            return DEFAULT_ALLOW_RESULT;
+        }
+
         return rawEvalResult.getJsonObject(OPA_RESPONSE_KEY, EMPTY_JSON)
                 .getJsonObject(ASSIGNED_EP_POLICY_EVAL_RESULT_KEY, EMPTY_JSON);
     }
 
     private abstract static class InternalVerifier {
-        static final String ALLOW_KEY = "allow";
         static final String TOKEN_VERSION = "token_version";
-        protected final JsonObject defaultAllowResult = new JsonObject()
-                .put(OPA_RESPONSE_KEY, new JsonObject().put(ALLOW_KEY, true));
+
         protected final PolicyVerifier parent;
 
         protected InternalVerifier(PolicyVerifier parent) {
@@ -138,7 +144,7 @@ public class PolicyVerifier {
 
         Single<Map<String, JsonObject>> createDefaultAllowResults(List<String> enforcementPoints) {
             return Single.just(enforcementPoints.stream()
-                    .collect(Collectors.toMap(ep -> ep, ep -> defaultAllowResult)));
+                    .collect(Collectors.toMap(ep -> ep, ep -> DEFAULT_ALLOW_RESULT)));
         }
 
         abstract Single<Map<String, JsonObject>> evaluate(DnpOpaInput opaInputJson,
@@ -243,6 +249,7 @@ public class PolicyVerifier {
         public Single<Map<String, JsonObject>> evaluate(DnpOpaInput opaInput,
                                                         String solutionId, List<String> enforcementPoints) {
             var logger = opaInput.getLogger();
+            opaInput.withSolutionId(solutionId);
             if (opaInput.isAppOwnedByPrometheus()
                     || opaInput.userBelongsToPrometheusCompany()
                     || opaInput.userHasSpecialPermission()) {
@@ -255,11 +262,12 @@ public class PolicyVerifier {
                             if (isBundleActive) {
                                 //opa now has policies so switching parent internal verifier to the default verifier
                                 logger.info("Startup verifier found policies in OPA. "
-                                        + "Switching to default policy verifier");
+                                        + "Switching to default policy verifier.");
                                 parent.internalVerifier = new DefaultVerifier(this.parent);
                                 return parent.internalVerifier.evaluate(opaInput, solutionId, enforcementPoints);
                             } else {
-                                logger.warn("There is no active bundle in OPA yet therefore there are no policies");
+                                logger.warn("Startup verifier could not find an active bundle in OPA yet "
+                                        + "therefore there are no policies.");
                                 return createDefaultAllowResults(enforcementPoints);
                             }
                         })
@@ -294,6 +302,7 @@ public class PolicyVerifier {
             }
 
             if (Objects.nonNull(opaInput)) {
+                opaInput.withSolutionId(solutionId);
                 if (StringUtils.isEmpty(solutionId)
                         && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
                     opaInput.getLogger().warn(NULL_SOLUTION_ID_ALLOW);
@@ -334,7 +343,6 @@ public class PolicyVerifier {
                         .error("Detected attempt to evaluate a policy for an app that does not have a solution id");
                 return Single.error(new IllegalArgumentException(NULL_SOLUTION_ID_ERROR));
             } else {
-                opaInput.withSolutionId(solutionId);
                 return Single.just(enforcementPoints);
             }
         }

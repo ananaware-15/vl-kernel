@@ -14,8 +14,8 @@ import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import java.nio.file.Path;
-import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -167,14 +167,16 @@ public class GraalContext implements PolyglotContext {
      */
     @Override
     public Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs) {
-        return Try.run(context::enter)
-                .map(ign -> eval(source))
-                .filter(val -> !val.isNull())
-                .filter(val -> val.getMemberKeys().contains(functionName))
-                .mapException(ex -> ex instanceof NoSuchElementException
-                        ? new UnsupportedOperationException("Unable to find JavaScript function: " + functionName)
-                        : ex)
-                .map(val -> val.getMember(functionName).execute(functionArgs))
-                .andFinally(context::leave);
+        return Try.of(() -> {
+            context.enter();
+
+            Value eval = context.eval(source.getSource());
+            Optional<Value> jsFunction = Optional.ofNullable(eval.getMember(functionName));
+            if (jsFunction.isPresent()) {
+                return jsFunction.get().execute(functionArgs);
+            } else {
+                throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
+            }
+        }).andFinally(context::leave);
     }
 }

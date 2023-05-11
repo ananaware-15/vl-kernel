@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
+@SuppressWarnings("unused")
 public class EngineDebugOptions {
 
     /**
@@ -43,6 +44,9 @@ public class EngineDebugOptions {
 
     @JsonProperty("inspect.Path")
     private String path = uuid();
+
+    @JsonProperty("inspect.Suspend")
+    private boolean inspectSuspend = false;
 
     @JsonProperty("debuggingSource")
     private String debuggingSource = "";
@@ -78,6 +82,16 @@ public class EngineDebugOptions {
     public EngineDebugOptions withPath(String path) {
         this.path = path;
         return this;
+    }
+
+    @JsonProperty("inspect.Suspend")
+    public boolean isInspectSuspend() {
+        return inspectSuspend;
+    }
+
+    @JsonProperty("inspect.Suspend")
+    public void setInspectSuspend(boolean inspectSuspend) {
+        this.inspectSuspend = inspectSuspend;
     }
 
     @JsonProperty("debuggingSource")

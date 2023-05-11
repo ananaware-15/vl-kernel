@@ -381,7 +381,7 @@ public class SolutionIdCache {
             }
         }
         // Otherwise, send validateSolutionId with an empty String for the solution id
-        // An empty solution id means that validateSolutionId will use network-administration to get the solution id
+        // An empty solution id means that validateSolutionId will use network-adminstration to get the solution id
         return validateSolutionId(logger, eventClient, appName, ownerId,
                 serviceId, EMPTY, useRedisForSolutionIdLookup, ignoreSolutionIdLookupException)
                 .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId));
@@ -694,6 +694,7 @@ public class SolutionIdCache {
 
     private static String checkCacheForEntry(String serviceId, String appName,
                                              String ownerId, String processNetworkId) throws BadRequestException {
+
         // If we have a processNetworkId
         if (StringUtils.isNotEmpty(processNetworkId)) {
             // Check a cache entry for the key processNetworkId_appName_OwnerId

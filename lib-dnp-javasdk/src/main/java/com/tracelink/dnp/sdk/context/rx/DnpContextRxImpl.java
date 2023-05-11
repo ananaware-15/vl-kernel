@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -88,6 +89,7 @@ import io.vertx.reactivex.core.Vertx;
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -228,7 +230,15 @@ public class DnpContextRxImpl implements DnpContextRx {
                     return this;
                 })
                 .flatMapMaybe(ctx -> {
-                    SolutionIdCache.setStartupContextRx(this);
+                    //TODO if this doesnt "fix" the issue of the later lookup failing then remove this
+                    try {
+                        FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, this);
+                        SolutionIdCache.setStartupContextRx(this);
+                    } catch (NullPointerException npe) {
+                        // Ignore this NPE. If the FeatureToggleClient hasnt been initialized (first time)
+                        // then this may throw NPE but we are calling it so that the check later on inside
+                        // createSolutionClient wont get NPE because the Client is initialized
+                    }
                     return createSolutionClient(builder, metricRegistry, logger);
                 })
                 .map(solutionClient -> {

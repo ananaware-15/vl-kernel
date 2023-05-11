@@ -229,7 +229,7 @@ public class MessageClientBase {
                                         .flatMapCompletable(this::sendKafkaMessage);
                             } else {
                                 response = NotificationMessageUtils.createFactMessage(logger, messageType,
-                                                payload, header, Optional.empty())
+                                                payload, header, Optional.empty(), false)
                                         .flatMapCompletable(this::sendKafkaMessage);
                             }
                             return response;
@@ -290,7 +290,7 @@ public class MessageClientBase {
                                 new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                        header, Optional.empty(), messageOptions);
+                                        header, Optional.empty(), messageOptions, false);
                     }
                 });
     }
@@ -383,7 +383,7 @@ public class MessageClientBase {
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty(), messageOptions)
+                                Optional.empty(), messageOptions, false)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -483,7 +483,7 @@ public class MessageClientBase {
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty(),
                                 new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion()))
+                                        .withDestinationRegion(factHolder.getDestinationRegion()), false)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }
@@ -980,7 +980,7 @@ public class MessageClientBase {
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty())
+                                message.getContext().getHeaders(), logger, Optional.empty(), false)
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty(), false))
                         : Single.just(message));

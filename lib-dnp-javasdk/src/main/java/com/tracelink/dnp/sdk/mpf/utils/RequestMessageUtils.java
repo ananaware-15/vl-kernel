@@ -457,6 +457,7 @@ public class RequestMessageUtils {
      * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
      * @param messageFlow     - Message flow info
+     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
@@ -464,7 +465,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, TLMessageFlowState messageFlow,
-                                                       boolean useLegacyKey) {
+                                                       boolean useLegacyS3Key) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                         .onErrorReturn(err -> List.of())
                         .flatMapCompletable(availableTlRegions ->
@@ -484,7 +485,7 @@ public class RequestMessageUtils {
                                                 redisMessageType, messageProcessingId,
                                                 MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                         .orElse(currentRegion),
-                                                currentRegion, translateClient, stack, messageFlow, useLegacyKey)
+                                                currentRegion, translateClient, stack, messageFlow, useLegacyS3Key)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                                     }
                             );

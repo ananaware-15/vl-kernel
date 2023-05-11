@@ -1148,6 +1148,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message updatedParentDeciderMessage = parentDeciderMessage.clone();
         updatedParentDeciderMessage.getS3Details().getChildList()
                 .add(MessageChildListEntry.convertToChildListEntry(createMockActivityMessage(logger)));
+        updatedParentDeciderMessage.getS3Details().getHistory().add(MessageHistoryEntry.convertToHistoryEntry(
+                updatedParentDeciderMessage.getS3Details().getChildList().remove(0)));
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(updatedParentDeciderMessage), null)));
@@ -1270,6 +1272,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         Message updatedParentDeciderMessage = parentDeciderMessage.clone();
         updatedParentDeciderMessage.getS3Details().getChildList()
                 .add(MessageChildListEntry.convertToChildListEntry(createMockActivityMessage(logger)));
+        updatedParentDeciderMessage.getS3Details().getHistory().add(MessageHistoryEntry.convertToHistoryEntry(
+                updatedParentDeciderMessage.getS3Details().getChildList().remove(0)));
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(updatedParentDeciderMessage), null)));
@@ -1327,6 +1331,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         responseMpfIntermediateMessage.getMessage())));
         updatedParentDeciderMessage.getS3Details().getChildList().clear();
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class)))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(updatedParentDeciderMessage), VERSION_ID)));
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage)
@@ -1404,6 +1409,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         responseMpfIntermediateMessage.getMessage())));
         updatedParentDeciderMessage.getS3Details().getChildList().clear();
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class)))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(updatedParentDeciderMessage), VERSION_ID)));
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage)

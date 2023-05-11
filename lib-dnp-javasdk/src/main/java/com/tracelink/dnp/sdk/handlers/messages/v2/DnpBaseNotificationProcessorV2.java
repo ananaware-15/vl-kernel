@@ -177,7 +177,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions()
+                                        tlFactMessage.getMessageOptions(),
+                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
+                                                .determineS3MessageKey())
                                 ))).toList());
     }
 

@@ -1302,6 +1302,24 @@ public class MPFS3Helper {
      * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
      */
     public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                   long messageProcessingStartedTime, String dataspace,
+                                                   boolean useLegacyKey) {
+        String date = getDateFromEpochTime(messageProcessingStartedTime);
+        return useLegacyKey
+                ? MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId, date, dataspace, S3TypeEnum.STATIC)
+                : MPFS3Client.generateKeyV2(messageProcessingId, ownerId, date, dataspace, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Generate the s3 key for the static bucket that a v2 message will reference and be stored at.
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param messageProcessingStartedTime Message processing started time of message.
+     * @param dataspace                    dataspace partition where message is stored.
+     * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
+     */
+    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
                                                    long messageProcessingStartedTime, String dataspace) {
         return MPFS3Client.generateKeyV2(messageProcessingId, ownerId,
                 getDateFromEpochTime(messageProcessingStartedTime), dataspace, S3TypeEnum.STATIC);

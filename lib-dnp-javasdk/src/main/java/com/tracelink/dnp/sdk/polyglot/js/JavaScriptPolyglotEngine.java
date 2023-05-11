@@ -87,17 +87,10 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
      */
     @HostAccess.Export
     public void registerCodec(Class<?> codecClass) {
-        logger.info("SJK registerCodec {} : {}",
-                codecClass.getName(), INSTALLED_CODECS.containsKey(codecClass.getName()));
-
-        INSTALLED_CODECS.computeIfAbsent(codecClass.getName(), name -> {
-            logger.info("SJK unregisterCodec " + name);
-            vertx.eventBus().unregisterCodec(name);
-            logger.info("SJK registerCodec " + name);
-            vertx.eventBus().registerCodec(new JavaScriptObjectMessageCodec(name));
-            logger.info("SJK registerCodec DONE " + name);
-            return vertx.eventBus();
-        });
+        INSTALLED_CODECS.computeIfAbsent(codecClass.getName(),
+                name -> vertx.eventBus()
+                        .unregisterCodec(name)
+                        .registerCodec(new JavaScriptObjectMessageCodec(name)));
     }
 
     /**
@@ -157,55 +150,40 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
     protected void initializeContext(Context context) {
         super.initializeContext(context);
 
-        logger.info("SJK Initializing new context A : " + codecInstalled.get());
         // install the codec if needed
         if (codecInstalled.compareAndSet(false, true)) {
             // register a default codec to allow JSON messages directly from GraalJS to the JVM world
             final HostExportConsumer<?> callback = value -> registerCodec(value.getClass());
-            logger.info("SJK Initializing new context B");
 
-            Source objLookup = Source.newBuilder(LANG.id(), "(function (fn) { fn({}); })", "<class-lookup>")
-                    .cached(false).internal(true).buildLiteral();
-            logger.info("SJK Initializing new context B.1");
-
-            Value eval = context.eval(objLookup);
-            logger.info("SJK Initializing new context B.2 {}", eval.isNull());
-
-            eval.execute(callback);
-            logger.info("SJK Initializing new context C");
+            context.eval(
+                    Source.newBuilder("js", "(function (fn) { fn({}); })", "<class-lookup>")
+                            .cached(false).internal(true).buildLiteral()
+            ).execute(callback);
 
             context.eval(
                     Source.newBuilder(LANG.id(), "(function (fn) { fn([]); })", "<class-lookup>")
                             .cached(false).internal(true).buildLiteral())
                     .execute(callback);
-            logger.info("SJK Initializing new context D");
         }
 
-        logger.info("SJK Initializing new context 0");
-
         Value bindings = context.getBindings(JsUtils.LANG);
-        logger.info("SJK Initializing new context 1");
 
         // Remove specific features that we don't want to expose
         for (String identifier : Arrays.asList("exit", "quit", "Packages", "java", "javafx", "javax", "org", "edu")) {
             bindings.removeMember(identifier);
         }
 
-        logger.info("SJK Initializing new context 2");
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
         bindings.putMember("log", logger);
         bindings.putMember("io", IO_INSTANCE);
-        logger.info("SJK Initializing new context 3");
 
         context.enter();
         polyfillScripts.forEach(context::eval);
         context.leave();
-        logger.info("SJK Initializing new context 4");
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
-        logger.info("SJK Initializing new context 5");
     }
 
     @SuppressWarnings("unused")

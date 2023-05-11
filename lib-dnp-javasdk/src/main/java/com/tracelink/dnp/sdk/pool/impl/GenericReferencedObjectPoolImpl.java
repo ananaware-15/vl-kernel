@@ -92,7 +92,6 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
     @Override
     public Try<ReferencedObject<T>> borrowObject(ContextLogger logger) {
         ContextLogger theLogger = Optional.ofNullable(logger).orElse(contextLogger);
-        theLogger.info("SJK trying borrowObject from {}", name);
         return Try.of(() -> objectPool.borrowObject(BORROW_BLOCK_TIMEOUT_MS))
                 .map(obj -> obj.activate(theLogger))
                 .onSuccess(obj -> theLogger.trace("Pool [{}] borrowed [{}]", name, obj.hashCode()))
@@ -117,7 +116,6 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
 
     void returnObject(ReferencedObjectImpl<T> obj) {
         ContextLogger theLogger = Optional.ofNullable(obj.logger()).orElse(contextLogger);
-        theLogger.info("SJK trying returnObject to {}", name);
         Try.run(() -> objectPool.returnObject(obj))
                 .onSuccess(() -> theLogger.trace("Pool [{}] returned [{}]", name, obj.hashCode()))
                 .onFailure(ex -> theLogger.error("Failed to return object to pool [" + name + "]", ex));

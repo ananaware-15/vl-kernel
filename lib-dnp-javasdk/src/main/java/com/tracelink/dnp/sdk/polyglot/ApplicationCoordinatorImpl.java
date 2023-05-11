@@ -245,11 +245,9 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                Object... functionArgs) {
 
             GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(handlerName);
-            logger.info("SJK EntityRunner.execute {} on {}", handlerName, pool.name());
             try {
                 return executor.execute(pool, dnpContext, source, timeoutMs, false, functionName, functionArgs);
             } catch (Exception ex) {
-                logger.error("SJK Failed to execute entity", ex);
                 return Single.error(ex);
             }
         }

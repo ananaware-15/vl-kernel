@@ -124,11 +124,8 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
         throwIfUninitialized();
 
         try {
-            logger.info("SJK Creating new context");
             Context context = createContextBuilder().build();
-            logger.info("SJK Initializing new context");
             initializeContext(context);
-            logger.info("SJK Context created");
 
             return new PolyglotContextImpl(context, language, logger);
         } catch (Exception ex) {

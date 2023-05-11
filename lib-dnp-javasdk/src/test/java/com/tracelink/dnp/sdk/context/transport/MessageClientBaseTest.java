@@ -454,7 +454,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .withDestinationRegion(OTHER_REGION);
 
         Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), any(S3ClientRx.class),
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class),
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(parent));
 

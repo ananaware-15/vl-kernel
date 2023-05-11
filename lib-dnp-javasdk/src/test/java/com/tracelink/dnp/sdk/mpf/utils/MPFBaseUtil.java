@@ -717,7 +717,7 @@ public class MPFBaseUtil {
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new MessageOptions(), null).blockingGet()
+                        new MessageOptions(), null, false).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
     }
@@ -787,7 +787,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions(), null).blockingGet();
+                new MessageOptions(), null, false).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -811,7 +811,7 @@ public class MPFBaseUtil {
                                                             ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                             ContextLogger logger) {
         return RequestMessageUtils.createOutboundMpfRequestMessage(
-                requestMessage, outboundMessagePayload, logger, Optional.empty()
+                requestMessage, outboundMessagePayload, logger, Optional.empty(), false
         ).blockingGet();
     }
 
@@ -833,7 +833,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
-                        null)
+                        null, false)
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
@@ -878,9 +878,9 @@ public class MPFBaseUtil {
         Message legacyMessage = message.clone()
                 .withS3MessageKey(null);
         legacyMessage.getStack().forEach(messageStackEntry -> {
-            messageStackEntry.setOwnerId(null);
+            messageStackEntry.setOwnerId(OWNER_ID);
             messageStackEntry.setApplicationOwnerId(null);
-            messageStackEntry.setDataspace(null);
+            messageStackEntry.setDataspace(DATASPACE);
             messageStackEntry.setS3VersionId(null);
         });
         legacyMessage.getContext().setPublishingOwnerId(null);

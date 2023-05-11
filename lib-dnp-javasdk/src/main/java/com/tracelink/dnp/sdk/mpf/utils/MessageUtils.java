@@ -760,11 +760,40 @@ public class MessageUtils {
                                         String destinationTLRegion, String originatingTLRegion,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
                                         TLMessageFlowState messageFlow) {
+        return createMessage(logger, messageType, messageService, payload, header, redisMessageType,
+                messageProcessingId, destinationTLRegion, originatingTLRegion, translateClient, stack, messageFlow,
+                false);
+    }
+
+    /**
+     * The method to create a Message instance for sending a v2 message
+     *
+     * @param logger              - contextLogger to log errors
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Header for the message being sent
+     * @param redisMessageType    - Message type from Redis
+     * @param messageProcessingId - Message ID based off the GUID and type/service
+     * @param destinationTLRegion - Destination region for message
+     * @param originatingTLRegion - Region where message was created
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param messageFlow         - messageFlow information
+     * @param useLegacyKey        - indicate if created message should use the legacy s3 key format
+     * @return Message object for sending an MPF request
+     */
+    public static Message createMessage(ContextLogger logger, String messageType, String messageService,
+                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                        MessageType redisMessageType, String messageProcessingId,
+                                        String destinationTLRegion, String originatingTLRegion,
+                                        Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
+                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return MessageUtils.createNewMessage(stack, header)
+        Message message = MessageUtils.createNewMessage(stack, header)
                 .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -780,8 +809,10 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .populateS3MessageKeyForSelf();
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+        return useLegacyKey
+                ? message.populateLegacyS3MessageKeyForSelf()
+                : message.populateS3MessageKeyForSelf();
     }
 
     /**

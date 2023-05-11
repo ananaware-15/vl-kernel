@@ -21,7 +21,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
-
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
@@ -219,7 +218,8 @@ public class MultiRegionMessageUtils {
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
                         multiRegionMessage.getContext().getHeaders(), logger, translateClient)
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient))
+                        outboundMessagePayload, logger, translateClient,
+                        MPFS3Helper.isLegacyKey(multiRegionMessage.determineS3MessageKey())))
                 .map(outboundMessage ->
                         setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
     }

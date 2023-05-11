@@ -421,7 +421,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions(), null);
+                translateClient, new ArrayList<>(), new MessageOptions(), null, false);
     }
 
 
@@ -442,7 +442,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions, null);
+                translateClient, new ArrayList<>(), messageOptions, null, false);
     }
 
     /**
@@ -463,7 +463,8 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow) {
+                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow,
+                                                       boolean useLegacyKey) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                         .onErrorReturn(err -> List.of())
                         .flatMapCompletable(availableTlRegions ->
@@ -483,7 +484,7 @@ public class RequestMessageUtils {
                                                 redisMessageType, messageProcessingId,
                                                 MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                         .orElse(currentRegion),
-                                                currentRegion, translateClient, stack, messageFlow)
+                                                currentRegion, translateClient, stack, messageFlow, useLegacyKey)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                                     }
                             );
@@ -497,18 +498,20 @@ public class RequestMessageUtils {
      * @param outboundMessagePayload - Outbound message payload containing message to send cross-region
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
+     * @param useLegacyS3Key         - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createOutboundMpfRequestMessage(Message message,
                                                                   ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                   ContextLogger logger,
-                                                                  Optional<TranslateClient> translateClient) {
+                                                                  Optional<TranslateClient> translateClient,
+                                                                  boolean useLegacyS3Key) {
         return createRequestMessage(logger,
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
                 outboundMessagePayload, message.getContext().getHeaders(), translateClient,
                 message.getStack(),
                 new MessageOptions().withRetrialConfiguration(getRetrialConfigForOutboundRequest(message)),
-                message.getMessageFlow());
+                message.getMessageFlow(), useLegacyS3Key);
     }
 
     /**

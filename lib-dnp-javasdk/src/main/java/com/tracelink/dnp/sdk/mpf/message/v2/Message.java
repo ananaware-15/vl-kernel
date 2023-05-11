@@ -442,6 +442,16 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
                 context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
     }
 
+    private String createLegacyS3MessageKeyForSelf() {
+        return MPFS3Helper.generateLegacyS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
+                messageProcessingStartedTime, context.getHeaders().getDataspace());
+    }
+
+    public Message populateLegacyS3MessageKeyForSelf() {
+        s3MessageKey = createLegacyS3MessageKeyForSelf();
+        return this;
+    }
+
     /**
      * Populates the s3 message key where this message will be stored and returns this message object.
      *

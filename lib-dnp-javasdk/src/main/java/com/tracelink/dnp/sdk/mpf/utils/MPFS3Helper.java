@@ -87,11 +87,17 @@ public class MPFS3Helper {
             "Error occurred during copy of presignedUrl field [%s], will try to finish publishing the message";
     static final String PRESIGNED_URL_GENERATE_FAILED =
             "Failed to generate presignedUrl for field %s of payload with schema name %s";
-    private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+",
+    private static final Pattern MPFS3PATHPATTERN = Pattern.compile("^(static/|transfer/).+/mpf-system/date=\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern MPFS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/\\d{8}/.+/.+",
+    private static final Pattern MPFS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/date=\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern MPFS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/\\d{8}/.+/.+",
+    private static final Pattern MPFS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/date=\\d{8}/.+/.+",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MPFLEGACYS3PATHPATTERN =
+            Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MPFLEGACYS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/\\d{8}/.+/.+",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MPFLEGACYS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
 
     /**
@@ -114,6 +120,22 @@ public class MPFS3Helper {
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
         multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), "multiregion.s3.static.copy");
         multiRegionTransferCopyTimer = metricRegistry.timer(this.getClass(), "multiregion.s3.transfer.copy");
+    }
+
+    /**
+     * Generates an s3 key for a v2 message. Only used for S3ClientRx. Use boolean to determine what key format to use.
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param useLegacyKey  Boolean to indicate whether a regular key or a legacy key should be generated
+     * @return String key
+     */
+    protected static String generateKeyForS3ClientRx(String keyRelative, String ownerId,
+                                                     String publishedDate, boolean useLegacyKey) {
+        return useLegacyKey
+                ? generateLegacyKeyForS3ClientRx(keyRelative, ownerId, publishedDate)
+                : generateKeyForS3ClientRx(keyRelative, ownerId, publishedDate);
     }
 
     /**
@@ -318,6 +340,8 @@ public class MPFS3Helper {
                     String fullLegacyKey = generateLegacyKeyForS3ClientRx(s3ObjectId, ownerId, publishedDate);
                     return s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullKey)
                             .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
+                            .doOnError(err -> logger.warn("Message not found at key [{}]. Using legacy key [{}]",
+                                    fullKey, fullLegacyKey))
                             .switchIfEmpty(s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, fullLegacyKey))
                             .switchIfEmpty(Single.error(new RuntimeException("Failed to read file with key " + fullKey
                                     + " or with key " + fullLegacyKey + " from s3.")))
@@ -364,8 +388,10 @@ public class MPFS3Helper {
                                               ContextLogger messageLogger) {
         Single<Message> decodedMessage;
         if (getLatestVersion) {
+            System.out.println("getAndDecodeS3File() messageKey: " + messageStackEntry.determineS3MessageKey());
+            System.out.println("getAndDecodeS3File() messageStackEntry: " + Json.encode(messageStackEntry));
             decodedMessage = getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfS3Client)
-                    .onErrorResumeNext(getMPFMessageFromS3(messageStackEntry, mpfS3Client))
+                    .onErrorResumeNext(err -> getMPFMessageFromS3(messageStackEntry, mpfS3Client))
                     .flatMap(responseBytes -> {
                         String responseString = new String(responseBytes.asByteArray());
                         String versionId = responseBytes.response().versionId();
@@ -435,7 +461,7 @@ public class MPFS3Helper {
                             .map(message -> message.withS3VersionId(versionId))
                             .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
                                     + " key: " + s3MessageKey));
-                });
+                }).doOnSuccess(x -> System.out.println("getAndDecodeS3File()"));
     }
 
     /**
@@ -628,8 +654,9 @@ public class MPFS3Helper {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
                     String publishedDate = getDateFromEpochTime(message.getMessageProcessingStartedTime());
+                    boolean isLegacyKey = !isMPFS3Location(message.determineS3MessageKey());
                     String fullKey = generateKeyForS3ClientRx(message.getMessageProcessingId(),
-                            message.getContext().getPublishingOwnerId(), publishedDate);
+                            message.getContext().getPublishingOwnerId(), publishedDate, isLegacyKey);
                     return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle().flatMap(messagePayloadJson ->
                             (Objects.isNull(messageExists)
                                     ? clientRx.doesObjectExist(bucket, fullKey)
@@ -1040,11 +1067,11 @@ public class MPFS3Helper {
                         if (currentField instanceof String) {
                             String currentUrlFieldValue = String.valueOf(currentField);
                             String currentUri = getURIFromURL(currentUrlFieldValue);
-                            if (isMPFS3Location(currentUri)) {
+                            if (isMPFS3Location(currentUri) || isLegacyKey(currentUri)) {
                                 return generatePreSignedUrlAndUpdatePayloadField(fieldNames, payload,
                                         payloadSchemaName, currentUri, mpfs3Client);
                             } else {
-                                contextLogger.debug(() -> "Field: ["
+                                contextLogger.info(() -> "Field: ["
                                         + fieldNames.get(0)
                                         + "] found, but does not contain MPF S3 URI, ignoring.");
                                 return Completable.complete();
@@ -1053,7 +1080,7 @@ public class MPFS3Helper {
                             // Not string, check if further traversing is needed
                             if (currentField != null && fieldNames.size() > 1) {
                                 // Further traversing needed
-                                contextLogger.debug(() -> "URI not found at level [" + fieldNames.get(0)
+                                contextLogger.info(() -> "URI not found at level [" + fieldNames.get(0)
                                         + "] Traversing to next level [" + fieldNames.get(1) + "]");
                                 fieldNames.remove(0);
                                 if (currentField instanceof ArrayList) {
@@ -1065,7 +1092,7 @@ public class MPFS3Helper {
                                 }
                             } else {
                                 // field was null, return empty
-                                contextLogger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
+                                contextLogger.info(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
                                 return Completable.complete();
                             }
                         }
@@ -1093,14 +1120,15 @@ public class MPFS3Helper {
                                                                   String payloadSchemaName, String currentUrlFieldValue,
                                                                   MPFS3Client mpfS3Client) {
         return Completable.fromAction(() -> {
-            if (isTransferMPFS3Location(currentUrlFieldValue)) {
-                contextLogger.debug(() -> "Generating pre-signed URL for field: ["
-                        + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
-                payload.put(fieldNames.get(0), mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue));
-            } else if (isStaticMPFS3Location(currentUrlFieldValue)) {
-                contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+            if (isStaticMPFS3Location(currentUrlFieldValue) || isLegacyStaticMpfS3Location(currentUrlFieldValue)) {
+                contextLogger.info(() -> "Generating pre-signed URL for field: ["
                         + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
                 payload.put(fieldNames.get(0), mpfS3Client.generatePresignedUrl(currentUrlFieldValue));
+            } else if (isTransferMPFS3Location(currentUrlFieldValue)
+                    || isLegacyTransferMpfS3Location(currentUrlFieldValue)) {
+                contextLogger.info(() -> "Generating pre-signed URL for field: ["
+                        + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
+                payload.put(fieldNames.get(0), mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue));
             }
         });
     }
@@ -1165,7 +1193,7 @@ public class MPFS3Helper {
      * @param uri         URI to check
      * @return Single of true if uri exists in an MPF S3 location. Single of false otherwise.
      */
-    private static Boolean isMPFS3Location(String uri) {
+    public static Boolean isMPFS3Location(String uri) {
         return MPFS3PATHPATTERN.matcher(uri).find();
     }
 
@@ -1187,6 +1215,24 @@ public class MPFS3Helper {
      */
     private static Boolean isStaticMPFS3Location(String uri) {
         return MPFS3STATICPATHPATTERN.matcher(uri).find();
+    }
+
+    /**
+     * Indicate if the URI is in the legacy s3 format.
+     *
+     * @param uri URI to examine
+     * @return True if the URI is in the legacy format, else false
+     */
+    public static Boolean isLegacyKey(String uri) {
+        return MPFLEGACYS3PATHPATTERN.matcher(uri).find();
+    }
+
+    public static Boolean isLegacyTransferMpfS3Location(String uri) {
+        return MPFLEGACYS3TRANSFERPATTERN.matcher(uri).find();
+    }
+
+    public static Boolean isLegacyStaticMpfS3Location(String uri) {
+        return MPFLEGACYS3STATICPATHPATTERN.matcher(uri).find();
     }
 
     /**
@@ -1276,6 +1322,21 @@ public class MPFS3Helper {
                                                    S3TypeEnum s3TypeEnum) {
         return MPFS3Client.generateKeyV2(messageProcessingId, ownerId,
                 getDateFromEpochTime(messageProcessingStartedTime), dataspace, s3TypeEnum);
+    }
+
+    /**
+     * Generate a legacy s3 key that a v2 message will reference and be stored at.
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param messageProcessingStartedTime Message processing started time of message.
+     * @param dataspace                    dataspace partition where message is stored.
+     * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
+     */
+    public static String generateLegacyS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                         long messageProcessingStartedTime, String dataspace) {
+        return MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId,
+                getDateFromEpochTime(messageProcessingStartedTime), dataspace, S3TypeEnum.STATIC);
     }
 
     /**

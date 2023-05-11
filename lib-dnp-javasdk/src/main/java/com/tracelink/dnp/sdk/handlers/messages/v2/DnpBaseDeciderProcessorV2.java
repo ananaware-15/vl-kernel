@@ -244,6 +244,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
                 mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
         .flatMap(messages -> {
+            mpfIntermediateMessage.getContextLogger().info("Final key is {}", finalS3MessageKey);
             boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
                     StringUtils.isNotBlank(message.getMessageService())
                             && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message));
@@ -332,7 +333,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            updatedStack))
+                            updatedStack, MPFS3Helper.isLegacyKey(s3MessageKey)))
                     .flatMap(requestMessage ->
                             RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
                                     .toSingleDefault(requestMessage));
@@ -495,12 +496,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage       Request Message
      * @param translateClient        Translate client
      * @param stack                  Stack
+     * @param useLegacyKey           Indicate whether the legacy s3 key format should be used
      * @return Single of Message
      */
     private Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLRequestMessageV2 tlRequestMessage,
                                                       TranslateClient translateClient,
-                                                      List<MessageStackEntry> stack) {
+                                                      List<MessageStackEntry> stack,
+                                                      boolean useLegacyKey) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
@@ -512,7 +515,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 : Optional.of(translateClient),
                         stack,
                         tlRequestMessage.getMessageOptions(),
-                        mpfIntermediateMessage.getMessage().getMessageFlow())
+                        mpfIntermediateMessage.getMessage().getMessageFlow(), useLegacyKey)
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 
@@ -1001,6 +1004,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      */
     private Single<Message> updateLatestChildAndHistory(Message outgoingResponse, String requestS3VersionId,
                                                         ContextLogger logger) {
+        System.out.println("updateLatestChildAndHistory() messageKey: " + outgoingResponse.determineS3MessageKey());
         return mpfS3Helper
                 .getAndDecodeS3File(outgoingResponse.determineS3MessageKey(), mpfS3Client, logger)
                 .flatMap(message -> mpfS3Helper.getAndDecodeS3File(outgoingResponse.determineS3MessageKey(),

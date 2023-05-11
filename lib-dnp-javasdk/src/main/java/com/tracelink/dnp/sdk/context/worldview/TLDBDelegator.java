@@ -1455,16 +1455,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                     .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
                                                     .collect(Collectors.toList()))
                                             .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
-                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb))
-                                    .map(readResult -> {
-                                        //add logic to replace values in response
-                                        toDocumentsAsJson(readResult.documents()).forEach((pk,doc) -> {
-                                            JsonObject jsonObject = JsonObject.fromJson(doc).orElse(new JsonObject());
-                                            JsonObject modifiedDoc = handleNullEmptyResponse(jsonObject);
-
-                                        });
-                                        return readResult;
-                                    });
+                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
                         });
     }
 

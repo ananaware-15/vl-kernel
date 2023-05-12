@@ -275,6 +275,7 @@ public class SolutionIdCache {
                                                        Boolean ignoreSolutionIdLookupException) {
         boolean temp = false;
 
+        // TODO need to change this back to default equals false!
         try {
             temp = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
                     true, getStartupContextRx());

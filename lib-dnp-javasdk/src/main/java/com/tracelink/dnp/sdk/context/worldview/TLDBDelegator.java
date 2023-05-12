@@ -1437,11 +1437,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         database -> {
                             var indexDefMap = database.getIndexDef(query);
                             List<String> emptyAllowedIndexes = new ArrayList<>();
-                            indexDefMap.forEach((index,def) -> {
-                                if (def.isEmptyAllowed()) {
-                                    emptyAllowedIndexes.add(index);
-                                }
-                            });
+                            if(indexDefMap != null){
+                                indexDefMap.forEach((index,def) -> {
+                                    if (def.isEmptyAllowed()) {
+                                        emptyAllowedIndexes.add(index);
+                                    }
+                                });
+                            }
                             emptyAllowedIndexes.add("index-qeName");//remove this after testing
                             Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
                             return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)

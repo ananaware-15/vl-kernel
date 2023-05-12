@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -37,6 +38,7 @@ import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -52,7 +54,9 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -60,6 +64,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -139,7 +144,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.mapper = new ObjectMapper();
-
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -235,6 +239,49 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))
                 .map(context -> mpfIntermediateMessage);
+    }
+
+    /**
+     * Build the DnpContext for the message processor preCommitHook, using the type of processor passed in.
+     *
+     * @param type                  Type of message processor. Values are RX and JS
+     * @param contextReqsCarrier    MPFContextReqsCarrier
+     * @param contextLogger         ContextLogger
+     * @return Built DNP Context stored in a Single
+     */
+    public Single<TLContext> buildTlContextForPreCommitHook(DnpContextBuilder.BuilderType type,
+                                                            MPFContextReqsCarrier contextReqsCarrier,
+                                                            ContextLogger contextLogger) {
+
+        var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
+        return DnpContextBuilder.ofType(type)
+                .withConfig(moduleConfig)
+                .withHeader(createHeadersForPreCommitHook(moduleContext))
+                .withLogger(contextLogger)
+                .withModuleContext(moduleContext)
+                .withVertx(vertx)
+                .withVaultKeyLoader(contextReqsCarrier.getVaultKeyLoader())
+                .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
+                .withPolicyVerifier(contextReqsCarrier.getPolicyVerifier())
+                .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
+                .withJsContextPoolSupplier(contextReqsCarrier.getPoolSupplier())
+                .withHandlerDisableLinking(isHandlerDisableLinking)
+                .build()
+                // Throw an error if context is not built
+                .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")));
+    }
+
+    private HeadersInternalRequestHeaderV2 createHeadersForPreCommitHook(ModuleContext moduleContext) {
+        var headerContext = new HeaderContextV2()
+                .withAppName(moduleContext.getAppName())
+                .withOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withAuthzToken("");
+        return new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withLicensePlate(defaultLogger.getLicensePlate())
+                .withContextualOwner(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withStack(CallStackUtils.buildCallStackStartup(moduleContext, defaultLogger))
+                .withDataspace(GlobalConstants.STARTUP_DATASPACE);
     }
 
     /**
@@ -692,9 +739,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
-                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3Helper, mpfS3Client))
+                                    moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                    disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                    mpfS3Helper, mpfS3Client,
+                                ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()
@@ -714,5 +762,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .filter(message -> !MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .map(message -> (MPFPayloadBase) message)
                 .toList();
+    }
+
+    @Override
+    public Completable preCommitHook(DnpContextRx dnpContextRx,
+                                     List<Pair<String, String>> messageProcessingIdTypePairs) {
+        return messageHandlerRx.preCommitHook(dnpContextRx, messageProcessingIdTypePairs);
     }
 }

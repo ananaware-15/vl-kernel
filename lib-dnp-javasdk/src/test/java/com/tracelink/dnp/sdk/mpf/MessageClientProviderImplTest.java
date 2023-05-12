@@ -1,10 +1,17 @@
 package com.tracelink.dnp.sdk.mpf;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.MessageClientProvider;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+
+import io.vertx.reactivex.core.Vertx;
+
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -18,8 +25,11 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Map;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
@@ -51,6 +61,19 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        Map<String, Object> moduleConfigMap = Map.of(
+                "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
+                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+
+        this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
+        this.moduleContext = ModuleContext.builder()
+                .withConfigMap(moduleConfigMap)
+                .withModuleClassLoader(this.getClass().getClassLoader())
+                .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
+                .withAppName(DNP_RUNTIME_APP_NAME)
+                .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
+                .build();
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
         PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));

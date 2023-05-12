@@ -24,7 +24,6 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
@@ -865,7 +864,8 @@ public class MPFBaseUtil {
 
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
-                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
+                .blockingGet();
     }
 
     /**
@@ -1021,14 +1021,6 @@ public class MPFBaseUtil {
                 .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
                         .withDestinationTLRegion(OTHER_REGION)
                         .withPresignedS3MessageFile(transferMessageUri));
-    }
-
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayloadV1(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV1.class).get();
-    }
-
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayloadV1(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class).get();
     }
 
     public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(String encodedTimerPayload) {

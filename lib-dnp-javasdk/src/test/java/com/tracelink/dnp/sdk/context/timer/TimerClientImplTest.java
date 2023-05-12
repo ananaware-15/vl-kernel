@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 
@@ -124,6 +125,24 @@ public class TimerClientImplTest extends ContextTestHelper {
         Mockito.verify(childLogger).error(msgCaptor.capture(), exCaptor.capture());
         assertThat(msgCaptor.getValue(), is("Timer [" + TIMER_ID + "] callback failed"));
         assertThat(exCaptor.getValue().getMessage(), is(msg));
+    }
+
+    @Test
+    public void removeTimerTest() {
+        mockVertxTimer(TIMER_ID);
+
+        final String msg = "timerTest";
+        long id = timerClient.timer(50, ctx -> ctx.log().info(msg));
+        assertThat(TimerManager.getTimer(id).get(), is(TIMER_ID));
+        TestUtils.sleep(100);
+
+        ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(childLogger).info(msgCaptor.capture());
+        assertThat(msgCaptor.getValue(), is(msg));
+
+        TimerManager.removeTimer(id);
+        assertTrue(TimerManager.getTimer(id).isEmpty());
+
     }
 
     private DnpContextBuilder createBuilder() {

@@ -63,7 +63,7 @@ public class NotificationMessageUtils {
                                                                     DNPMessageHeaderInternal dnpMessageHeaderInternal,
                                                                     String messageType, TLObject payload,
                                                                     Optional<TranslateClient> translateClient) {
-        return MPFErrorHandlingUtil.validatePublishFactRequest(messageType, payload)
+        return MessageUtils.validatePublishFactRequest(messageType, payload)
                 .andThen(createFactMessageInternalUnsafe(
                         dnpMessageHeaderInternal,
                         messageType,

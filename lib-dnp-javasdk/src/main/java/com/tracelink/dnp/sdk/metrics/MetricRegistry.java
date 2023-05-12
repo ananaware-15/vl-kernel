@@ -32,7 +32,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAM
 public class MetricRegistry implements Closeable {
 
     private static final String DEFAULT_SDK_VERSION = "unknown";
-    private static final double[] PUBLISH_PERCENTILES = { 0.25, 0.50, 0.75, 0.90, 0.95, 0.99 };
 
     private final Map<String, String> defaultTags = Maps.newHashMap();
     private final MeterRegistry registry;
@@ -290,10 +289,7 @@ public class MetricRegistry implements Closeable {
      * @return A new or existing distribution summary
      */
     public DistributionSummary summary(String name, Map<String, String> tags) {
-        return DistributionSummary.builder(makeName(name))
-                .tags(makeTags(tags))
-                .publishPercentiles(PUBLISH_PERCENTILES)
-                .register(registry);
+        return MeterBuilder.buildSummary(registry, makeName(name), makeTags(tags));
     }
 
     /**
@@ -327,10 +323,7 @@ public class MetricRegistry implements Closeable {
      * @return A new or existing timer
      */
     public Timer timer(String name, Map<String, String> tags) {
-        return Timer.builder(makeName(name))
-                .tags(makeTags(tags))
-                .publishPercentiles(PUBLISH_PERCENTILES)
-                .register(registry);
+        return MeterBuilder.buildTimer(registry, makeName(name), makeTags(tags));
     }
 
     /**

@@ -237,7 +237,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV2()
                                 .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.Data()
-                                        .withTimerName(PAUSE_TIMER_NAME + timerMessage.getTimerName())
+                                        .withTimerName(timerMessage.getTimerName())
                                         .withMessageType(timerMessage.getMessageType())
                                         .withMessageService(timerMessage.getMessageService())
                                         .withPayload(payloadJson)
@@ -246,8 +246,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withIsRecurring(timerMessage.getRecurIntervalType() != null)
                                         .withTimerRecurringInterval(timerMessage.getRecurIntervalType() != null
                                                 ? timerMessage.getRecurIntervalType()
-                                                    .toMillis(timerMessage.getRecurInterval())
-                                                : 0L)
+                                                .toMillis(timerMessage.getRecurInterval()) : 0L)
                                         .withAuthZToken(header.getContext().getAuthzToken())
                                         .withLicensePlate(header.getLicensePlate())
                                         .withLocalizationCode(header.getLocalizationCode())
@@ -422,7 +421,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return Name to use for timer to retry failed message.
      */
     public static String createTimerNameForRetry(String messageProcessingId) {
-        return messageProcessingId.replaceAll(":", "_");
+        return PAUSE_TIMER_NAME + messageProcessingId.replaceAll(":", "_");
     }
 
     /**

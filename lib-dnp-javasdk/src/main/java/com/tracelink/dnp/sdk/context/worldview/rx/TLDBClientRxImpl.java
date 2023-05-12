@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
@@ -39,7 +38,6 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import org.apache.commons.lang.*;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -150,12 +148,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         return JsonObject.fromJson(modifiedJson)
-                .map(obj -> {
-                    String objectType = StringUtils.isEmpty(obj.getString(JsonAttributes.SUB_TYPE))
-                            ? obj.getString(JsonAttributes.OBJECT_TYPE)
-                            : obj.getString(JsonAttributes.SUB_TYPE);
-                    return objectType;
-                })
+                .map(obj -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, obj))
                 .toSingle()
                 .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
                         dnpContext, objType, redisClient, bypassWorkflow))
@@ -209,17 +202,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         return JsonObject.fromJson(modifiedJson).toSingle()
-                .flatMapCompletable(jsonObject -> {
-                    String objectType = StringUtils.isEmpty(jsonObject.getString(JsonAttributes.SUB_TYPE))
-                            ? jsonObject.getString(JsonAttributes.OBJECT_TYPE)
-                            : jsonObject.getString(JsonAttributes.SUB_TYPE);
-                    return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(dnpContext, objectType, redisClient,
-                                    bypassWorkflow)
-                            .flatMapCompletable(typeAndVersion ->
-                                    WorldviewWorkflowHelper.processWorkflow(jsonObject, dnpContext, bypassWorkflow,
-                                            condition, this.createWorkflowWorldviewAdapter(), redisClient,
-                                            WorldviewWorkflowHelper.getPrimaryKey(jsonObject), typeAndVersion));
-                })
+                .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(dnpContext,
+                                WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, jsonObject), redisClient,
+                                bypassWorkflow)
+                        .flatMapCompletable(typeAndVersion ->
+                                WorldviewWorkflowHelper.processWorkflow(jsonObject, dnpContext, bypassWorkflow,
+                                        condition, this.createWorkflowWorldviewAdapter(), redisClient,
+                                        WorldviewWorkflowHelper.getPrimaryKey(jsonObject), typeAndVersion)))
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx))
                         .flatMap(ctx -> dbRx.saveOne(modifiedJson, packContext))

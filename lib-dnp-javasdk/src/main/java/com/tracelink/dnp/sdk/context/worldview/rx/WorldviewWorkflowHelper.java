@@ -1789,4 +1789,21 @@ public class WorldviewWorkflowHelper {
     private static boolean isWorkflowEnabledRemote(DnpContextRx dnpContextRx) {
         return dnpContextRx.configuration().getValue("workflowEnabled", true, Boolean.class);
     }
+
+    /**
+     * Check the json object to see if it is a sub or base object type.
+     *
+     * @param context       context
+     * @param jsonObject    jsonObject being processed
+     * @return Object type string as it appears on the request. Base object type will be an FQN.
+     */
+    public static String getObjectTypeFromJson(DnpContextRx context, JsonObject jsonObject) {
+        String objectType = jsonObject.getString(JsonAttributes.OBJECT_TYPE);
+        if (!StringUtils.isEmpty(jsonObject.getString(JsonAttributes.SUB_TYPE))) {
+            String owningApp = objectType.split(":")[0];
+            objectType = owningApp + ":" + jsonObject.getString(JsonAttributes.SUB_TYPE);
+        }
+        context.log().debug("Processing object type: " + objectType);
+        return objectType;
+    }
 }

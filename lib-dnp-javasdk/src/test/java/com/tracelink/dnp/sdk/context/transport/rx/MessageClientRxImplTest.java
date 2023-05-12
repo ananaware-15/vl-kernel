@@ -1474,11 +1474,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
-//        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(),
-//                any(S3ClientRx.class), any(ContextLogger.class))).thenCallRealMethod();
-//        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString(), anyString(),
-//                anyLong(), anyString(), same(true), any(S3ClientRx.class)))
-//                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
         return new TimerRequestHolder(
                 messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                 tlObject, "AuthTokenOVERWRITE",

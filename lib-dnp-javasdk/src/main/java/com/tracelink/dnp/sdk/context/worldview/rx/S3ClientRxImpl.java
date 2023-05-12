@@ -1062,7 +1062,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Single<byte[]> getPresignedObjectBytes(String presignedUrl) {
-        contextLogger.info(
+        contextLogger.debug(
                 String.format("Invoked getPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
         int maxBufferSize = MAX_BUFFER_SIZE_IN_MB * 1024 * 1024;

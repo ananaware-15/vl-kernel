@@ -1210,13 +1210,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void test() {
-        String uri = "static/default/mpf-system/date=20230508/ownerid=00000000-0000-0000-0000-000000000000/mpf-test:simple-notification-messageType:v1-FACT-eec13f19-edc7-11ed-8660-774635f3710a/mpf-test:simple-notification-messageType:v1-FACT-eec13f19-edc7-11ed-8660-774635f3710a-data-testPresignedUrl";
-        boolean is = MPFS3Helper.isMPFS3Location(uri);
-        assertTrue(is);
-    }
-
-    @Test
     // TODO: This test has to be modified for various errors thrown by mfps3Client
     public void testRetrieveFromS3Failure() {
         when(mpfs3Client.readFromS3(anyString(), anyString()))

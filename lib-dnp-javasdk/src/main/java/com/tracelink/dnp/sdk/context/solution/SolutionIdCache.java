@@ -273,15 +273,9 @@ public class SolutionIdCache {
                                                        String appName,
                                                        String ownerId,
                                                        Boolean ignoreSolutionIdLookupException) {
-        boolean temp = false;
-        try {
-            temp = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
-                    false, getStartupContextRx());
-        } catch (Exception exception) {
-            logger.warn("TL_2564_REDIS_SOLUTION_ID check failed. Default to false");
-        }
 
-        final boolean useRedisForSolutionIdLookup = temp;
+        final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
+                false, getStartupContextRx());;
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);

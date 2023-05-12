@@ -19,9 +19,7 @@ import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkrespon
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
 import com.tracelink.dnp.utils.functional.Try;
 
-import io.vavr.collection.Tree;
 import org.apache.commons.lang3.StringUtils;
-import org.checkerframework.checker.units.qual.A;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;

@@ -282,7 +282,7 @@ public class SolutionIdCache {
             logger.warn("Failed to check value of TL_2564_REDIS_SOLUTION_ID. Using default value");
         }
 
-        final boolean useRedisForSolutionIdLookup = false;
+        final boolean useRedisForSolutionIdLookup = temp;
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             logger.info("Using redis for solution id lookup");

@@ -481,6 +481,7 @@ public class SolutionIdCacheTest {
 
     @Test
     public void redisNoKeyFoundPopulationInProgressRx() {
+        updateRedisMockAndProcessNetworkMock(true, false);
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new KeyNotFoundException("Failed to find key")));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))

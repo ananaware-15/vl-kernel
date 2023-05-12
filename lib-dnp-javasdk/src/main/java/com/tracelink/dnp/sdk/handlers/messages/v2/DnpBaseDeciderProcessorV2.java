@@ -246,7 +246,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         .map(outgoingMessages -> setMessagesTLRegionsIfNeeded(outgoingMessages,
                 mpfIntermediateMessage.getMessage().getDestinationTLRegion()))
         .flatMap(messages -> {
-            mpfIntermediateMessage.getContextLogger().info("Final key is {}", finalS3MessageKey);
             boolean multiRegionRequestExists = messages.stream().anyMatch(message ->
                     StringUtils.isNotBlank(message.getMessageService())
                             && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message));

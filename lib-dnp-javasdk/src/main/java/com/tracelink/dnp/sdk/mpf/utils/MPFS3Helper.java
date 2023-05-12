@@ -458,7 +458,7 @@ public class MPFS3Helper {
                     return com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                             .map(message -> message.withS3VersionId(versionId))
                             .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                    + " key: " + s3MessageKey));
+                                    + " key: " + s3MessageKey, ex));
                 });
     }
 

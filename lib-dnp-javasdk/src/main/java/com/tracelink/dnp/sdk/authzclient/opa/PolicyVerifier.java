@@ -155,7 +155,7 @@ public class PolicyVerifier {
                                       Map<String, JsonObject> opaResponsesMap,
                                       Map<String, String> policiesContents, int opaInputMaxLengthPerLog) {
         var enforcementPoints = Lists.newArrayList(opaResponsesMap.keySet());
-        var opaInputString = opaInput.toJson()
+        var opaInputString = opaInput.toJson().getJsonObject("input")
                 .put("enforcementPoint", enforcementPoints.size() == 1
                         ? enforcementPoints.get(0)
                         : new JsonArray(enforcementPoints))

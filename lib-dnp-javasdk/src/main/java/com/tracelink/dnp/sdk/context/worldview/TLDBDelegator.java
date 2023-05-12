@@ -1437,7 +1437,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         database -> {
                             var indexDefMap = database.getIndexDef(query);
                             List<String> emptyAllowedIndexes = new ArrayList<>();
-                            if(indexDefMap != null){
+                            if (indexDefMap != null) {
                                 indexDefMap.forEach((index,def) -> {
                                     if (def.isEmptyAllowed()) {
                                         emptyAllowedIndexes.add(index);

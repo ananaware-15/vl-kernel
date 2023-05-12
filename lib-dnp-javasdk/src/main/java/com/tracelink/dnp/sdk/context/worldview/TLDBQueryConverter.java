@@ -123,28 +123,7 @@ public class TLDBQueryConverter implements QueryBuilder {
                                                 wvClause = toWorldviewPredicate((Predicate) clause, emptyAllowedIndexes)
                                                         .get();
                                             } else {
-                                                var term = (Term) clause;
-                                                var attributeName = term.getAttributeName();
-                                                var constants = term.getConstants();
-                                                if (emptyAllowedIndexes.contains(attributeName)) {
-                                                    if (constants.length == 0) {
-                                                        constants = new Object[]{"TL_NULL_VALUE"};
-                                                    } else {
-                                                        for (int i = 0; i < constants.length; i++) {
-                                                            if (((String)constants[i]).length() == 0) {
-                                                                constants[i] = "TL_EMPTY_VALUE";
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                var modifiedTerm = Term.builder()
-                                                        .setSchemaId(term.getSchemaId())
-                                                        .setComparisonOperator(term.getComparisonOperator())
-                                                        .setFtsInfo(term.getFtsInfo())
-                                                        .setAttributeName(attributeName)
-                                                        .setConstants(constants)
-                                                        .build();
-                                                wvClause = CONVERTER.toWorldviewTerm(modifiedTerm).get();
+                                                wvClause = CONVERTER.toWorldviewTerm((Term) clause).get();
                                             }
                                             return wvClause;
                                         })

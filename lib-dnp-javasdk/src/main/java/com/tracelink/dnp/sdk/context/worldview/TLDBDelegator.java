@@ -1443,13 +1443,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 }
                             });
                             emptyAllowedIndexes.add("index-qeName");//remove this after testing
-                            return TLDBQueryConverter.toWorldviewQueryWithScope(query, emptyAllowedIndexes)
+                            Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
+                            return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
                                     .map(qws -> Pair.of(qws, context))
                                     .onFailure(ex -> context.getLogger().error("Invalid query: "
-                                            + Json.encode(query), ex))
+                                            + Json.encode(modifiedQuery), ex))
                                     .mapException(e -> new ValidationException("Bad query content.", e))
                                     .toSingle()
-                                    .flatMap(pr -> database.getScopeIndexesFromQuery(query,
+                                    .flatMap(pr -> database.getScopeIndexesFromQuery(modifiedQuery,
                                                     WvUtils.QUERY_SCOPE_SCHEMA_ID)
                                             .map(ls -> ls.stream()
                                                     .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
@@ -1457,6 +1458,48 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                             .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
                                     .flatMap(params -> chainAsync(database, params, this::queryWithDb));
                         });
+    }
+
+    private Query getModifiedQuery(Query query,List<String> emptyAllowedIndexes) {
+        List<Predicate> predicates = query.getPredicates();
+        for (int i = 0; i < predicates.size(); i++) {
+            var predicate = predicates.get(i);
+            predicates.set(i,modifyPredicate(predicate,emptyAllowedIndexes));
+        }
+        return query;
+    }
+
+    private Predicate modifyPredicate(Predicate predicate,List<String> emptyAllowedIndexes) {
+        var clauses = predicate.getClauses().stream().map(clause -> {
+            if (clause instanceof Predicate) {
+                return modifyPredicate((Predicate) clause, emptyAllowedIndexes);
+            } else {
+                var term = (Term) clause;
+                var attributeName = term.getAttributeName();
+                var constants = term.getConstants();
+                if (emptyAllowedIndexes.contains(attributeName)) {
+                    if (constants.length == 0) {
+                        constants = new Object[]{"TL_NULL_VALUE"};
+                    } else {
+                        for (int i = 0; i < constants.length; i++) {
+                            if (constants[i] == null) {
+                                constants[i] = "TL_NULL_VALUE";
+                            } else if (((String)constants[i]).length() == 0) {
+                                constants[i] = "TL_EMPTY_VALUE";
+                            }
+                        }
+                    }
+                }
+                return Term.builder()
+                        .setSchemaId(term.getSchemaId())
+                        .setComparisonOperator(term.getComparisonOperator())
+                        .setFtsInfo(term.getFtsInfo())
+                        .setAttributeName(attributeName)
+                        .setConstants(constants)
+                        .build();
+            }
+        }).collect(Collectors.toList());
+        return Predicate.builder().setClauses(clauses).setLogicalOperator(predicate.getLogicalOperator()).build();
     }
 
     /**

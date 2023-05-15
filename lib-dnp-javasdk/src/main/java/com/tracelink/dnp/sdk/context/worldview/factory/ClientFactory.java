@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.AwsClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -36,6 +38,24 @@ public abstract class ClientFactory {
     //internally constructed
     protected final AwsClientConfiguration awsClientConfiguration;
     protected final AwsHub awsHub;
+
+    protected ClientFactory(ContextLogger contextLogger,
+                            DnpHeaderData dnpHeaderData,
+                            ModuleContext moduleContext,
+                            Vertx vertx,
+                            WvAccessControls wvAccessControls,
+                            RedisClient redisClient,
+                            DnpContextRx dnpContextRx) {
+        this.contextLogger = contextLogger;
+        this.dnpHeaderData = dnpHeaderData;
+        this.moduleContext = moduleContext;
+        this.vertx = vertx;
+        this.wvAccessControls = wvAccessControls;
+        this.redisClient = redisClient;
+        this.solutionClient = dnpContextRx.solution();
+        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
+        this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
+    }
 
     protected ClientFactory(ContextLogger contextLogger,
                             DnpHeaderData dnpHeaderData,

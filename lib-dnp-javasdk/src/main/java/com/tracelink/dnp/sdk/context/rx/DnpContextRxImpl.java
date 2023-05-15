@@ -542,7 +542,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log()),
                 redisClient,
-                dnpContextRx.solution()).createClient();
+                dnpContextRx).createClient();
 
     }
 

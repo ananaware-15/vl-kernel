@@ -2,12 +2,15 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.OpensearchPayload;
+import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.TlqeEstestappOpensearchBulkRequestV2;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -20,14 +23,17 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.Guid;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
@@ -37,6 +43,7 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.common.io.stream.InputStreamStreamInput;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.MultiMatchQueryBuilder;
@@ -50,6 +57,7 @@ import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -86,6 +94,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param worldviewMetricRegistry worldviewRegistry
      * @param redisClient             redisClient instance
      * @param solutionClient          solutionClient instance
+     * @param messageClientRx         messageClientRx instance
      * @param factory                 elasticsearchClientRxFactory instance
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
@@ -97,10 +106,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      WorldviewMetricRegistry worldviewMetricRegistry,
                                      RedisClient redisClient,
                                      SolutionClient solutionClient,
+                                     MessageClientRx messageClientRx,
                                      ElasticsearchClientRxFactory factory
                                      ) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient);
+                solutionClient, messageClientRx);
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
@@ -690,6 +700,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 return validationLists;
                             }
                 )).map(validationLists  -> {
+                    List<OpensearchPayload> opensearchPayloads = new ArrayList<>();
                     BulkRequest request = new BulkRequest();
                     var contentValidationFailures = validationLists.contentValidationResult.getOrDefault(Boolean.FALSE,
                             Collections.emptyList());
@@ -739,10 +750,31 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         DocWriteRequest<?> req =  (opType == DocWriteRequest.OpType.UPDATE)
                                 ? toUpdateRequest(targetIndex, docMap)
                                 : toIndexRequest(targetIndex, docMap, opType);
-                        return req;
-                    }).forEachOrdered(request::add);
-                    return request;
-                }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+
+                        OpensearchPayload opensearchPayload = new OpensearchPayload()
+                                .withPayload(docMap.toString())
+                                .withTargetIndex(targetIndex)
+                                .withOperationType(opType.name());
+
+                        return Pair.of(req, opensearchPayload);
+                    }).forEachOrdered(pair -> {
+                        request.add(pair.getLeft());
+                        opensearchPayloads.add(pair.getRight());
+                    });
+                    return Pair.of(request, opensearchPayloads);
+                }).flatMap(pair -> {
+                    if (true) {
+                        return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
+                    } else {
+                        TlqeEstestappOpensearchBulkRequestV2 opensearchBulkRequest =
+                                new TlqeEstestappOpensearchBulkRequestV2();
+                        opensearchBulkRequest.setId(Guid.type1());
+                        opensearchBulkRequest.getData().setOpensearchPayload(pair.getRight());
+                        messageClientRx.publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
+                                opensearchBulkRequest);
+                        return Single.just(new BulkResponse(new InputStreamStreamInput(InputStream.nullInputStream())));
+                    }
+                });
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(

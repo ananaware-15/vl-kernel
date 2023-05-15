@@ -147,9 +147,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
     protected final ModuleContext moduleContext;
-
     protected final MessageClient messageClient;
-    protected final MessageClientRx messageClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;
 
     protected boolean isLinkingOn;
@@ -196,13 +194,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient);
+                solutionClient, messageClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
         this.s3AsyncClient = s3AsyncClient;
         this.messageClient = messageClient;
-        this.messageClientRx = messageClientRx;
         this.redisClient = redisClient;
         this.moduleContext = moduleContext;
 

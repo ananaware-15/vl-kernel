@@ -784,8 +784,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
                                         "noOpsType", "noOpsId", 0, 0, 0, true));
 
-                        return dnpContextRx.transport().messages().publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
-                                opensearchBulkRequest).andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
+                        return dnpContextRx.transport().messages()
+                                .publishFact("tlqe-estestapp:opensearchBulkRequest:v1", opensearchBulkRequest)
+                                .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
                     } else {
                         return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
                     }

@@ -57,7 +57,9 @@ import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -775,7 +777,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                         dnpContextRx.transport().messages().publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
                                 opensearchBulkRequest);
-                        return Single.just(new BulkResponse(new InputStreamStreamInput(InputStream.nullInputStream())));
+                        String dummyReturn = "dummyReturn";
+                        return Single.just(new BulkResponse(new InputStreamStreamInput(
+                                new ByteArrayInputStream(dummyReturn.getBytes(StandardCharsets.UTF_8)))));
                     } else {
                         return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
                     }

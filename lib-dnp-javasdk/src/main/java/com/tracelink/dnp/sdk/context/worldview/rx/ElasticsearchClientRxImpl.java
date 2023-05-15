@@ -34,12 +34,15 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.DocWriteResponse;
+import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
+import org.elasticsearch.action.index.IndexResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.RequestOptions;
@@ -54,6 +57,7 @@ import org.elasticsearch.index.query.QueryStringQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.index.query.Operator;
+import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
@@ -777,9 +781,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                         dnpContextRx.transport().messages().publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
                                 opensearchBulkRequest);
-                        String dummyReturn = "dummyReturn";
-                        return Single.just(new BulkResponse(new InputStreamStreamInput(
-                                new ByteArrayInputStream(dummyReturn.getBytes(StandardCharsets.UTF_8)))));
+                        var bulkItemResponses = new BulkItemResponse[1];
+                        bulkItemResponses[0] = new BulkItemResponse(0, DocWriteRequest.OpType.INDEX,
+                                new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                                        "noOpsType", "noOpsId", 0, 0, 0, true));
+                        return Single.just(new BulkResponse(bulkItemResponses, 0));
                     } else {
                         return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
                     }

@@ -18,7 +18,8 @@ import java.lang.reflect.Proxy;
 public class CircuitBreakerProxy implements InvocationHandler {
 
     private final Object target;
-    private final TLCircuitBreaker circuitBreaker;
+    private final Class<?> targetInterface;
+    private TLCircuitBreaker circuitBreaker;
 
     /**
      * Create a new circuit breaker proxy object.
@@ -44,13 +45,16 @@ public class CircuitBreakerProxy implements InvocationHandler {
      */
     CircuitBreakerProxy(Object target, Class<?> targetInterface) {
         this.target = target;
-
-        var registry = ResourceCircuitBreakerRegistry.getInstance();
-        this.circuitBreaker = registry.getCircuitBreaker(targetInterface);
+        this.targetInterface = targetInterface;
+        this.circuitBreaker = getCircuitBreaker(targetInterface);
     }
 
     @Override
     public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        if (circuitBreaker.isClosed()) {
+            circuitBreaker = getCircuitBreaker(targetInterface);
+        }
+
         circuitBreaker.getLogger().trace("Invoking {} proxy for method {}",
                 circuitBreaker.getDisplayName(), method.getName());
 
@@ -138,5 +142,9 @@ public class CircuitBreakerProxy implements InvocationHandler {
     private DnpException res4jExceptionToDnpException(RequestNotPermitted ex) {
         String msg = "Rate limiter in effect for resource " + circuitBreaker.getFailureReasons();
         return new ServiceTemporaryUnavailableException(msg, ex);
+    }
+
+    private static TLCircuitBreaker getCircuitBreaker(Class<?> targetInterface) {
+        return ResourceCircuitBreakerRegistry.getInstance().getCircuitBreaker(targetInterface);
     }
 }

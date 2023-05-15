@@ -6,17 +6,21 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.build.TLCircuitBreakerBuilder;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.metrics.impl.TLCircuitBreakerMetricsImpl;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnFailureRateExceededEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnSlowCallRateExceededEvent;
+import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vavr.CheckedFunction0;
 import org.apache.commons.collections4.SetUtils;
+import org.apache.commons.lang3.StringUtils;
 
 import java.io.Closeable;
 import java.util.List;
@@ -50,7 +54,8 @@ public class TLCircuitBreaker implements Closeable {
     private final String displayName;
     private final ConcurrentMap<String, CircuitBreaker.State> dependencyStates = Maps.newConcurrentMap();
     private final AtomicReference<ScheduledFuture<?>> autoTransition = new AtomicReference<>();
-    private TLCircuitBreakerMetrics circuitBreakerMetrics;
+    private final TLCircuitBreakerMetrics circuitBreakerMetrics;
+    private boolean isClosed = false;
 
     /**
      * Construct a TLCircuitBreaker.
@@ -69,6 +74,14 @@ public class TLCircuitBreaker implements Closeable {
         // Remove ourselves from the dependency list
         this.dependsOn.remove(builder.getName());
 
+        // Setup metrics
+        String metricDisplayName = getMetricsDisplayName();
+        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
+        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
+                builder.getMetricRegistry(), metricDisplayName);
+
+        setupEventPublisherLogs(builder.getName());
+
         long waitDuration = builder.getConfig().getMaxWaitDurationInHalfOpenStateMs();
         if (waitDuration > 0) {
             circuitBreaker.getEventPublisher().onStateTransition(evt -> {
@@ -84,22 +97,22 @@ public class TLCircuitBreaker implements Closeable {
     }
 
     /**
-     * Initialize circuit breaker metrics.
-     *
-     * @param metricRegistry    - Metric registry
-     * @param metricDisplayName - Name to be used when creating the metrics
-     */
-    public void initializeMetrics(MetricRegistry metricRegistry, String metricDisplayName) {
-        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
-        this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, metricRegistry, metricDisplayName);
-    }
-
-    /**
      * Close the circuit breaker.
      */
     public void close() {
         circuitBreaker.reset();
+        circuitBreakerMetrics.close();
         closeCallback.accept(this);
+        isClosed = true;
+    }
+
+    /**
+     * Get whether the circuit breaker has been closed.
+     *
+     * @return True if closed; false otherwise
+     */
+    public boolean isClosed() {
+        return isClosed;
     }
 
     /**
@@ -301,6 +314,13 @@ public class TLCircuitBreaker implements Closeable {
         return CircuitBreaker.of(name, configBuilder.build());
     }
 
+    private void setupEventPublisherLogs(String breakerName) {
+        circuitBreaker.getEventPublisher()
+                .onStateTransition(event -> logger.info(formatEvent(breakerName, event)))
+                .onFailureRateExceeded(event -> logger.warn(formatEvent(breakerName, event)))
+                .onSlowCallRateExceeded(event -> logger.warn(formatEvent(breakerName, event)));
+    }
+
     private void setupAutoTransition(long waitDuration) {
         logger.debug("Circuit Breaker [{}] setup auto transition for {} ms", getName(), waitDuration);
         CircuitBreakerSchedulerFactory schedulerFactory = CircuitBreakerSchedulerFactory.getInstance();
@@ -377,12 +397,10 @@ public class TLCircuitBreaker implements Closeable {
         TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
             circuitBreaker.onResult(duration, durationUnit, result);
-            Optional.ofNullable(circuitBreakerMetrics)
-                    .ifPresent(metrics -> metrics.recordSuccess(duration, durationUnit));
+            circuitBreakerMetrics.recordSuccess(duration, durationUnit);
         } else {
             circuitBreaker.onError(duration, durationUnit, error);
-            Optional.ofNullable(circuitBreakerMetrics)
-                    .ifPresent(metrics -> metrics.recordError(duration, durationUnit));
+            circuitBreakerMetrics.recordError(duration, durationUnit);
         }
     }
 
@@ -390,6 +408,10 @@ public class TLCircuitBreaker implements Closeable {
         if (ex instanceof CallNotPermittedException) {
             Optional.ofNullable(circuitBreakerMetrics).ifPresent(TLCircuitBreakerMetrics::recordCallNotPermitted);
         }
+    }
+
+    private String getMetricsDisplayName() {
+        return displayName.replaceAll(":", "_");
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {
@@ -402,13 +424,32 @@ public class TLCircuitBreaker implements Closeable {
             name = parts[parts.length - 1];
 
             Matcher matcher = DISPLAY_NAME_PATTERN.matcher(name);
-            String displayName = matcher.find() ? matcher.group(1) : name;
-            if (displayName.startsWith("TL") && !displayName.equals("TLDB")) {
-                displayName = displayName.replaceFirst("TL", "");
+            String displayName = matcher.find() ? matcher.group(1).toLowerCase() : name;
+            if (displayName.regionMatches(true, 0, "TL", 0, 2) && !displayName.equals("tldb")) {
+                displayName = StringUtils.uncapitalize(displayName.substring(2));
             }
             return displayName;
         } else {
             return name;
         }
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnStateTransitionEvent event) {
+        return formatEventBase(breakerName, event)
+                + event.getStateTransition().getFromState().name()
+                + " -> "
+                + event.getStateTransition().getToState().name();
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnFailureRateExceededEvent event) {
+        return formatEventBase(breakerName, event) + "rate: " + event.getFailureRate();
+    }
+
+    private static String formatEvent(String breakerName, CircuitBreakerOnSlowCallRateExceededEvent event) {
+        return formatEventBase(breakerName, event) + "rate: " + event.getSlowCallRate();
+    }
+
+    private static String formatEventBase(String breakerName, CircuitBreakerEvent event) {
+        return String.format("Circuit Breaker Event %s [%s] : ", event.getEventType().name(), breakerName);
     }
 }

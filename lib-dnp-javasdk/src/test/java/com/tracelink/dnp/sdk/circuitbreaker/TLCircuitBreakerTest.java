@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
@@ -41,6 +42,7 @@ import com.tracelink.redisclient.impl.TLRedisClientNoOpImpl;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerEvent;
 import io.micrometer.core.instrument.Measurement;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -64,6 +66,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -111,6 +114,7 @@ public class TLCircuitBreakerTest {
     private static final long maxWaitDurationInHalfOpenStateMs = 1000L;
     private static ResourceCircuitBreakerRegistry registry;
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
+    private MetricRegistry metricRegistry;
 
     @BeforeClass
     public static void beforeAll() {
@@ -141,10 +145,18 @@ public class TLCircuitBreakerTest {
         System.out.println("*************************************************************");
     }
 
+    @SuppressWarnings("rawtypes")
     @Before
     public void beforeEach() {
         Vertx vertx = TestUtils.setupVertxMock();
         TestUtils.setupVertxHttpClientSuccess(vertx);
+
+        metricRegistry = PowerMockito.mock(MetricRegistry.class);
+        PowerMockito.doAnswer(inv -> inv.getArgument(1))
+                .when(metricRegistry).gauge(anyString(), any(), any(), ArgumentMatchers.<Pair>any());
+
+        Timer timer = PowerMockito.mock(Timer.class);
+        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), ArgumentMatchers.<Pair>any());
     }
 
     @After
@@ -161,11 +173,12 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = TLCircuitBreaker.builder()
                 .withName("testAutoTransition")
-                .withType(TLCircuitBreakerType.CUSTOM)
+                .withType(TLCircuitBreakerType.MODULE_HEALTH)
                 .withConfig(config)
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
                 .withDependsOn(Sets.newHashSet())
+                .withMetricRegistry(metricRegistry)
                 .build();
 
         CircuitBreaker circuitBreaker = Whitebox.getInternalState(breaker, CircuitBreaker.class);
@@ -181,7 +194,7 @@ public class TLCircuitBreakerTest {
             ArgumentCaptor<String> msgCaptor = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
             ArgumentCaptor<Object> parmCaptor = ArgumentCaptor.forClass(Object.class);
-            Mockito.verify(logger).info(msgCaptor.capture(), nameCaptor.capture(), parmCaptor.capture());
+            Mockito.verify(logger, Mockito.times(2)).info(msgCaptor.capture(), nameCaptor.capture(), parmCaptor.capture());
 
             assertThat(msgCaptor.getValue(), containsString("stuck HALF_OPEN"));
             assertThat(nameCaptor.getValue(), is(breaker.getName()));
@@ -211,11 +224,12 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker breaker = TLCircuitBreaker.builder()
                 .withName("testAutoTransition")
-                .withType(TLCircuitBreakerType.CUSTOM)
+                .withType(TLCircuitBreakerType.MODULE_HEALTH)
                 .withConfig(config)
                 .withLogger(logger)
                 .withCloseCallback(ign -> {})
                 .withDependsOn(Sets.newHashSet())
+                .withMetricRegistry(metricRegistry)
                 .build();
 
         CircuitBreaker circuitBreaker = Whitebox.getInternalState(breaker, CircuitBreaker.class);
@@ -225,7 +239,7 @@ public class TLCircuitBreakerTest {
         circuitBreaker.transitionToClosedState();
 
         // Verify "stuck HALF_OPEN" and "explicit state transition" did not log
-        Mockito.verify(logger, Mockito.times(0)).info(anyString(), any(), any());
+        Mockito.verify(logger, Mockito.times(1)).info(anyString(), any(), any());
         Mockito.verify(logger, Mockito.times(0)).info(anyString(), any(), any(), any());
     }
 
@@ -253,7 +267,7 @@ public class TLCircuitBreakerTest {
 
         TLCircuitBreaker tlCircuitBreaker = getCircuitBreaker(client);
         breakersToRemove.add(tlCircuitBreaker);
-        assertThat(tlCircuitBreaker.getDisplayName(), is("TLDB"));
+        assertThat(tlCircuitBreaker.getDisplayName(), is("tldb"));
 
         AtomicBoolean circuitBreakerOpen = new AtomicBoolean(false);
         TLCircuitBreaker breaker = registry.getCircuitBreaker(targetInterface);
@@ -315,7 +329,7 @@ public class TLCircuitBreakerTest {
 
         String key = uuid();
         ReadContext readContext = ReadContext.builder().build();
-        rxClientTestSingle(clientImpl, TLDBClientRx.class, "TLDB", readCount, InternalServerErrorException.class,
+        rxClientTestSingle(clientImpl, TLDBClientRx.class, "tldb", readCount, InternalServerErrorException.class,
                 client -> client.getOne(key, readContext));
     }
 
@@ -338,7 +352,7 @@ public class TLCircuitBreakerTest {
         });
 
         AtomicReference<CircuitBreaker.State> circuitBreakerState = new AtomicReference<>();
-        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, "TLDB", circuitBreakerState);
+        TLDBClientRx client = setupRxClientTest(clientImpl, TLDBClientRx.class, "tldb", circuitBreakerState);
 
         // Send 20 requests, all will fail.  Will be initialFailureClass until the CB opens.
         String key = uuid();
@@ -395,7 +409,7 @@ public class TLCircuitBreakerTest {
         });
 
         String key = uuid();
-        rxClientTestMaybe(clientImpl, S3ClientRx.class, "S3", readCount, S3Exception.class,
+        rxClientTestMaybe(clientImpl, S3ClientRx.class, "s3", readCount, S3Exception.class,
                 client -> client.getModeledObject(S3TypeEnum.DYNAMIC, key));
     }
 
@@ -418,7 +432,7 @@ public class TLCircuitBreakerTest {
         });
 
         List<String> keys = Collections.singletonList(uuid());
-        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "Elasticsearch", readCount, ElasticsearchException.class,
+        rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "elasticsearch", readCount, ElasticsearchException.class,
                 client -> client.get(ESIndexTypeEnum.MAT, keys));
     }
 
@@ -439,7 +453,7 @@ public class TLCircuitBreakerTest {
         });
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        rxClientTestSingle(clientImpl, TLRedisClient.class, "Redis", readCount, RedisTimeoutException.class,
+        rxClientTestSingle(clientImpl, TLRedisClient.class, "redis", readCount, RedisTimeoutException.class,
                 client -> client.rxPing(logger));
     }
 
@@ -460,7 +474,7 @@ public class TLCircuitBreakerTest {
         });
 
         KafkaOutboundMessageWrapper messageWrapper = new KafkaOutboundMessageWrapper("topic", "json", "test");
-        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "KafkaProducer", readCount, KafkaException.class,
+        rxClientTestSingle(clientImpl, TLKafkaProducer.class, "kafkaProducer", readCount, KafkaException.class,
                 client -> client.publishKafkaMessageTransactional(messageWrapper));
     }
 
@@ -480,7 +494,7 @@ public class TLCircuitBreakerTest {
             }
         });
 
-        rxClientTestCompletable(clientImpl, TLKafkaConsumer.class, "KafkaConsumer", readCount, KafkaException.class,
+        rxClientTestCompletable(clientImpl, TLKafkaConsumer.class, "kafkaConsumer", readCount, KafkaException.class,
                 TLKafkaConsumer::pauseMessageConsumption);
     }
 
@@ -711,7 +725,8 @@ public class TLCircuitBreakerTest {
                 .filter(meter -> meter.getId().getName().startsWith(meterNamePrefix))
                 .map(meter -> {
                     double meterValue = StreamSupport.stream(meter.measure().spliterator(), false)
-                            .filter(m -> m.getStatistic().name().equalsIgnoreCase("value"))
+                            .filter(m -> m.getStatistic().name().equalsIgnoreCase("value")
+                                    || m.getStatistic().name().equalsIgnoreCase("count"))
                             .map(Measurement::getValue)
                             .findFirst()
                             .orElse(-9999.0);

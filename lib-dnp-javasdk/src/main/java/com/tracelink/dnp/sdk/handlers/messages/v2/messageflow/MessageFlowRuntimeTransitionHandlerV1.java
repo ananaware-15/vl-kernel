@@ -29,6 +29,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -96,8 +97,9 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Transitions a message flow to the next state.
      *
-     * @param context    DNP Context
-     * @param mfStatus   Current state information
+     * @param context  DNP Context
+     * @param mfStatus Current state information
+     * @param message  message being processed
      * @return Updated state information
      */
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> transitionMessageFlow(
@@ -110,14 +112,151 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         mfStatus.setCurrentBaseState(END_OF_WORKFLOW);
                         return Single.just(Pair.of(null, mfStatus));
                     } else {
-                        context.log().debug("Get next state result: {}", workflowNextStatesPair.getRight());
-                        //TODO TL-3078 Add javascript condition snippet support
-                        return evaluateTransitionConditions(
-                                context, message, mfStatus, workflowNextStatesPair.getRight())
-                                .flatMap(conditions ->
-                                        processWorkflow(context, mfStatus, workflowNextStatesPair, conditions));
+                        return Observable.fromIterable(workflowNextStatesPair.getRight())
+                                .toMap(WorkflowUtils.WorkflowState::getBaseState, state ->
+                                        workflowNextStatesPair.getRight().stream()
+                                                .filter(nextState ->
+                                                        StringUtils.equals(nextState.getBaseState(),
+                                                                state.getBaseState()))
+                                                .collect(Collectors.toList()))
+                                .flatMap(updatedStateMap -> evaluateTransitionConditions(context, message, mfStatus,
+                                        updatedStateMap)
+                                        .flatMap(conditions -> evaluateSubTransitionConditions(context,
+                                                workflowNextStatesPair, mfStatus, conditions, message, updatedStateMap))
+                                        .flatMap(evaluatedConditions ->
+                                                processWorkflow(context, mfStatus, workflowNextStatesPair,
+                                                        evaluatedConditions)));
                     }
                 });
+    }
+
+    /**
+     * If processing for a subworkflow, creates the sub state transition conditions objects and evaluates them.
+     *
+     * @param context                   context
+     * @param workflowNextStatesPair    Workflow and next states
+     * @param mfStatus                  message flow status
+     * @param conditions                list of evaluated base conditions
+     * @param message                   message being processed
+     * @param updatedStateMap           maps base states to all state transitions from that state
+     * @return single list of successful conditions
+     */
+    private Single<List<CommonConditionV1>> evaluateSubTransitionConditions(DnpContextRx context,
+                                        Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
+                                        TLMessageFlowState mfStatus, List<CommonConditionV1> conditions,
+                                        SingleMessage<? extends TLObject> message,
+                                        Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+        if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
+                && !StringUtils.equals(BEGIN_STATE,
+                mfStatus.getCurrentBaseState())) {
+            return createSubConditions(conditions, message, mfStatus,
+                    updatedStateMap)
+                    .flatMap(nextStateConditionList ->
+                            0 == conditions.size()
+                                    ? Single.just(conditions)
+                                    : evaluateConditionSnippet(
+                                    workflowNextStatesPair.getLeft(),
+                                    nextStateConditionList,
+                                    message, mfStatus, context));
+        } else {
+            return Single.just(conditions);
+        }
+    }
+
+    /**
+     * For each condition, construct new conditions for each state
+     * of the base state that passed its condition evaluation.
+     *
+     * @param conditions        list of evaluated base conditions
+     * @param message           message being processed
+     * @param mfStatus          message flow status
+     * @param updatedStateMap   maps base states to all state transitions from that state
+     * @return Single list of substate transition conditions
+     */
+    private Single<List<CommonConditionV1>> createSubConditions(
+                                                    List<CommonConditionV1> conditions,
+                                                    SingleMessage<? extends TLObject> message,
+                                                    TLMessageFlowState mfStatus,
+                                                    Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+        return Observable.fromIterable(conditions)
+                .map(condition -> updatedStateMap.get(
+                                condition.getData().getToState().getBaseState())
+                        .stream()
+                        .map(nextState -> new CommonConditionV1()
+                                .withId(message.getMessageProcessingId())
+                                .withData(new Data()
+                                        .withObjectType(mfStatus.getWorkflowObjectType())
+                                        .withPayloadRef(Json.encode(message.getPayload()).get())
+                                        .withFromState(new WorkflowState()
+                                                .withBaseState(mfStatus.getCurrentBaseState())
+                                                .withSubState(mfStatus.getCurrentSubState()))
+                                        .withToState(new WorkflowState()
+                                                .withBaseState(nextState.getBaseState())
+                                                .withSubState(nextState.getSubState()))))
+                        .collect(Collectors.toList()))
+                .flatMapIterable(i -> i)
+                .toList();
+    }
+
+    /**
+     * Invoke the condition snippets for each condition
+     *
+     *
+     * @param workflowData  - workflow data
+     * @param conditions    - list of conditions
+     * @param message       - message
+     * @param mfStatus      - current message flow status
+     * @param context       - context
+     * @return List of successful condition snippets, or the list of conditions passed in if no subworkflow.
+     */
+    private Single<List<CommonConditionV1>> evaluateConditionSnippet(WorkflowData workflowData,
+                                                                     List<CommonConditionV1> conditions,
+                                                                     SingleMessage<? extends TLObject> message,
+                                                                     TLMessageFlowState mfStatus,
+                                                                     DnpContextRx context) {
+        List<CommonConditionV1> successfulConditions = new ArrayList<>();
+        if (Objects.nonNull(workflowData.getSubWorkflow())) {
+            return Observable.fromIterable(conditions)
+                    .flatMapCompletable(condition ->
+                            invokeConditionSnippet(context, condition, message, mfStatus)
+                                    .flatMapCompletable(success -> {
+                                        if (success) {
+                                            successfulConditions.add(condition);
+                                        }
+                                        return Completable.complete();
+                                    }))
+                    .andThen(Single.defer(() -> Single.just(successfulConditions)));
+        } else {
+            return Single.just(conditions);
+        }
+    }
+
+    /**
+     * Invokes the javascript condition snippet.
+     *
+     * @param context       - context
+     * @param condition     - condition object
+     * @param message       - message
+     * @param mfStatus      - current message flow status
+     * @return Single boolean
+     */
+    private Single<Boolean> invokeConditionSnippet(DnpContextRx context,
+                                                   CommonConditionV1 condition,
+                                                   SingleMessage<? extends TLObject> message,
+                                                   TLMessageFlowState mfStatus) {
+        return WorldviewWorkflowHelper.executeConditionJavaScript(
+                        message.getMessageProcessingId(),
+                        Json.encode(message.getPayload()).get(),
+                        mfStatus.getWorkflowObjectType(),
+                        condition.getData().getToState(),
+                        new WorkflowState()
+                                .withBaseState(mfStatus.getCurrentBaseState())
+                                .withSubState(mfStatus.getCurrentSubState()),
+                        condition,
+                        context)
+                .andThen(Single.just(true))
+                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                        ? Single.just(false) : Single.error(error));
     }
 
     /**
@@ -136,12 +275,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         context.log().debug("List of condition results: {}", conditions.toString());
         return 1 != conditions.size() ? pauseMessageFlow(context, mfStatus, workflowNextStatesPair, conditions)
                 : performTransition(context, mfStatus, conditions.get(0))
-                        .flatMap(result -> {
-                            WorkflowData.Transition transition = findPerformedTransition(conditions.get(0),
-                                    workflowNextStatesPair.getLeft());
-                            mfStatus.setMessageSentForBstpa(transition.messageTypeFqn);
-                            return Single.just(Pair.of(transition, mfStatus));
-                        });
+                .flatMap(result -> findPerformedTransition(context, conditions.get(0), workflowNextStatesPair.getLeft(),
+                        mfStatus));
     }
 
     /**
@@ -175,16 +310,97 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Take the transition that was made for the object and find the whole transition object in the workflow.
      *
+     *
+     * @param context   context
      * @param condition From and To state
      * @param workflow  Whole workflow
+     * @param mfStatus  message flow status
      * @return Transition object for the workflow
      */
-    private WorkflowData.Transition findPerformedTransition(CommonConditionV1 condition, WorkflowData workflow) {
-        return workflow.getTransitions().stream().filter(transition ->
-                        StringUtils.equals(condition.getData().getFromState().getBaseState(), transition.fromBaseState)
-                                && StringUtils.equals(
+    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findPerformedTransition(
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow,
+            TLMessageFlowState mfStatus) {
+
+        return findBaseStateTransition(context, condition, workflow)
+                .flatMap(transition -> findSubStateTransition(condition, workflow, mfStatus, transition));
+    }
+
+    /**
+     * Take the transition that was made for the object and try to find the whole substate transition
+     * object in the sub workflow if it exists.
+     *
+     * @param condition           From and To state
+     * @param workflow            Whole workflow
+     * @param mfStatus            message flow status
+     * @param baseStateTransition base state transition
+     * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
+     */
+    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findSubStateTransition(
+            CommonConditionV1 condition, WorkflowData workflow, TLMessageFlowState mfStatus,
+            WorkflowData.Transition baseStateTransition) {
+        if (!Objects.isNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
+            return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
+                            .filter(substateTransition ->
+                                    StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                            substateTransition.fromBaseState)
+                                            && StringUtils.equals(
+                                            condition.getData().getToState().getBaseState(),
+                                            substateTransition.toBaseState)
+                                            && StringUtils.equals(
+                                            condition.getData().getFromState().getSubState(),
+                                            substateTransition.fromSubState)
+                                            && StringUtils.equals(
+                                            condition.getData().getToState().getSubState(),
+                                            substateTransition.toSubState))
+                            .findAny())
+                    .flatMap(optionalCustomTransition -> {
+                        if (optionalCustomTransition.isPresent()) {
+                            return Single.just(Pair.of(
+                                    optionalCustomTransition.get()
+                                            .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
+                                            .withMessageService(baseStateTransition.messageService),
+                                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)
+                                            .withExecutionCompleteForSstpa(
+                                                    optionalCustomTransition.get().fromBaseState + ","
+                                                            + optionalCustomTransition.get().fromSubState + ":"
+                                                            + optionalCustomTransition.get().toBaseState + ","
+                                                            + optionalCustomTransition.get().toSubState)));
+                        } else {
+                            return Single.just(Pair.of(baseStateTransition,
+                                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)));
+                        }
+                    });
+        } else {
+            return Single.just(Pair.of(baseStateTransition,
+                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)));
+        }
+    }
+
+
+    /**
+     * Take the transition that was made for the object and find the whole transition object in the base workflow.
+     *
+     * @param context   context
+     * @param condition From and To state
+     * @param workflow  Whole workflow
+     * @return Single transition object. Returns a new object if a matching one was not found.
+     */
+    private Single<WorkflowData.Transition> findBaseStateTransition(DnpContextRx context, CommonConditionV1 condition,
+                                                                    WorkflowData workflow) {
+        return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
+                                StringUtils.equals(condition.getData().getFromState().getBaseState(),
+                                        transition.fromBaseState)
+                                        && StringUtils.equals(
                                         condition.getData().getToState().getBaseState(), transition.toBaseState))
-                .findAny().get();
+                        .findAny())
+                .map(transition -> {
+                    if (!transition.isPresent()) {
+                        context.log().warn("No base state transition found. Checking for sub state transition");
+                        return new WorkflowData.Transition();
+                    } else {
+                        return transition.get();
+                    }
+                });
     }
 
     /**
@@ -232,17 +448,18 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param context    DNP Context
      * @param message    Object payload info
      * @param mfStatus   current state info
-     * @param nextStates next state info list
+     * @param nextStates Map of base state name and list of next states with that base state
      * @return List of (hopefully 1) successfully condition
      */
     private Single<List<CommonConditionV1>> evaluateTransitionConditions(
             DnpContextRx context, SingleMessage<? extends TLObject> message, TLMessageFlowState mfStatus,
-            List<WorkflowUtils.WorkflowState> nextStates) {
+            Map<String, List<WorkflowUtils.WorkflowState>> nextStates) {
         List<CommonConditionV1> successConditions = new ArrayList<>();
-        return Observable.fromIterable(nextStates)
+
+        return Observable.fromIterable(nextStates.entrySet())
                 .flatMapCompletable(nextState -> {
                     CommonConditionV1 condition = new CommonConditionV1();
-                    return invokeConditionHandler(context, condition, message, mfStatus, nextState)
+                    return invokeConditionHandler(context, condition, message, mfStatus, nextState.getValue().get(0))
                             .flatMapCompletable(success -> {
                                 if (success) {
                                     successConditions.add(condition);

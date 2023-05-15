@@ -66,13 +66,15 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
      * Get the custom circuit breaker by name.  Will create a new circuit breaker if one does not exist.
      *
      * @param name                     - Circuit breaker name
-     * @param circuitBreakerType       - Circuit breaker class type
+     * @param breakerType              - Circuit breaker type
+     * @param circuitBreakerClassType  - Circuit breaker class type
      * @param addToHandlerDependencies - True to make this breaker a dependency of all handler breakers
      * @param <T>                      - Circuit breaker class type
      * @return CircuitBreaker
      */
     public <T extends TLCircuitBreaker> T getCustomCircuitBreaker(String name,
-                                                                  Class<T> circuitBreakerType,
+                                                                  TLCircuitBreakerType breakerType,
+                                                                  Class<T> circuitBreakerClassType,
                                                                   boolean addToHandlerDependencies) {
         if (addToHandlerDependencies) {
             configurationHelper.addGlobalDependency(name);
@@ -84,8 +86,8 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
         }
 
         TLCircuitBreakerConfig config = configurationHelper.getConfig(name);
-        TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerType, config, TLCircuitBreakerType.CUSTOM);
-        return circuitBreakerType.cast(breaker);
+        TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerClassType, config, breakerType);
+        return circuitBreakerClassType.cast(breaker);
     }
 
     @Override

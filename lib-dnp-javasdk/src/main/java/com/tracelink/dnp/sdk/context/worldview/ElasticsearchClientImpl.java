@@ -56,7 +56,7 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
                                    RedisClient redisClient,
                                    SolutionClient solutionClient) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, null);
+                solutionClient);
         this.restHighLevelClient = restHighLevelClient;
     }
 

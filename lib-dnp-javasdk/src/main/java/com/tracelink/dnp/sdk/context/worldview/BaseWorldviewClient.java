@@ -2,8 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -23,10 +21,8 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public abstract class BaseWorldviewClient {
 
@@ -72,7 +68,6 @@ public abstract class BaseWorldviewClient {
     protected final RedisClient redisClient;
     protected final TLCustomizationCache tlCustomizationCache;
     protected final TLAuthzTokenClient tokenClient;
-    protected final MessageClientRx messageClientRx;
 
     protected BaseWorldviewClient(
             ContextLogger contextLogger,
@@ -81,8 +76,7 @@ public abstract class BaseWorldviewClient {
             WvAccessControls wvAccessControls,
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
-            SolutionClient solutionClient,
-            MessageClientRx messageClientRx) {
+            SolutionClient solutionClient) {
         this.dnpHeaderData = dnpHeaderData;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -97,7 +91,6 @@ public abstract class BaseWorldviewClient {
         this.tlCustomizationCache = new TLCustomizationCache(schemaValidator);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
-        this.messageClientRx = messageClientRx;
     }
 
     /**

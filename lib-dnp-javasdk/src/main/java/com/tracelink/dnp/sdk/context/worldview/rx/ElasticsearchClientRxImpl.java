@@ -1,14 +1,14 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.OpensearchPayload;
 import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.TlqeEstestappOpensearchBulkRequestV2;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
@@ -33,7 +33,6 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
@@ -71,6 +70,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 /**
@@ -81,6 +81,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private RestHighLevelClient restHighLevelClientRx;
     private org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
+    private final DnpContextRx dnpContextRx;
 
     /**
      * Constructor
@@ -93,8 +94,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param restHighLevelClient     non-rx restHighLevelClient used to communicate with ES
      * @param worldviewMetricRegistry worldviewRegistry
      * @param redisClient             redisClient instance
-     * @param solutionClient          solutionClient instance
-     * @param messageClientRx         messageClientRx instance
+     * @param dnpContextRx            dnpContextRx instance
      * @param factory                 elasticsearchClientRxFactory instance
      */
     public ElasticsearchClientRxImpl(ContextLogger contextLogger,
@@ -105,15 +105,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                      org.elasticsearch.client.RestHighLevelClient restHighLevelClient,
                                      WorldviewMetricRegistry worldviewMetricRegistry,
                                      RedisClient redisClient,
-                                     SolutionClient solutionClient,
-                                     MessageClientRx messageClientRx,
+                                     DnpContextRx dnpContextRx,
                                      ElasticsearchClientRxFactory factory
                                      ) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, messageClientRx);
+                dnpContextRx.solution());
         this.restHighLevelClientRx = restHighLevelClientRx;
         this.restHighLevelClient = restHighLevelClient;
         this.factory = factory;
+        this.dnpContextRx = dnpContextRx;
 
     }
 
@@ -763,16 +763,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     });
                     return Pair.of(request, opensearchPayloads);
                 }).flatMap(pair -> {
-                    if (true) {
-                        return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
-                    } else {
+                    if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
                         TlqeEstestappOpensearchBulkRequestV2 opensearchBulkRequest =
                                 new TlqeEstestappOpensearchBulkRequestV2();
                         opensearchBulkRequest.setId(Guid.type1());
                         opensearchBulkRequest.getData().setOpensearchPayload(pair.getRight());
-                        messageClientRx.publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
+                        dnpContextRx.transport().messages().publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
                                 opensearchBulkRequest);
                         return Single.just(new BulkResponse(new InputStreamStreamInput(InputStream.nullInputStream())));
+                    } else {
+                        return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
                     }
                 });
     }

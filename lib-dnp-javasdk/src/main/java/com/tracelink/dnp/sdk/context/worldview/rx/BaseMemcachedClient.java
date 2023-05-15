@@ -1,13 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -34,7 +32,7 @@ public class BaseMemcachedClient extends BaseWorldviewClient {
                                   WvAccessControls wvAccessControls,
                                   WorldviewMetricRegistry worldviewMetricRegistry) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, null,
-                null, null);
+                null);
         this.memcachedClientDelegate = delegate;
     }
 

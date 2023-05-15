@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
@@ -86,10 +85,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                       WvAccessControls wvAccessControls,
                                       WorldviewMetricRegistry worldviewMetricRegistry,
                                       RedisClient redisClient,
-                                      SolutionClient solutionClient,
-                                      MessageClientRx messageClientRx) {
+                                      SolutionClient solutionClient) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient, messageClientRx);
+                solutionClient);
     }
 
     /**

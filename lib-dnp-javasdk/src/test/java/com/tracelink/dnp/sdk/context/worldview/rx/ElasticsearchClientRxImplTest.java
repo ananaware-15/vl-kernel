@@ -9,8 +9,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
@@ -143,7 +143,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private static ElasticsearchContainer container;
     private static SchemaValidator schemaValidator;
     private static SolutionClient solutionClient;
-    private static MessageClientRx messageClientRx;
+    private static DnpContextRx dnpContextRx;
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
@@ -248,7 +248,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
-        messageClientRx = Mockito.mock(MessageClientRx.class);
+        dnpContextRx = Mockito.mock(DnpContextRx.class);
 
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
@@ -259,8 +259,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 Mockito.mock(RedisClient.class),
-                solutionClient,
-                messageClientRx,
+                dnpContextRx,
                 null));
 
         WvAccessControls disabledWvAccessControlMock = WvAccessControls.create(
@@ -279,8 +278,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 Mockito.mock(RedisClient.class),
-                solutionClient,
-                messageClientRx,
+                dnpContextRx,
                 null));
 
         mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
@@ -2595,8 +2593,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistryMock,
                 PowerMockito.mock(RedisClient.class),
-                solutionClient,
-                messageClientRx,
+                dnpContextRx,
                 null));
 
         mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);

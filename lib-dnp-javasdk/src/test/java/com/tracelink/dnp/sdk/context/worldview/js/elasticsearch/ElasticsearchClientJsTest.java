@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -116,7 +115,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static WorldviewMetricRegistry worldviewMetricRegistry;
     private static SchemaValidator schemaValidator;
-    private static MessageClientRx messageClientRx;
+    private static DnpContextRx dnpContextRx;
     private static SolutionClient solutionClient;
     private static final String appName = "ESClientAppJs-Tester";
     private static final String dataspace = "default";
@@ -248,7 +247,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
-        messageClientRx = Mockito.mock(MessageClientRx.class);
+        dnpContextRx = Mockito.mock(DnpContextRx.class);
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -258,8 +257,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient,
-                messageClientRx,
+                dnpContextRx,
                 null));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);

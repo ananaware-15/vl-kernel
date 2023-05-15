@@ -675,13 +675,11 @@ public class SolutionIdCache {
                                            String ownerId,
                                            String processNetworkId,
                                            String serviceId) throws BadRequestException {
-        if (StringUtils.isNotEmpty(processNetworkId)
-                && StringUtils.isNotEmpty(appName)
-                && StringUtils.isNotEmpty(ownerId)) {
+        if (StringUtils.isNoneEmpty(processNetworkId, appName, ownerId)) {
             return generateCacheKey(appName, ownerId, processNetworkId);
         } else if (StringUtils.isNotEmpty(serviceId)) {
             return serviceId;
-        } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
+        } else if (StringUtils.isNoneEmpty(appName, ownerId)) {
             return generateCacheKey(appName, ownerId);
         } else {
             throw new BadRequestException(

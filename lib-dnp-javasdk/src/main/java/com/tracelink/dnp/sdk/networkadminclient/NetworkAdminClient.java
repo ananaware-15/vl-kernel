@@ -222,10 +222,8 @@ public class NetworkAdminClient {
      */
     public static Single<String> resolveProcessNetwork(ContextLogger logger, EventClientRx eventClientRx,
                                                        String appName, String ownerId, String processNetworkId) {
-        logger.info("KERNEL: resolving process network");
         // If we werent passed in a processNetwork, no need to resolve it. Just return empty string
         if (StringUtils.isEmpty(processNetworkId)) {
-            logger.info("KERNEL: processNetwork is empty");
             return Single.just(EMPTY);
         } else {
             return Single.fromCallable(() -> generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
@@ -233,13 +231,11 @@ public class NetworkAdminClient {
                             NetworkAdministrationResolveProcessNetworkResponseV1.class))
                     .doOnSuccess(resp -> logger.debug("Received response from NOS: {}", resp))
                     .map(resolveProcessNetworkResponseV1 -> {
-                        if (resolveProcessNetworkResponseV1.getProcessNetworkId().equals(processNetworkId)
-                                && resolveProcessNetworkResponseV1.getOwnerId().equals(ownerId)
-                                && resolveProcessNetworkResponseV1.getAppName().equals(appName)) {
-                            logger.info("KERNEL: processNetwork match");
+                        if (StringUtils.equals(resolveProcessNetworkResponseV1.getProcessNetworkId(), processNetworkId)
+                                && StringUtils.equals(resolveProcessNetworkResponseV1.getOwnerId(), ownerId)
+                                && StringUtils.equals(resolveProcessNetworkResponseV1.getAppName(), appName)) {
                             return processNetworkId;
                         } else {
-                            logger.info("KERNEL: processNetwork does not match");
                             return EMPTY;
                         }
                     })

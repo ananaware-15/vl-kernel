@@ -144,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.85.0</version>
+            <version>1.86.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -188,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.57.0</version>
+            <version>1.59.0</version>
         </dependency>
 
         <dependency>
@@ -601,15 +601,17 @@
             <version>1.65</version>
         </dependency>
 
+        <!-- LaunchDarkly feature flag dependencies -->
         <dependency>
             <groupId>com.launchdarkly</groupId>
             <artifactId>launchdarkly-java-server-sdk</artifactId>
-            <version>5.8.1</version>
+            <version>5.10.8</version>
         </dependency>
+
         <dependency>
             <groupId>com.launchdarkly</groupId>
-            <artifactId>launchdarkly-java-server-sdk-redis-store</artifactId>
-            <version>1.1.0</version>
+            <artifactId>launchdarkly-java-server-sdk-dynamodb-store</artifactId>
+            <version>4.0.0</version>
         </dependency>
 
         <!-- Checkstyle, Code Coverage, Find Bugs -->
@@ -762,6 +764,8 @@
                         <param>schemas/events/workflow-manager:read-workflow-version-response:v1</param>
                         <param>schemas/events/network-administration:get-solutionId:v1</param>
                         <param>schemas/events/network-administration:get-solutionId-response:v1</param>
+                        <param>schemas/events/network-administration:resolve-processNetwork:v1</param>
+                        <param>schemas/events/network-administration:resolve-processNetwork-response:v1</param>
                         <param>schemas/events/network-administration:query-serviceAssociatesSolution:v1</param>
                         <param>schemas/events/network-administration:query-serviceAssociatesSolution-response:v1</param>
                         <param>schemas/events/network-administration:get-tlRegion:v1</param>

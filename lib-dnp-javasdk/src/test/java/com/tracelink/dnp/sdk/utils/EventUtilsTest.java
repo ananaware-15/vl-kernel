@@ -12,8 +12,7 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JavaTestBase;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -22,6 +21,7 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
 
+import org.apache.commons.collections.MapUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -51,15 +51,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doReturn;
 
 @SuppressWarnings("unchecked")
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdResolver.class, SolutionIdUtils.class})
+@PrepareForTest({RedisClientHolder.class, EventUtils.class, SolutionIdCache.class, SolutionIdUtils.class})
 public class EventUtilsTest extends JavaTestBase {
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
@@ -71,12 +71,36 @@ public class EventUtilsTest extends JavaTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        SolutionClientImpl solutionClient = new SolutionClientImpl("xyz",
-                DATASPACE, contextLogger, ignoreSolutionIdLookupException);
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                "en_US", "en-US");
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), "en_US", "en-US");
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
+    }
+
+    @Test
+    public void testConvertHeadersInternalToExternalV1SuccessEmptyErr() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+
+        HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
+                .withIsErr(true)
+                .withEventName("Random")
+                .withErrCode("");
+        String code = "";
+        HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
+        assertThat(extHeader.getErrCode(), is("200_OK"));
+    }
+
+    @Test
+    public void testConvertHeadersInternalToExternalV1SuccessNullErr() {
+        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
+
+        HeadersInternalResponseHeaderV2 internalHeader = new HeadersInternalResponseHeaderV2()
+                .withIsErr(true)
+                .withEventName("Random")
+                .withErrCode(null);
+        String code = "";
+        HeadersExternalResponseHeaderV1 extHeader = eventUtils.convertHeadersInternalToExternalV1(internalHeader, code);
+        assertThat(extHeader.getErrCode(), is("200_OK"));
     }
 
     @Test
@@ -460,7 +484,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromProcessNetworkId() {
         dnpContextBuilder.getHeader().setProcessNetworkId("processNetworkId");
         dnpContextBuilder.getHeader().setServiceId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -469,7 +493,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionIdFromAppNameOwnerId() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -478,7 +502,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolution() {
         dnpContextBuilder.getHeader().setServiceId("");
         dnpContextBuilder.getHeader().setProcessNetworkId("");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
     }
@@ -487,7 +511,7 @@ public class EventUtilsTest extends JavaTestBase {
     public void testGetSolutionDisableSolutionIdLookup() {
         dnpContextBuilder.getModuleContext().getConfigMap().put(DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
         dnpContextBuilder.getModuleContext().getConfigMap().put(SOLUTION_ID_KEY, "xyz");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger)
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .map(solutionClient -> {
                     assertEquals(solutionClient.id(), "xyz");
                     return solutionClient;
@@ -517,21 +541,5 @@ public class EventUtilsTest extends JavaTestBase {
         assertTrue(EventUtils.getEventType(eventType).isSuccess());
         eventType = "app:" + "INVALID";
         assertTrue(EventUtils.getEventType(eventType).isFailure());
-    }
-
-    @Test
-    public void TestCreateHeaders() {
-        EventUtils eventUtils = new EventUtils(dnpContextBuilder);
-        EventUtils eventUtils2 = new EventUtils(eventUtils, contextLogger);
-        HeadersInternalRequestHeaderV2 headerV2 =
-                new HeadersInternalRequestHeaderV2()
-                        .withEventName("event")
-                        .withContext(new HeaderContextV2()
-                                .withAppName("Test")
-                                .withAuthzToken("token"))
-                        .withDataspace(DATASPACE)
-                        .withLicensePlate("LP");
-        assertNotNull(eventUtils2.createHeaderV2(headerV2));
-        assertEquals("Test", eventUtils2.getAppName(headerV2).blockingGet());
     }
 }

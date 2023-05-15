@@ -3,14 +3,12 @@ package com.tracelink.dnp.sdk.context.translate.js;
 import com.github.jknack.handlebars.Handlebars;
 import com.github.jknack.handlebars.helper.StringHelpers;
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -23,7 +21,6 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -39,14 +36,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({RedisClientHolder.class, TranslateClientImpl.class})
+@PrepareForTest({RedisClientHolder.class})
 public class TranslateClientJsImplTest extends JsTestBase {
     private static final String scriptLocation = "src/test/resources/js/context/translate/TranslateInEventHandler.js";
     private static final String PROMETHEUS = "00000000-0000-0000-0000-000000000000";
@@ -67,7 +63,6 @@ public class TranslateClientJsImplTest extends JsTestBase {
     private static final String USER_TOKEN_LOCALE_DE = "de";
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
-    private static SolutionClientImpl solutionClient;
 
     @Before
     public void beforeEach()
@@ -76,10 +71,9 @@ public class TranslateClientJsImplTest extends JsTestBase {
         PowerMockito.mockStatic(RedisClientHolder.class);
         PowerMockito.when(RedisClientHolder.getInstance(vertx))
                 .thenReturn(redisClient);
-        solutionClient = new SolutionClientImpl("xyz", DATASPACE,
-                contextLogger, ignoreSolutionIdLookupException);
-        TranslateClient translateClient = new TranslateClientImpl(redisClient, solutionClient,
-                contextLogger, EN_LANG, EN_LANG);
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
+                EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
     }
@@ -251,7 +245,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testEmptyLanguageKey_TranslateWithTokenLanguage() {
-        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
+        TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
@@ -337,8 +332,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testInvalidIETFLanguageKeyV2() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -591,22 +586,18 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-
-        SolutionIdResolver mockSolutionIdResolver = Mockito.mock(SolutionIdResolver.class);
-        try {
-            PowerMockito.whenNew(SolutionIdResolver.class)
-                    .withArguments(isA(ContextLogger.class), isA(boolean.class))
-                    .thenReturn(mockSolutionIdResolver);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        when(mockSolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE))
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
+                dnpContext.transport().events(), contextLogger,
+                ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(mockSolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE))
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
+                dnpContext.transport().events(), contextLogger,
+                ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(mockSolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE))
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
+                dnpContext.transport().events(), contextLogger,
+                ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
-
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                 List.of(detailedKey3));
@@ -809,8 +800,8 @@ public class TranslateClientJsImplTest extends JsTestBase {
 
     @Test
     public void testInvalidIETFLanguageKey() {
-        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, solutionClient,
-                USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        TranslateClient translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
+                DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(), USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
         Whitebox.setInternalState(dnpContext, "translateClient", translateClient);
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
@@ -986,23 +977,15 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, io.vertx.core.json.Json.encode(data3)));
-
-        SolutionIdResolver mockSolutionIdResolver = Mockito.mock(SolutionIdResolver.class);
-        try {
-            PowerMockito.whenNew(SolutionIdResolver.class)
-                    .withArguments(isA(ContextLogger.class), isA(boolean.class))
-                    .thenReturn(mockSolutionIdResolver);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        when(mockSolutionIdResolver.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE))
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
+                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(mockSolutionIdResolver.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE))
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
+                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(mockSolutionIdResolver.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE))
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
+                dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
-
         doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue("RESOURCE_TABLE:{rootSolution}",
                         List.of(detailedKey3));

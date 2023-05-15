@@ -245,6 +245,9 @@ public class OffsetTracker {
                             });
                         }
                         consumerRecords.add(currentMessage);
+                        contextLogger.debug("MPF_BATCH: currentMessage about to remove from tracker: {}",
+                                String.format("%s:%s:%d", currentMessage.topic(), currentMessage.partition(),
+                                        currentMessage.offset()));
                         if (currentMessage.equals(commitPointer)) {
                             tracker.remove(currentMessage);
                             commitPointer = null;

@@ -140,8 +140,8 @@ public class WorldviewWorkflowHelper {
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject ->
                         WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
-                                context, jsonObject.getString(JsonAttributes.OBJECT_TYPE), helper.getRedisClient(),
-                                helper.isBypassWorkflow())
+                                context, WorldviewWorkflowHelper.getObjectTypeFromJson(context, jsonObject),
+                                        helper.getRedisClient(), helper.isBypassWorkflow())
                                 .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper
                                         .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
                                                 helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID)),
@@ -305,7 +305,7 @@ public class WorldviewWorkflowHelper {
                 .flatMapCompletable(wfTypeAndVersion -> StringUtils.contains(wfTypeAndVersion.getLeft(),
                         WORKFLOW_DIRECTORY_NONE)
                         ? getWorkflowNotFoundError(context.headers().event().contextualOwner(),
-                        newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject))
                         : Single.just(wfTypeAndVersion.getRight())
                         .flatMapCompletable(workflowVersionId ->
                                 validateTransitionCondition(newObject, context, condition, wvClient,
@@ -336,8 +336,8 @@ public class WorldviewWorkflowHelper {
                     workflowType, workflowVersionId, objectIdentifier)
                     .doOnEvent(potentialError -> {
                         if (Objects.nonNull(potentialError)) {
-                            incrementWorkflowProcessCounter(
-                                    context, newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                            incrementWorkflowProcessCounter(context,
+                                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), false);
                         }
                         Timer workflowProcessTimer = context.metric().timer(
                                 WorldviewWorkflowHelper.class, "workflowProcessingUpdateTimer");
@@ -345,7 +345,7 @@ public class WorldviewWorkflowHelper {
                     });
         } else {
             return getWorkflowNotFoundError(context.headers().event().contextualOwner(),
-                    newObject.getString(JsonAttributes.OBJECT_TYPE));
+                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject));
         }
     }
 
@@ -402,15 +402,12 @@ public class WorldviewWorkflowHelper {
                                 workflowType, workflowVersionId)
                                 .andThen(Completable.defer(() ->
                                         invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
-                                                redisClient).andThen(
-                                                        executeConditionJavaScript(
-                                                                newObject.getString(KEY),
-                                                                newObject.toString(),
-                                                                newObject.getString(JsonAttributes.OBJECT_TYPE),
-                                                                nextState,
-                                                                currentState,
-                                                                condition,
-                                                                dnpContextRx))));
+                                                redisClient)
+                                                .andThen(executeConditionJavaScript(
+                                                        newObject.getString(KEY), newObject.toString(),
+                                                        WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContextRx,
+                                                                newObject),
+                                                        nextState, currentState, condition, dnpContextRx))));
                     }
                     return result;
                 });
@@ -481,7 +478,7 @@ public class WorldviewWorkflowHelper {
         //comparison validation later, so it is assigned to the variable passed in by 'saveOne' and 'insertOne'.
         condition.withId(newObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject))
                         .withPayloadRef(newObject.toString())
                         .withToState(new WorkflowState()
                                 .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
@@ -790,7 +787,7 @@ public class WorldviewWorkflowHelper {
                             .doOnEvent((response, potentialError) -> {
                                 if (Objects.nonNull(potentialError)) {
                                     incrementWorkflowProcessCounter(context,
-                                            newObject.getString(JsonAttributes.OBJECT_TYPE), false);
+                                            WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), false);
                                 }
                                 Timer workflowProcessTimer = context.metric().timer(
                                         WorldviewWorkflowHelper.class, "workflowProcessingCreateTimer");
@@ -811,7 +808,7 @@ public class WorldviewWorkflowHelper {
                                                                 BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson)
-                                .map(obj -> obj.getString(JsonAttributes.OBJECT_TYPE))
+                                .map(obj -> WorldviewWorkflowHelper.getObjectTypeFromJson(context, obj))
                                 .toSingle()
                                 .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
                                         context, objType, bulkOperationHelper.getRedisClient(),
@@ -989,7 +986,7 @@ public class WorldviewWorkflowHelper {
                                                           String workflowType) {
         context.log().debug("Workflow was found in cache, proceeding with workflow processing for "
                 + newObject.getString(JsonAttributes.CONTEXTUAL_OWNER_ID) + ":"
-                + newObject.getString(JsonAttributes.OBJECT_TYPE));
+                + WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject));
         return getFirstStateInWorkflow(context, json, newObject, condition, workflowVersionId, redisClient,
                     workflowType)
                 .flatMap(response -> {
@@ -1039,7 +1036,7 @@ public class WorldviewWorkflowHelper {
 
         condition.withId(jsonObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(WorldviewWorkflowHelper.getObjectTypeFromJson(context, jsonObject))
                         .withPayloadRef(json)
                         .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
                         .withToState(new WorkflowState()));
@@ -1286,39 +1283,6 @@ public class WorldviewWorkflowHelper {
         return "{\n"
                 + "    \"currentBaseState\": \"Begin\"\n"
                 + "}";
-    }
-
-    /**
-     * Creates the get next workflow state request.
-     *
-     * @param jsonObject    - existing json object
-     * @param context       - dnpContext
-     * @param useBeginState - use Begin as the fromBaseState
-     * @return WorkflowManagerGetNextWorkflowStateTransitionsV2 event
-     */
-    private static WorkflowManagerGetNextWorkflowStateTransitionsV2 createGetNextStateRequest(
-            JsonObject jsonObject, DnpContextRx context, boolean useBeginState) {
-        WorkflowManagerGetNextWorkflowStateTransitionsV2 request =
-                new WorkflowManagerGetNextWorkflowStateTransitionsV2();
-        request.setData(new GetNextWorkflowStateTransitionRequestData()
-                .withCompanyId(context.headers().event().ownerId())
-                .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE)));
-        String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
-            request.getData().setSolutionId(solutionId);
-        }
-
-        if (useBeginState) {
-            request.getData().setBaseState(BEGIN_STATE);
-        } else {
-            if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
-                request.getData().setBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE));
-            }
-            if (StringUtils.isNotBlank(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
-                request.getData().setSubState(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE));
-            }
-        }
-        return request;
     }
 
     /**

@@ -131,6 +131,7 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
+        mockFeatureToggleClient();
     }
 
     @After

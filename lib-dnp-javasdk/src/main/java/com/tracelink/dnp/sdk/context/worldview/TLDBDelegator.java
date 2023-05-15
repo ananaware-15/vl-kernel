@@ -1444,7 +1444,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                     }
                                 });
                             }
-                            emptyAllowedIndexes.add("index-qeName");//remove this after testing
                             Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
                             return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
                                     .map(qws -> Pair.of(qws, context))

@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.Data;
 import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.OpensearchPayload;
 import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.TlqeEstestappOpensearchBulkRequestV2;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
@@ -767,7 +768,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         TlqeEstestappOpensearchBulkRequestV2 opensearchBulkRequest =
                                 new TlqeEstestappOpensearchBulkRequestV2();
                         opensearchBulkRequest.setId(Guid.type1());
-                        opensearchBulkRequest.getData().setOpensearchPayload(pair.getRight());
+
+                        var data = new Data();
+                        data.setOpensearchPayload(pair.getRight());
+                        opensearchBulkRequest.setData(data);
+
                         dnpContextRx.transport().messages().publishFact("tlqe-estestapp:opensearchBulkRequest:v1",
                                 opensearchBulkRequest);
                         return Single.just(new BulkResponse(new InputStreamStreamInput(InputStream.nullInputStream())));

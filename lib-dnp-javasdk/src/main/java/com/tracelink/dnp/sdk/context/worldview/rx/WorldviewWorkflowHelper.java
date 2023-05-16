@@ -139,9 +139,8 @@ public class WorldviewWorkflowHelper {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject ->
-                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
-                                context, jsonObject.getString(JsonAttributes.OBJECT_TYPE), helper.getRedisClient(),
-                                helper.isBypassWorkflow())
+                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
+                                        helper.isBypassWorkflow())
                                 .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper
                                         .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
                                                 helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID)),
@@ -259,18 +258,38 @@ public class WorldviewWorkflowHelper {
      * Get workflow type and version from Redis
      *
      * @param context        context
-     * @param objectType     object being saved
+     * @param modifiedJson   object being saved
      * @param redisClient    redis client
      * @param bypassWorkflow allows the bypass of workflow operations
      * @return Pair of workflow type and version
      */
     public static Single<Pair<String, String>> getWorkflowTypeAndVersion(
-            DnpContextRx context, String objectType, RedisClient redisClient, boolean bypassWorkflow) {
-        return bypassWorkflow ? Single.just(Pair.of(null,null))
-                : checkWorkflowDirectory(context, redisClient, objectType)
-                .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, objectType)
+            DnpContextRx context, JsonObject modifiedJson, RedisClient redisClient, boolean bypassWorkflow) {
+        return bypassWorkflow ? Single.just(Pair.of(null, null))
+                : checkWorkflowDirectory(context, redisClient, WorldviewWorkflowHelper
+                .getObjectTypeFromJson(context, modifiedJson))
+                .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, modifiedJson
+                        .getString(JsonAttributes.OBJECT_TYPE))
                         .map(workflowVersionId -> Pair.of(workflowType, workflowVersionId)));
+    }
 
+    /**
+     * Get workflow type and version from Redis.
+     * Used for message flow processing which will use base object types
+     * TODO Remove when implementing sub types for message flow
+     *
+     * @param context           context
+     * @param baseObjectType    object being saved
+     * @param redisClient       redis client
+     * @param bypassWorkflow    allows the bypass of workflow operations
+     * @return Pair of workflow type and version
+     */
+    public static Single<Pair<String, String>> getWorkflowTypeAndVersion(
+            DnpContextRx context, String baseObjectType, RedisClient redisClient, boolean bypassWorkflow) {
+        return bypassWorkflow ? Single.just(Pair.of(null, null))
+                : checkWorkflowDirectory(context, redisClient, baseObjectType)
+                .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, baseObjectType)
+                        .map(workflowVersionId -> Pair.of(workflowType, workflowVersionId)));
     }
 
     /**
@@ -811,7 +830,6 @@ public class WorldviewWorkflowHelper {
                                                                 BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson)
-                                .map(obj -> obj.getString(JsonAttributes.OBJECT_TYPE))
                                 .toSingle()
                                 .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
                                         context, objType, bulkOperationHelper.getRedisClient(),

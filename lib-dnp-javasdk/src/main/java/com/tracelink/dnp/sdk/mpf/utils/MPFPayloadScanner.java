@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,6 +52,7 @@ public class MPFPayloadScanner implements TLCache {
 
     private volatile Cache<String, List<String>> presignedUrlFieldCache;
     private final Map<String, Observable<List<String>>> observableMap = new ConcurrentHashMap<>();
+    private final Map<String, Object> sendLockMap = new ConcurrentHashMap<>();
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
@@ -258,11 +260,25 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Single<List<String>> getObjectAndPopulateCache(EventClientRx eventClient, String payloadSchemaName) {
         return Single.fromCallable(Timer::start)
-                .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
-                        getRequestPayload(payloadSchemaName), getAppName())
-                            .flatMap(response -> Single.just(populateCache(payloadSchemaName,
-                                    response.getAttributes())))
-                            .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
+                .flatMap(sample -> {
+                    List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+                    if (Objects.isNull(fields)) {
+                        Object lock = sendLockMap.computeIfAbsent(payloadSchemaName, name -> new Object());
+                        synchronized (lock) {
+                            fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+                            if (Objects.isNull(fields)) {
+                                return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName),
+                                        getAppName())
+                                        .flatMap(response -> Single.just(populateCache(payloadSchemaName,
+                                                response.getAttributes())));
+                            } else {
+                                return Single.just(fields);
+                            }
+                        }
+                    } else {
+                        return Single.just(fields);
+                    }
+                });
     }
 
     /**
@@ -279,6 +295,7 @@ public class MPFPayloadScanner implements TLCache {
                         .flatMap(response -> Single.just(populateCache(payloadSchemaName,
                                 response.getAttributes())))
                         .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
+
     }
 
     /**

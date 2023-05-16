@@ -14,6 +14,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.exception.TLRedisClientException;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
@@ -26,10 +27,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -541,13 +539,13 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, StringUtils.EMPTY, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, StringUtils.EMPTY, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, StringUtils.EMPTY, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)
@@ -724,13 +722,13 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data2)));
         Single<Map<String, String>> allKeysAndValues3 =
                 Single.fromCallable(() -> Map.of(detailedKey3, Json.encode(data3)));
-        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdCache.getSolutionId("apt", PROMETHEUS, StringUtils.EMPTY, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution"));
-        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdCache.getSolutionId("mdm", PROMETHEUS, StringUtils.EMPTY, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution2"));
-        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, PROMETHEUS, DATASPACE,
+        when(SolutionIdCache.getSolutionId("test-app", PROMETHEUS, StringUtils.EMPTY, DATASPACE,
                 dnpContext.transport().events(), contextLogger, ignoreSolutionIdLookupException))
                 .thenReturn(Single.just("rootSolution3"));
         doReturn(allKeysAndValues)

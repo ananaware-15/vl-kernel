@@ -20,9 +20,7 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -39,7 +37,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -1079,18 +1076,6 @@ public class MessageUtils {
                 throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
             }
         }
-    }
-
-    /**
-     * Get Rx Event Client from the context.
-     *
-     * @param context TLContext
-     * @return Event Client Rx
-     */
-    public static EventClientRx getEventClient(TLContext context) {
-        return context instanceof DnpContextRx
-                ? ((DnpContextRx) context).transport().events()
-                : ((DnpContextJs) context).contextRx().transport().events();
     }
 
     /**

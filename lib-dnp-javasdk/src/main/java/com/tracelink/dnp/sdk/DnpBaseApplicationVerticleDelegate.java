@@ -249,7 +249,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .doOnSuccess(eventProcessors::add)
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " proxy event handler", ex))
-                        .flatMapCompletable(processor -> processor.register(startupContext)
+                        .flatMapCompletable(processor -> processor.localRegister(startupContext)
                                 .doOnComplete(() -> defaultLogger.info("Registered {} proxy event handler [{}]",
                                         getType(), processor.getInput()))
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()

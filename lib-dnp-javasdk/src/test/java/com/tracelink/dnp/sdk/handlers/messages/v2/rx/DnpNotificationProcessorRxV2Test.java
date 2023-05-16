@@ -132,6 +132,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile DnpNotificationProcessorRxV2 dnpNotificationProcessorRx;
     private volatile TLNotificationMessageHandlerRxV2<TLObject> disableTranslateNotificationMessageHandlerRx;
     private volatile DnpNotificationProcessorRxV2 disableTranslateDnpNotificationProcessorRx;
+    private volatile TLNotificationMessageHandlerRxV2<TestHandlerPayload> handlerPayloadNotificationMessageHandlerRx;
+    private volatile DnpNotificationProcessorRxV2 handlerPayloadDnpNotificationProcessorRx;
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message outboundMessage;
@@ -244,6 +246,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPipelineManager(pipelineManager);
         dnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
+
         disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
         DnpMessageProcessorV2Builder disableTranslateProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
@@ -256,6 +259,20 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPipelineManager(pipelineManager);
         disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessorRx = spy(disableTranslateDnpNotificationProcessorRx);
+
+        handlerPayloadNotificationMessageHandlerRx = spy(HandlerPayloadNotification.class);
+        DnpMessageProcessorV2Builder handlerPayloadProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(handlerPayloadNotificationMessageHandlerRx)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(handlerPayloadNotificationMessageHandlerRx))
+                        .withPipelineManager(pipelineManager);
+        handlerPayloadDnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(handlerPayloadProcessorBuilder);
+        handlerPayloadDnpNotificationProcessorRx = spy(handlerPayloadDnpNotificationProcessorRx);
+
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -268,6 +285,43 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     @After
     public void clean() {
 
+    }
+
+    @Test
+    public void handlerPayloadDecodeTest() {
+        handlerPayloadDnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<SingleMessage<TestHandlerPayload>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        verify(handlerPayloadNotificationMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                messageCaptor.capture());
+        SingleMessage<TestHandlerPayload> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), TestHandlerPayload.class);
+    }
+
+    @Test
+    public void handlerPayloadDecodeFallbackTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<SingleMessage<TLObject>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                messageCaptor.capture());
+        SingleMessage<TLObject> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), ApplicationManagerFetchAppMessageInfoResponseV1.class);
     }
 
     @Test
@@ -1162,6 +1216,43 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         public Single<TLNotificationReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                                   SingleMessage<TLObject> payload) {
             return null;
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app-name:notification:v1",
+            messageService = "app-name:notification-service:v1"
+    )
+    public static class HandlerPayloadNotification implements TLNotificationMessageHandlerRxV2<TestHandlerPayload> {
+
+        @Override
+        public Single<TLNotificationReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                             SingleMessage<TestHandlerPayload> payload) {
+            TestHandlerPayload payload1 = payload.getPayload();
+            return Single.just(new TLNotificationReturnV2());
+        }
+    }
+
+    public static class TestHandlerPayload implements TLObject {
+        private String name;
+        private String id;
+
+        public TestHandlerPayload() {}
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
         }
     }
 }

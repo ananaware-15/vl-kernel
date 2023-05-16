@@ -8,6 +8,8 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.transport.EventClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
@@ -20,7 +22,9 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.transport.EventClientImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -251,6 +255,112 @@ public class EventUtils {
     }
 
     /**
+     * Convert external header to internal header
+     *
+     * @param externalHeader   - External header to convert
+     * @param localizationCode - localizationCode to set in header
+     * @param licensePlate     - License plate for request
+     * @return headers - internal headers
+     */
+    public HeadersInternalRequestHeaderV2 convertHeaderExternalToInternalV1(
+            HeadersExternalRequestHeaderV1 externalHeader,
+            String localizationCode, String licensePlate) {
+        return convertHeaderExternalToInternalV1(externalHeader, localizationCode, licensePlate, null,
+                null);
+    }
+
+    /**
+     * Convert internal header to external header
+     *
+     * @param internalHeader - the internal header to convert
+     * @return - external header wrapped by Try
+     */
+    public Single<HeadersExternalRequestHeaderV1> convertHeaderInternalToExternalV1(
+            HeadersInternalRequestHeaderV2 internalHeader) {
+        HeadersExternalRequestHeaderV1 externalHeader = new HeadersExternalRequestHeaderV1();
+
+        HeaderContextV2 contextV1 = internalHeader.getContext();
+
+        return getAppName(internalHeader)
+                .map(appName -> externalHeader
+                        .withAppName(appName)
+                        .withCorrelationId(internalHeader.getCorrelationId())
+                        .withDataspace(internalHeader.getDataspace())
+                        .withEventName(internalHeader.getEventName())
+                        .withIsMock(internalHeader.getIsMock())
+                        .withOwnerId(contextV1.getOwnerId())
+                );
+    }
+
+
+    /**
+     * Convert internal header to external header
+     *
+     * @param internalHeader - Internal header to convert
+     * @param errorCode      - ErrorCode
+     * @return headers - external headers
+     */
+    public HeadersExternalResponseHeaderV1 convertHeadersInternalToExternalV1(
+            HeadersInternalResponseHeaderV2 internalHeader, String errorCode) {
+        HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
+        String genericMessage = "Internal Server Error";
+        if (StringUtils.equals(internalHeader.getErrCode(), "500_INTERNAL_SERVER_ERROR")
+                || StringUtils.equals(internalHeader.getExceptionName(),
+                InternalServerErrorException.class.getSimpleName())) {
+            internalHeader.setErrMsg(genericMessage);
+        }
+
+        String erCode = StringUtils.defaultIfEmpty(internalHeader.getErrCode(),
+                StringUtils.defaultIfEmpty(errorCode, "200_OK"));
+
+        header.withEventName(internalHeader.getEventName())
+                .withCorrelationId(internalHeader.getCorrelationId())
+                .withDataspace(internalHeader.getDataspace())
+                .withErrCode(erCode)
+                .withExceptionName(internalHeader.getExceptionName())
+                .withLicensePlate(internalHeader.getLicensePlate())
+                .withIsErr(internalHeader.getIsErr())
+                .withOwnerId(internalHeader.getOwnerId())
+                .withErrMsg(internalHeader.getErrMsg())
+                .withTargetRegionURL(internalHeader.getTargetRegionURL());
+
+        return header;
+    }
+
+    /**
+     * Create Error response header
+     *
+     * @param code     - Error code
+     * @param errorMsg - Error message
+     * @return headers - external headers
+     */
+    public HeadersExternalResponseHeaderV1 createErrorHeaderV1(int code, String errorMsg) {
+        HeadersExternalResponseHeaderV1 header = new HeadersExternalResponseHeaderV1();
+
+        header.withEventName("unknown")
+                .withCorrelationId("")
+                .withErrCode(Integer.toString(code))
+                .withIsErr(true)
+                .withOwnerId("")
+                .withErrMsg(errorMsg);
+
+        return header;
+    }
+
+    /**
+     * Create Error response header
+     *
+     * @param code     - Error code
+     * @param errorMsg - Error message
+     * @return headers - external headers
+     */
+    public JsonObject createErrorHeaderV1Json(int code, String errorMsg) {
+        var hdr = createErrorHeaderV1(code, errorMsg);
+        return JsonObject.mapFrom(hdr)
+                .orElseThrow(e -> new NullPointerException("Failed to map from error header to JsonObject"));
+    }
+
+    /**
      * get AppName from internal header
      *
      * @param internalHeader - internal header
@@ -336,11 +446,13 @@ public class EventUtils {
      *
      * @param builder   - DNP context builder
      * @param logger    - Context logger
+     * @param isRx      - true if this is coming from DnpContextRxImpl, otherwise false (coming from DnpContextImpl)
      *
      * @return New SolutionClientImpl
      */
     public static Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
-                                                                 ContextLogger logger) {
+                                                                 ContextLogger logger,
+                                                                 Boolean isRx) {
         HeadersInternalRequestHeaderV2 header = builder.getHeader();
         String processNetworkId = header.getProcessNetworkId();
 
@@ -360,21 +472,40 @@ public class EventUtils {
                 IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION,
                 false);
 
-        // Only use the solution id in the helm charts,
-        // if disableSolutionIdLookup is true
-        if (disableSolutionIdLookup) {
-            String solutionId = StringUtils.defaultString(
-                    (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
-            return Maybe.just(new SolutionClientImpl(solutionId, dataspace,
-                    logger, ignoreSolutionIdLookupException));
+        if (isRx) {
+            EventClientRx eventClientRx = new EventClientRxImpl(builder);
+            // Only use the solution id in the helm charts,
+            // if disableSolutionIdLookup is true and the feature flag is turned off
+            if (disableSolutionIdLookup) {
+                String solutionId = StringUtils.defaultString(
+                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClientRx,
+                        logger, ignoreSolutionIdLookupException));
+            } else {
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
+                        dataspace, eventClientRx, logger, ignoreSolutionIdLookupException)
+                        .onErrorResumeNext(ex ->
+                                Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx,
+                                logger, ignoreSolutionIdLookupException))
+                        .toMaybe();
+            }
         } else {
-            SolutionIdResolver solutionIdResolver = new SolutionIdResolver(logger, ignoreSolutionIdLookupException);
-            return solutionIdResolver.getSolutionId(appName, ownerId, processNetworkId, dataspace)
-                    .onErrorResumeNext(ex ->
-                            Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
-                    .map(solutionId -> new SolutionClientImpl(solutionId, dataspace,
-                            logger, ignoreSolutionIdLookupException))
-                    .toMaybe();
+            EventClient eventClient = new EventClientImpl(builder);
+            logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
+            if (disableSolutionIdLookup) {
+                String solutionId = StringUtils.defaultString(
+                        (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
+                return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClient,
+                        logger, ignoreSolutionIdLookupException));
+            } else {
+                return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
+                        logger, ignoreSolutionIdLookupException)
+                        .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
+                        .toMaybe()
+                        .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient,
+                                logger, ignoreSolutionIdLookupException));
+            }
         }
     }
     

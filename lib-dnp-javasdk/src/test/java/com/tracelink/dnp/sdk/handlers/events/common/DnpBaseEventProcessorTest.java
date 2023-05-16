@@ -19,7 +19,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistr
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
-import com.tracelink.dnp.sdk.context.solution.SolutionIdResolver;
+import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.events.impl.IntermediateRequest;
@@ -37,7 +37,6 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -86,7 +85,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @SuppressWarnings({"rawtypes"})
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PrepareForTest({TLDBDelegator.class, SolutionIdResolver.class, AwsHub.class, RedisClientHolder.class, Schedulers.class,
+@PrepareForTest({TLDBDelegator.class, SolutionIdCache.class, AwsHub.class, RedisClientHolder.class, Schedulers.class,
         EventUtils.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DnpBaseEventProcessorTest extends ProcessorTestBase {
@@ -117,6 +116,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
         Whitebox.setInternalState(MPFConfigRetriever.getInstance(), "initialized", true);
         Whitebox.setInternalState(ProducerRegistry.getInstance(), "initialized", true);
         mockTLDBClientRxInit();
+        mockFeatureToggleClient();
     }
 
     @Test(timeout = TIMEOUT)
@@ -393,7 +393,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     SolutionClient solutionClient = dnpContext.solution();
                     assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(PropertiesUtils.getLocalSolutionId()));
+                    assertThat(solutionClient.id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)
@@ -453,7 +453,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(dnpContext.metric(), is(not(nullValue())));
                     SolutionClient solutionClient = dnpContext.solution();
                     assertThat(solutionClient, is(not(nullValue())));
-                    assertThat(solutionClient.id(), is(PropertiesUtils.getLocalSolutionId()));
+                    assertThat(solutionClient.id(), is(SOLUTION_ID));
                 })
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS)

@@ -25,10 +25,10 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 
+
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -217,23 +217,15 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Try.success(PropertiesUtils.getLocalSolutionId());
         } else {
-            String generatedCacheKey = null;
             try {
-                generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
+                return Try.ofNullable(checkCacheForEntry(serviceId, appName, ownerId, processNetworkId))
+                        .recoverWith(ex -> ScheduledRxUtils.tryFromSingle(
+                                getSolutionIdInternal(logger, eventClient, dataspace, serviceId,
+                                        processNetworkId, appName, ownerId, ignoreSolutionIdLookupException).toSingle()
+                        ));
             } catch (BadRequestException e) {
-                return Try.failure(e);
+                return Try.failure(new SolutionIdLookupException(e.getMessage(), e));
             }
-            // If we have not returned the error above, set the cache key as it should be
-            // effectively final if being used in lambda
-            final String cacheKey = generatedCacheKey;
-            return Try.ofNullable(INSTANCE.solutionIdCache.getIfPresent(cacheKey))
-                    .recoverWith(ex -> ScheduledRxUtils.tryFromSingle(
-                            getSolutionIdInternal(logger, eventClient, dataspace, serviceId,
-                                    processNetworkId, appName, ownerId, ignoreSolutionIdLookupException).toSingle()
-                                    .map(solutionId -> {
-                                        INSTANCE.solutionIdCache.put(cacheKey, solutionId);
-                                        return solutionId;
-                                    })));
         }
     }
 
@@ -263,24 +255,10 @@ public class SolutionIdCache {
         if (PropertiesUtils.isLocal()) {
             return Single.just(PropertiesUtils.getLocalSolutionId());
         } else {
-            String generatedCacheKey = null;
-            try {
-                generatedCacheKey = generateCacheKey(appName, ownerId, processNetworkId, serviceId);
-            } catch (BadRequestException e) {
-                return Single.error(e);
-            }
-            // If we have not returned the error above, set the cache key as it should be
-            // effectively final if being used in lambda
-            final String cacheKey = generatedCacheKey;
-            return Maybe.just(cacheKey)
-                    .flatMap(key -> Maybe.fromCallable(() -> INSTANCE.solutionIdCache.getIfPresent(key)))
+            return Maybe.fromCallable(() -> checkCacheForEntry(serviceId, appName, ownerId, processNetworkId))
                     .switchIfEmpty(Single.defer(() -> getSolutionIdInternal(logger, eventClientRx, dataspace, serviceId,
                             processNetworkId, appName, ownerId, ignoreSolutionIdLookupException)
-                            // Now update cache with new solution id
-                            .map(solutionId -> {
-                                INSTANCE.solutionIdCache.put(cacheKey, solutionId);
-                                return solutionId;
-                            }).toSingle()));
+                            .toSingle()));
         }
     }
 
@@ -293,8 +271,8 @@ public class SolutionIdCache {
                                                        String ownerId,
                                                        Boolean ignoreSolutionIdLookupException) {
 
-        boolean useRedisForSolutionIdLookup =
-                FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP, false, getStartupContextRx());
+        final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
+                false, getStartupContextRx());;
         // if true, then get the solution id from redis
         if (useRedisForSolutionIdLookup) {
             logger.trace("ignore SolutionId lookup exception ? {}", ignoreSolutionIdLookupException);
@@ -319,9 +297,13 @@ public class SolutionIdCache {
                             .flatMap(response -> handleGetPopulationStatusResponse(response, logger))
                             // if there were no errors (meaning a population wasnt in progress)
                             // try and get the solution id from redis
-                            .flatMapMaybe(ign ->
+                            .flatMap(ign -> NetworkAdminClient.resolveProcessNetwork(logger, eventClientRx,
+                                    appName, ownerId, processNetworkId))
+                            .onErrorResumeNext(err -> Single.error(
+                                    new SolutionIdLookupException("Failed to resolve processNetwork", err)))
+                            .flatMapMaybe(resolvedProcessNetworkId ->
                                     getSolutionIdFromRedis(logger, dataspace, serviceId,
-                                            processNetworkId, appName, ownerId)
+                                            resolvedProcessNetworkId, appName, ownerId)
                                             .onErrorResumeNext(ex -> handleRedisError(ex, logger,
                                                     ignoreSolutionIdLookupException))
                                             .toMaybe()
@@ -336,9 +318,10 @@ public class SolutionIdCache {
         // Otherwise, send validateSolutionId with an empty String for the solution id
         // An empty solution id means that validateSolutionId will use network-administration to get the solution id
         return validateSolutionId(logger, eventClientRx, appName, ownerId,
-                serviceId, EMPTY, useRedisForSolutionIdLookup, ignoreSolutionIdLookupException);
-
+                serviceId, EMPTY, useRedisForSolutionIdLookup, ignoreSolutionIdLookupException)
+                .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId));
     }
+
 
     private static Maybe<String> getSolutionIdInternal(ContextLogger logger,
                                                        EventClient eventClient,
@@ -376,11 +359,15 @@ public class SolutionIdCache {
                             .onErrorResumeNext(ex -> Single.just(FAILED.value()))
                             // then handle the response, see method for more comments
                             .flatMap(response -> handleGetPopulationStatusResponse(response, logger))
+                            .flatMap(ign -> NetworkAdminClient.resolveProcessNetwork(logger, eventClient,
+                                    appName, ownerId, processNetworkId).toSingle()
+                                    .onErrorResumeNext(err -> Single.error(
+                                            new SolutionIdLookupException("Failed to resolve processNetwork", err))))
                             // if there were no errors (meaning a population wasnt in progress)
                             // try and get the solution id from redis)
-                            .flatMapMaybe(ign ->
+                            .flatMapMaybe(resolvedProcessNetworkId ->
                                     getSolutionIdFromRedis(logger, dataspace, serviceId,
-                                            processNetworkId, appName, ownerId)
+                                            resolvedProcessNetworkId, appName, ownerId)
                                             .onErrorResumeNext(ex ->
                                                     handleRedisError(ex, logger, ignoreSolutionIdLookupException))
                                             .toMaybe()
@@ -394,7 +381,8 @@ public class SolutionIdCache {
         // Otherwise, send validateSolutionId with an empty String for the solution id
         // An empty solution id means that validateSolutionId will use network-adminstration to get the solution id
         return validateSolutionId(logger, eventClient, appName, ownerId,
-                serviceId, EMPTY, useRedisForSolutionIdLookup, ignoreSolutionIdLookupException);
+                serviceId, EMPTY, useRedisForSolutionIdLookup, ignoreSolutionIdLookupException)
+                .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId));
     }
 
     /**
@@ -491,26 +479,24 @@ public class SolutionIdCache {
                     + ", dataspace: " + dataspace);
             // Create SolutionIdUtils instance
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-            if (StringUtils.isNotEmpty(serviceId)) {
+            if (StringUtils.isNotEmpty(processNetworkId)) {
+                // Look in redis for the solution id using the processNetwork id
+                return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
+            } else if (StringUtils.isNotEmpty(serviceId)) {
                 // Look in redis for the solution id using the serviceId
                 return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
             } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
                 // Look in redis for the solution id using the appName + owner id
                 return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
-            } else if (StringUtils.isNotEmpty(processNetworkId)) {
-                // Look in redis for the solution id using the processNetwork id
-                return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
             } else {
                 return Single.error(
                         new SolutionIdLookupException("No appName, ownerId, serviceId or processNetworkId given"));
             }
         });
-
     }
 
 
     // Util
-
     /**
      * Handles any Single.error() that the redisClients.getValueFromKey returned.
      * The most likely case we end up here is if we got back a KeyNotFoundException
@@ -545,7 +531,7 @@ public class SolutionIdCache {
     private static Single<String> handleGetPopulationStatusResponse(String response, ContextLogger logger) {
         // If there was a population in progress, error with try again later error
         if (response.equalsIgnoreCase(IN_PROGRESS.value())) {
-            logger.error("Solution Id Population in progress");
+            logger.error("Solution Id Population in progress. Please try again later");
             return Single.error(new SolutionIdLookupException("Solution Id Population in progress"));
         } else { // Otherwise return empty string, we couldnt find your solution id
             logger.debug("No solution id population in progress. Return empty string");
@@ -577,7 +563,6 @@ public class SolutionIdCache {
             // ONLY use NOS to get the solution id if we didnt go to redis before,
             // AND this isnt a base app (ignoreSolutionIdLookupException is true)
             if (!(useRedisForSolutionIdLookup || ignoreSolutionIdLookupException)) {
-                logger.debug("Using NOS to get solution id");
                 return SolutionIdCache.getSolutionIdNOS(appName, ownerId, serviceId, eventClientRx, logger)
                         // if there was an error, return this to the user. This error is with getting
                         // the solution id from NOS NOT that there was no solution id
@@ -608,7 +593,6 @@ public class SolutionIdCache {
                 // This means that we found a valid solution id, use it to create the Solution Client Impl
                 return Maybe.just(solutionId);
             }
-
         }
     }
 
@@ -687,20 +671,59 @@ public class SolutionIdCache {
         INSTANCE.solutionIdCache.invalidateAll();
     }
 
-    private static String generateCacheKey(String appName,
+    private static String getCacheKey(String appName,
                                            String ownerId,
                                            String processNetworkId,
                                            String serviceId) throws BadRequestException {
-        if (StringUtils.isNotEmpty(serviceId)) {
+        if (StringUtils.isNoneEmpty(processNetworkId, appName, ownerId)) {
+            return generateCacheKey(appName, ownerId, processNetworkId);
+        } else if (StringUtils.isNotEmpty(serviceId)) {
             return serviceId;
-        } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
+        } else if (StringUtils.isNoneEmpty(appName, ownerId)) {
             return generateCacheKey(appName, ownerId);
-        } else if (StringUtils.isNotEmpty(processNetworkId)) {
-            return processNetworkId;
         } else {
             throw new BadRequestException(
                     "Failed to get solution id. No appName, ownerId, processNetworkId or service Id provided");
         }
+    }
+
+    private static String checkCacheForEntry(String serviceId, String appName,
+                                             String ownerId, String processNetworkId) throws BadRequestException {
+
+        // If we have a processNetworkId
+        if (StringUtils.isNotEmpty(processNetworkId)) {
+            // Check a cache entry for the key processNetworkId_appName_OwnerId
+            String potentialSolutionId = INSTANCE.solutionIdCache.getIfPresent(
+                    getCacheKey(appName, ownerId, processNetworkId, serviceId));
+            if (Objects.nonNull(potentialSolutionId)) {
+                // If this is a cache hit use this solution id
+                return potentialSolutionId;
+            } else {
+                // If not set the processNetworkId to be empty
+                // so that the below doesnt take processNetworkId into account
+                processNetworkId = EMPTY;
+            }
+        }
+        // Otherwise check the cache entry for either a service id or appName and Owner key
+        return INSTANCE.solutionIdCache.getIfPresent(getCacheKey(appName, ownerId, processNetworkId, serviceId));
+    }
+
+    private static String updateCache(String solutionId, String serviceId,
+                                      String appName, String ownerId, String processNetworkId) {
+        try {
+            String key = getCacheKey(appName, ownerId, processNetworkId, serviceId);
+            INSTANCE.solutionIdCache.put(key, solutionId);
+        } catch (BadRequestException e) {
+            // This should never happen as we went to redis and got a value from some combination of these
+        }
+        return solutionId;
+    }
+
+
+    private static String generateCacheKey(String appName,
+                                           String ownerId,
+                                           String processNetwork) {
+        return String.join(DELIMITER, appName, ownerId, processNetwork);
     }
 
     private static String generateCacheKey(String appName,

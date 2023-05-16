@@ -1,5 +1,7 @@
 {
 "schemaIds" : "schema1",
-"queryStringQuery" : "dummy-queryStringQuery"
-
+"queryStringQuery" : "dummy-queryStringQuery",
+"query": {
+  "logicalOperator" : "incorrect-logicalOperator"
+}
 }

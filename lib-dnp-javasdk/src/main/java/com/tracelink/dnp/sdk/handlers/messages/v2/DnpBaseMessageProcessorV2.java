@@ -474,7 +474,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             Class<?> messagePayloadClazz = (Class<?>) ((ParameterizedType) messageHandlerRx.getClass()
                     .getMethod("processMessage", classArgs).getParameters()[1]
                     .getParameterizedType()).getActualTypeArguments()[0];
-            mpfIntermediateMessage.getContextLogger().debug("Message payload class is {}", messagePayloadClazz.getCanonicalName());
+            mpfIntermediateMessage.getContextLogger().debug("Message payload class is {}",
+                    messagePayloadClazz.getCanonicalName());
             return messagePayloadClazz;
         }).flatMap(payloadClazz -> Json.decodeValueRelaxed(payload, payloadClazz).toSingle()
                         .map(TLObject.class::cast))

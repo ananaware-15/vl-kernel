@@ -64,7 +64,8 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
                 .withAppMembershipNetworkNodeIds(appMembershipIds);
 
         if (processNetworkId != null) {
-            var processNetworkMembershipIds = authzTokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+            var processNetworkMembershipIds = authzTokenClient
+                    .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
             requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
         }
 

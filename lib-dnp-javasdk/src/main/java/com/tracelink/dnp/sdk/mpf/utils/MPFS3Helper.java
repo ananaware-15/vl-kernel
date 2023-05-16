@@ -403,7 +403,7 @@ public class MPFS3Helper {
                                 .toSingle()
                                 .onErrorResumeNext(ex -> Single.error(new DecodeException("Failed to decode s3 file to "
                                         + "Message class with key: " + messageStackEntry.determineS3MessageKey()
-                                        + ", and version: " + messageStackEntry.getS3VersionId())))
+                                        + ", and version: " + messageStackEntry.getS3VersionId(), ex)))
                                 .map(message -> message.withS3VersionId(versionId));
                     });
         } else {
@@ -436,7 +436,7 @@ public class MPFS3Helper {
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
                                         + " id: " + s3ObjectId + ", time: " + messageProcessingStartedTime + ", and "
-                                        + "version: " + s3VersionId)));
+                                        + "version: " + s3VersionId, ex)));
     }
 
     /**
@@ -477,7 +477,7 @@ public class MPFS3Helper {
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + s3MessageKey)))
+                                        + " key: " + s3MessageKey, ex)))
                 .map(message -> message.withS3VersionId(s3VersionId));
     }
 
@@ -503,7 +503,7 @@ public class MPFS3Helper {
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + messageStackEntry.determineS3MessageKey())));
+                                        + " key: " + messageStackEntry.determineS3MessageKey(), ex)));
     }
 
     /**

@@ -16,12 +16,9 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -35,7 +32,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -45,6 +41,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
@@ -58,7 +55,6 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.utils.factgen.DeltaCalculator;
 import com.tracelink.wv.utils.factgen.FactGenerator;
-
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -948,7 +944,8 @@ public class MessageClientBase {
     private Single<Message> updateMessagePayloadForUpload(Message message, S3ClientRx clientRx,
                                                           MPFS3Helper mpfS3Helper, EventClientHolder holder) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
-                .flatMap(payloadToUpdate -> holder.getPreSignedUrlFields(payloadToUpdate.getRight())
+                .flatMap(payloadToUpdate -> MPFPayloadScanner.getInstance()
+                        .getPreSignedUrlFields(holder, payloadToUpdate.getRight())
                         .flatMap(urlFields -> {
                             logger.debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdate.getRight());
@@ -988,78 +985,5 @@ public class MessageClientBase {
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty(), false))
                         : Single.just(message));
-    }
-
-    /**
-     * Object to hold Optional Rx and Non-Rx event client impls.
-     */
-    private class EventClientHolder {
-        private final Optional<EventClientRx> eventClientRx;
-        private final Optional<EventClient> eventClient;
-
-        /**
-         * Instantiate holder with empty clients. (No URL replacement will take place)
-         */
-        EventClientHolder() {
-            eventClientRx = Optional.empty();
-            eventClient = Optional.empty();
-        }
-
-        /**
-         * Use context to instantiate holder. URL replacement will take place if context is non-null.
-         *
-         * @param context TLContext instance
-         */
-        EventClientHolder(TLContext context) {
-            if (context instanceof DnpContextRx) {
-                eventClientRx = Optional.of(((DnpContextRx) context).transport().events());
-                eventClient = Optional.empty();
-            } else if (context instanceof DnpContextJs) {
-                eventClientRx = Optional.of(((DnpContextJs) context).contextRx().transport().events());
-                eventClient = Optional.empty();
-            } else if (context instanceof DnpContext) {
-                eventClientRx = Optional.empty();
-                eventClient = Optional.of(((DnpContext) context).transport().events());
-            } else {
-                eventClientRx = Optional.empty();
-                eventClient = Optional.empty();
-            }
-        }
-
-        /**
-         * Instantiate holder with Rx event client.
-         *
-         * @param eventClientRx Event Client Rx instance
-         */
-        EventClientHolder(EventClientRx eventClientRx) {
-            this.eventClient = Optional.empty();
-            this.eventClientRx = Optional.of(eventClientRx);
-        }
-
-        /**
-         * Determine if the holder has an event client instance.
-         *
-         * @return true if an instance exists, else false
-         */
-        boolean clientExists() {
-            return eventClientRx.isPresent() || eventClient.isPresent();
-        }
-
-        /**
-         * Retrieve a list of URL fields for the payload.
-         *
-         * @param payloadSchemaName Payload Schema Name
-         * @return Single list of URL fields for payload
-         */
-        Single<List<String>> getPreSignedUrlFields(String payloadSchemaName) {
-            if (!clientExists()) {
-                return Single.error(new IllegalArgumentException("getPreSignedUrlFields() called, but no eventClient "
-                        + "was provided"));
-            }
-
-            return eventClientRx.isPresent()
-                    ? MPFPayloadScanner.getInstance().getPreSignedUrlFields(this.eventClientRx.get(), payloadSchemaName)
-                    : MPFPayloadScanner.getInstance().getPreSignedUrlFields(this.eventClient.get(), payloadSchemaName);
-        }
     }
 }

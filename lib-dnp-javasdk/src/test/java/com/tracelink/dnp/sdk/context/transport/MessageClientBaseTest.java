@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -263,7 +264,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         mockStatic(MPFPayloadScanner.class);
         MPFPayloadScanner mpfPayloadScanner = mock(MPFPayloadScanner.class);
         when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
-        when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientRx.class), anyString()))
+        when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))
                 .thenReturn(Single.just(Collections.emptyList()));
     }
 

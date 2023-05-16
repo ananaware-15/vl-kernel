@@ -1131,7 +1131,7 @@ public class MessageUtils {
                                                                          MPFS3Client mpfS3Client) {
         return getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
+                        .getPreSignedUrlFields(new EventClientHolder(context), payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> {
                             context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());

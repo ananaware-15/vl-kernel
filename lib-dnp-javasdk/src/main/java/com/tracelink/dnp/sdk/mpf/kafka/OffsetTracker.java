@@ -139,7 +139,15 @@ public class OffsetTracker {
                     messageProcessors.stream()
                             .map(TLMessageProcessor::getName).collect(Collectors.joining(","))
             );
-            tracker.get(consumerRecord).setHandlers(messageProcessors);
+            try {
+                tracker.get(consumerRecord).setHandlers(messageProcessors);
+            } catch (Exception e) {
+                contextLogger.error("setHandlers Error for consumerRecord {} and {}", consumerRecord,
+                        String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                                consumerRecord.offset()));
+                throw e;
+            }
+
             tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
             return messageProcessorsPayloadMap;
         });
@@ -166,6 +174,14 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
+        try {
+            tracker.get(consumerRecord).getMessageProcessingIdTypePair();
+        } catch (Exception e) {
+            contextLogger.error("postMessageProcessing : Error for consumerRecord {} and {}", consumerRecord,
+                    String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
+                            consumerRecord.offset()));
+            throw e;
+        }
         contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
                         + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
                 tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),

@@ -541,7 +541,7 @@ public class TLDBClientRxPositiveTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyList())).thenReturn(Single.just(Map.of("solutionId:owner:subType", "SubWorkflow:mockSubWorkflowId", WorldviewWorkflowHelper.REDIS_REBUILD_FLAG,"false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
-                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:subType", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),

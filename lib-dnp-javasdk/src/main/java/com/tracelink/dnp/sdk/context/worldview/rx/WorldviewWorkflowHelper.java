@@ -460,16 +460,11 @@ public class WorldviewWorkflowHelper {
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String workflowType, String workflowVersionId) {
-        dnpContextRx.log().info("HELLO WORLD: these are the workflow type, workflow version id, "
-                + "and existing object and new object, {}, {}, {}, {}", workflowType, workflowVersionId,
-                existingObject.toString(), newObject.toString());
         return getNextStatesInWorkflowFromRedis(dnpContextRx, workflowType,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient)
                 .map(response -> response.stream()
                         .filter(transition -> {
-                            dnpContextRx.log().info("HELLO AGAIN: transition base and sub states: {}, {} ", 
-                                    transition.getBaseState(), transition.getSubState());
                                 return StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                         transition.getBaseState()) && !isSubStateChanged(newObject
                                         .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState());

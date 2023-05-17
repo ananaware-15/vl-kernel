@@ -208,7 +208,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(message.getS3MessageKey()));
 
-        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class),
+                any(HeadersInternalRequestHeaderV2.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentMessage.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), nullable(String.class), any(MPFS3Client.class),
@@ -658,7 +659,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         message.setStack(Collections.emptyList());
-        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class),
+                any(HeadersInternalRequestHeaderV2.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(message), VERSION_ID)));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage)
@@ -732,7 +734,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfs3Helper, times(4)).getAndDecodeS3File(any(MessageStackEntry.class),
                 any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3Helper, times(2)).getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class));
+        verify(mpfs3Helper, times(2)).getMPFMessageFromS3(any(MessageStackEntry.class),
+                any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class));
     }
 
     @Test

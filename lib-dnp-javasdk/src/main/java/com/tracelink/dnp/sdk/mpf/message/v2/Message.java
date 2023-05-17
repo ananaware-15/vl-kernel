@@ -447,7 +447,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      *
      * @return The legacy s3 key where this message will be stored based on current message values.
      */
-    private String createLegacyS3MessageKeyForSelf() {
+    public String createLegacyS3MessageKeyForSelf() {
         return MPFS3Helper.generateLegacyS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
                 messageProcessingStartedTime, context.getHeaders().getDataspace());
     }

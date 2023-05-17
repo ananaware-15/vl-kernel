@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
@@ -147,15 +148,21 @@ public class MPFS3Helper {
      * @param publishedDate date message was published
      * @return String key
      */
-    protected static String generateKeyForS3ClientRx(String keyRelative, String ownerId,
+    public static String generateKeyForS3ClientRx(String keyRelative, String ownerId,
                                                      String publishedDate) {
-        String delimiter = "/";
-        return String.join(delimiter,
-                PARTITION_BY_PUBLISHED_DATE + publishedDate,
-                PARTITION_BY_OWNER_ID + ownerId,
-                keyRelative,
-                keyRelative
-        );
+        String key;
+        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+            String delimiter = "/";
+            key = String.join(delimiter,
+                    PARTITION_BY_PUBLISHED_DATE + publishedDate,
+                    PARTITION_BY_OWNER_ID + ownerId,
+                    keyRelative,
+                    keyRelative
+            );
+        } else {
+            key = generateLegacyKeyForS3ClientRx(keyRelative, ownerId, publishedDate);
+        }
+        return key;
     }
 
     /**
@@ -166,7 +173,7 @@ public class MPFS3Helper {
      * @param publishedDate date message was published
      * @return String key
      */
-    protected static String generateLegacyKeyForS3ClientRx(String keyRelative, String ownerId,
+    public static String generateLegacyKeyForS3ClientRx(String keyRelative, String ownerId,
                                                            String publishedDate) {
         String delimiter = "/";
         return String.join(delimiter,
@@ -214,16 +221,18 @@ public class MPFS3Helper {
      *
      * @param messageStackEntry Message stack entry describing message to retrieve
      * @param mpfs3Client       the mpf s3 client
+     * @param headers           Updated headers from current message to use for ownerId/dataspace defaults
      * @return Single of get object response containing json string of object retrieved from s3
      */
     public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(MessageStackEntry messageStackEntry,
-                                                                        MPFS3Client mpfs3Client) {
+                                                                        MPFS3Client mpfs3Client,
+                                                                        HeadersInternalRequestHeaderV2 headers) {
         return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfs3Client)
                 .onErrorResumeNext(err -> getMPFMessageFromS3(generateLegacyS3KeyForV2Message(
                         messageStackEntry.getMessageProcessingId(),
-                        messageStackEntry.getOwnerId(),
+                        messageStackEntry.getOwnerId(headers.getContext().getOwnerId()),
                         messageStackEntry.getMessageProcessingStartedTime(),
-                        messageStackEntry.getDataspace()), mpfs3Client));
+                        messageStackEntry.getDataspace(headers.getDataspace())), mpfs3Client));
     }
 
     /**
@@ -392,7 +401,7 @@ public class MPFS3Helper {
                                               ContextLogger messageLogger) {
         Single<Message> decodedMessage;
         if (getLatestVersion) {
-            decodedMessage = getMPFMessageFromS3(messageStackEntry, mpfS3Client)
+            decodedMessage = getMPFMessageFromS3(messageStackEntry, mpfS3Client, updatedMessageContextHeaders)
                     .flatMap(responseBytes -> {
                         String responseString = new String(responseBytes.asByteArray());
                         String versionId = responseBytes.response().versionId();
@@ -655,22 +664,29 @@ public class MPFS3Helper {
                     boolean isLegacyKey = !isMPFS3Location(message.determineS3MessageKey());
                     String fullKey = generateKeyForS3ClientRx(message.getMessageProcessingId(),
                             message.getContext().getPublishingOwnerId(), publishedDate, isLegacyKey);
-                    return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle().flatMap(messagePayloadJson ->
-                            (Objects.isNull(messageExists)
-                                    ? clientRx.doesObjectExist(bucket, fullKey)
-                                    : Single.just(messageExists))
-                                    .flatMap(isUpdate -> isUpdate
-                                            ? clientRx.updateUnmodeledObjectAsBytes(bucket, fullKey,
-                                            messagePayloadJson.getBytes())
-                                            : clientRx.putUnmodeledObjectAsBytes(bucket, fullKey,
-                                            messagePayloadJson.getBytes()))
-                                    .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
-                                    .map(resp -> {
-                                        message.setS3VersionId(resp.versionId());
-                                        return bucket.equals(S3TypeEnum.TRANSFER)
-                                                ? message.createS3TransferMessageKeyForSelf()
-                                                : message.determineS3MessageKey();
-                                    }));
+                    return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
+                            .flatMap(messagePayloadJson ->
+                                    (Objects.isNull(messageExists)
+                                            ? clientRx.doesObjectExist(bucket, fullKey)
+                                            : Single.just(messageExists))
+                                            .flatMap(isUpdate -> isUpdate
+                                                    ? clientRx.updateUnmodeledObjectAsBytes(bucket, fullKey,
+                                                    messagePayloadJson.getBytes())
+                                                    : clientRx.putUnmodeledObjectAsBytes(bucket, fullKey,
+                                                    messagePayloadJson.getBytes()))
+                                            .doOnEvent((resp, ex) -> sample.stop(s3WriteMetricTimer))
+                                            .map(resp -> {
+                                                message.setS3VersionId(resp.versionId());
+                                                String responseKey;
+                                                if (bucket.equals(S3TypeEnum.TRANSFER)) {
+                                                    responseKey = isLegacyKey
+                                                            ? message.createLegacyS3MessageKeyForSelf()
+                                                            : message.createS3TransferMessageKeyForSelf();
+                                                } else {
+                                                    responseKey = message.determineS3MessageKey();
+                                                }
+                                                return responseKey;
+                                            }));
                 });
     }
 

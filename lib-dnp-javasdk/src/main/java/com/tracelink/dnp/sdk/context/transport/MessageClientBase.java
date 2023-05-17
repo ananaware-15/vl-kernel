@@ -543,11 +543,8 @@ public class MessageClientBase {
         return RequestMessageUtils.validateUnpauseRequestFields(
                 payload, messageProcessingId, originalPublishedDate, ownerId)
                 .andThen(Completable.defer(() -> Json.encode(payload).toSingle()
-                        .flatMapCompletable(json -> {
-                            String relativeKey = String.join(
-                                    "/", originalPublishedDate, ownerId, messageProcessingId);
-                            return sendUpdatedMessageFlowForUnpause(json, relativeKey, new EventClientHolder(context));
-                        })));
+                        .flatMapCompletable(json -> sendUpdatedMessageFlowForUnpause(json, messageProcessingId,
+                                originalPublishedDate, ownerId, new EventClientHolder(context)))));
     }
 
     /**
@@ -864,34 +861,45 @@ public class MessageClientBase {
     /**
      * Unpauses a message flow.
      *
-     * @param payload       Updated payload info for unpause
-     * @param s3KeyRelative File path for existing paused message flow. Please validate prior to calling this method.
-     * @param holder        Object holding event client for large payload support
+     * @param payload               Updated payload info for unpause
+     * @param messageProcessingId   MessageProcessingID from original MPF Message that was paused
+     * @param originalPublishedDate yyyyMMdd for paused message
+     * @param ownerId               OwnerID from paused message
+     * @param holder                Object holding event client for large payload support
      * @return Completable if successful
      */
-    private Completable sendUpdatedMessageFlowForUnpause(
-            String payload, String s3KeyRelative, EventClientHolder holder) {
-        return mpfs3Helper.getS3Client(contextReqs, header)
-                .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
-                        .switchIfEmpty(Single.error(new BadRequestException(
-                                "Message being unpaused does not exist for " + s3KeyRelative)))
-                        .flatMap(bytes -> {
-                            String responseString = new String(bytes);
-                            logger.debug(() -> "Response string from s3: "
-                                    + MessageUtils.censorAuthZToken(responseString));
-                            return Json.decodeValueRelaxed(responseString, Message.class).toSingle();
-                        })
-                        .flatMapCompletable(pausedMessageFlow -> {
-                            if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
-                                return Completable.error(new BadRequestException(
-                                        "Message being unpaused is not a message flow: " + s3KeyRelative));
-                            } else if (!pausedMessageFlow.getMessageFlow().isPaused()) {
-                                return Completable.error(new BadRequestException(
-                                        "Message flow being unpaused is not in a paused state: " + s3KeyRelative));
-                            }
-                            pausedMessageFlow.setPayload(payload);
-                            return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);
-                        }));
+    private Completable sendUpdatedMessageFlowForUnpause(String payload, String messageProcessingId,
+                                                         String originalPublishedDate, String ownerId,
+                                                         EventClientHolder holder) {
+        return Single.fromCallable(() -> MPFS3Helper
+                .generateKeyForS3ClientRx(messageProcessingId, originalPublishedDate, ownerId))
+                .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
+                        .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
+                                .onErrorResumeNext(client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
+                                        MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
+                                                originalPublishedDate, ownerId)))
+                                .switchIfEmpty(Single.error(new BadRequestException(
+                                        "Message being unpaused does not exist for " + s3KeyRelative + "or legacy key "
+                                                + MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
+                                                originalPublishedDate, ownerId))))
+                                .flatMap(bytes -> {
+                                    String responseString = new String(bytes);
+                                    logger.debug(() -> "Response string from s3: "
+                                            + MessageUtils.censorAuthZToken(responseString));
+                                    return Json.decodeValueRelaxed(responseString, Message.class).toSingle();
+                                })
+                                .flatMapCompletable(pausedMessageFlow -> {
+                                    if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
+                                        return Completable.error(new BadRequestException(
+                                                "Message being unpaused is not a message flow: " + s3KeyRelative));
+                                    } else if (!pausedMessageFlow.getMessageFlow().isPaused()) {
+                                        return Completable.error(new BadRequestException(
+                                                "Message flow being unpaused is not in a paused state: "
+                                                        + s3KeyRelative));
+                                    }
+                                    pausedMessageFlow.setPayload(payload);
+                                    return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);
+                                })));
     }
 
     /**

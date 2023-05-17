@@ -240,7 +240,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
             fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
 
-        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class))).thenCallRealMethod();
+        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class),
+                any(HeadersInternalRequestHeaderV2.class))).thenCallRealMethod();
 
         when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getS3MessageKey()), any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(message), VERSION_ID)));
@@ -500,13 +501,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .withContextVariable("CVKey1", "CVValue1")
                 .withContextVariable("CVKey2", "CVValue2");
 
+        String legacyMessageKey = legacyMessage.determineS3MessageKey();
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(),
-                ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()), any(MPFS3Client.class)))
-                .thenReturn(Single.just(legacyMessage.determineS3MessageKey()));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()),
+                ArgumentMatchers.eq(legacyMessageKey), any(MPFS3Client.class)))
+                .thenReturn(Single.just(legacyMessageKey));
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessageKey),
                 any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(legacyMessage), VERSION_ID)));
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessage.determineS3MessageKey()), isNull(),
+        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.eq(legacyMessageKey), isNull(),
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(legacyMessage)));
 

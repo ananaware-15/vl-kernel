@@ -11,6 +11,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -253,16 +254,22 @@ public class MPFS3Client {
      */
     protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
                                           String dataspace, S3TypeEnum s3TypeEnum) {
-        String delimiter = "/";
-        return String.join(delimiter,
-                s3TypeEnum.toString().toLowerCase(),
-                dataspace,
-                GlobalConstants.MPF_SYSTEM_NAME,
-                PARTITION_BY_PUBLISHED_DATE + publishedDate,
-                PARTITION_BY_OWNER_ID + ownerId,
-                keyRelative,
-                keyRelative
-        );
+        String key;
+        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+            String delimiter = "/";
+            key = String.join(delimiter,
+                    s3TypeEnum.toString().toLowerCase(),
+                    dataspace,
+                    GlobalConstants.MPF_SYSTEM_NAME,
+                    PARTITION_BY_PUBLISHED_DATE + publishedDate,
+                    PARTITION_BY_OWNER_ID + ownerId,
+                    keyRelative,
+                    keyRelative
+            );
+        } else {
+            key = generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum);
+        }
+        return key;
     }
 
     /**

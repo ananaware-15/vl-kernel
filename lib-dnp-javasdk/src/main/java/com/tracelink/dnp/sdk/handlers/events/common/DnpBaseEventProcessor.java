@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -37,7 +38,6 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
@@ -115,7 +115,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
-    protected PrefixLookupManagerVertex prefixLookupManagerVertex;
+    protected PrefixLookupManager prefixLookupManagerVertex;
     protected PolicyVerifier policyVerifier;
 
     private final String className;
@@ -338,6 +338,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         if (!isDisposed) {
             consumerDisposable.dispose();
+            defaultLogger.info("Event handler [{}] consumer disposed", eventTopic);
         }
     }
 
@@ -377,7 +378,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))
                 .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully [{}]",
                         messageConsumer.address()))
-                : Completable.complete();
+                : Completable.fromAction(() ->
+                defaultLogger.debug("Event handler [{}] not registered, skipping unregister", eventTopic));
     }
 
     private Single<MessageConsumer<String>> registerEventConsumer(boolean isLocal) {

@@ -27,7 +27,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -142,7 +145,7 @@ public class TranslateClientJavaImplTest extends JavaTestBase {
                 .resourcev2.LocalizedValueTypeDefinition localizedValueTypeDefinitionv1 = constructLocalizedValuesV2(v1,
                 EN_LANG);
         List<com.tracelink.dnp.pojos.resourcemanager
-                .resourcev2.LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List
+                        .resourcev2.LocalizedValueTypeDefinition> localizedValueTypeDefinitionsv1 = List
                 .of(localizedValueTypeDefinitionv1);
         com.tracelink.dnp.pojos.resourcemanager
                 .resourcev2.Data data1 = new com.tracelink.dnp.pojos.resourcemanager

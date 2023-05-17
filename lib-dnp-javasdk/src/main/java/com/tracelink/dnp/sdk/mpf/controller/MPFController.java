@@ -177,7 +177,7 @@ public class MPFController {
                         }
                     })
                     .onErrorResumeNext(err -> {
-                        getLogger().error("Error occurred while processing message before reaching Adapter. "
+                        getLogger().error("Error occurred while processing message. "
                                 + "Committing message with exception.", err);
                         return offsetTracker.setHandlers(consumerRecord, Map.of())
                                 .flatMapCompletable(procAndPayload -> offsetTracker

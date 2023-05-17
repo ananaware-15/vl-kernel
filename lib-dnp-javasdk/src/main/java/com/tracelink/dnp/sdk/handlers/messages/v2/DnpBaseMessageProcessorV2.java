@@ -488,7 +488,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         }).onErrorResumeNext(ex -> {
             mpfIntermediateMessage.getContextLogger().warn("Failed to decode message payload based on "
                             + "handler's payload class due to: {}. Falling back to decoding based on payload schema.",
-                    ex.getMessage());
+                    ex);
             return decodePayload(payload, mpfIntermediateMessage, moduleContext);
         });
     }

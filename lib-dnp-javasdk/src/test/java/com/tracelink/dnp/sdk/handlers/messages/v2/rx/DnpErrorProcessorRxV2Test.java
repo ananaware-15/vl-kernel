@@ -127,7 +127,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public static final String ERROR_LOCALIZATION_KEY = "en";
     private volatile TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> errorMessageHandlerRx;
     private volatile DnpDeciderErrorMessageProcessorRxV2 dnpDeciderErrorMessageProcessorRxV2;
-    private volatile TLErrorMessageHandlerRxV2<SingleMessage<TestHandlerPayload>> handlerPayloadMessageHandlerRx;
+    private volatile TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> handlerPayloadMessageHandlerRx;
     private volatile DnpDeciderErrorMessageProcessorRxV2 handlerPayloadMessageProcessorRx;
     private EventHeaders eventHeaders;
     private Message message;
@@ -316,11 +316,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
 
-        ArgumentCaptor<SingleMessage<TestHandlerPayload>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        ArgumentCaptor<SingleMessage<MessagePayload>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         verify(handlerPayloadMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 messageCaptor.capture());
-        SingleMessage<TestHandlerPayload> messageToProcess = messageCaptor.getValue();
-        assertEquals(messageToProcess.getPayload().getClass(), TestHandlerPayload.class);
+        SingleMessage<MessagePayload> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), MessagePayload.class);
     }
 
     @Test
@@ -1139,36 +1139,13 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @TLMPFDeciderErrorHandler(
             messageService = "app-name:notification-service:v1"
     )
-    public static class HandlerPayloadNotification implements TLErrorMessageHandlerRxV2<SingleMessage<TestHandlerPayload>> {
+    public static class HandlerPayloadNotification implements TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> {
 
         @Override
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
-                                                             SingleMessage<TestHandlerPayload> payload) {
-            TestHandlerPayload payload1 = payload.getPayload();
+                                                             SingleMessage<MessagePayload> payload) {
+            MessagePayload payload1 = payload.getPayload();
             return Single.just(new TLDeciderReturnV2());
-        }
-    }
-
-    public static class TestHandlerPayload implements TLObject {
-        private String name;
-        private String id;
-
-        public TestHandlerPayload() {}
-
-        public String getName() {
-            return name;
-        }
-
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        public String getId() {
-            return id;
-        }
-
-        public void setId(String id) {
-            this.id = id;
         }
     }
 }

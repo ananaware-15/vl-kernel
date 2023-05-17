@@ -477,14 +477,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             mpfIntermediateMessage.getContextLogger().debug("Decoding message payload to class: {}",
                     messagePayloadClazz.getCanonicalName());
             return messagePayloadClazz;
-        }).flatMap(payloadClazz -> Json.decodeValueRelaxed(payload, payloadClazz).toSingle()
-                        .map(TLObject.class::cast))
-                .onErrorResumeNext(ex -> {
-                    mpfIntermediateMessage.getContextLogger().error("Failed to decode message payload based on "
-                            + "handler's payload class due to: {}. Falling back to decoding based on payload schema",
-                            ex.getMessage());
-                    return decodePayload(payload, mpfIntermediateMessage, moduleContext);
-                });
+        }).flatMap(payloadClazz -> {
+            if (payloadClazz == TLObject.class) {
+                mpfIntermediateMessage.getContextLogger().debug("The message handler is expecting generic"
+                        + " TLObject, falling back to decoding based on payload schema.");
+                return decodePayload(payload, mpfIntermediateMessage, moduleContext);
+            }
+            return Json.decodeValueRelaxed(payload, payloadClazz).toSingle()
+                    .map(TLObject.class::cast);
+        }).onErrorResumeNext(ex -> {
+            mpfIntermediateMessage.getContextLogger().warn("Failed to decode message payload based on "
+                            + "handler's payload class due to: {}. Falling back to decoding based on payload schema.",
+                    ex.getMessage());
+            return decodePayload(payload, mpfIntermediateMessage, moduleContext);
+        });
     }
 
     /**

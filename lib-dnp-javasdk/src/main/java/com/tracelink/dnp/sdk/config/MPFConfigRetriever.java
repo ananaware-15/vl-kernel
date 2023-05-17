@@ -123,11 +123,15 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     private boolean useNewS3Prefix(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, false, context);
+        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
     }
 
     private boolean useNewS3Prefix(DnpContext context) {
-        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, false, context);
+        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+    }
+
+    private boolean getUseNewPrefixValueFromSystem() {
+        return Boolean.parseBoolean(System.getProperty(TL_8551_MPF_S3_PREFIX));
     }
 
     /**

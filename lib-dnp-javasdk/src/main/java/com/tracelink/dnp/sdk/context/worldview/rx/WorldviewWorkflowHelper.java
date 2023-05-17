@@ -1057,7 +1057,7 @@ public class WorldviewWorkflowHelper {
 
         condition.withId(jsonObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                        .withObjectType(WorldviewWorkflowHelper.getObjectTypeFromJson(context, jsonObject))
                         .withPayloadRef(json)
                         .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
                         .withToState(new WorkflowState()));

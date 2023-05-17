@@ -1749,7 +1749,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
                 ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
                 : ProcessChainUtils.createEmptyNode();
-
+        if (objectFromStoreJson != null) {
+            objectFromStoreJson = objectFromStoreJson.get(DATA_NODE);
+        }
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
 

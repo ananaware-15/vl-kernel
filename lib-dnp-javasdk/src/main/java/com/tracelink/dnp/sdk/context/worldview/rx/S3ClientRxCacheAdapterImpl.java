@@ -58,11 +58,16 @@ public class S3ClientRxCacheAdapterImpl implements S3ClientRxCacheAdapter {
         var appName = headers.getAppName();
         var processNetworkId = headers.getProcessNetworkId();
         var appMembershipIds = authzTokenClient.getMembershipNetworkNodeId(ownerId, appName);
-        var processNetworkMembershipIds = authzTokenClient.getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+
         RequestAccessControl.Builder requestAccessControlBuilder = RequestAccessControl.builder(
                 fullKey, headers.getOwnerId(), isLinkingOn, linkingOffObjectTypes, isUpdate)
-                .withAppMembershipNetworkNodeIds(appMembershipIds)
-                .withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
+                .withAppMembershipNetworkNodeIds(appMembershipIds);
+
+        if (processNetworkId != null) {
+            var processNetworkMembershipIds = authzTokenClient
+                    .getProcessNetworkMembershipNetworkNodeIds(processNetworkId);
+            requestAccessControlBuilder.withProcessNetworkInfo(processNetworkId, processNetworkMembershipIds);
+        }
 
         return ((MemcachedClientRxImpl) memcachedClient)
                 .getWithLoader(Set.of(fullKey), loader, logger, requestAccessControlBuilder)

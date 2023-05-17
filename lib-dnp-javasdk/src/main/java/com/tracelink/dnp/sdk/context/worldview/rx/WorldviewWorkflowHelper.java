@@ -460,14 +460,20 @@ public class WorldviewWorkflowHelper {
     private static Completable validateTransition(DnpContextRx dnpContextRx, JsonObject newObject,
                                                   JsonObject existingObject, RedisClient redisClient,
                                                   String workflowType, String workflowVersionId) {
+        dnpContextRx.log().info("HELLO WORLD: these are the workflow type, workflow version id, "
+                + "and existing object and new object, {}, {}, {}, {}", workflowType, workflowVersionId,
+                existingObject.toString(), newObject.toString());
         return getNextStatesInWorkflowFromRedis(dnpContextRx, workflowType,
                 existingObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                 existingObject.getString(JsonAttributes.WORKFLOW_SUB_STATE), workflowVersionId, redisClient)
                 .map(response -> response.stream()
-                        .filter(transition ->
-                                StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                        .filter(transition -> {
+                            dnpContextRx.log().info("HELLO AGAIN: transition base and sub states: {}, {} ", 
+                                    transition.getBaseState(), transition.getSubState());
+                                return StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                                         transition.getBaseState()) && !isSubStateChanged(newObject
-                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState())
+                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE), transition.getSubState());
+                            }
                         ).findAny())
                 .flatMapCompletable(matchingTransition -> {
                     if (matchingTransition.isPresent()) {
@@ -1062,30 +1068,6 @@ public class WorldviewWorkflowHelper {
 
         return getNextStatesInWorkflowFromRedis(context, workflowType,
                 BEGIN_STATE, null, workflowVersionId, redisClient);
-    }
-
-    /**
-     * Gets the next state in the workflow.
-     *
-     * @param context - dnp context
-     * @param request - get next state request
-     * @return Single of WorkflowManagerGetNextWorkflowStateTransitionsResponseV1
-     */
-    private static Single<WorkflowManagerGetNextWorkflowStateTransitionsResponseV1> getNextStateInWorkflow(
-            DnpContextRx context, WorkflowManagerGetNextWorkflowStateTransitionsV2 request) {
-        return context.transport().events()
-                .send(GET_NEXT_STATE, WORKFLOW_MANAGER_APP_NAME, request,
-                        WorkflowManagerGetNextWorkflowStateTransitionsResponseV1.class)
-                .onErrorResumeNext(ex -> {
-                    if (ex.getMessage().contains(NO_WORKFLOW_VERSION_FOUND_IN_CACHE)) {
-                        context.log().debug("No workflow exists for object: " + request.getData().getObjectType(), ex);
-                        return Single.just(new WorkflowManagerGetNextWorkflowStateTransitionsResponseV1());
-                    } else {
-                        context.log().error("Error occurred while trying to retrieve next valid states: "
-                                + request.getData().getObjectType(), ex);
-                        return Single.error(ex);
-                    }
-                });
     }
 
     /**

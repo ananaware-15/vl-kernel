@@ -1720,12 +1720,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         // build the Pipeline Context
         PipelineRequestContextPack pack = new PipelineRequestContextPack();
         pack.setContextLogger(contextLogger);
-        contextLogger
-                .info("processPipelineRequest.fullKey: {}, "
-                                + "processPipelineRequest.objectFromRequest: {}, "
-                                + "processPipelineRequest.objectFromStore: {}, "
-                                + "processPipelineRequest.customization: {} ",
-                        fullKey, objectFromRequest, objectFromStore, customization);
 
         // get model from customization
         String modelInString = customization.getModel();
@@ -1747,11 +1741,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 : ProcessChainUtils.createEmptyNode();
 
         JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore).get(DATA_NODE)
                 : ProcessChainUtils.createEmptyNode();
-        if (objectFromStoreJson != null) {
-            objectFromStoreJson = objectFromStoreJson.get(DATA_NODE);
-        }
+
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
 

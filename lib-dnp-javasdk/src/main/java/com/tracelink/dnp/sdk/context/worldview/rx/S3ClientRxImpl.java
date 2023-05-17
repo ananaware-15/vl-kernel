@@ -1500,7 +1500,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                         factMessage.setData(factData);
                                                                     }
                                                                     contextLogger.info("S3ClientRxImpl"
-                                                                                    + "::usharma-FactData: {}",
+                                                                                    + "::FactData: {}",
                                                                             factMessage.getData().toString());
                                                                     return publishFactMessageRx(factMessage)
                                                                             .retry(3)

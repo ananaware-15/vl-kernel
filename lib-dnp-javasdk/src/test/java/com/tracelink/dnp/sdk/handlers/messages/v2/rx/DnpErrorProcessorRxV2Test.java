@@ -127,6 +127,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public static final String ERROR_LOCALIZATION_KEY = "en";
     private volatile TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> errorMessageHandlerRx;
     private volatile DnpDeciderErrorMessageProcessorRxV2 dnpDeciderErrorMessageProcessorRxV2;
+    private volatile TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> handlerPayloadMessageHandlerRx;
+    private volatile DnpDeciderErrorMessageProcessorRxV2 handlerPayloadMessageProcessorRx;
     private EventHeaders eventHeaders;
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
@@ -277,6 +279,21 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPipelineManager(pipelineManager);
         dnpDeciderErrorMessageProcessorRxV2 = new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder);
         dnpDeciderErrorMessageProcessorRxV2 = spy(dnpDeciderErrorMessageProcessorRxV2);
+
+        handlerPayloadMessageHandlerRx = spy(HandlerPayloadNotification.class);
+        DnpMessageProcessorV2Builder messageProcessorBuilderHandlerPayload =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(handlerPayloadMessageHandlerRx)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(handlerPayloadMessageHandlerRx))
+                        .withPipelineManager(pipelineManager);
+        handlerPayloadMessageProcessorRx = new DnpDeciderErrorMessageProcessorRxV2(
+                messageProcessorBuilderHandlerPayload);
+        handlerPayloadMessageProcessorRx = spy(handlerPayloadMessageProcessorRx);
+
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -290,6 +307,47 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @After
     public void clean() {
 
+    }
+
+    @Test
+    public void handlerPayloadDecodeTest() {
+        handlerPayloadMessageProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<SingleMessage<MessagePayload>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        verify(handlerPayloadMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                messageCaptor.capture());
+        SingleMessage<MessagePayload> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), MessagePayload.class);
+    }
+
+    @Test
+    public void handlerPayloadDecodeFallbackTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("TestKey1", "TestValue1");
+        returnSuccess.withContextVariable("TestKey2", "TestValue2");
+
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<SingleMessage<TLObject>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        verify(errorMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                messageCaptor.capture());
+        SingleMessage<TLObject> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), EnvironmentManagerMpfErrorPayloadV1.class);
     }
 
     @Test
@@ -1075,6 +1133,19 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         @Override
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
             return null;
+        }
+    }
+
+    @TLMPFDeciderErrorHandler(
+            messageService = "app-name:notification-service:v1"
+    )
+    public static class HandlerPayloadNotification implements TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> {
+
+        @Override
+        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                             SingleMessage<MessagePayload> payload) {
+            MessagePayload payload1 = payload.getPayload();
+            return Single.just(new TLDeciderReturnV2());
         }
     }
 }

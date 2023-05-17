@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.prefixlookup;
 
-import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupProvider;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupProvider;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.BeforeClass;

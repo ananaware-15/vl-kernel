@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -64,7 +65,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -75,6 +75,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
+import java.lang.reflect.ParameterizedType;
 import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
@@ -449,9 +450,47 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessage, String payload) {
-        return decodePayload(payload, mpfIntermediateMessage, moduleContext)
+        return decodePayloadBasedOnHandler(payload, mpfIntermediateMessage, moduleContext)
                 .map(mpfIntermediateMessage::withDecodedPayload)
                 .flatMap(message -> validateJson(message, payload));
+    }
+
+    /**
+     * Decodes the incoming message to be processed based on the handler's payload class
+     *
+     * @param payload                message payload to process
+     * @param mpfIntermediateMessage message to process
+     * @param moduleContext          module context to use
+     * @return single of the decoded TLObject
+     */
+    Single<TLObject> decodePayloadBasedOnHandler(String payload, MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                 ModuleContext moduleContext) {
+        return Single.fromCallable(() -> {
+            Class[] classArgs = new Class[2];
+            classArgs[0] = DnpContextRx.class;
+            classArgs[1] = mpfIntermediateMessage.getMessage().getMessageClass() == MPFMessageClass.COMPOSITE
+                    ? CompositeMessage.class
+                    : SingleMessage.class;
+            Class<?> messagePayloadClazz = (Class<?>) ((ParameterizedType) messageHandlerRx.getClass()
+                    .getMethod("processMessage", classArgs).getParameters()[1]
+                    .getParameterizedType()).getActualTypeArguments()[0];
+            mpfIntermediateMessage.getContextLogger().debug("Decoding message payload to class: {}",
+                    messagePayloadClazz.getCanonicalName());
+            return messagePayloadClazz;
+        }).flatMap(payloadClazz -> {
+            if (payloadClazz == TLObject.class) {
+                mpfIntermediateMessage.getContextLogger().debug("The message handler is expecting generic"
+                        + " TLObject, falling back to decoding based on payload schema.");
+                return decodePayload(payload, mpfIntermediateMessage, moduleContext);
+            }
+            return Json.decodeValueRelaxed(payload, payloadClazz).toSingle()
+                    .map(TLObject.class::cast);
+        }).onErrorResumeNext(ex -> {
+            mpfIntermediateMessage.getContextLogger().warn("Failed to decode message payload based on "
+                            + "handler's payload class due to: {}. Falling back to decoding based on payload schema.",
+                    ex);
+            return decodePayload(payload, mpfIntermediateMessage, moduleContext);
+        });
     }
 
     /**

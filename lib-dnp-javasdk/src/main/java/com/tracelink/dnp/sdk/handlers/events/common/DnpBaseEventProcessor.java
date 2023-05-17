@@ -338,6 +338,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         if (!isDisposed) {
             consumerDisposable.dispose();
+            defaultLogger.info("Event handler [{}] consumer disposed", eventTopic);
         }
     }
 
@@ -377,7 +378,8 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))
                 .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully [{}]",
                         messageConsumer.address()))
-                : Completable.complete();
+                : Completable.fromAction(() ->
+                defaultLogger.debug("Event handler [{}] not registered, skipping unregister", eventTopic));
     }
 
     private Single<MessageConsumer<String>> registerEventConsumer(boolean isLocal) {

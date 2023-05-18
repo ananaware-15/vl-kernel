@@ -380,13 +380,13 @@ public class TranslateClientImpl implements TranslateClient {
 
     private Pair<String, String> getRootSolutionsNonRx(String appName) {
         return Pair.of(appName, SolutionIdCache.getSolutionId(appName, GlobalConstants.PROMETHEUS_OWNER_ID,
-                GlobalConstants.PROMETHEUS_OWNER_ID, dataspace, eventClient,
+                StringUtils.EMPTY, dataspace, eventClient,
                 logger, ignoreSolutionIdLookupException).orElse("rootDefault"));
     }
 
     private Pair<String, String> getRootSolutionsRx(String applicationName) {
         return Pair.of(applicationName, ScheduledRxUtils.tryFromSingle(SolutionIdCache.getSolutionId(applicationName,
-                        GlobalConstants.PROMETHEUS_OWNER_ID, GlobalConstants.PROMETHEUS_OWNER_ID, dataspace,
+                        GlobalConstants.PROMETHEUS_OWNER_ID, StringUtils.EMPTY, dataspace,
                         eventClientRx,
                         logger, ignoreSolutionIdLookupException))
                 .onFailure(error -> logger.error("No Root solution found using default value", error))

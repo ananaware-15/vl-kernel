@@ -1571,8 +1571,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 .flatMap(writtenJsonObject -> {
                                     workflowS3Adapter.setData(writtenJsonObject);
                                     return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
-                                            dnpContextRx, workflowS3Adapter, redisClient, WorldviewWorkflowHelper
-                                                            .getObjectTypeFromJson(dnpContextRx, writtenJsonObject))
+                                            dnpContextRx, workflowS3Adapter, redisClient,
+                                                    writtenJsonObject.getString(JsonAttributes.OBJECT_TYPE))
                                             .map(bool -> result);
                                 });
                     } else {

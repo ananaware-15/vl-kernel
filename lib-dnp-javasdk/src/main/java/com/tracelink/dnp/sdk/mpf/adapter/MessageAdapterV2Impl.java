@@ -197,10 +197,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
                 ? Single.just("")
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
-                uploadMessage.getContext().getHeaders().getContext().getOwnerId(),
-                uploadMessage.getMessageProcessingId(), uploadMessage.getMessageProcessingStartedTime(),
-                uploadMessage.getContext().getHeaders().getDataspace(), wasMessagePreCreated ? null : false, clientRx);
+                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, wasMessagePreCreated ? null : false, clientRx);
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
 

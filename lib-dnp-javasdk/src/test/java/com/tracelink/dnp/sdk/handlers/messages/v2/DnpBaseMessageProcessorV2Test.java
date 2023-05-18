@@ -29,6 +29,8 @@ import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
@@ -59,6 +61,7 @@ import java.util.List;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static org.hamcrest.Matchers.instanceOf;
@@ -66,6 +69,7 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
@@ -116,7 +120,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         PowerMockito.mockStatic(RequestMessageUtils.class);
         ForwardingOutboundMpfMessageV1 outboundMpfMessageV1 = new ForwardingOutboundMpfMessageV1();
         PowerMockito.doReturn(Single.just(outboundMpfMessageV1)).when(MultiRegionMessageUtils.class, "saveMessageAndCreateOutboundPayload", any(), any(), any(), any());
-        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any());
+        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any(), anyBoolean());
     }
 
     @Test
@@ -188,7 +192,9 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     @Test
     public void testCreateAllOutboundMessages() {
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
-        Message message = intermediateMessageV2.getMessage();
+        Message message = intermediateMessageV2.getMessage().withContext(new MessageContext()
+                .withPublishingOwnerId(OWNER_ID).withHeaders(new HeadersInternalRequestHeaderV2()
+                        .withDataspace(MPFBaseUtil.DATASPACE)));
         List<Message> outboundMessages = new ArrayList<>();
         outboundMessages.add(message);
         var verticleMessenger = new VerticleMessenger();

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class DnpBaseProcessor {
@@ -59,7 +60,8 @@ public class DnpBaseProcessor {
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-        messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
+        Optional.ofNullable(messenger)
+                .ifPresent(msgr -> msgr.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange));
     }
 
     /**

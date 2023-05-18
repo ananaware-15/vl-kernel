@@ -198,15 +198,14 @@ public class NetworkAdminClient {
             return Try.success(generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
                     .peek(req -> logger.debug("Sending request to NOS: {}", req))
                     .flatMap(req -> eventClient.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
-                            NetworkAdministrationResolveProcessNetworkResponseV1.class))
-                    .peek(resp -> logger.debug("Received response from NOS: {}", resp))
-                    .recoverWith(err -> {
-                        if (err instanceof BadRequestException
-                                || err instanceof NotFoundException) {
-                            return Try.success(new NetworkAdministrationResolveProcessNetworkResponseV1());
-                        }
-                        return Try.failure(err);
-                    })
+                            NetworkAdministrationResolveProcessNetworkResponseV1.class)
+                            .recoverWith(err -> {
+                                if (err instanceof BadRequestException
+                                        || err instanceof NotFoundException) {
+                                    return Try.success(new NetworkAdministrationResolveProcessNetworkResponseV1());
+                                }
+                                return Try.failure(err);
+                            }))
                     .map(resolveProcessNetworkResponseV1 -> {
                         if (StringUtils.equals(resolveProcessNetworkResponseV1.getProcessNetworkId(), processNetworkId)
                                 && StringUtils.equals(resolveProcessNetworkResponseV1.getOwnerId(), ownerId)
@@ -237,15 +236,14 @@ public class NetworkAdminClient {
         } else {
             return Single.fromCallable(() -> generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
                     .flatMap(req -> eventClientRx.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
-                            NetworkAdministrationResolveProcessNetworkResponseV1.class))
-                    .onErrorResumeNext(err -> {
-                        if (err instanceof BadRequestException
-                                || err instanceof NotFoundException) {
-                            return Single.just(new NetworkAdministrationResolveProcessNetworkResponseV1());
-                        }
-                        return Single.error(err);
-                    })
-                    .doOnSuccess(resp -> logger.debug("Received response from NOS: {}", resp))
+                                    NetworkAdministrationResolveProcessNetworkResponseV1.class)
+                            .onErrorResumeNext(err -> {
+                                if (err instanceof BadRequestException
+                                        || err instanceof NotFoundException) {
+                                    return Single.just(new NetworkAdministrationResolveProcessNetworkResponseV1());
+                                }
+                                return Single.error(err);
+                            }))
                     .map(resolveProcessNetworkResponseV1 -> {
                         if (StringUtils.equals(resolveProcessNetworkResponseV1.getProcessNetworkId(), processNetworkId)
                                 && StringUtils.equals(resolveProcessNetworkResponseV1.getOwnerId(), ownerId)

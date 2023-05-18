@@ -892,11 +892,12 @@ public class MessageClientBase {
                                 .flatMapCompletable(pausedMessageFlow -> {
                                     if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
                                         return Completable.error(new BadRequestException(
-                                                "Message being unpaused is not a message flow: " + s3KeyRelative));
+                                                "Message being unpaused is not a message flow: "
+                                                        + pausedMessageFlow.getS3MessageKey()));
                                     } else if (!pausedMessageFlow.getMessageFlow().isPaused()) {
                                         return Completable.error(new BadRequestException(
                                                 "Message flow being unpaused is not in a paused state: "
-                                                        + s3KeyRelative));
+                                                        + pausedMessageFlow.getS3MessageKey()));
                                     }
                                     pausedMessageFlow.setPayload(payload);
                                     return sendKafkaMessage(pausedMessageFlow, true, true, true, holder, client);

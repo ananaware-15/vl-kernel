@@ -23,9 +23,6 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsresponsev1.WorkflowManagerGetNextWorkflowStateTransitionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.GetNextWorkflowStateTransitionRequestData;
-import com.tracelink.dnp.pojos.workflowmanager.getnextworkflowstatetransitionsv2.WorkflowManagerGetNextWorkflowStateTransitionsV2;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
@@ -536,24 +533,25 @@ public class WorldviewWorkflowHelper {
     /**
      * If an object successfully saves a state change, trigger the transition aspect of workflow.
      *
-     * @param condition      Condition request to be populated
-     * @param bypassWorkflow true if workflows should be skipped
-     * @param context        write context
+     * @param condition                Condition request to be populated
+     * @param bypassWorkflow           true if workflows should be skipped
+     * @param context                  write context
      * @param workflowWorldviewAdapter Adapter that carries out workflow operations against WV client
-     * @param redisClient    redis client
+     * @param redisClient              redis client
+     * @param subWorkflowObjectType    Base object type if there is no sub object type
      * @return Status of the transition and write result
      */
     public static Single<Boolean> processTransition(CommonConditionV1 condition,
                                                     boolean bypassWorkflow,
                                                     DnpContextRx context,
                                                     WorkflowWorldviewAdapter workflowWorldviewAdapter,
-                                                    RedisClient redisClient) {
+                                                    RedisClient redisClient, String subWorkflowObjectType) {
 
         if (!shouldProcessTransition(condition, bypassWorkflow)) {
             return Single.just(false);
         } else {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
-            return startTransition(condition, context, redisClient);
+            return startTransition(condition, context, redisClient, subWorkflowObjectType);
         }
     }
 
@@ -574,7 +572,9 @@ public class WorldviewWorkflowHelper {
                                                 .get(JsonObject.fromJson(modifiedJson).get()
                                                         .getString(JsonAttributes.ID)),
                                         bulkOperationHelper.isBypassWorkflow(),
-                                        context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient())
+                                        context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient(),
+                                        WorldviewWorkflowHelper.getObjectTypeFromJson(context,
+                                                JsonObject.fromJson(modifiedJson).get()))
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()
                                             .add(JsonObject.fromJson(modifiedJson).get()
@@ -629,16 +629,17 @@ public class WorldviewWorkflowHelper {
     /**
      * Publishes the transition message and then invokes the transition handler
      *
-     * @param condition   Condition request to be populated
-     * @param context     write context
-     * @param redisClient redis client
+     * @param condition             Condition request to be populated
+     * @param context               write context
+     * @param redisClient           redis client
+     * @param subWorkflowObjectType Base object type if there is no sub object type
      * @return Status of the transition and write result
      */
     public static Single<Boolean> startTransition(
-            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient) {
+            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType) {
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
-                .andThen(executeTransitionActionJavaScript(condition, context))
+                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
@@ -1056,7 +1057,7 @@ public class WorldviewWorkflowHelper {
 
         condition.withId(jsonObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(WorldviewWorkflowHelper.getObjectTypeFromJson(context, jsonObject))
+                        .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
                         .withPayloadRef(json)
                         .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
                         .withToState(new WorkflowState()));
@@ -1343,16 +1344,18 @@ public class WorldviewWorkflowHelper {
     /**
      * Executes the transition action java script snippet for custom transition.
      *
-     * @param condition - common condition
-     * @param context   - dnp context
+     * @param condition             - common condition
+     * @param context               - dnp context
+     * @param subWorkflowObjectType - Base object type if there is no sub object type
      * @return completable
      */
-    private static Completable executeTransitionActionJavaScript(CommonConditionV1 condition, DnpContextRx context) {
+    private static Completable executeTransitionActionJavaScript(CommonConditionV1 condition, DnpContextRx context,
+                                                                 String subWorkflowObjectType) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Action JS Execution.");
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
                 .withData(new com.tracelink.dnp.pojos.common.transitionv1.Data()
-                        .withObjectType(condition.getData().getObjectType())
+                        .withObjectType(subWorkflowObjectType)
                         .withPayloadRef(condition.getData().getPayloadRef())
                         .withFromState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
                                 .withBaseState(condition.getData().getFromState().getBaseState())

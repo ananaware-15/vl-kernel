@@ -161,8 +161,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMap(result -> {
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(result.documents());
-                    return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
-                            workflowTLDBAdapter, redisClient).map(pair -> result);
+                    return JsonObject.fromJson(modifiedJson)
+                            .toSingle()
+                            .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
+                            .flatMap(subWorkflowObjectType ->
+                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType))
+                            .map(pair -> result);
                 });
     }
 
@@ -213,8 +218,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         .flatMap(result -> {
                             WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                             workflowTLDBAdapter.setData(result.documents());
-                            return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
-                                    workflowTLDBAdapter, redisClient).map(pair -> result);
+                            return JsonObject.fromJson(modifiedJson)
+                                    .toSingle()
+                                    .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
+                                    .flatMap(subWorkflowObjectType -> WorldviewWorkflowHelper
+                                            .processTransition(condition, bypassWorkflow, dnpContext,
+                                                    workflowTLDBAdapter, redisClient, subWorkflowObjectType))
+                                    .map(pair -> result);
                         }));
     }
 

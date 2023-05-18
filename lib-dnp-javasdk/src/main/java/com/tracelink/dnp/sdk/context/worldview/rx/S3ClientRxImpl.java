@@ -1308,7 +1308,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
         return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx,
-                originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
+                        originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
                 .flatMap(typeAndVersion -> {
                     isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {

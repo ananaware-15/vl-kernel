@@ -100,7 +100,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected String messageService;
     protected String messageType;
     protected boolean disableTranslate = false;
-    protected ContextLogger defaultLogger;
 
     protected final Vertx vertx;
     protected final JsonObject moduleConfig;

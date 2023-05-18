@@ -344,7 +344,7 @@ public class MPFS3Helper {
      * @param logger                       context logger
      * @return json string of object retrieved from s3
      */
-    @Deprecated // Will be removed as part of TLNK-5705
+    @Deprecated //TODO Will be removed as part of TLNK-5705
     private Single<String> getMPFMessageFromS3(String s3ObjectId,
                                               String ownerId,
                                               long messageProcessingStartedTime,

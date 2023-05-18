@@ -9,9 +9,15 @@ import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -26,8 +32,10 @@ import java.util.stream.Collectors;
 public class DnpBaseProcessor {
 
     protected static final ParseContext PARSE_CONTEXT;
+    protected final ModuleContext moduleContext;
+    protected JsonObject moduleConfig;
     protected ContextLogger defaultLogger;
-    protected BusinessContextConfiguration businessContextCfg;
+    private BusinessContextConfiguration businessContextCfg;
 
     static {
         Configuration jpConfig = Configuration.builder()
@@ -38,34 +46,42 @@ public class DnpBaseProcessor {
         PARSE_CONTEXT = JsonPath.using(jpConfig);
     }
 
-    protected BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
-        String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
-        return Try.of(() -> config.at(path, BusinessContextConfiguration.class))
-                .filter(Objects::nonNull)
-                .getOrElseGet(ex -> {
-                    if (!(ex instanceof NoSuchElementException)) {
-                        defaultLogger.error("Failed to parse logging.businessContext config", ex);
-                    }
-                    return new BusinessContextConfiguration();
-                });
+    /**
+     * Construct DnpBaseProcessor.
+     *
+     * @param moduleContext - Module context
+     * @param licensePlate  - Logging license plate
+     */
+    protected DnpBaseProcessor(ModuleContext moduleContext, String licensePlate) {
+        this.moduleContext = moduleContext;
+        this.moduleConfig = JsonObject.of(moduleContext.getConfigMap());
+        this.defaultLogger = Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
+        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
+
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
     }
 
-    protected List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
-        List<BusinessContextConfiguration.Rule> rulesForTopicName =
-                businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
-
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
-        }
-
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (topicName.equals(nonVersionTopicName)) {
-            return rulesForTopicName;
-        }
-
-        return businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+    /**
+     * Process config change message.
+     *
+     * @param data - New config data
+     * @return Completable
+     */
+    protected Completable onConfigChange(JsonObject data) {
+        return Completable.fromAction(() -> {
+            this.moduleConfig = data;
+            this.businessContextCfg = parseBusinessContextConfiguration(data);
+        });
     }
 
+    /**
+     * Set the business context of the logger using data from the payload.
+     *
+     * @param logger  - Context logger
+     * @param topic   - Event or message topic
+     * @param payload - Payload
+     */
     protected void setBusinessContextLog(ContextLogger logger,  String topic, Object payload) {
         List<BusinessContextConfiguration.Rule> rules = getLogConfig(topic);
         if (!rules.isEmpty()) {
@@ -79,5 +95,33 @@ public class DnpBaseProcessor {
                             .collect(Collectors.toMap(Pair::getLeft, pair -> pair.getRight().toString()));
             logger.addBusinessContext(businessContext);
         }
+    }
+
+    private BusinessContextConfiguration parseBusinessContextConfiguration(JsonObject config) {
+        String path = "logging." + ContextKeys.BUSINESS_CONTEXT;
+        return Try.of(() -> config.at(path, BusinessContextConfiguration.class))
+                .filter(Objects::nonNull)
+                .getOrElseGet(ex -> {
+                    if (!(ex instanceof NoSuchElementException)) {
+                        defaultLogger.error("Failed to parse logging.businessContext config", ex);
+                    }
+                    return new BusinessContextConfiguration();
+                });
+    }
+
+    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+        List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
+
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
+
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (topicName.equals(nonVersionTopicName)) {
+            return rulesForTopicName;
+        }
+
+        return businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
     }
 }

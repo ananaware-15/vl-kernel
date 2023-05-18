@@ -26,7 +26,6 @@ import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
@@ -96,8 +95,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
 
     protected final Vertx vertx;
-    protected JsonObject moduleConfig;
-    protected ModuleContext moduleContext;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
     protected Counter handleEventSuccess;
@@ -125,15 +122,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private TLHandler tlHandler;
-    private String configSubId;
     private String breakerSubId;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
+        super(builder.getModuleContext(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
-        this.moduleConfig = JsonObject.of(builder.getConfig().getMap());
         this.prefix = builder.getPrefix();
-        this.moduleContext = builder.getModuleContext();
-        this.defaultLogger = createLogger(builder.getLicensePlate());
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.policyVerifier = builder.getPolicyVerifier();
@@ -143,7 +137,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
         this.exceptionUtils = new ErrorHandlingUtils();
-        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.handlerEnforcement = isEnableHandlerEnforcement();
         this.circuitBreakerRegistry =
                 ModuleCollection.getItem(moduleContext, ModuleCircuitBreakerRegistry.class);
@@ -160,12 +153,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         setAnnotationInformation(builder.getScanRecord());
     }
 
+    @Override
     protected Completable onConfigChange(JsonObject data) {
-        return Completable.fromAction(() -> {
-            this.moduleConfig = data;
-            this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
-            this.handlerEnforcement = isEnableHandlerEnforcement();
-        });
+        return super.onConfigChange(data).andThen(Completable.defer(() ->
+                Completable.fromAction(() -> this.handlerEnforcement = isEnableHandlerEnforcement())));
     }
 
     private boolean isEnableHandlerEnforcement() {
@@ -213,7 +204,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected Completable baseRegister(boolean isLocal) {
         if (!isLocal) {
             VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-            configSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
             breakerSubId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
                     this::onCircuitBreakerTransition);
         }
@@ -223,7 +213,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable baseUnregister() {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-        messenger.unsubscribe(configSubId);
         messenger.unsubscribe(breakerSubId);
 
         return Completable.fromAction(this::closeCircuitBreaker)

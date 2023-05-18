@@ -60,10 +60,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
@@ -102,8 +100,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected boolean disableTranslate = false;
 
     protected final Vertx vertx;
-    protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
     protected final MPFS3Helper mpfS3Helper;
     protected final MPFS3Client mpfS3Client;
     protected final TLMessageHandlerRxV2 messageHandlerRx;
@@ -128,10 +124,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final ObjectMapper mapper;
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
+        super(builder.getModuleContext(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
-        this.moduleConfig = builder.getConfig();
-        this.moduleContext = builder.getModuleContext();
-        this.defaultLogger = createStartupLogger(builder.getLicensePlate());
         this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
         this.mpfS3Client = new MPFS3Client(builder.getPipelineManager());
         this.messageHandlerRx = builder.getMessageHandlerRx();
@@ -142,7 +136,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
-        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.mapper = new ObjectMapper();
         setAnnotationInformation(builder.getScanRecord());
     }
@@ -698,10 +691,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return mpfIntermediateMessage.getContext() instanceof DnpContextRx
                 ? Single.just(((DnpContextRx) mpfIntermediateMessage.getContext()).translate())
                 : Single.just(((DnpContextJs) mpfIntermediateMessage.getContext()).translate());
-    }
-
-    private ContextLogger createStartupLogger(String licensePlate) {
-        return Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
     }
 
     /**

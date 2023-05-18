@@ -49,7 +49,6 @@ import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.micrometer.core.instrument.Timer;
@@ -79,8 +78,6 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
     protected boolean disableTranslation = false;
 
     protected final Vertx vertx;
-    protected final JsonObject moduleConfig;
-    protected final ModuleContext moduleContext;
     protected final TLDeciderMessageHandler deciderMessageHandler;
     protected final TLDeciderMessageHandlerRx deciderMessageHandlerRx;
     protected final TLActivityMessageHandler activityMessageHandler;
@@ -109,9 +106,8 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
 
     DnpBaseMessageProcessorV1(DnpMessageProcessorV1Builder builder) {
+        super(builder.getModuleContext(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
-        this.moduleConfig = builder.getConfig();
-        this.moduleContext = builder.getModuleContext();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
         this.deciderMessageHandler = builder.getDeciderMessageHandler();
         this.activityMessageHandler = builder.getActivityMessageHandler();
@@ -127,7 +123,6 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
         this.buildContext = metricsRegistry.timer(DnpBaseMessageProcessorV1.class, "build.context.latency");
-        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 
         setAnnotationInformation(builder.getScanRecord());
     }

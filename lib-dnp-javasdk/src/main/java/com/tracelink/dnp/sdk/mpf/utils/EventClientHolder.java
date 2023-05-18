@@ -79,10 +79,20 @@ public class EventClientHolder {
         return eventClientRx.isPresent();
     }
 
+    /**
+     * Get the Optional EventClientRx
+     *
+     * @return Optional of EventClientRx
+     */
     public Optional<EventClientRx> getEventClientRx() {
         return eventClientRx;
     }
 
+    /**
+     * Get the Optional EventClient
+     *
+     * @return Optional of EventClient
+     */
     public Optional<EventClient> getEventClient() {
         return eventClient;
     }

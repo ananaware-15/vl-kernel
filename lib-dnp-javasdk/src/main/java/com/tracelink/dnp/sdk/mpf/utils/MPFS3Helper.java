@@ -1262,8 +1262,16 @@ public class MPFS3Helper {
                                                                  Message message) {
         boolean isResponse = DeciderMessageUtils.isResponseOrErrorMessageClass(message.getMessageClass());
         String fileKey = StringUtils.stripEnd(s3MessageKey, message.getMessageProcessingId());
-        return String.format("%s%s%s", fileKey, isResponse ? "response-" : "", presignedUrlFieldName
-                .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
+        String destinationKey;
+        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+            destinationKey = String.format("%s%s%s", fileKey, isResponse ? "response-" : "", presignedUrlFieldName
+                    .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
+        } else {
+            destinationKey = String.format("%s-%s%s", s3MessageKey, isResponse ? "response-" : "", presignedUrlFieldName
+                    .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
+        }
+
+        return destinationKey;
     }
 
     /**

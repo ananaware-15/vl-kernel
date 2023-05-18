@@ -878,11 +878,11 @@ public class MessageClientBase {
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
                                 .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
                                         MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                originalPublishedDate, ownerId))))
+                                                ownerId, originalPublishedDate))))
                                 .switchIfEmpty(Single.error(new BadRequestException(
-                                        "Message being unpaused does not exist for " + s3KeyRelative + "or legacy key "
+                                        "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
                                                 + MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                originalPublishedDate, ownerId))))
+                                                ownerId, originalPublishedDate))))
                                 .flatMap(bytes -> {
                                     String responseString = new String(bytes);
                                     logger.debug(() -> "Response string from s3: "

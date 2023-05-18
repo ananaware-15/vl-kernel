@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -559,6 +560,25 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
+    }
+
+    @Test
+    public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
+        String key = MPFS3Helper.generateKeyForS3ClientRx(messageProcessingId, OWNER_ID, PUBLISH_DATE);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), eq(key)))
+                .thenReturn(Maybe.error(new NotFoundException("Not Found")));
+        TLObject tlObject = new HelloRequest();
+        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
+                .doOnComplete(() -> System.out.println("Send Request succeeded."))
+                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
+                .test()
+                .awaitDone(5, TimeUnit.SECONDS)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(
+                any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
+        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
+        verify(s3ClientRx, times(2)).getUnmodeledObjectAsBytes(any(), any());
     }
 
     @Test

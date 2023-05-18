@@ -133,7 +133,7 @@ public class MPFS3Helper {
      * @param useLegacyKey  Boolean to indicate whether a regular key or a legacy key should be generated
      * @return String key
      */
-    protected static String generateKeyForS3ClientRx(String keyRelative, String ownerId,
+    public static String generateKeyForS3ClientRx(String keyRelative, String ownerId,
                                                      String publishedDate, boolean useLegacyKey) {
         return useLegacyKey
                 ? generateLegacyKeyForS3ClientRx(keyRelative, ownerId, publishedDate)
@@ -680,7 +680,7 @@ public class MPFS3Helper {
                                                 String responseKey;
                                                 if (bucket.equals(S3TypeEnum.TRANSFER)) {
                                                     responseKey = isLegacyKey
-                                                            ? message.createLegacyS3MessageKeyForSelf()
+                                                            ? message.createLegacyS3TransferMessageKeyForSelf()
                                                             : message.createS3TransferMessageKeyForSelf();
                                                 } else {
                                                     responseKey = message.determineS3MessageKey();
@@ -1371,6 +1371,23 @@ public class MPFS3Helper {
                                                          long messageProcessingStartedTime, String dataspace) {
         return MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId,
                 getDateFromEpochTime(messageProcessingStartedTime), dataspace, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Generate a legacy s3 key that a v2 message will reference and be stored at.
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param messageProcessingStartedTime Message processing started time of message.
+     * @param dataspace                    dataspace partition where message is stored.
+     * @param s3TypeEnum                   s3 bucket type where message is stored.
+     * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
+     */
+    public static String generateLegacyS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                         long messageProcessingStartedTime, String dataspace,
+                                                         S3TypeEnum s3TypeEnum) {
+        return MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId,
+                getDateFromEpochTime(messageProcessingStartedTime), dataspace, s3TypeEnum);
     }
 
     /**

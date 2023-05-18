@@ -453,6 +453,17 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     }
 
     /**
+     * Creates and returns the legacy s3 message key where this message will be stored in the transfer bucket.
+     *
+     * @return The s3 key where this message will be stored based on current message values.
+     */
+    public String createLegacyS3TransferMessageKeyForSelf() {
+        return MPFS3Helper.generateLegacyS3KeyForV2Message(messageProcessingId,
+                context.getPublishingOwnerId(), messageProcessingStartedTime,
+                context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
+    }
+
+    /**
      * Populates the s3 message key in the legacy format where this message will be stored and returns this
      * message object.
      *

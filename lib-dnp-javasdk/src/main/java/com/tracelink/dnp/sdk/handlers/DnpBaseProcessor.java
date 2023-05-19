@@ -56,7 +56,7 @@ public class DnpBaseProcessor {
      */
     protected DnpBaseProcessor(ModuleContext moduleContext, JsonObject config, String licensePlate) {
         this.moduleContext = moduleContext;
-        this.moduleConfig = config.copy();
+        this.moduleConfig = config;
         this.defaultLogger = Utils.createStartUpLogger(this.getClass(), licensePlate, moduleContext);
         this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
 

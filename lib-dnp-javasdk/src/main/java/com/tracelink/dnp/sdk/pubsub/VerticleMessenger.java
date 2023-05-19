@@ -10,6 +10,7 @@ import io.reactivex.Observable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 
+import java.io.Closeable;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,7 +21,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 /**
  * Class to facilitate asynchronous communication between components on the same Verticle.
  */
-public class VerticleMessenger {
+public class VerticleMessenger implements Closeable {
 
     @FunctionalInterface
     public interface SubscriptionCallback extends Function<JsonObject, Completable> {
@@ -35,6 +36,11 @@ public class VerticleMessenger {
         ListMultimap<VerticleTopic, SubscriptionInfo> table =
                 Multimaps.newListMultimap(Maps.newHashMap(), Lists::newArrayList);
         subscriptionTable = Multimaps.synchronizedListMultimap(table);
+    }
+
+    @Override
+    public void close() {
+        subscriptionTable.clear();
     }
 
     /**

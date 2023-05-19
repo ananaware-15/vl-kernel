@@ -720,19 +720,25 @@ public class WorldviewWorkflowHelper {
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return checkRebuildFlag(context, redisClient)
-                .flatMap(flagValue -> context.transport().events().sendTransition(transition)
-                .onErrorResumeNext(err -> Single.error(new WorkflowProcessingException("The event saved changes to "
-                        + "your object and transitioned, but "
-                        + "post-transition events failed with the following error: " + err.getMessage(), err)))
-                .flatMap(response -> {
-                    if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
-                        return Single.just(true);
-                    } else {
-                        return Single.error(new WorkflowProcessingException(
-                                "The event saved changes to your object and transitioned, "
-                                        + "but post-transition events failed."));
-                    }
-                }));
+                .flatMap(flagValue -> {
+
+                    context.log().info("WORKFLOW SUBTYPE TEST: Attempting to send transition event with object type "
+                            + transition.getData().getObjectType());
+
+                    return context.transport().events().sendTransition(transition)
+                            .onErrorResumeNext(err -> Single.error(new WorkflowProcessingException("The event saved changes to "
+                                    + "your object and transitioned, but "
+                                    + "post-transition events failed with the following error: " + err.getMessage(), err)))
+                            .flatMap(response -> {
+                                if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
+                                    return Single.just(true);
+                                } else {
+                                    return Single.error(new WorkflowProcessingException(
+                                            "The event saved changes to your object and transitioned, "
+                                                    + "but post-transition events failed."));
+                                }
+                            });
+                });
     }
 
     /**

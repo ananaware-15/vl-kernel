@@ -125,7 +125,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private String breakerSubId;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
-        super(builder.getModuleContext(), builder.getLicensePlate());
+        super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
         this.prefix = builder.getPrefix();
         this.vaultKeyLoader = builder.getVaultKeyLoader();

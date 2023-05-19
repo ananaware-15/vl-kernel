@@ -124,7 +124,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final ObjectMapper mapper;
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
-        super(builder.getModuleContext(), builder.getLicensePlate());
+        super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
         this.mpfS3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
         this.mpfS3Client = new MPFS3Client(builder.getPipelineManager());

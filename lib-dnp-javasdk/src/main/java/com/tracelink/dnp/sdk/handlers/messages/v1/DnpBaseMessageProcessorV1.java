@@ -106,7 +106,7 @@ public abstract class DnpBaseMessageProcessorV1<T> extends DnpBaseProcessor impl
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
 
     DnpBaseMessageProcessorV1(DnpMessageProcessorV1Builder builder) {
-        super(builder.getModuleContext(), builder.getLicensePlate());
+        super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
         this.defaultLogger = createStartupLogger(builder.getLicensePlate());
         this.deciderMessageHandler = builder.getDeciderMessageHandler();

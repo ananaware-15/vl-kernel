@@ -726,9 +726,11 @@ public class WorldviewWorkflowHelper {
                             + transition.getData().getObjectType());
 
                     return context.transport().events().sendTransition(transition)
-                            .onErrorResumeNext(err -> Single.error(new WorkflowProcessingException("The event saved changes to "
-                                    + "your object and transitioned, but "
-                                    + "post-transition events failed with the following error: " + err.getMessage(), err)))
+                            .onErrorResumeNext(err ->
+                                    Single.error(new WorkflowProcessingException("The event saved changes to "
+                                            + "your object and transitioned, but "
+                                            + "post-transition events failed with the following error: "
+                                            + err.getMessage(), err)))
                             .flatMap(response -> {
                                 if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                                     return Single.just(true);

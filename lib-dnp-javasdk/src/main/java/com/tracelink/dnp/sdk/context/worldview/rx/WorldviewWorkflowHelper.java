@@ -495,7 +495,7 @@ public class WorldviewWorkflowHelper {
         //comparison validation later, so it is assigned to the variable passed in by 'saveOne' and 'insertOne'.
         condition.withId(newObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject))
+                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
                         .withPayloadRef(newObject.toString())
                         .withToState(new WorkflowState()
                                 .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))

@@ -1366,7 +1366,7 @@ public class WorldviewWorkflowHelper {
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
-                ? getTransitionJavascriptSnippet(condition, context)
+                ? getTransitionJavascriptSnippet(condition, subWorkflowObjectType, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> executeJavaScriptTransitionAction(
                                 context, transition, snippet)).collect(Collectors.toList())))
@@ -1442,16 +1442,17 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the transition action javascript snippet.
      *
-     * @param condition - common condition
-     * @param context   - dnp context
+     * @param condition             - common condition
+     * @param subWorkflowObjectType - Base object type if there is no sub object type
+     * @param context               - dnp context
      * @return Single of WorkflowManagerGetTransitionActionsResponseV0
      */
     private static Single<WorkflowManagerGetTransitionActionsResponseV1> getTransitionJavascriptSnippet(
-            CommonConditionV1 condition, DnpContextRx context) {
+            CommonConditionV1 condition, String subWorkflowObjectType, DnpContextRx context) {
         WorkflowManagerGetTransitionActionsV1 request = new WorkflowManagerGetTransitionActionsV1()
                 .withData(new ActionGetTransitionActionsRequestData()
                 .withCompanyId(context.headers().event().ownerId())
-                .withObjectTypeFqn(condition.getData().getObjectType())
+                .withObjectTypeFqn(subWorkflowObjectType)
                 .withFromState(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1
                         .TransitionFromStateTypeDefinition()
                     .withBaseStateName(condition.getData().getFromState().getBaseState()))

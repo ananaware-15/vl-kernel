@@ -201,6 +201,7 @@ public class MPFPayloadScanner implements TLCache {
         return Single.fromCallable(() -> {
             contextLogger.error("Error retrieving and caching pre-signed URL fields for payload: "
                     + payloadSchemaName + ". No pre-signed URLs will be copied", err);
+            observableMap.remove(payloadSchemaName);
             return Collections.emptyList();
         });
     }
@@ -282,6 +283,7 @@ public class MPFPayloadScanner implements TLCache {
         traversModeledObject(attributes, "", urlPaths);
         presignedUrlFieldCache.put(payloadSchemaName, urlPaths);
         cacheSizeCounter.increment();
+        observableMap.remove(payloadSchemaName);
         return urlPaths;
     }
 

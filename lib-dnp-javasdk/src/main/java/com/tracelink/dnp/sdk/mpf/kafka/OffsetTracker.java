@@ -196,6 +196,7 @@ public class OffsetTracker {
                         previousMessageTracker.offset()
                 ));
         currentMessageTracker.setPendingHandlerCounter(0);
+        currentMessageTracker.setReadyToCommit(true);
         currentMessageTracker.setSkipped(isSkipped);
 
         moveCommitPointerLock.lock();
@@ -354,7 +355,7 @@ public class OffsetTracker {
                         return Completable.complete();
                     }
                 }))
-        ).doOnError(e -> contextLogger.error(e.getMessage(), e))
+                ).doOnError(e -> contextLogger.error("Error while executePreCommitHookAndCommitRecords", e))
                 .doFinally(() -> {
                     boolean lockReleased = releaseLock(lockGuid);
                     contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
@@ -371,7 +372,8 @@ public class OffsetTracker {
      * @param consumerRecord the consumer record
      */
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
-        if (tracker.get(consumerRecord) != null && tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
+        if (tracker.get(consumerRecord) != null && tracker.get(consumerRecord).getPendingHandlerCounter() == 0
+                && tracker.get(consumerRecord).isReadyToCommit()) {
             commitPointer = consumerRecord;
             batchSizeCounter.incrementAndGet();
             contextLogger.debug("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",

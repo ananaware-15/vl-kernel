@@ -6,6 +6,8 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidresponsev1.NetworkAdministrationGetSolutionIdResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.getsolutionidv1.NetworkAdministrationGetSolutionIdV1;
@@ -196,18 +198,24 @@ public class NetworkAdminClient {
             return Try.success(generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
                     .peek(req -> logger.debug("Sending request to NOS: {}", req))
                     .flatMap(req -> eventClient.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
-                            NetworkAdministrationResolveProcessNetworkResponseV1.class))
-                    .peek(resp -> logger.debug("Received response from NOS: {}", resp))
+                            NetworkAdministrationResolveProcessNetworkResponseV1.class)
+                            .recoverWith(err -> {
+                                if (err instanceof BadRequestException
+                                        || err instanceof NotFoundException) {
+                                    return Try.success(new NetworkAdministrationResolveProcessNetworkResponseV1());
+                                }
+                                return Try.failure(err);
+                            }))
                     .map(resolveProcessNetworkResponseV1 -> {
-                        if (resolveProcessNetworkResponseV1.getProcessNetworkId().equals(processNetworkId)
-                                && resolveProcessNetworkResponseV1.getOwnerId().equals(ownerId)
-                                && resolveProcessNetworkResponseV1.getAppName().equals(appName)) {
+                        if (StringUtils.equals(resolveProcessNetworkResponseV1.getProcessNetworkId(), processNetworkId)
+                                && StringUtils.equals(resolveProcessNetworkResponseV1.getOwnerId(), ownerId)
+                                && StringUtils.equals(resolveProcessNetworkResponseV1.getAppName(), appName)) {
                             return processNetworkId;
                         } else {
                             return EMPTY;
                         }
-                    })
-                    .onFailure(ex -> logger.warn("Failed to retrieve Solution ID", ex));
+                    });
+
         }
     }
 
@@ -228,8 +236,14 @@ public class NetworkAdminClient {
         } else {
             return Single.fromCallable(() -> generateResolveProcessNetworkRequest(appName, ownerId, processNetworkId))
                     .flatMap(req -> eventClientRx.send(RESOLVE_PROCESSNETWORK_EVENT_NAME, APP_NAME, req,
-                            NetworkAdministrationResolveProcessNetworkResponseV1.class))
-                    .doOnSuccess(resp -> logger.debug("Received response from NOS: {}", resp))
+                                    NetworkAdministrationResolveProcessNetworkResponseV1.class)
+                            .onErrorResumeNext(err -> {
+                                if (err instanceof BadRequestException
+                                        || err instanceof NotFoundException) {
+                                    return Single.just(new NetworkAdministrationResolveProcessNetworkResponseV1());
+                                }
+                                return Single.error(err);
+                            }))
                     .map(resolveProcessNetworkResponseV1 -> {
                         if (StringUtils.equals(resolveProcessNetworkResponseV1.getProcessNetworkId(), processNetworkId)
                                 && StringUtils.equals(resolveProcessNetworkResponseV1.getOwnerId(), ownerId)
@@ -238,8 +252,8 @@ public class NetworkAdminClient {
                         } else {
                             return EMPTY;
                         }
-                    })
-                    .doOnError(ex -> logger.warn("Failed to resolve processNetwork", ex));
+                    });
+
         }
 
     }

@@ -1302,30 +1302,40 @@ public class WorldviewWorkflowHelper {
      * @param context          - dnp context
      * @return completable
      */
-    public static Completable executeConditionJavaScript(String conditionId,
-                                                          String payload,
-                                                          String objectType,
-                                                          WorkflowState nextState,
-                                                          WorkflowState currentState,
-                                                          CommonConditionV1 condition,
-                                                          DnpContextRx context) {
+    public static Completable executeConditionJavaScript(String objectType,
+                                                         WorkflowState nextState,
+                                                         WorkflowState currentState,
+                                                         CommonConditionV1 condition,
+                                                         DnpContextRx context) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
-        condition.withId(conditionId)
-                .withData(new Data()
-                        .withObjectType(objectType)
-                        .withPayloadRef(payload)
-                        .withToState(new WorkflowState()
-                                .withBaseState(nextState.getBaseState())
-                                .withSubState(nextState.getSubState()))
-                        .withFromState(new WorkflowState()
-                                .withBaseState(currentState.getBaseState())
-                                .withSubState(currentState.getSubState())));
         return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
                 ? getConditionJavascriptSnippet(objectType, nextState, currentState, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionConditionSnippets().stream().map(snippet -> evaluateJavascriptCondition(
-                                condition, context, snippet)).collect(Collectors.toList())))
+                        .getCustomTransitionConditionSnippets().stream().map(snippet ->
+                                evaluateJavascriptCondition(cloneConditionObj(condition, objectType),
+                                        context, snippet)).collect(Collectors.toList())))
                 : Completable.complete();
+    }
+
+    /**
+     * Clones the current condition in case the condition is executing for a sub type.
+     *
+     * @param condition   Populated condition object for clone
+     * @param objectType  sub object type if it exists, else it will be the base type
+     * @return cloned common condition object with
+     */
+    private static CommonConditionV1 cloneConditionObj(CommonConditionV1 condition, String objectType) {
+        return new CommonConditionV1().withId(condition.getId())
+                .withData(new Data()
+                        .withObjectType(objectType)
+                        .withPayloadRef(condition.getData().getPayloadRef())
+                        .withToState(new WorkflowState()
+                                .withBaseState(condition.getData().getToState().getBaseState())
+                                .withSubState(condition.getData().getToState().getSubState()))
+                        .withFromState(new WorkflowState()
+                                .withBaseState(condition.getData().getFromState().getBaseState())
+                                .withSubState(condition.getData().getFromState().getSubState())));
+
     }
 
     /**

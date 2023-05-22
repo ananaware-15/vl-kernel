@@ -22,6 +22,7 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -46,7 +47,6 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -480,7 +480,7 @@ public class ContextTestHelper {
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
-                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManagerVertex.class))
+                .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withHandlerDisableLinking(false);

@@ -438,7 +438,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         mfStatus.setPaused(false);
         mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
         mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
-        return WorldviewWorkflowHelper.startTransition(condition, context, redisClient);
+        return WorldviewWorkflowHelper
+                .startTransition(condition, context, redisClient, condition.getData().getObjectType());
     }
 
     /**

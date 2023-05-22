@@ -49,6 +49,7 @@ public class MPFPayloadScanner implements TLCache {
 
     private volatile Cache<String, List<String>> presignedUrlFieldCache;
     private final Map<String, Object> sendLockMap = new ConcurrentHashMap<>();
+    private final Map<String, Single<List<String>>> observableMap = new ConcurrentHashMap<>();
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
@@ -178,10 +179,15 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient, String payloadSchemaName,
                                                        List<String> fields) {
-        return Single.fromCallable(() -> fields == null)
-                .flatMap(isNull -> isNull
-                        ? getObjectAndPopulateCache(eventClient, payloadSchemaName) :
-                        Single.just(fields));
+        return Single.fromCallable(() -> Objects.isNull(fields))
+                .flatMap(isNull -> {
+                    if (isNull) {
+                        return Single.defer(() -> observableMap.computeIfAbsent(payloadSchemaName, name ->
+                                getObjectAndPopulateCache(eventClient, payloadSchemaName).cache()));
+                    } else {
+                        return Single.just(fields);
+                    }
+                });
     }
 
     /**
@@ -208,26 +214,11 @@ public class MPFPayloadScanner implements TLCache {
      * @return Single list of payload fields
      */
     private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
-
-        return Single.fromCallable(() -> sendLockMap
-                        .computeIfAbsent(payloadSchemaName, name -> new Object()))
-                .flatMap(lock -> {
-                    synchronized (lock) {
-                        List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
-                        if (Objects.isNull(fields)) {
-                            Timer.Sample sample = Timer.start();
-                            return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName),
-                                    getAppName())
-                                    .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
-                                    .doOnEvent((val, err) -> {
-                                        sendLockMap.remove(payloadSchemaName);
-                                        sample.stop(loadCacheItemTimer);
-                                    });
-                        } else {
-                            return Single.just(fields);
-                        }
-                    }
-                });
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
+                        getRequestPayload(payloadSchemaName), getAppName())
+                        .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
+                        .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
     }
 
     /**

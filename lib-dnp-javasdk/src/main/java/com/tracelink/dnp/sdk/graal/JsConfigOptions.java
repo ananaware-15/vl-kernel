@@ -9,22 +9,12 @@ import java.util.Map;
 public class JsConfigOptions {
     private static final String CONTEXT_OPTIONS = "jsContextOptions";
     private static final String POOL_OPTIONS = "jsPoolOptions";
-    private static final String ENABLE_HOT_RELOAD = "enableHotReload";
     private static final String JS_EXEC_TIMEOUT = "jsExecuteTimeoutMs";
     private static final long DEFAULT_EXEC_TIMEOUT = 10 * 60 * 1000;    // 10 minutes
     private final Map<String, Object> configMap;
 
     public JsConfigOptions(Map<String, Object> configMap) {
         this.configMap = configMap;
-    }
-
-    /**
-     * Determine if hot reload is enabled.
-     *
-     * @return True if hot reload is enabled; false otherwise
-     */
-    public boolean isEnableHotReload() {
-        return MapUtils.getBoolean(configMap, ENABLE_HOT_RELOAD, false);
     }
 
     /**

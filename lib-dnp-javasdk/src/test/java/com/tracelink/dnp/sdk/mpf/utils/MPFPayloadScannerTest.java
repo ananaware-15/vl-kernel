@@ -38,6 +38,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -60,7 +61,9 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     private TransportClientRx transportClientRx;
     private TransportClient transportClient;
     private EventClientRx eventClientRx;
+    private EventClientHolder eventClientRxHolder;
     private EventClient eventClient;
+    private EventClientHolder eventClientNonRxHolder;
 
     @BeforeClass
     public static void before() {
@@ -86,12 +89,14 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(contextRx.log()).thenReturn(contextLogger);
         when(contextRx.transport()).thenReturn(transportClientRx);
         when(transportClientRx.events()).thenReturn(eventClientRx);
+        eventClientRxHolder = new EventClientHolder(contextRx);
         context = mock(DnpContext.class);
         transportClient = mock(TransportClient.class);
         eventClient = mock(EventClient.class);
         when(context.log()).thenReturn(contextLogger);
         when(context.transport()).thenReturn(transportClient);
         when(transportClient.events()).thenReturn(eventClient);
+        eventClientNonRxHolder = new EventClientHolder(context);
     }
 
     @Test
@@ -103,7 +108,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
 
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, PAYLOAD_SCHEMA_NAME)
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, PAYLOAD_SCHEMA_NAME)
                 .test()
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
@@ -116,7 +121,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         // Run scan again to confirm value is read from cache instead of event call to SMDM
         reset(eventClientRx);
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, PAYLOAD_SCHEMA_NAME)
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, PAYLOAD_SCHEMA_NAME)
                 .test()
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
@@ -132,7 +137,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     public void testFindPresignedUrlsSError() throws Exception {
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.error(new ServiceTemporaryUnavailableException("No handlers")));
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, "schema3")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schema3")
                 .test()
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
@@ -140,7 +145,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
         // Run scan again to confirm value was not cached
         reset(eventClientRx);
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, "schema3")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schema3")
                 .test()
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
@@ -157,7 +162,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(eventClient.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Try.success(getModelObjectTreeResponseV1));
 
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema2")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema2")
                 .test()
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
@@ -170,7 +175,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         // Run scan again to confirm value is read from cache instead of event call to SMDM
         reset(eventClient);
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema2")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema2")
                 .test()
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
@@ -186,7 +191,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     public void testFindPresignedUrlsNonRxError() throws Exception {
         when(eventClient.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Try.failure(new ServiceTemporaryUnavailableException("No handlers")));
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema4")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema4")
                 .test()
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
@@ -194,7 +199,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
         // Run scan again to confirm value was not cached
         reset(eventClient);
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClient, "schema4")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema4")
                 .test()
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
@@ -211,10 +216,21 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
 
-        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRx, APP_NAME + ":payload:v4")
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, APP_NAME + ":payload:v4")
                 .test()
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 0);
+    }
+
+    @Test
+    public void testFindPresignedUrlsNoEventClient() {
+
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(new EventClientHolder(), APP_NAME + ":payload:v4")
+                .test()
+                .assertNoErrors()
+                .assertValue(List::isEmpty);
+        verify(eventClientRx, never()).send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        verify(eventClient, never()).send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }
 }
 

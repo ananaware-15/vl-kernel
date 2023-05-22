@@ -1293,8 +1293,6 @@ public class WorldviewWorkflowHelper {
     /**
      * Executes the condition java script snippet for custom transition.
      *
-     * @param conditionId      - updated object
-     * @param payload          - existing object in database
      * @param objectType       - object type
      * @param nextState        - next workflow state
      * @param currentState     - current workflow state

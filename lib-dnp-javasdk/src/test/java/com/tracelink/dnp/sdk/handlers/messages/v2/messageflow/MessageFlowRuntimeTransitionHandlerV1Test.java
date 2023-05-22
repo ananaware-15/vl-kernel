@@ -30,7 +30,6 @@ import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
@@ -40,7 +39,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -114,7 +112,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false));
-        when(WorldviewWorkflowHelper.startTransition(any(), any(), any())).thenReturn(Single.just(true));
+        when(WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
@@ -211,7 +209,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
-        WorldviewWorkflowHelper.startTransition(any(), any(), any());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString());
     }
 
     @Test
@@ -281,7 +279,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString());
     }
 
     @Test
@@ -306,7 +304,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString());
     }
 
     @Test

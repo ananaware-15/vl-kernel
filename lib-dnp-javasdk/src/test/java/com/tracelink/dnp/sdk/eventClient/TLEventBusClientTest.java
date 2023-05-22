@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarResponseSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.FooBarSchema;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
@@ -112,7 +113,7 @@ public class TLEventBusClientTest {
     private static RedisServer redisServer;
     private static Vertx vertx;
     private ModuleContext moduleContext;
-    private PrefixLookupManagerVertex prefixLookupManager;
+    private PrefixLookupManager prefixLookupManager;
     private ContextLogger contextLogger;
     private TLCircuitBreakerConfig tlCircuitBreakerConfig;
     private String deploymentId;

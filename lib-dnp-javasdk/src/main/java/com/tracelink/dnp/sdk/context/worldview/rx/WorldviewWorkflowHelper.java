@@ -420,7 +420,6 @@ public class WorldviewWorkflowHelper {
                                         invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
                                                 redisClient)
                                                 .andThen(executeConditionJavaScript(
-                                                        newObject.getString(KEY), newObject.toString(),
                                                         WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContextRx,
                                                                 newObject),
                                                         nextState, currentState, condition, dnpContextRx))));

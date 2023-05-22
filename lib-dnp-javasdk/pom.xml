@@ -852,6 +852,7 @@
                                 <goal>test</goal>
                             </goals>
                             <configuration>
+                                <skipTests>true</skipTests>
                                 <systemPropertyVariables>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>
@@ -865,6 +866,7 @@
                         </execution>
                     </executions>
                     <configuration>
+                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

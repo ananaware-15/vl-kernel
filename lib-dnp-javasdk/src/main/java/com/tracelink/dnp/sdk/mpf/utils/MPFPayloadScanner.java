@@ -265,6 +265,7 @@ public class MPFPayloadScanner implements TLCache {
                                 String appName) {
         return Single.fromCallable(eventClient::clientExists)
                 .flatMap(clientExists -> {
+                    contextLogger.info("Calling SMDM for payload schema {}", request.getSchemaId());
                     if (!clientExists) {
                         return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
                                 + "instantiated event client"));

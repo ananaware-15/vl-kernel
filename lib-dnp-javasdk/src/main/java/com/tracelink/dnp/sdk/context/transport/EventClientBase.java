@@ -536,16 +536,14 @@ public class EventClientBase {
                     transition.getData().getFromState().getBaseState(),
                     transition.getData().getToState().getBaseState(),
                     transition.getData().getObjectType());
-        }).flatMap(topic -> {
-            logger.info("WORKFLOW SUBTYPE TEST: routing info " + topic);
-            return createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT);
-        }).onErrorResumeNext(ex -> {
-            if (ex instanceof PrefixNotFoundException) {
-                return Single.error(ex);
-            } else {
-                return Single.error(new BadRequestException(INVALID_EVENT, ex));
-            }
-        });
+        }).flatMap(topic -> createHeaderInfoUsingAlteredPrefixKey(topic, appName, TRANSITION_HANDLER_EVENT))
+                .onErrorResumeNext(ex -> {
+                    if (ex instanceof PrefixNotFoundException) {
+                        return Single.error(ex);
+                    } else {
+                        return Single.error(new BadRequestException(INVALID_EVENT, ex));
+                    }
+                });
     }
 
     private Single<TopicAndDeliveryOptions> createDeliveryOptions(HeaderInfo header) {

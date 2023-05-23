@@ -720,10 +720,8 @@ public class WorldviewWorkflowHelper {
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return checkRebuildFlag(context, redisClient)
                 .flatMap(flagValue -> {
-
-                    context.log().info("WORKFLOW SUBTYPE TEST: Attempting to send transition event with object type "
+                    context.log().debug("Attempting to send transition event with object type "
                             + transition.getData().getObjectType());
-
                     return context.transport().events().sendTransition(transition)
                             .onErrorResumeNext(err ->
                                     Single.error(new WorkflowProcessingException("The event saved changes to "

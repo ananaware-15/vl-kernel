@@ -61,6 +61,7 @@ public class ReferencedObjectImpl<T extends Cancelable> implements ReferencedObj
     ReferencedObject<T> activate(ContextLogger logger) {
         this.logger = logger;
         refCount.set(1);
+        released.set(false);
         return this;
     }
 

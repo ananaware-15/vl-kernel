@@ -10,13 +10,19 @@ import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Data;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Document;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.NetworkAdministrationQueryServiceAssociatesSolutionResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
+import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
+import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
 import com.tracelink.dnp.utils.functional.Try;
 
+import org.apache.commons.lang3.StringUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -33,6 +39,7 @@ import java.util.List;
 import io.reactivex.Single;
 
 import static com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient.QUERY_SERVICE_ASSOCIATES_SOLUTION_V1;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -55,6 +62,9 @@ public class NetworkAdminClientTest {
 
     private static final String SOLUTION_ID_BY_SERVICE = "solutionId_service";
     private static final String SERVICE_ID = "serviceId";
+    private static final String PROCESS_NETWORK_ID = "processNetworkId";
+    private static final String APP_NAME = "appName";
+    private static final String OWNER_ID = "ownerId";
 
     @Before
     public void beforeTest() {
@@ -169,10 +179,125 @@ public class NetworkAdminClientTest {
         when(mockedEventClient.send(eq(QUERY_SERVICE_ASSOCIATES_SOLUTION_V1), anyString(), any(), any(Class.class)))
                 .thenReturn(Try.success(new NetworkAdministrationQueryServiceAssociatesSolutionResponseV1()
                                 .withDocuments(documents)));
+        when(mockedEventClientRx.send(eq(QUERY_SERVICE_ASSOCIATES_SOLUTION_V1), anyString(), any(), any(Class.class)))
+                .thenReturn(Single.just(new NetworkAdministrationQueryServiceAssociatesSolutionResponseV1()
+                        .withDocuments(documents)));
 
         NetworkAdminClient.getSolutionIdUsingServiceId(SERVICE_ID, mockedEventClient, mockedContextLogger).toSingle()
                 .test()
                 .assertError(SolutionIdLookupException.class);
+
+        NetworkAdminClient.getSolutionIdUsingServiceId(SERVICE_ID, mockedEventClientRx, mockedContextLogger)
+                .test()
+                .assertError(SolutionIdLookupException.class);
+    }
+
+    @Test
+    public void NOSResolveProcessNetworkIDMatch() {
+
+        NetworkAdministrationResolveProcessNetworkResponseV1 resolveProcessNetworkResponseV1 =
+                new NetworkAdministrationResolveProcessNetworkResponseV1()
+                        .withProcessNetworkId(PROCESS_NETWORK_ID)
+                        .withOwnerId(OWNER_ID)
+                        .withAppName(APP_NAME);
+        when(mockedEventClient.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Try.success(resolveProcessNetworkResponseV1));
+        when(mockedEventClientRx.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Single.just(resolveProcessNetworkResponseV1));
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClient, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .toSingle()
+                .doOnSuccess(resolvedProcessNetworkId ->
+                    assertEquals(PROCESS_NETWORK_ID, resolvedProcessNetworkId))
+                .test()
+                .assertNoErrors();
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClientRx, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .doOnSuccess(resolvedProcessNetworkId ->
+                        assertEquals(PROCESS_NETWORK_ID, resolvedProcessNetworkId))
+                .test()
+                .assertNoErrors();
+
+    }
+
+    @Test
+    public void NOSResolveProcessNetworkIDNonMatch() {
+
+        NetworkAdministrationResolveProcessNetworkResponseV1 resolveProcessNetworkResponseV1 =
+                new NetworkAdministrationResolveProcessNetworkResponseV1()
+                        .withProcessNetworkId(PROCESS_NETWORK_ID+ "_NOTMATCH")
+                        .withOwnerId(OWNER_ID)
+                        .withAppName(APP_NAME);
+        when(mockedEventClient.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Try.success(resolveProcessNetworkResponseV1));
+        when(mockedEventClientRx.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Single.just(resolveProcessNetworkResponseV1));
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClient, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .toSingle()
+                .doOnSuccess(resolvedProcessNetworkId ->
+                        assertEquals(StringUtils.EMPTY, resolvedProcessNetworkId))
+                .test()
+                .assertNoErrors();
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClientRx, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .doOnSuccess(resolvedProcessNetworkId ->
+                        assertEquals(StringUtils.EMPTY, resolvedProcessNetworkId))
+                .test()
+                .assertNoErrors();
+
+    }
+
+    @Test
+    public void NOSResolveProcessNetworkIDNotFoundException() {
+        Exception err = new NotFoundException("Error");
+        when(mockedEventClient.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Try.failure(err));
+        when(mockedEventClientRx.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Single.error(err));
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClient, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .toSingle()
+                .test()
+                .assertNoErrors();
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClientRx, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void NOSResolveProcessNetworkIDBadRequestException() {
+        Exception err = new BadRequestException("Error");
+        when(mockedEventClient.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Try.failure(err));
+        when(mockedEventClientRx.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Single.error(err));
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClient, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .toSingle()
+                .test()
+                .assertNoErrors();
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClientRx, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .test()
+                .assertNoErrors();
+    }
+
+
+    @Test
+    public void NOSResolveProcessNetworkIDOtherException() {
+        Exception err = new InternalServerErrorException("Error");
+        when(mockedEventClient.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Try.failure(err));
+        when(mockedEventClientRx.send(anyString(), anyString(), any(NetworkAdministrationResolveProcessNetworkV1.class), any(Class.class)))
+                .thenReturn(Single.error(err));
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClient, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .toSingle()
+                .test()
+                .assertError(err.getClass());
+
+        NetworkAdminClient.resolveProcessNetwork(mockedContextLogger, mockedEventClientRx, APP_NAME, OWNER_ID, PROCESS_NETWORK_ID)
+                .test()
+                .assertError(err.getClass());
     }
 
     private List<Document> createDocumentsFromDatas(List<Data> dataList) {

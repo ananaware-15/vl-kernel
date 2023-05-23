@@ -114,7 +114,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .thenReturn(mockWorkflowBlob(false, false));
         when(WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
-        when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(), any(), any(),
+        when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
 
 
@@ -317,7 +317,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .thenReturn(Single.just(List.of(subFirstState, subSecondState)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(Completable.complete(), Completable.error(new BadRequestException(INVALID_TRANSITION)));
-        when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(), any(), any(),
+        when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete(),
                 Completable.error(new BadRequestException(INVALID_TRANSITION)));
 
@@ -333,7 +333,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(2));
-        WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(),
+        WorldviewWorkflowHelper.executeConditionJavaScript(anyString(),
                 any(), any(), any(), any());
     }
 
@@ -345,7 +345,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .thenReturn(Single.just(List.of(firstState, secondState)));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION)));
-        when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(), any(), any(),
+        when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete(),
                 Completable.error(new BadRequestException(INVALID_TRANSITION)));
 
@@ -361,7 +361,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(2));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(0));
-        WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), anyString(), anyString(),
+        WorldviewWorkflowHelper.executeConditionJavaScript(anyString(),
                 any(), any(), any(), any());
     }
 

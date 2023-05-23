@@ -6,40 +6,34 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.TLDeciderMessage;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
-import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -61,9 +55,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.NOTIFICATION_MESSAGE_SERVICE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
@@ -78,15 +69,6 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     public static final int DEFAULT_ERROR_CODE = 500;
-
-    public static MPFInternalServerErrorException createMPFInternalServerError(@Nonnull Throwable throwable) {
-        return new MPFInternalServerErrorException(throwable.getMessage(), throwable);
-    }
-
-    public static MPFInternalServerErrorException createMPFInternalServerError(String errMsg,
-                                                                               @Nonnull Throwable throwable) {
-        return new MPFInternalServerErrorException(errMsg, throwable);
-    }
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -210,116 +192,6 @@ public class MPFErrorHandlingUtil {
             clazz = clazz.getSuperclass();
         }
         return exceptionFound;
-    }
-
-    /**
-     * Validate the deciderMessage that returned by DeciderMessageReturnSuccess
-     *
-     * @param deciderMessage - deciderMessage from DeciderMessageReturnSuccess
-     * @return Completable
-     */
-    public static Completable validateDeciderMessage(TLDeciderMessage deciderMessage) {
-        if (deciderMessage == null) {
-            return Completable.error(new MPFBadRequestException("deciderMessage is null"));
-        } else if (StringUtils.isEmpty(deciderMessage.getMessageType())) {
-            return Completable.error(new MPFBadRequestException("message type from deciderMessage is empty"));
-        } else if (StringUtils.isEmpty(deciderMessage.getMessageService())) {
-            return Completable.error(new MPFBadRequestException("message service from deciderMessage is empty"));
-        } else if (deciderMessage.getPayload() == null) {
-            return Completable.error(new MPFBadRequestException("payload from deciderMessage is empty"));
-        }
-        MPFConfigRetriever configRetriever = MPFConfigRetriever.getInstance();
-
-        return configRetriever.getConfigForMessageType(deciderMessage.getMessageType())
-                .flatMap(messageType -> configRetriever.getConfigForMessageService(deciderMessage.getMessageService()))
-                .flatMapCompletable(messageService -> {
-                    String messageServiceType = messageService.getMessageServiceType();
-                    if (PropertiesUtils.isLocal()
-                            || DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)
-                            || ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                        return Completable.complete();
-                    } else {
-
-                        if (NOTIFICATION_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                            String errMsg = "decider message can't send message to notification message service, "
-                                    + "please use facts";
-                            return Completable.error(new MPFBadRequestException(errMsg));
-                        } else {
-                            String errMsg = String.format("Invalid message service type: %s", messageServiceType);
-                            return Completable.error(new MPFInternalServerErrorException(errMsg));
-                        }
-                    }
-                });
-    }
-
-    /**
-     * Validate start message processing request
-     *
-     * @param messageType    - message type
-     * @param messageService - destination message service
-     * @param payload        - payload
-     * @return Completable
-     */
-    public static Completable validateStartMessageProcessingRequest(String messageType, String messageService,
-                                                                    TLObject payload) {
-
-        if (StringUtils.isEmpty(messageType) || StringUtils.isEmpty(messageService)) {
-            String errMsg = String.format("Empty messageType: %s or messageService: %s", messageType, messageService);
-            return Completable.error(new MPFBadRequestException(errMsg));
-        } else if (payload == null) {
-            return Completable.error(new MPFBadRequestException("empty payload"));
-        }
-
-        MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
-        return mpfConfigRetriever.getConfigForMessageType(messageType)
-                .flatMap(existedMessageType -> mpfConfigRetriever.getConfigForMessageService(messageService))
-                .flatMapCompletable(existedMessageService -> {
-                    String messageServiceType = existedMessageService.getMessageServiceType();
-                    if (!PropertiesUtils.isLocal()
-                            && !DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)) {
-                        String errMsg = String.format("Message service to start message processing: %s is not valid, "
-                                + "should be decider message service", messageServiceType);
-                        return Completable.error(new MPFBadRequestException(errMsg));
-                    } else {
-                        return Completable.complete();
-                    }
-                });
-    }
-
-    /**
-     * Validate the submit message timer request
-     *
-     * @param messageType    Message type
-     * @param timerName      Name of the message timer
-     * @param payload        Payload
-     * @param msUntilExecute Time in milliseconds until timer executes
-     * @return Completable
-     */
-    static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
-                                                         long msUntilExecute) {
-        return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
-                .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
-    }
-
-    /**
-     * Validate the publish fact request
-     *
-     * @param messageType - message type
-     * @param payload     - payload
-     * @return Completable
-     */
-    public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
-        if (StringUtils.isEmpty(messageType)) {
-            String errMsg = String.format("Empty messageType: %s", messageType);
-            return Completable.error(new MPFBadRequestException(errMsg));
-
-        } else if (payload == null) {
-            return Completable.error(new MPFBadRequestException("Empty payload"));
-
-        }
-        return MPFConfigRetriever.getInstance()
-                .getConfigForMessageType(messageType)
-                .ignoreElement();
     }
 
     public static boolean isErrorMessageType(String messageType, String appName) {
@@ -457,7 +329,7 @@ public class MPFErrorHandlingUtil {
         return MultiRegionMessageUtils.createOutboundMessage(
                         errorResponseMessage, moduleContext, messageV2.getContextLogger(),
                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                        mpfS3Helper, mpfS3Client)
+                        mpfS3Helper, mpfS3Client, ModuleCollection.getItem(moduleContext, MetricRegistry.class))
                 .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
                         errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client, messageV2.getContextLogger())
                         .toSingleDefault(outboundMessage));
@@ -596,7 +468,7 @@ public class MPFErrorHandlingUtil {
             MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(multiRegionResponseMessage)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(outboundIntermediateMessage.getContext()),
+                        .getPreSignedUrlFields(new EventClientHolder(outboundIntermediateMessage.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMapCompletable(urlFields -> mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                 payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
@@ -625,13 +497,8 @@ public class MPFErrorHandlingUtil {
     private static Single<Message> createTimerMessageForOutboundRequestReplay(MPFIntermediateMessageV2 messageV2,
                                                                               long waitIntervalSecs,
                                                                               boolean disableTranslate) {
-        Message message = messageV2.getMessage();
-        return MessageTimerUtils.createTimerMessage(messageV2, message.getPayload(), message.getMessageType(),
-                message.getMessageService(),
-                MessageTimerUtils.createTimerNameForRetry(message.getMessageProcessingId()),
-                waitIntervalSecs * 1000, message.getStack(), getTranslateClient(messageV2.getContext()),
-                disableTranslate, messageV2.getContextLogger(), 0, null,
-                new MessageOptions().withRetrialConfiguration(message.getRetrialConfiguration()));
+        return MessageTimerUtils.createTimerMessageForReplay(messageV2, waitIntervalSecs, disableTranslate,
+                getTranslateClient(messageV2.getContext()));
     }
 
     /**
@@ -773,18 +640,6 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Get Rx Event Client from the context.
-     *
-     * @param context TLContext
-     * @return Event Client Rx
-     */
-    private static EventClientRx getEventClient(TLContext context) {
-        return context instanceof DnpContextRx
-                ? ((DnpContextRx) context).transport().events()
-                : ((DnpContextJs) context).contextRx().transport().events();
-    }
-
-    /**
      * Creates the error message to be published back to the calling message service.
      *
      * @param logger                 ContextLogger
@@ -923,7 +778,7 @@ public class MPFErrorHandlingUtil {
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
-                        messageInError.getContext().getHeaders(), translateClient)
+                        messageInError.getContext().getHeaders(), translateClient, false)
                 .map(message -> message.withMessageError(messageError)
                         .withStepName(messageInError.getStepName())
                         .withDestinationTLRegion(messageInError.getDestinationTLRegion())

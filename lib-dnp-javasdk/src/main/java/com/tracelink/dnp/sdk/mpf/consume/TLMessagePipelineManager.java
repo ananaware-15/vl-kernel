@@ -7,7 +7,10 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -31,6 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
+
 /**
  * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
  * and updating the message pipelines if there are any configuration changes
@@ -41,6 +46,7 @@ public class TLMessagePipelineManager {
     private final MPFConfigRetriever mpfConfigRetriever;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
+    private TLContext tlContext;
     private final Vertx vertx;
     private MPFContextReqsCarrier contextReqs;
     private String deadletterQueueTopicName = "";
@@ -63,6 +69,14 @@ public class TLMessagePipelineManager {
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;
+    }
+
+    public void setTLContext(TLContext tlContext) {
+        this.tlContext = tlContext;
+    }
+
+    public TLContext getTLContext() {
+        return tlContext;
     }
 
     /**

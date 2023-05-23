@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
@@ -46,9 +47,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -97,6 +100,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -128,6 +132,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile DnpNotificationProcessorRxV2 dnpNotificationProcessorRx;
     private volatile TLNotificationMessageHandlerRxV2<TLObject> disableTranslateNotificationMessageHandlerRx;
     private volatile DnpNotificationProcessorRxV2 disableTranslateDnpNotificationProcessorRx;
+    private volatile TLNotificationMessageHandlerRxV2<MessagePayload> handlerPayloadNotificationMessageHandlerRx;
+    private volatile DnpNotificationProcessorRxV2 handlerPayloadDnpNotificationProcessorRx;
     private Message message;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private Message outboundMessage;
@@ -138,8 +144,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private static ContextLogger logger;
     private static MPFS3Helper mpfS3Helper;
     private static MPFS3Client mpfS3Client;
-    private TransportClientRx transportClient;
-    private EventClientRx eventClient;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
 
@@ -167,6 +171,11 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        var verticleMessenger = new VerticleMessenger();
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext,
+                verticleMessenger,
+                metricRegistry);
         init();
     }
 
@@ -237,6 +246,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPipelineManager(pipelineManager);
         dnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(messageProcessorBuilder);
         dnpNotificationProcessorRx = spy(dnpNotificationProcessorRx);
+
         disableTranslateNotificationMessageHandlerRx = mock(DisableTranslateNotification.class);
         DnpMessageProcessorV2Builder disableTranslateProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
@@ -249,6 +259,20 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                         .withPipelineManager(pipelineManager);
         disableTranslateDnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(disableTranslateProcessorBuilder);
         disableTranslateDnpNotificationProcessorRx = spy(disableTranslateDnpNotificationProcessorRx);
+
+        handlerPayloadNotificationMessageHandlerRx = spy(HandlerPayloadNotification.class);
+        DnpMessageProcessorV2Builder handlerPayloadProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                        .withMessageHandler(handlerPayloadNotificationMessageHandlerRx)
+                        .withVertx(vertx)
+                        .withModuleConfig(moduleConfig)
+                        .withModuleContext(moduleContext)
+                        .withLicensePlate("lp")
+                        .withScanRecord(createScanRecord(handlerPayloadNotificationMessageHandlerRx))
+                        .withPipelineManager(pipelineManager);
+        handlerPayloadDnpNotificationProcessorRx = new DnpNotificationProcessorRxV2(handlerPayloadProcessorBuilder);
+        handlerPayloadDnpNotificationProcessorRx = spy(handlerPayloadDnpNotificationProcessorRx);
+
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
         Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
@@ -261,6 +285,43 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     @After
     public void clean() {
 
+    }
+
+    @Test
+    public void handlerPayloadDecodeTest() {
+        handlerPayloadDnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<SingleMessage<MessagePayload>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        verify(handlerPayloadNotificationMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                messageCaptor.capture());
+        SingleMessage<MessagePayload> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), MessagePayload.class);
+    }
+
+    @Test
+    public void handlerPayloadDecodeFallbackTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors();
+
+        ArgumentCaptor<SingleMessage<TLObject>> messageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
+                messageCaptor.capture());
+        SingleMessage<TLObject> messageToProcess = messageCaptor.getValue();
+        assertEquals(messageToProcess.getPayload().getClass(), ApplicationManagerFetchAppMessageInfoResponseV1.class);
     }
 
     @Test
@@ -868,9 +929,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> (value.size() == 2))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(),
-                        "message-service-manager:submit-message-timer:v2"))
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(1)).getMessageType(),
-                        "message-service-manager:submit-message-timer:v3"))
+                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(1)).getOriginatingTLRegion()))
                 .assertValue(value -> OTHER_REGION.equals(
@@ -1155,6 +1216,20 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         public Single<TLNotificationReturnV2> processMessage(DnpContextRx dnpContextRx,
                                                                   SingleMessage<TLObject> payload) {
             return null;
+        }
+    }
+
+    @TLMessageHandler(
+            messageType = "app-name:notification:v1",
+            messageService = "app-name:notification-service:v1"
+    )
+    public static class HandlerPayloadNotification implements TLNotificationMessageHandlerRxV2<MessagePayload> {
+
+        @Override
+        public Single<TLNotificationReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                             SingleMessage<MessagePayload> payload) {
+            MessagePayload payload1 = payload.getPayload();
+            return Single.just(new TLNotificationReturnV2());
         }
     }
 }

@@ -19,7 +19,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -61,10 +61,10 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RES
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
-import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.setMessagesTLRegionsIfNeeded;
 
@@ -206,10 +206,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
+            boolean useLegacyKey = MPFS3Helper.isLegacyKey(s3MessageKey);
             s3MessageKey = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
                     requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
                     messageProcessingStartedTime,
-                    requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()));
+                    requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()),
+                    useLegacyKey);
             s3VersionId = requestMessage.getS3VersionId();
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
@@ -219,7 +221,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         Single<TranslateClient> translatedClient = getTranslateClient(mpfIntermediateMessage);
 
         Single<List<Message>> factList = getFactListMessages(translatedClient, mpfIntermediateMessage,
-                deciderReturn);
+                deciderReturn, s3MessageKey);
 
         List<TLTimerMessageV2> timerMessages = deciderReturn.getTimerList();
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
@@ -257,7 +259,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
                                                       MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                      TLDeciderReturnV2 deciderReturn) {
+                                                      TLDeciderReturnV2 deciderReturn, String s3MessageKey) {
         return translatedClient
                 .flatMap(translateClient -> Single.just(deciderReturn.getFactList())
                         .flatMapObservable(Observable::fromIterable)
@@ -270,7 +272,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions()
+                                        tlFactMessage.getMessageOptions(), MPFS3Helper.isLegacyKey(s3MessageKey)
                                 ))).toList());
     }
 
@@ -332,7 +334,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            updatedStack))
+                            updatedStack, MPFS3Helper.isLegacyKey(s3MessageKey)))
                     .flatMap(requestMessage ->
                             RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
                                     .toSingleDefault(requestMessage));
@@ -495,12 +497,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage       Request Message
      * @param translateClient        Translate client
      * @param stack                  Stack
+     * @param useLegacyKey           Indicate whether the legacy s3 key format should be used
      * @return Single of Message
      */
     private Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLRequestMessageV2 tlRequestMessage,
                                                       TranslateClient translateClient,
-                                                      List<MessageStackEntry> stack) {
+                                                      List<MessageStackEntry> stack,
+                                                      boolean useLegacyKey) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
@@ -512,7 +516,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 : Optional.of(translateClient),
                         stack,
                         tlRequestMessage.getMessageOptions(),
-                        mpfIntermediateMessage.getMessage().getMessageFlow())
+                        mpfIntermediateMessage.getMessage().getMessageFlow(), useLegacyKey)
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 
@@ -849,7 +853,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     private Completable updateVersionIdOnTimerMessageStack(Message outgoingTimerMessage, String parentVersionId,
                                                            ContextLogger logger) {
         return Json.IMPL.decodeValueRelaxed(outgoingTimerMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV1.class).toSingle()
+                        MessageServiceManagerTimerMessagePayloadV2.class).toSingle()
                 .flatMapCompletable(timerMessagePayload -> {
                     List<MessageStackEntry> timerStack = MessageTimerUtils.decodeMessageStack(timerMessagePayload);
                     if (CollectionUtils.isNotEmpty(timerStack)) {

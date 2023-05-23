@@ -1,0 +1,218 @@
+package com.tracelink.dnp.sdk.handlers.events.generic;
+
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
+import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
+import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
+import com.tracelink.dnp.api.context.worldview.tldb.result.*;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Single;
+import org.junit.Before;
+import org.junit.Test;
+import org.mockito.Mock;
+
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.powermock.api.mockito.PowerMockito.*;
+import static org.powermock.api.mockito.PowerMockito.when;
+
+public class WvClientRxTest {
+    @Mock
+    protected DnpContextRx context;
+
+    @Mock
+    protected ContextLogger contextLogger;
+
+    protected GenericTLObject entryObject;
+
+    @Mock
+    protected TLDBClientRx tldbClientRx;
+
+    protected WvClientRx wvClientRx;
+
+    @Before
+    public void beforeEach() {
+        context = mock(DnpContextRx.class);
+
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        when(context.log()).thenReturn(contextLogger);
+
+        WorldviewClientRx worldviewClientRx = mock(WorldviewClientRx.class);
+        when(context.worldview()).thenReturn(worldviewClientRx);
+
+        tldbClientRx = mock(TLDBClientRx.class);
+        when(worldviewClientRx.tldb()).thenReturn(tldbClientRx);
+
+
+    }
+    @Test
+    public void testRead() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.READ);
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        entryObject = new GenericTLObject()
+                .with("numberType", 1)
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.getOne(anyString(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        wvClientRx.read("testId", "testSchemaId")
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testGetMany() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.READ);
+
+        ReadResult readResult = mock(ReadResult.class);
+
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+
+        entryObject = new GenericTLObject()
+                .with("numberType", 1)
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+
+
+        when(tldbClientRx.getMany(anyList(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        wvClientRx.getMany(List.of("testId"), "testSchemaId")
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testQuery() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        Query query = new Query();
+        entryObject = Json.convertValue(query, GenericTLObject.class).orElse(new GenericTLObject());
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.query(any(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        wvClientRx.query(entryObject, "testSchemaId")
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testQueryAll() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.QUERY);
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        entryObject = new GenericTLObject()
+                .with("numberType", 1)
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.query(any(), any(ReadContext.class)))
+                .thenReturn(Single.just(readResult));
+
+        wvClientRx.queryAll("testId", "testSchemaId")
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testUpdate() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.UPDATE);
+        WriteResult writeResult = mock(WriteResult.class);
+        WriteResultEntry writeResultEntry = mock(WriteResultEntry.class);
+        entryObject = new GenericTLObject()
+                .with("primaryKey", "test:test")
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(writeResultEntry.payload())
+                .thenReturn(entryJson);
+        when(writeResult.documents()).thenReturn(List.of(writeResultEntry));
+        when(writeResultEntry.primaryKey()).thenReturn("test#test");
+        when(tldbClientRx.saveOne(any(), any(WriteContext.class)))
+                .thenReturn(Single.just(writeResult));
+
+        wvClientRx.update("test", entryJson)
+                .test()
+                .assertNoErrors();
+
+    }
+
+    @Test
+    public void testCreate() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.CREATE);
+        WriteResult writeResult = mock(WriteResult.class);
+        WriteResultEntry writeResultEntry = mock(WriteResultEntry.class);
+        entryObject = new GenericTLObject()
+                .with("primaryKey", "test:test")
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(writeResultEntry.payload())
+                .thenReturn(entryJson);
+        when(writeResult.documents()).thenReturn(List.of(writeResultEntry));
+        when(writeResultEntry.primaryKey()).thenReturn("test#test");
+        when(tldbClientRx.insertOne(any(), any(WriteContext.class)))
+                .thenReturn(Single.just(writeResult));
+
+        wvClientRx.create("test", entryJson)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testDelete() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.DELETE);
+        DeleteResult deleteResult = mock(DeleteResult.class);
+        when(tldbClientRx.deleteOne(any(), any(WriteContext.class)))
+                .thenReturn(Single.just(deleteResult));
+        wvClientRx.delete("test", "test")
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testReadWithExceptions() {
+        wvClientRx = new WvClientRx(context, EventUtils.DataObjectEventType.READ);
+        ReadResult readResult = mock(ReadResult.class);
+        ReadResultEntry readResultEntry = mock(ReadResultEntry.class);
+        entryObject = new GenericTLObject()
+                .with("numberType", 1)
+                .with("stringType", "test");
+        String entryJson = Json.encode(entryObject).get();
+        when(readResultEntry.payload()).thenReturn(Optional.of(entryJson));
+        when(readResult.documents()).thenReturn(List.of(readResultEntry));
+        when(tldbClientRx.getOne(anyString(), any(ReadContext.class)))
+                .thenReturn(Single.error(new BadRequestException("doesnt matter")));
+
+        wvClientRx.read("testId", "testSchemaId")
+                .test()
+                .assertError(BadRequestException.class);
+
+        when(tldbClientRx.getOne(anyString(), any(ReadContext.class)))
+                .thenReturn(Single.error(new NoSuchElementException("doesnt matter")));
+
+        wvClientRx.read("testId", "testSchemaId")
+                .test()
+                .assertError(BadRequestException.class);
+    }
+}

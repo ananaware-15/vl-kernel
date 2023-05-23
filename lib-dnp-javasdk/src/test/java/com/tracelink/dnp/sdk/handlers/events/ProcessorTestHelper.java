@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -15,7 +16,6 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -36,7 +36,7 @@ public class ProcessorTestHelper {
     private static JsonObject config;
     private static VaultKeyLoader vaultKeyLoader;
     private static PolicyVerifier policyVerifier;
-    private static PrefixLookupManagerVertex prefixLookupManager;
+    private static PrefixLookupManager prefixLookupManager;
     private static Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     private static ModuleContext moduleContext;
 
@@ -44,7 +44,7 @@ public class ProcessorTestHelper {
                      JsonObject config,
                      VaultKeyLoader vaultKeyLoader,
                      PolicyVerifier policyVerifier,
-                     PrefixLookupManagerVertex prefixLookupManager,
+                     PrefixLookupManager prefixLookupManager,
                      Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
                      ModuleContext moduleContext) {
 

@@ -24,7 +24,6 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
@@ -718,7 +717,7 @@ public class MPFBaseUtil {
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new MessageOptions(), null).blockingGet()
+                        new MessageOptions(), null, false).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
     }
@@ -788,7 +787,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions(), null).blockingGet();
+                new MessageOptions(), null, false).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -812,7 +811,7 @@ public class MPFBaseUtil {
                                                             ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                             ContextLogger logger) {
         return RequestMessageUtils.createOutboundMpfRequestMessage(
-                requestMessage, outboundMessagePayload, logger, Optional.empty()
+                requestMessage, outboundMessagePayload, logger, Optional.empty(), false
         ).blockingGet();
     }
 
@@ -834,7 +833,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
-                        null)
+                        null, false)
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
@@ -853,7 +852,7 @@ public class MPFBaseUtil {
     public static Message createMockNotificationMultiRegionMessage(
             ContextLogger logger, Message factMessage, ForwardingOutboundMpfMessageV1 payload) {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
-                payload, factMessage.getContext().getHeaders(), logger, Optional.empty()
+                payload, factMessage.getContext().getHeaders(), logger, Optional.empty(), false
         ).blockingGet();
     }
 
@@ -865,7 +864,8 @@ public class MPFBaseUtil {
 
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
-                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
+                .blockingGet();
     }
 
     /**
@@ -878,9 +878,9 @@ public class MPFBaseUtil {
         Message legacyMessage = message.clone()
                 .withS3MessageKey(null);
         legacyMessage.getStack().forEach(messageStackEntry -> {
-            messageStackEntry.setOwnerId(null);
+            messageStackEntry.setOwnerId(OWNER_ID);
             messageStackEntry.setApplicationOwnerId(null);
-            messageStackEntry.setDataspace(null);
+            messageStackEntry.setDataspace(DATASPACE);
             messageStackEntry.setS3VersionId(null);
         });
         legacyMessage.getContext().setPublishingOwnerId(null);
@@ -1021,14 +1021,6 @@ public class MPFBaseUtil {
                 .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
                         .withDestinationTLRegion(OTHER_REGION)
                         .withPresignedS3MessageFile(transferMessageUri));
-    }
-
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayloadV1(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV1.class).get();
-    }
-
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayloadV1(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class).get();
     }
 
     public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(String encodedTimerPayload) {

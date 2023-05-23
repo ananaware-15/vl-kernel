@@ -25,8 +25,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.NotImplementedException;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED;
@@ -198,8 +196,26 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute) {
         return ScheduledRxUtils.tryFromCompletable(
-                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0))
-                .onFailure(ex -> logger.error("Fail to send submit message timer", ex));
+                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, null,
+                        new MessageOptions()));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Submits a timer to publish a fact at a later time with MessageOptions.
+     *
+     * @param timerName      Name of the timer being submitted
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param msUntilExecute Time in milliseconds until the timer executes
+     * @param messageOptions Object containing configuration options for the message
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> submitMessageTimer(String timerName, String messageType, TLObject payload, long msUntilExecute,
+                                        MessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(
+                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, 0, null, messageOptions));
     }
 
     /**
@@ -217,19 +233,31 @@ public class MessageClientImpl extends MessageClientBase implements MessageClien
     @Override
     public Try<Void> submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
                                                  long msUntilExecute, int interval, TimeUnit intervalType) {
-        List<TimeUnit> intervalTypeList = Arrays.asList(TimeUnit.DAYS, TimeUnit.MINUTES, TimeUnit.HOURS);
-        if (!intervalTypeList.contains(intervalType)) {
-            return Try.failure(new IllegalArgumentException(
-                    "Message Timer recur interval type only supports days, hours and minutes."));
-        } else if (interval < 1) {
-            return Try.failure(new IllegalArgumentException(
-                    "Message Timer recur interval cannot be less than 1."));
-        }
-
         return ScheduledRxUtils.tryFromCompletable(
-                submitMessageTimerBase(timerName, messageType, payload, msUntilExecute,
-                        intervalType.toMillis(interval)))
-                .onFailure(ex -> logger.error("Fail to submit recurring message timer", ex));
+                submitRecurringTimerBase(timerName, messageType, payload, msUntilExecute,
+                        interval, intervalType, new MessageOptions()));
+    }
+
+    /**
+     * Cannot be called from message handlers.
+     * Submits a timer to publish a fact at a later time, then repeat the message indefinitely at a set interval.
+     *
+     * @param timerName      Name of the timer being submitted
+     * @param messageType    Message Type of payload
+     * @param payload        Payload to publish
+     * @param msUntilExecute Time in milliseconds until the timer executes
+     * @param interval       How many of intervalType to wait before repeating the message
+     * @param intervalType   Unit of measure for the interval to repeat the message on
+     * @param messageOptions Object containing message configuration options
+     * @return Try that indicates success or failure of the operation
+     */
+    @Override
+    public Try<Void> submitRecurringMessageTimer(String timerName, String messageType, TLObject payload,
+                                                 long msUntilExecute, int interval, TimeUnit intervalType,
+                                                 MessageOptions messageOptions) {
+        return ScheduledRxUtils.tryFromCompletable(
+                submitRecurringTimerBase(timerName, messageType, payload, msUntilExecute,
+                        interval, intervalType, messageOptions));
     }
 
     /**

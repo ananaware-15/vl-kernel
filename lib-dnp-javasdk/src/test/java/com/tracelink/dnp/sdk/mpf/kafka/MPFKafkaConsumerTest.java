@@ -270,8 +270,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         init();
         Vertx vertx = Vertx.vertx();
 
-        System.setProperty("mpf.kafka.consumer.unit.testing", "true");
-
         offsetTracker = Mockito.mock(OffsetTracker.class);
         doReturn(Completable.complete()).when(offsetTracker).updateRecordWithMessageId(any(), any());
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any());

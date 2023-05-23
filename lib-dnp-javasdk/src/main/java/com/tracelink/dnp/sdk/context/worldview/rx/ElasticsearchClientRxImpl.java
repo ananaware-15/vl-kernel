@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -443,6 +444,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return the nested query builder
      */
     private static Single<QueryBuilder> buildNestedQuery(String input) {
+        AtomicReference<Boolean> isCustomError = new AtomicReference<>(false);
         return Single.fromCallable(() -> getClauses(input))
                 .flatMap(clauses -> {
                     if (clauses.length == 1) {
@@ -470,12 +472,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
                                     String previousClauseAsKey = previousClause.toLowerCase();
                                     int previousClauseOccurrence = clauseVsNoOfOccurrenceMap.getOrDefault(
-                                            previousClauseAsKey,0) + 1;
+                                            previousClauseAsKey, 0) + 1;
                                     clauseVsNoOfOccurrenceMap.put(previousClauseAsKey, previousClauseOccurrence);
 
                                     String currentClauseAsKey = currentClause.toLowerCase();
                                     int currentClauseOccurrence = clauseVsNoOfOccurrenceMap.getOrDefault(
-                                            currentClauseAsKey,0) + 1;
+                                            currentClauseAsKey, 0) + 1;
 
                                     String operator = input.substring(
                                             findNthOccurrence(input, previousClause, previousClauseOccurrence)
@@ -493,11 +495,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                             boolQuery.should(current.getQueryBuilder());
                                             break;
                                         case "":
+                                            isCustomError.set(true);
                                             throw new BadRequestException("Operator is missing after \""
                                                     + previousClause + "\" in nestedQuery parameter. "
                                                     + "Allowed values are "
                                                     + Arrays.toString(ESLogicalOperatorEnum.values()) + " only.");
                                         default:
+                                            isCustomError.set(true);
                                             throw new BadRequestException("Invalid operator specified after \""
                                                     + previousClause + "\" in nestedQuery parameter. Allowed values "
                                                     + "are " + Arrays.toString(ESLogicalOperatorEnum.values())
@@ -508,7 +512,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .map(NestedQueryBuilderWithClause::getQueryBuilder)
                                 .lastOrError();
                     }
-                });
+                })
+                .onErrorResumeNext(throwable -> isCustomError.get()
+                        ? Single.error(throwable)
+                        : Single.error(new BadRequestException("Incorrect format of NestedQuery. "
+                        + "Format should be: nestedFieldAbsolutePath:\"value\" logicalOperator "
+                        + "nestedFieldAbsolutePath:\"value\" ...")));
     }
 
     /**
@@ -584,6 +593,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return boolean : boolean result
      */
     private static boolean isNestedField(String absoluteFieldPath) {
+        // If absolute path is having more than 2 dots then need to verify further by looking into ES mapping
+        // by checking the nested path type
+        // If it's "nested" then only treat it as nested object otherwise regular field (Top level)
         return absoluteFieldPath.split("[.]", 0).length > 2;
     }
 

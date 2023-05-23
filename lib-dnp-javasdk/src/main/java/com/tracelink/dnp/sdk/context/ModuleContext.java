@@ -28,6 +28,7 @@ public class ModuleContext {
     private final String appName;
     private final String applicationId;
     private final String manifestId;
+    private final String projectId;
     private final String jar;
     private final String jsFile;
     private final String deployedAt;
@@ -48,6 +49,7 @@ public class ModuleContext {
         String appName = StringUtils.defaultString(moduleContextBuilder.appName);
         String applicationId = StringUtils.defaultString(moduleContextBuilder.applicationId);
         String manifestId = StringUtils.defaultString(moduleContextBuilder.manifestId);
+        String projectId = StringUtils.defaultString(moduleContextBuilder.projectId);
 
         Map<String, Object> configMap = Optional.ofNullable(moduleContextBuilder.configMap)
                 .map(Maps::newHashMap)
@@ -55,6 +57,7 @@ public class ModuleContext {
         configMap.put("appName", appName);
         configMap.put("applicationId", applicationId);
         configMap.put("manifestId", manifestId);
+        configMap.put("projectId", projectId);
 
         this.deploymentName = moduleContextBuilder.deploymentName;
         this.provider = moduleContextBuilder.provider;
@@ -64,6 +67,7 @@ public class ModuleContext {
         this.appName = appName;
         this.applicationId = applicationId;
         this.manifestId = manifestId;
+        this.projectId = projectId;
         this.jar = moduleContextBuilder.jar;
         this.jsFile = moduleContextBuilder.jsFile;
         this.deployedAt = moduleContextBuilder.deployedAt;
@@ -105,6 +109,7 @@ public class ModuleContext {
                 .withAppName(config.getString("appName"))
                 .withApplicationId(config.getString("applicationId"))
                 .withManifestId(config.getString("manifestId"))
+                .withProjectId(config.getString("projectId"))
                 .withJar(config.getString("jar"))
                 .withJsFile(config.getString("jsFile"))
                 .withDeployedAt(config.getString("deployedAt"))
@@ -131,6 +136,7 @@ public class ModuleContext {
                 .withAppName(context.appName)
                 .withApplicationId(context.applicationId)
                 .withManifestId(context.manifestId)
+                .withProjectId(context.projectId)
                 .withJar(context.jar)
                 .withJsFile(context.jsFile)
                 .withDeployedAt(context.deployedAt)
@@ -171,6 +177,10 @@ public class ModuleContext {
 
     public String getManifestId() {
         return manifestId;
+    }
+
+    public String getProjectId() {
+        return projectId;
     }
 
     public String getJar() {
@@ -279,6 +289,7 @@ public class ModuleContext {
         private String appName;
         private String applicationId;
         private String manifestId;
+        private String projectId;
         private String jar;
         private String jsFile;
         private String deployedAt;
@@ -328,6 +339,11 @@ public class ModuleContext {
 
         public ModuleContextBuilder withManifestId(String manifestId) {
             this.manifestId = manifestId;
+            return this;
+        }
+
+        public ModuleContextBuilder withProjectId(String projectId) {
+            this.projectId = projectId;
             return this;
         }
 

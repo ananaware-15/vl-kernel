@@ -79,7 +79,7 @@ public class ModuleHealthCheckTest {
         TLToggleCircuitBreaker breaker = PowerMockito.mock(TLToggleCircuitBreaker.class);
         circuitBreaker = PowerMockito.spy(breaker);
         circuitBreakerRegistry = PowerMockito.mock(ModuleCircuitBreakerRegistry.class);
-        Mockito.when(circuitBreakerRegistry.getCustomCircuitBreaker(anyString(), any(), anyBoolean())).thenReturn(circuitBreaker);
+        Mockito.when(circuitBreakerRegistry.getCustomCircuitBreaker(anyString(), any(), any(), anyBoolean())).thenReturn(circuitBreaker);
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
+import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
@@ -40,6 +41,7 @@ public class TLMessagePipeline {
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
+    private ModuleStartupMonitor moduleStartupMonitor;
     private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
 
     private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
@@ -279,11 +281,15 @@ public class TLMessagePipeline {
     }
 
     private boolean isHealthy() {
+        if (moduleStartupMonitor == null) {
+            moduleStartupMonitor = ModuleCollection.getItem(getModuleContext(), ModuleStartupMonitor.class);
+        }
         if (moduleHealthCheckMonitor == null) {
             moduleHealthCheckMonitor = ModuleCollection.getItem(getModuleContext(), ModuleHealthCheckMonitor.class);
         }
 
         return ResourceCircuitBreakerMonitor.getInstance().isHealthy()
+                && Optional.ofNullable(moduleStartupMonitor).map(ModuleStartupMonitor::isHealthy).orElse(false)
                 && Optional.ofNullable(moduleHealthCheckMonitor).map(ModuleHealthCheckMonitor::isHealthy).orElse(true);
     }
 

@@ -7,10 +7,11 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -19,6 +20,7 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.http.HttpClient;
 import io.vertx.reactivex.core.http.HttpClientRequest;
 import io.vertx.reactivex.core.http.HttpClientResponse;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -26,6 +28,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -40,6 +43,7 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -122,13 +126,22 @@ public class TLDBCircuitBreakerTest {
         assertThat(ex.getMessage(), is(expected.getMessage()));
     }
 
+    @SuppressWarnings("rawtypes")
     private void createCircuitBreaker() {
+        MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
+        PowerMockito.doAnswer(inv -> inv.getArgument(1))
+                .when(metricRegistry).gauge(anyString(), any(), any(), ArgumentMatchers.<Pair>any());
+
+        Timer timer = PowerMockito.mock(Timer.class);
+        PowerMockito.doReturn(timer).when(metricRegistry).timer(anyString(), ArgumentMatchers.<Pair>any());
+
         TLDBCircuitBreaker.builder()
                 .withName(getClass().getSimpleName())
                 .withLogger(logger)
                 .withType(TLCircuitBreakerType.RESOURCE)
                 .withConfig(new TLCircuitBreakerConfig())
                 .withCloseCallback(this::closeCallback)
+                .withMetricRegistry(metricRegistry)
                 .build();
     }
 

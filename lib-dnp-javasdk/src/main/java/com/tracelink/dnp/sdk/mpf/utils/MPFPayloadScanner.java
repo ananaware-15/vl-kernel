@@ -62,6 +62,7 @@ public class MPFPayloadScanner implements TLCache {
     private static final String APP_NAME = "metadata-manager";
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
     private static final String GET_MODEL_OBJECT_TREE_EVENT = APP_NAME + ":get-model-object-tree:v3";
+    private static final String LOCK_PREFIX = "mpf-url-cache-";
 
     /**
      * Get mpf paylaod scanner instance.
@@ -178,13 +179,9 @@ public class MPFPayloadScanner implements TLCache {
     private Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient, String payloadSchemaName,
                                                        List<String> fields) {
         return Single.fromCallable(() -> Objects.isNull(fields))
-                .flatMap(isNull -> {
-                    if (isNull) {
-                        return getObjectAndPopulateCache(eventClient, payloadSchemaName);
-                    } else {
-                        return Single.just(fields);
-                    }
-                });
+                .flatMap(isNull -> isNull
+                        ? getObjectAndPopulateCache(eventClient, payloadSchemaName)
+                        : Single.just(fields));
     }
 
     /**
@@ -203,7 +200,7 @@ public class MPFPayloadScanner implements TLCache {
     }
 
     /**
-     * Get the object model tree from MDM/SMDM and then populate the cache. Use synchronized to prevent multiple threads
+     * Get the object model tree from MDM/SMDM and then populate the cache. Use a lock to prevent multiple threads
      * getting a cache miss for a payloadSchemaName and all sending a request to SMDM
      *
      * @param eventClient       Event Client Holder
@@ -211,37 +208,21 @@ public class MPFPayloadScanner implements TLCache {
      * @return Single list of payload fields
      */
     private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
-        return Single.just(payloadSchemaName)
-                .flatMap(schema -> {
-                    List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
-                    if (Objects.isNull(fields)) {
-                        return lockClientProvider.getClient().acquireLocalLockSingle(payloadSchemaName, 10000,
-                                        TimeUnit.MILLISECONDS)
-                                .flatMap(lock -> {
-                                    contextLogger.info("Acquired lock");
-                                    List<String> retrievedFields = presignedUrlFieldCache
-                                            .getIfPresent(payloadSchemaName);
-                                    contextLogger.info("Fields from cache are " + fields);
-                                    System.out.println("Cache: " + presignedUrlFieldCache.size());
-                                    if (Objects.nonNull(retrievedFields)) {
-                                        lock.release();
-                                        return Single.just(retrievedFields);
-                                    }
-                                    Timer.Sample sample = Timer.start();
-                                    return sendGetModelObjectTreeEvent(eventClient,
-                                            getRequestPayload(payloadSchemaName),
-                                            getAppName())
-                                            .doOnSuccess(res -> contextLogger.info("Response received "))
-                                            .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
-                                            .doOnEvent((val, err) -> {
-                                                //sendLockMap.remove(payloadSchemaName);
-                                                lock.release();
-                                                sample.stop(loadCacheItemTimer);
-                                            });
-                                });
-                    } else {
-                        return Single.just(fields);
+        return lockClientProvider.getClient().acquireLocalLockSingle(LOCK_PREFIX + payloadSchemaName, 10000,
+                        TimeUnit.MILLISECONDS)
+                .flatMap(lock -> {
+                    List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+                    if (Objects.nonNull(retrievedFields)) {
+                        lock.release();
+                        return Single.just(retrievedFields);
                     }
+                    Timer.Sample sample = Timer.start();
+                    return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName))
+                            .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
+                            .doOnEvent((val, err) -> {
+                                lock.release();
+                                sample.stop(loadCacheItemTimer);
+                            });
                 });
     }
 
@@ -272,25 +253,22 @@ public class MPFPayloadScanner implements TLCache {
      *
      * @param eventClient   EventClientHolder
      * @param request       Event request
-     * @param appName       App name
      * @return Single of event response
      */
     private Single<MetadataManagerGetModelObjectTreeResponseV3>
-            sendGetModelObjectTreeEvent(EventClientHolder eventClient, MetadataManagerGetModelObjectTreeV3 request,
-                                String appName) {
-        contextLogger.info("Calling SMDM for schema {}", request.getSchemaId());
+            sendGetModelObjectTreeEvent(EventClientHolder eventClient, MetadataManagerGetModelObjectTreeV3 request) {
         return Single.fromCallable(eventClient::clientExists)
                 .flatMap(clientExists -> {
-                    contextLogger.info("Calling SMDM for payload schema {}", request.getSchemaId());
+                    contextLogger.debug(() -> "Calling SMDM for schema " + request.getSchemaId());
                     if (!clientExists) {
                         return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
                                 + "instantiated event client"));
                     } else if (eventClient.rxClientExists()) {
-                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, appName, request,
-                                MetadataManagerGetModelObjectTreeResponseV3.class);
+                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+                                request, MetadataManagerGetModelObjectTreeResponseV3.class);
                     } else {
-                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, appName, request,
-                                MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
+                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+                                request, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
                     }
                 });
     }

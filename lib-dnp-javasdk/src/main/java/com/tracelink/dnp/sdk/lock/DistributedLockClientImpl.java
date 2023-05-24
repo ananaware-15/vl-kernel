@@ -109,6 +109,13 @@ public class DistributedLockClientImpl implements DistributedLockClient {
                 .map(TLLockImpl::new);
     }
 
+    /**
+     * Acquiring asynchronous local lock by specifying a timeout
+     *
+     * @param name     name of the lock.
+     * @param waitTime attempts to acquire a lock for the given name within timeout in Milliseconds.
+     * @return return lock if successfully acquired else exception
+     */
     public Single<TLLock> acquireLocalLock(String name, int waitTime) {
         return sharedData.rxGetLocalLockWithTimeout(name, waitTime)
                 .map(TLLockImpl::new);

@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -17,8 +19,11 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.lock.DistributedLockClientImpl;
+import com.tracelink.dnp.sdk.lock.DistributedLockClientProviderImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -28,10 +33,13 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
@@ -82,7 +90,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() {
-        contextLogger = mock(ContextLogger.class);
+        contextLogger = UnitTestUtils.createUnitTestLogger(MPFPayloadScannerTest.class);
         contextRx = mock(DnpContextRx.class);
         transportClientRx = mock(TransportClientRx.class);
         eventClientRx = mock(EventClientRx.class);
@@ -97,6 +105,12 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(context.transport()).thenReturn(transportClient);
         when(transportClient.events()).thenReturn(eventClient);
         eventClientNonRxHolder = new EventClientHolder(context);
+
+        VertxUtils.getInstance().init(Vertx.vertx());
+        DistributedLockClientProviderImpl provider = mock(DistributedLockClientProviderImpl.class);
+        DistributedLockClientImpl lockClient = new DistributedLockClientImpl();
+        when(provider.getClient()).thenReturn(lockClient);
+        Whitebox.setInternalState(MPFPayloadScanner.getInstance(), "lockClientProvider", provider);
     }
 
     @Test
@@ -110,6 +124,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, PAYLOAD_SCHEMA_NAME)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
                 .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
@@ -123,6 +138,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         reset(eventClientRx);
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, PAYLOAD_SCHEMA_NAME)
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
                 .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
@@ -134,11 +150,37 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testFindPresignedUrlsMultiThreaded() throws Exception {
+        Path filePath = Path.of("src/test/resources/data/mpf/getModeledObjectTree.json");
+        String jsonStr = Files.readString(filePath);
+        MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+        when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
+
+        var runs = IntStream.range(0, 5).mapToObj(i -> ((Runnable) () -> {
+            MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "multi-threaded-schema")
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors()
+                    .assertValue(val -> val.size() == 3)
+                    .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                    .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                    .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+        })).collect(Collectors.toList());
+
+        runs.parallelStream().forEach(Runnable::run);
+        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+    }
+
+    @Test
     public void testFindPresignedUrlsSError() throws Exception {
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.error(new ServiceTemporaryUnavailableException("No handlers")));
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schema3")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
         verify(eventClientRx, times(1)).send(anyString(), anyString(),
@@ -147,6 +189,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         reset(eventClientRx);
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schema3")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
         verify(eventClientRx, times(1)).send(anyString(), anyString(),
@@ -164,6 +207,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema2")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 3)
                 .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
@@ -193,6 +237,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
                 any(Class.class))).thenReturn(Try.failure(new ServiceTemporaryUnavailableException("No handlers")));
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema4")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
         verify(eventClient, times(1)).send(anyString(), anyString(),
@@ -201,6 +246,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         reset(eventClient);
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientNonRxHolder, "schema4")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
         verify(eventClient, times(1)).send(anyString(), anyString(),
@@ -218,6 +264,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, APP_NAME + ":payload:v4")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 0);
     }
@@ -227,6 +274,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(new EventClientHolder(), APP_NAME + ":payload:v4")
                 .test()
+                .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
         verify(eventClientRx, never()).send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));

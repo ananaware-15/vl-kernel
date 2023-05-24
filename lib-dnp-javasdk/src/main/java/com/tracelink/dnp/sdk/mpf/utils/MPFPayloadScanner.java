@@ -51,7 +51,6 @@ public class MPFPayloadScanner implements TLCache {
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
-
     private static MPFPayloadScanner instance;
     private final ContextLogger contextLogger;
     private final Counter cacheRemovalSizeCounter;
@@ -298,9 +297,9 @@ public class MPFPayloadScanner implements TLCache {
     private void traversModeledObject(List<ActionAttributeAuditInfoTypeDef> attributes, String path,
                                       List<String> urlPaths) {
         attributes.forEach(attribute -> {
-            if (attribute.getTypedef() != null) {
+            if (Objects.nonNull(attribute.getTypedef())) {
                 traversModeledObject(attribute.getTypedef().getAttributes(), path + attribute.getName()
-                                + CLASS_SEPARATOR, urlPaths);
+                        + CLASS_SEPARATOR, urlPaths);
             } else if (PRESIGNEDURLNAMEPATTERN.matcher(attribute.getName().toLowerCase()).find()) {
                 urlPaths.add(path + attribute.getName());
             }

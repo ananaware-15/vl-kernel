@@ -245,8 +245,6 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                                    SingleMessage<? extends TLObject> message,
                                                    TLMessageFlowState mfStatus) {
         return WorldviewWorkflowHelper.executeConditionJavaScript(
-                        message.getMessageProcessingId(),
-                        Json.encode(message.getPayload()).get(),
                         mfStatus.getWorkflowObjectType(),
                         condition.getData().getToState(),
                         new WorkflowState()

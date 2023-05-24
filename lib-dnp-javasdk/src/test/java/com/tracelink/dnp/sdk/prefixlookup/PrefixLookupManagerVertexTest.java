@@ -138,7 +138,7 @@ public class PrefixLookupManagerVertexTest {
         prefixLookupManager.resolvePrefix(headerV2, contextLogger)
                 .test()
                 .await()
-                .assertError(err -> err instanceof NoSuchElementException);
+                .assertError(err -> err instanceof KeyNotFoundException);
 
         redisClient
                 .rxSetHashWithKeyValue(EVENT_ROUTING_HASH + PROMETHEUS_OWNER_ID,

@@ -420,7 +420,6 @@ public class WorldviewWorkflowHelper {
                                         invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
                                                 redisClient)
                                                 .andThen(executeConditionJavaScript(
-                                                        newObject.getString(KEY), newObject.toString(),
                                                         WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContextRx,
                                                                 newObject),
                                                         nextState, currentState, condition, dnpContextRx))));
@@ -495,7 +494,7 @@ public class WorldviewWorkflowHelper {
         //comparison validation later, so it is assigned to the variable passed in by 'saveOne' and 'insertOne'.
         condition.withId(newObject.getString(KEY))
                 .withData(new Data()
-                        .withObjectType(WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject))
+                        .withObjectType(newObject.getString(JsonAttributes.OBJECT_TYPE))
                         .withPayloadRef(newObject.toString())
                         .withToState(new WorkflowState()
                                 .withBaseState(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
@@ -720,19 +719,25 @@ public class WorldviewWorkflowHelper {
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
         return checkRebuildFlag(context, redisClient)
-                .flatMap(flagValue -> context.transport().events().sendTransition(transition)
-                .onErrorResumeNext(err -> Single.error(new WorkflowProcessingException("The event saved changes to "
-                        + "your object and transitioned, but "
-                        + "post-transition events failed with the following error: " + err.getMessage(), err)))
-                .flatMap(response -> {
-                    if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
-                        return Single.just(true);
-                    } else {
-                        return Single.error(new WorkflowProcessingException(
-                                "The event saved changes to your object and transitioned, "
-                                        + "but post-transition events failed."));
-                    }
-                }));
+                .flatMap(flagValue -> {
+                    context.log().debug("Attempting to send transition event with object type "
+                            + transition.getData().getObjectType());
+                    return context.transport().events().sendTransition(transition)
+                            .onErrorResumeNext(err ->
+                                    Single.error(new WorkflowProcessingException("The event saved changes to "
+                                            + "your object and transitioned, but "
+                                            + "post-transition events failed with the following error: "
+                                            + err.getMessage(), err)))
+                            .flatMap(response -> {
+                                if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
+                                    return Single.just(true);
+                                } else {
+                                    return Single.error(new WorkflowProcessingException(
+                                            "The event saved changes to your object and transitioned, "
+                                                    + "but post-transition events failed."));
+                                }
+                            });
+                });
     }
 
     /**
@@ -1285,8 +1290,6 @@ public class WorldviewWorkflowHelper {
     /**
      * Executes the condition java script snippet for custom transition.
      *
-     * @param conditionId      - updated object
-     * @param payload          - existing object in database
      * @param objectType       - object type
      * @param nextState        - next workflow state
      * @param currentState     - current workflow state
@@ -1294,30 +1297,40 @@ public class WorldviewWorkflowHelper {
      * @param context          - dnp context
      * @return completable
      */
-    public static Completable executeConditionJavaScript(String conditionId,
-                                                          String payload,
-                                                          String objectType,
-                                                          WorkflowState nextState,
-                                                          WorkflowState currentState,
-                                                          CommonConditionV1 condition,
-                                                          DnpContextRx context) {
+    public static Completable executeConditionJavaScript(String objectType,
+                                                         WorkflowState nextState,
+                                                         WorkflowState currentState,
+                                                         CommonConditionV1 condition,
+                                                         DnpContextRx context) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
-        condition.withId(conditionId)
-                .withData(new Data()
-                        .withObjectType(objectType)
-                        .withPayloadRef(payload)
-                        .withToState(new WorkflowState()
-                                .withBaseState(nextState.getBaseState())
-                                .withSubState(nextState.getSubState()))
-                        .withFromState(new WorkflowState()
-                                .withBaseState(currentState.getBaseState())
-                                .withSubState(currentState.getSubState())));
         return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
                 ? getConditionJavascriptSnippet(objectType, nextState, currentState, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionConditionSnippets().stream().map(snippet -> evaluateJavascriptCondition(
-                                condition, context, snippet)).collect(Collectors.toList())))
+                        .getCustomTransitionConditionSnippets().stream().map(snippet ->
+                                evaluateJavascriptCondition(cloneConditionObj(condition, objectType),
+                                        context, snippet)).collect(Collectors.toList())))
                 : Completable.complete();
+    }
+
+    /**
+     * Clones the current condition in case the condition is executing for a sub type.
+     *
+     * @param condition   Populated condition object for clone
+     * @param objectType  sub object type if it exists, else it will be the base type
+     * @return cloned common condition object with
+     */
+    private static CommonConditionV1 cloneConditionObj(CommonConditionV1 condition, String objectType) {
+        return new CommonConditionV1().withId(condition.getId())
+                .withData(new Data()
+                        .withObjectType(objectType)
+                        .withPayloadRef(condition.getData().getPayloadRef())
+                        .withToState(new WorkflowState()
+                                .withBaseState(condition.getData().getToState().getBaseState())
+                                .withSubState(condition.getData().getToState().getSubState()))
+                        .withFromState(new WorkflowState()
+                                .withBaseState(condition.getData().getFromState().getBaseState())
+                                .withSubState(condition.getData().getFromState().getSubState())));
+
     }
 
     /**
@@ -1366,7 +1379,7 @@ public class WorldviewWorkflowHelper {
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
-                ? getTransitionJavascriptSnippet(condition, context)
+                ? getTransitionJavascriptSnippet(condition, subWorkflowObjectType, context)
                 .flatMapCompletable(response -> Completable.merge(response.getData()
                         .getCustomTransitionActionSnippets().stream().map(snippet -> executeJavaScriptTransitionAction(
                                 context, transition, snippet)).collect(Collectors.toList())))
@@ -1442,16 +1455,17 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the transition action javascript snippet.
      *
-     * @param condition - common condition
-     * @param context   - dnp context
+     * @param condition             - common condition
+     * @param subWorkflowObjectType - Base object type if there is no sub object type
+     * @param context               - dnp context
      * @return Single of WorkflowManagerGetTransitionActionsResponseV0
      */
     private static Single<WorkflowManagerGetTransitionActionsResponseV1> getTransitionJavascriptSnippet(
-            CommonConditionV1 condition, DnpContextRx context) {
+            CommonConditionV1 condition, String subWorkflowObjectType, DnpContextRx context) {
         WorkflowManagerGetTransitionActionsV1 request = new WorkflowManagerGetTransitionActionsV1()
                 .withData(new ActionGetTransitionActionsRequestData()
                 .withCompanyId(context.headers().event().ownerId())
-                .withObjectTypeFqn(condition.getData().getObjectType())
+                .withObjectTypeFqn(subWorkflowObjectType)
                 .withFromState(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1
                         .TransitionFromStateTypeDefinition()
                     .withBaseStateName(condition.getData().getFromState().getBaseState()))

@@ -507,8 +507,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         String owner = StringUtils.isEmpty(headerV2.getContextualOwner()) ? PROMETHEUS_OWNER_ID :
                 headerV2.getContextualOwner();
         String newKey = convertHeaderToKey(headerV2);
-        return Single.zip(redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner,
-                List.of(newKey), logger)
+        return Single.zip(
+                redisClient.rxGetMultiHashFieldValue(EVENT_ROUTING_HASH + owner, List.of(newKey), logger)
                         .map(resp -> setPrefixWithOwner(resp, owner))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
@@ -517,8 +517,11 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                                 .map(resp -> setPrefixWithOwner(resp, PROMETHEUS_OWNER_ID)))
                         .filter(resp -> resp.values().stream().anyMatch(StringUtils::isNotBlank))
                         .toSingle()
-                        .doOnError(err -> logger.debug("Event route {} not found in routing table: {}", newKey,
-                                EVENT_ROUTING_HASH + owner)),
+                        .onErrorResumeNext(err -> {
+                            logger.debug("Event route {} not found in routing table: {}", newKey,
+                                    EVENT_ROUTING_HASH + owner);
+                            return Single.just(new HashMap<>());
+                        }),
                 redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
                 PrefixLookupManagerVertex::addWorkflowEvents);
     }

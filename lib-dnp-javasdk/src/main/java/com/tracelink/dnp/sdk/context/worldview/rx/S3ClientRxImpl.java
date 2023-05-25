@@ -1368,7 +1368,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                                 return validateJsonObject(jsonObject).get();
                             }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> transformMetadata(metadata, processNetworkIdExistsInSchema, jsonObject, objectFromStore, update, keyRelative))
+                            .map(metadata -> transformMetadata(metadata,
+                                    processNetworkIdExistsInSchema, jsonObject, objectFromStore,
+                                    update, keyRelative))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
                                 byte[] bytes = jsonObject.toBytes().get();

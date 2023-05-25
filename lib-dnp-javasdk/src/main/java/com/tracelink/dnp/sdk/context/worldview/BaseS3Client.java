@@ -42,6 +42,7 @@ import com.tracelink.dnp.sdk.models.s3.TransferS3;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -113,6 +114,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -1589,7 +1591,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         });
 
         // add data
-        JsonObject data = JsonObject.fromJson(dataJsonStr).get();
+        JsonObject data = JsonObject.fromJson(dataJsonStr).get().getJsonObject(DATA_NODE);
         jsonObject.put(JsonAttributes.DATA, data);
         return jsonObject;
     }
@@ -1741,7 +1743,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 : ProcessChainUtils.createEmptyNode();
 
         JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore).get(DATA_NODE)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
                 : ProcessChainUtils.createEmptyNode();
 
         JsonNode payloadFromRequestJson;
@@ -2040,5 +2042,80 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
                 s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Single.error(ex);
+    }
+
+    /**
+     * This function transforms metadata for aws s3
+     *
+     * @param metadata                       metadata that needs to be transforned
+     * @param processNetworkIdExistsInSchema bool value if processNetworkI in schema
+     * @param jsonObject                     orgininal jsonObject from
+     * @param objectFromStore                jsonObject from aws3
+     * @param update                         bool value whether it was an update
+     * @param keyRelative                    relative key of aws s3 bucket
+     * @return transformed metadata
+     * @throws Exception if access to aws s3 object is denied
+     */
+    protected Map<String, String> transformMetadata(Map<String, String> metadata,
+                                                    AtomicBoolean processNetworkIdExistsInSchema,
+                                                    JsonObject jsonObject,
+                                                    JsonObject objectFromStore, boolean update,
+                                                    String keyRelative)
+            throws Exception {
+
+        // put ownerId
+        putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(OWNER_ID, ownerId));
+        // put contextualOwnerId
+        if (StringUtils.isNotEmpty(contextualOwner)) {
+            putIntoMetadataAndJsonObject(metadata, jsonObject,
+                    Pair.of(CONTEXTUAL_OWNER_ID, contextualOwner));
+        }
+        // put processNetworkId in metadata and also overwrite it in jsonObject
+        if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
+            metadata.put(PROCESS_NETWORK_ID, processNetworkId);
+            JsonObject dataNodeWithProcessNetworkId = jsonObject
+                    .getJsonObject(JsonAttributes.DATA);
+            dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
+            jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
+        }
+
+        // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
+        if (update) {
+            putIntoMetadataAndJsonObject(metadata, jsonObject,
+                    Pair.of(CREATED_BY_USER_ID, objectFromStore
+                            .getString(CREATED_BY_USER_ID, "")),
+                    Pair.of(LAST_UPDATED_BY_USER_ID, objectFromStore
+                            .getString(CREATED_BY_USER_ID, "")));
+            if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
+                putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(CREATION_DATE_TIME,
+                        objectFromStore.getLong(CREATION_DATE_TIME).toString()));
+            }
+            putIntoMetadataAndJsonObject(metadata, jsonObject,
+                    Pair.of(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow())));
+        } else {
+            putIntoMetadataAndJsonObject(metadata, jsonObject,
+                    Pair.of(CREATED_BY_USER_ID, getUserId()),
+                    Pair.of(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow())));
+        }
+
+        if (!hasAccess(keyRelative, metadata, update)) {
+            throw accessDeniedException();
+        }
+        return convertMetadataKeysToSnakeCase(metadata);
+    }
+
+    /**
+     * Put into same key and value into jsonObject and Metadata.
+     *
+     * @param metaData   metadata of jsonObject
+     * @param jsonObject jsonObject to be inserted in aws s3
+     * @param pairs      Pairs of key and value
+     */
+    private void putIntoMetadataAndJsonObject(Map<String, String> metaData, JsonObject jsonObject,
+                                              Pair<String, String>... pairs) {
+        for (Pair<String, String> pair : pairs) {
+            metaData.put(pair.getLeft(), pair.getRight());
+            jsonObject.put(pair.getLeft(), pair.getRight());
+        }
     }
 }

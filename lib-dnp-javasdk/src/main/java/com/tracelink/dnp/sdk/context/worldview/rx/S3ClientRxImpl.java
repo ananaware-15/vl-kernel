@@ -1368,42 +1368,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                                 return validateJsonObject(jsonObject).get();
                             }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> {
-                                // put ownerId
-                                metadata.put(OWNER_ID, ownerId);
-                                // put contextualOwnerId
-                                if (StringUtils.isNotEmpty(contextualOwner)) {
-                                    metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
-                                }
-                                // put processNetworkId in metadata and also overwrite it in jsonObject
-                                if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-                                    metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-                                    JsonObject dataNodeWithProcessNetworkId = jsonObject
-                                            .getJsonObject(JsonAttributes.DATA);
-                                    dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-                                    jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-                                }
-
-                                // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-                                if (update) {
-                                    metadata.put(CREATED_BY_USER_ID, objectFromStore
-                                            .getString(CREATED_BY_USER_ID, ""));
-                                    metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
-                                    if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                                        metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME)
-                                                .toString());
-                                    }
-                                    metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                                } else {
-                                    metadata.put(CREATED_BY_USER_ID, getUserId());
-                                    metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                                }
-
-                                if (!hasAccess(keyRelative, metadata, update)) {
-                                    throw accessDeniedException();
-                                }
-                                return convertMetadataKeysToSnakeCase(metadata);
-                            })
+                            .map(metadata -> transformMetadata(metadata, processNetworkIdExistsInSchema, jsonObject, objectFromStore, update, keyRelative))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
                                 byte[] bytes = jsonObject.toBytes().get();

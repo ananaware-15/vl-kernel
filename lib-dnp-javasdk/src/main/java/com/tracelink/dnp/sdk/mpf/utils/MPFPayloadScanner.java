@@ -209,6 +209,7 @@ public class MPFPayloadScanner implements TLCache {
     private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
         return lockClientProvider.getClient().acquireLocalLockSingle(LOCK_PREFIX + payloadSchemaName, 10000,
                         TimeUnit.MILLISECONDS)
+                .observeOn(Schedulers.io())
                 .flatMap(lock -> {
                     List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
                     if (Objects.nonNull(retrievedFields)) {

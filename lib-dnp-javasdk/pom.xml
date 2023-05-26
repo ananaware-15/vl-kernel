@@ -144,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.88.0-integration-CMCP-33157-mpf-payload-cache-SNAPSHOT</version>
+            <version>1.88.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

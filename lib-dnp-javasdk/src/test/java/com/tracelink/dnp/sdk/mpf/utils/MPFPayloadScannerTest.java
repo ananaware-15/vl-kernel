@@ -19,8 +19,6 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.lock.DistributedLockClientImpl;
-import com.tracelink.dnp.sdk.lock.DistributedLockClientProviderImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -33,11 +31,11 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -107,10 +105,6 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         eventClientNonRxHolder = new EventClientHolder(context);
 
         VertxUtils.getInstance().init(Vertx.vertx());
-        DistributedLockClientProviderImpl provider = mock(DistributedLockClientProviderImpl.class);
-        DistributedLockClientImpl lockClient = new DistributedLockClientImpl();
-        when(provider.getClient()).thenReturn(lockClient);
-        Whitebox.setInternalState(MPFPayloadScanner.getInstance(), "lockClientProvider", provider);
     }
 
     @Test
@@ -170,6 +164,20 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         })).collect(Collectors.toList());
 
         runs.parallelStream().forEach(Runnable::run);
+
+        // Ensure lock is released by both the thread making the call to SMDM and all subsequent threads that acquired
+        // lock and read from cache
+        AtomicBoolean lockAcquired = new AtomicBoolean(false);
+        Vertx.vertx().sharedData().rxGetLocalLockWithTimeout("mpf-url-cache-" + "multi-threaded-schema", 1000)
+                .doOnSuccess(lock -> {
+                    lock.release();
+                    lockAcquired.set(true);
+                }).doOnError(err -> System.out.println("Err"))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(lock -> lockAcquired.get());
+
         verify(eventClientRx, times(1)).send(anyString(), anyString(),
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }

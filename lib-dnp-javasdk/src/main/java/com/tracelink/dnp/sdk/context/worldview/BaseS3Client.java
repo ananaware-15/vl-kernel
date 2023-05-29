@@ -1590,14 +1590,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
         });
         JsonObject data = null;
-        contextLogger.info("usharma: dataJsonStr: "+dataJsonStr);
+        contextLogger.info("usharma: dataJsonStr: " + dataJsonStr);
         // add data
         if (JsonObject.fromJson(dataJsonStr).get().containsKey(DATA_NODE)) {
             data = JsonObject.fromJson(dataJsonStr).get().getJsonObject(DATA_NODE);
         } else {
             data = JsonObject.fromJson(dataJsonStr).get();
         }
-        contextLogger.info("usharma: data: "+data.toString());
+        contextLogger.info("usharma: data: " + data.toString());
         jsonObject.put(JsonAttributes.DATA, data);
         return jsonObject;
     }

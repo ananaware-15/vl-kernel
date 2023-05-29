@@ -1594,7 +1594,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (JsonObject.fromJson(dataJsonStr).get().containsKey(DATA_NODE)) {
             data = JsonObject.fromJson(dataJsonStr).get().getJsonObject(DATA_NODE);
         } else {
-            data = JsonObject.fromJson(dataJsonStr).get()
+            data = JsonObject.fromJson(dataJsonStr).get();
         }
         jsonObject.put(JsonAttributes.DATA, data);
         return jsonObject;

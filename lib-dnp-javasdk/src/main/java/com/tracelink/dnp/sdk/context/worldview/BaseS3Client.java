@@ -1849,7 +1849,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
                     boolean isDatameshFact = nesAttribute.get("isDataMeshFact").booleanValue();
-                    String path = parent + "." + nesAttribute.get("name").asText();
+                    String path = parent + "/" + nesAttribute.get("name").asText();
                     contextLogger.debug("Adding key to attribute map:" + path);
                     map.put(path, isDatameshFact);
                 }

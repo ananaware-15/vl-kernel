@@ -1849,13 +1849,42 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 String parent = attribute.get("objectType").asText();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
-                    boolean isDatameshFact = nesAttribute.get("isDataMeshFact").booleanValue();
-                    String path = parent + "/" + nesAttribute.get("name").asText();
-                    contextLogger.debug("Adding key to attribute map:" + path);
-                    map.put(path, isDatameshFact);
+//                    boolean isDatameshFact = nesAttribute.get("isDataMeshFact").booleanValue();
+//                    String path = parent + "/" + nesAttribute.get("name").asText();
+//                    contextLogger.debug("Adding key to attribute map:" + path);
+//                    map.put(path, isDatameshFact);
+                    map = generateAttributeMapForNestedFields(nesAttribute, parent, map);
                 }
             }
         }
+        return map;
+    }
+
+    /**
+     * Generates Attribute map of the model for nested fields
+     * @param attribute attribute
+     * @param parent parent
+     * @param map map
+     * @return map
+     */
+    public Map<String, Boolean> generateAttributeMapForNestedFields(JsonNode attribute,
+                                                                    String parent,
+                                                                    Map<String, Boolean> map) {
+        if (attribute.has("typedef")) {
+            ArrayNode nesAttributes = (ArrayNode) attribute.get("typdef").get("attributes");
+            for (JsonNode nesAttribute : nesAttributes) {
+                boolean isDatameshFact = nesAttribute.get("isDataMeshFact").booleanValue();
+                String path = parent + "/" + nesAttribute.get("name").asText();
+                contextLogger.debug("Adding key to attribute map:" + path);
+                map.put(path, isDatameshFact);
+            }
+        } else {
+            boolean isDatameshFact = attribute.get("isDataMeshFact").booleanValue();
+            String path = parent + "/" + attribute.get("name").asText();
+            contextLogger.debug("Adding key to attribute map:" + path);
+            map.put(path, isDatameshFact);
+        }
+
         return map;
     }
 

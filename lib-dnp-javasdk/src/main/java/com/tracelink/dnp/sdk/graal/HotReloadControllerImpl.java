@@ -196,7 +196,9 @@ public class HotReloadControllerImpl implements HotReloadController {
     private Try<Path> writeString(Path path, String contents) {
         return verifyCode(path, contents)
                 .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING));
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))
+                .onSuccess(p -> messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE,
+                        new FileContentsChangeMessage(p.toString())));
     }
 
     private Try<String> verifyCode(Path path, String contents) {

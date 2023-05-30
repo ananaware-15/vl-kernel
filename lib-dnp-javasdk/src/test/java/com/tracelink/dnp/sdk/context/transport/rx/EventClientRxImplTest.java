@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.rx;
 
-import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -12,12 +11,12 @@ import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -81,7 +80,7 @@ public class EventClientRxImplTest {
     private EventBus eventBus;
 
     @Mock
-    private PrefixLookupManagerVertex prefixLookupManager;
+    private PrefixLookupManager prefixLookupManager;
 
     @Mock
     private ContextLogger logger;
@@ -103,7 +102,7 @@ public class EventClientRxImplTest {
 
         logger = mock(ContextLogger.class);
 
-        prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
                 .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
         when(prefixLookupManager.resolvePrefix(any(), any()))
@@ -318,7 +317,7 @@ public class EventClientRxImplTest {
         String eventName = "foo:foo-bar:v1";
         HeadersInternalRequestHeaderV2 header = createRequestHeader(eventName);
         mockEventBusForResponseSuccess(eventName);
-        var prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        var prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
                 .withConfig(defaultConfig)
                 .withHeader(header)
@@ -445,9 +444,6 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendConditionSuccessWithPrefixNotFound() {
-        PowerMockito.when(prefixLookupManager.getEventPrefix(anyString(), anyString(), anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new KeyNotFoundException()));
-
         CommonConditionV1 condition = mockCommonConditionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(CONDITION_HANDLER_EVENT);
         DnpContextBuilder builder = fill(headerRequest, DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX));
@@ -576,9 +572,6 @@ public class EventClientRxImplTest {
 
     @Test
     public void testSendTransitionSuccessWithPrefixNotFound() {
-        PowerMockito.when(prefixLookupManager.getEventPrefix(anyString(), anyString(), anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.error(new KeyNotFoundException()));
-
         CommonTransitionV1 transition = mockCommonTransitionEvent();
         HeadersInternalRequestHeaderV2 headerRequest = createRequestHeader(TRANSITION_HANDLER_EVENT);
 

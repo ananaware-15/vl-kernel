@@ -11,6 +11,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -67,6 +68,7 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
@@ -75,6 +77,7 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
+    public static final String PARTITION_BY_PUBLISHED_DATE = "date=";
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
@@ -251,6 +254,36 @@ public class MPFS3Client {
      */
     protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
                                           String dataspace, S3TypeEnum s3TypeEnum) {
+        String key;
+        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+            String delimiter = "/";
+            key = String.join(delimiter,
+                    s3TypeEnum.toString().toLowerCase(),
+                    dataspace,
+                    GlobalConstants.MPF_SYSTEM_NAME,
+                    PARTITION_BY_PUBLISHED_DATE + publishedDate,
+                    PARTITION_BY_OWNER_ID + ownerId,
+                    keyRelative,
+                    keyRelative
+            );
+        } else {
+            key = generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum);
+        }
+        return key;
+    }
+
+    /**
+     * Generates a s3 key for a v2 message in the old style (no messageProcessingId prefix)
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @param s3TypeEnum    s3 bucket type where message is saved.
+     * @return String key
+     */
+    protected static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                                String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
@@ -493,33 +526,7 @@ public class MPFS3Client {
     }
 
     /**
-     * Reads a v2 message file from S3
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        String processingStartedDate,
-                                                                        String dataspace) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
-        }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
-        return readV2MessageFromS3(fullKey);
-    }
-
-    /**
-     * Reads a v2 message file from S3
+     * Reads a v2 message file from the legacy S3 format
      *
      * @param keyRelative           the key
      * @param ownerId               the ownerId of the message
@@ -528,9 +535,9 @@ public class MPFS3Client {
      * @param versionId             the version id of the message object in s3 to read
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String keyRelative, String ownerId,
-                                                                        String processingStartedDate, String dataspace,
-                                                                        String versionId) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromLegacyS3(String keyRelative, String ownerId,
+                                                                              String processingStartedDate,
+                                                                              String dataspace, String versionId) {
         // handle empty relativeKey, ownerId, or processingStartedDate
         if (isEmpty(keyRelative)) {
             return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
@@ -541,29 +548,8 @@ public class MPFS3Client {
         if (isEmpty(processingStartedDate)) {
             return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
         }
-        String fullKey = generateKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
+        String fullKey = generateLegacyKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
         return readV2MessageFromS3(fullKey, versionId);
-    }
-
-    /**
-     * Reads a v2 message file from S3
-     *
-     * @param fullS3Key full s3 key of object to read from s3
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key) {
-        // handle empty fullS3Key
-        if (isEmpty(fullS3Key)) {
-            return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-        }
-        GetObjectRequest.Builder builder = GetObjectRequest.builder()
-                .bucket(staticBucketName)
-                .key(fullS3Key);
-
-        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
-                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
-
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     /**

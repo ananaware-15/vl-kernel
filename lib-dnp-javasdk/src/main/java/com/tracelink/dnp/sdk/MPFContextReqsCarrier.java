@@ -1,12 +1,12 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
@@ -20,7 +20,7 @@ import java.util.function.Function;
  */
 public class MPFContextReqsCarrier {
     private final VaultKeyLoader vaultKeyLoader;
-    private final PrefixLookupManagerVertex prefixLookupManager;
+    private final PrefixLookupManager prefixLookupManager;
     private final PolicyVerifier policyVerifier;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
@@ -33,7 +33,7 @@ public class MPFContextReqsCarrier {
      * @param poolSupplier        Graal context pool supplier
      */
     public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader,
-                                 PrefixLookupManagerVertex prefixLookupManager,
+                                 PrefixLookupManager prefixLookupManager,
                                  PolicyVerifier policyVerifier,
                                  Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.vaultKeyLoader = vaultKeyLoader;
@@ -88,7 +88,7 @@ public class MPFContextReqsCarrier {
      *
      * @return the prefix lookup Manager instance
      */
-    public PrefixLookupManagerVertex getPrefixLookupManager() {
+    public PrefixLookupManager getPrefixLookupManager() {
         return prefixLookupManager;
     }
 

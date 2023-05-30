@@ -356,6 +356,19 @@ public class TLDBTestUtils {
                 + "}";
     }
 
+    public static String jsonWithSubTypeAndState(String baseState, String subState) {
+        return "{\n"
+                + "\t\"id\": \"123\",\n"
+                + "\t\"dataVersion\": 1,\n"
+                + "\t\"contextualOwnerId\": \"mockContextualOwnerId\",\n"
+                + "\t\"objectType\": \"owner:type:v1\",\n"
+                + "\t\"subType\": \"subType\",\n"
+                + "\t\"schemaId\": \"owner:type:v1\",\n"
+                + "\t\"currentBaseState\": \"" + baseState + "\",\n"
+                + "\t\"currentSubState\": \"" + subState + "\"\n"
+                + "}";
+    }
+
     public static String deleteKey1() {
         return "mockObjectType#111";
     }

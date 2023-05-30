@@ -20,9 +20,7 @@ import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.messages.MPFStack;
 import com.tracelink.dnp.api.context.messages.MPFStackEntry;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
@@ -39,7 +37,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -752,6 +749,7 @@ public class MessageUtils {
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageFlow         - messageFlow information
+     * @param useLegacyKey        - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
@@ -759,12 +757,12 @@ public class MessageUtils {
                                         MessageType redisMessageType, String messageProcessingId,
                                         String destinationTLRegion, String originatingTLRegion,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow) {
+                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return MessageUtils.createNewMessage(stack, header)
+        Message message = MessageUtils.createNewMessage(stack, header)
                 .withS3MessageFile(messageProcessingId)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
@@ -780,8 +778,10 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .populateS3MessageKeyForSelf();
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+        return useLegacyKey
+                ? message.populateLegacyS3MessageKeyForSelf()
+                : message.populateS3MessageKeyForSelf();
     }
 
     /**
@@ -1079,18 +1079,6 @@ public class MessageUtils {
     }
 
     /**
-     * Get Rx Event Client from the context.
-     *
-     * @param context TLContext
-     * @return Event Client Rx
-     */
-    public static EventClientRx getEventClient(TLContext context) {
-        return context instanceof DnpContextRx
-                ? ((DnpContextRx) context).transport().events()
-                : ((DnpContextJs) context).contextRx().transport().events();
-    }
-
-    /**
      * Get the payload to update for presigned urls for an outgoing message.
      * This may be a nested/encoded field, such as for timers.
      *
@@ -1128,7 +1116,7 @@ public class MessageUtils {
                                                                          MPFS3Client mpfS3Client) {
         return getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(context), payloadToUpdateAndSchemaName.getRight())
+                        .getPreSignedUrlFields(new EventClientHolder(context), payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> {
                             context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
                                     + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());

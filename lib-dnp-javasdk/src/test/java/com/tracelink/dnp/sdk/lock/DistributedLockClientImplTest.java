@@ -59,6 +59,10 @@ public class DistributedLockClientImplTest {
         sharedData = mock(SharedData.class);
         vertx = mock(Vertx.class);
         PowerMockito.when(vertx.sharedData()).thenReturn(sharedData);
+        Lock tlLock = mock(Lock.class);
+        Mockito.doNothing().when(tlLock).release();
+        Mockito.when(sharedData.rxGetLocalLockWithTimeout(Mockito.any(String.class), Mockito.any(Long.class)))
+                .thenReturn(Single.just(tlLock));
         VertxUtils.getInstance().init(vertx);
     }
 
@@ -141,6 +145,74 @@ public class DistributedLockClientImplTest {
                 })
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testAcquireLocalLockSingleSuccess() {
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+
+        lock.acquireLocalLockSingle("SingleLocalTestSuccess", 1, TimeUnit.SECONDS)
+                .doOnSuccess(disLock -> {
+                    assertThat(disLock, is(instanceOf(TLLock.class)));
+                    disLock.release();
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testAcquireLocalLockSingleForEmptyName() {
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+
+        lock.acquireLocalLockSingle("", 10, TimeUnit.MILLISECONDS)
+                .doOnError(disLock -> {
+                    assertTrue(disLock instanceof IllegalArgumentException);
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.LOCK_NAME_VALIDATION_MSG));
+                })
+                .test()
+                .assertError(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testAcquireLocalLockSingleForNullName() {
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+
+        lock.acquireLocalLockSingle(null, 10, TimeUnit.MILLISECONDS)
+                .doOnError(disLock -> {
+                    assertTrue(disLock instanceof IllegalArgumentException);
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.LOCK_NAME_VALIDATION_MSG));
+                })
+                .test()
+                .assertError(IllegalArgumentException.class);
+    }
+
+    @Test
+    public void testAcquireLocalLockSingleNegativeWaitTime() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+
+        lock.acquireLocalLockSingle("SingleLocalTestFailure", -1, TimeUnit.SECONDS)
+                .doOnError(disLock -> {
+                    assertTrue(disLock instanceof IllegalArgumentException);
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.WAIT_TIME_VALIDATION_MSG));
+                })
+                .test()
+                .assertError(IllegalArgumentException.class);
+
+    }
+
+    @Test
+    public void testAcquireLocalLockSingleExceedingTimeout() {
+
+        DistributedLockClient lock = new DistributedLockClientProviderImpl().getClient();
+
+        lock.acquireLocalLockSingle("SingleLocalTestFailure", 10, TimeUnit.MINUTES)
+                .doOnError(disLock -> {
+                    assertTrue(disLock instanceof IllegalArgumentException);
+                    assertTrue(disLock.getMessage().contains(DistributedLockClientImpl.WAIT_TIME_VALIDATION_MSG));
+                })
+                .test()
+                .assertError(IllegalArgumentException.class);
     }
 
     @Test

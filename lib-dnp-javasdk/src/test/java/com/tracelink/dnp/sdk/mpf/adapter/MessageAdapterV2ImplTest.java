@@ -89,13 +89,12 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -259,11 +258,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class)))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
-                anyString(), anyBoolean(), any(S3ClientRx.class)))
-                .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
-                anyString(), isNull(), any(S3ClientRx.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), nullable(Boolean.class), any(S3ClientRx.class)))
                 .thenReturn(Single.just(getS3IdForMessage()));
         when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
                 any(ContextLogger.class))).thenReturn(Single.just(Json.encode(outgoingMessage)));
@@ -287,8 +282,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage))
                 .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
-                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
@@ -302,11 +296,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage))
                 .assertValue(val -> ((Message) val.getRight()).getS3VersionId().equals(VERSION_ID));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
-                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
-                anyString(), eq(false), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), eq(false), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class),
                 any(ContextLogger.class));
@@ -319,11 +311,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class),
-                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), anyString(), anyLong(),
-                anyString(), isNull(), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), isNull(), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
@@ -336,8 +326,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
     }
 
@@ -473,8 +462,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));
     }
@@ -489,8 +477,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), anyString(), anyString(),
-                anyLong(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
     }
 
     @Test

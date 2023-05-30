@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -29,6 +28,7 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
@@ -199,7 +199,7 @@ public class JsVertxTestBase extends JsTestBase {
 
         mockStatic(MPFPayloadScanner.class);
         MPFPayloadScanner mpfPayloadScanner = mock(MPFPayloadScanner.class);
-        when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientRx.class), anyString()))
+        when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))
                 .thenReturn(Single.just(Collections.emptyList()));
         when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
     }

@@ -1846,7 +1846,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             ArrayNode nestedAttributes = (ArrayNode) dataNode.get("objectTypeContainsObjectType");
             for (JsonNode attribute : nestedAttributes) {
-                String parent = attribute.get("objectType").asText();
+                String parent = attribute.get("name").asText();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
 //                    boolean isDatameshFact = nesAttribute.get("isDataMeshFact").booleanValue();
@@ -1874,7 +1874,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             JsonNode typedefNode =  attribute.get("typedef");
             ArrayNode nesAttribute = (ArrayNode) typedefNode.get("attributes");
             for (JsonNode nesNesAttribute : nesAttribute) {
-                parent = parent + "/" + attribute.get("objectType").asText();
+                parent = parent + "/" + attribute.get("name").asText();
                 generateAttributeMapForNestedFields(nesNesAttribute, parent, map);
             }
         } else {

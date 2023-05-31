@@ -29,6 +29,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -1589,16 +1590,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }
             }
         });
-        JsonObject data = null;
-        contextLogger.info("usharma: dataJsonStr: " + dataJsonStr);
-        // add data
-        if (JsonObject.fromJson(dataJsonStr).get().containsKey(DATA_NODE)) {
-            data = JsonObject.fromJson(dataJsonStr).get().getJsonObject(DATA_NODE);
+        var dataJson = JsonObject.fromJson(dataJsonStr)
+                .orElseThrow(e -> new InternalException("Failed to convert S3 data to json", e));
+        if (dataJson.containsKey(DATA_NODE) && dataJson.containsKey(SCHEMA_ID)) {
+            jsonObject.put(JsonAttributes.DATA, dataJson.getJsonObject(DATA_NODE));
         } else {
-            data = JsonObject.fromJson(dataJsonStr).get();
+            jsonObject.put(JsonAttributes.DATA, dataJson);
         }
-        contextLogger.info("usharma: data: " + data.toString());
-        jsonObject.put(JsonAttributes.DATA, data);
         return jsonObject;
     }
 

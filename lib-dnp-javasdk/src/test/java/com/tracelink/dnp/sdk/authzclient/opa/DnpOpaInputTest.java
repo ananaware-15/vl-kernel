@@ -19,7 +19,6 @@ import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.Test;
 
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -519,7 +518,10 @@ public class DnpOpaInputTest {
         headers.withFromMethod("olymtest03:eventgateway:events:v1");
         headers.withContextualOwner("55555efa-80c0-11ea-90af-0242ac110018");
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers, Map.of(), logger);
-        PolicyVerifier.logPolicyVerifyDenied(input, "123", List.of(), List.of(), List.of(), partMaxLimit);
+        PolicyVerifier.logPolicyVerifyDenied(input,
+                "123",
+                Map.of("appx-do-something:v1", new JsonObject().put("result", new JsonObject())),
+                Map.of("test.rego", "package test\nallow=false"), partMaxLimit);
         var opaInputString = input.toJson().encodePrettily().get();
         var opaParts = PolicyVerifier.splitByNewLineAroundMaxLimit(opaInputString, partMaxLimit);
         assertEquals((int) Math.ceil((double) opaInputString.length() / partMaxLimit), opaParts.size());

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -22,6 +21,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -120,7 +120,7 @@ public class JsTestBase extends ContextTestHelper {
                 .thenReturn(Single.just(s3ClientRx));
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
@@ -162,7 +162,7 @@ public class JsTestBase extends ContextTestHelper {
 
         mockStatic(MPFPayloadScanner.class);
         MPFPayloadScanner mpfPayloadScanner = PowerMockito.mock(MPFPayloadScanner.class);
-        Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientRx.class), anyString()))
+        Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))
                 .thenReturn(Single.just(Collections.emptyList()));
         Mockito.when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
     }

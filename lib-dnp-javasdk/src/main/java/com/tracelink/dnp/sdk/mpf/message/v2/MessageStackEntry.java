@@ -6,7 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import org.apache.commons.lang.StringUtils;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.generateS3KeyForV2Message;
 
 /**
  * Message stack entry for S3/kafka.
@@ -21,6 +24,7 @@ public class MessageStackEntry {
     private String ownerId;
     private String applicationOwnerId;
     private String dataspace;
+    private String s3MessageKey;
     private String s3VersionId;
     private String originatingTLRegion;
     private String originatingApplication;
@@ -288,6 +292,46 @@ public class MessageStackEntry {
     }
 
     /**
+     * Gets s3 key that message was saved at.
+     *
+     * @return the s3 message key
+     */
+    public String getS3MessageKey() {
+        return s3MessageKey;
+    }
+
+    /**
+     * Gets s3 message key. If s3 message key is blank, one will be created based on the state of this MessageStackEntry
+     *
+     * @return the s3 message key
+     */
+    public String determineS3MessageKey() {
+        return StringUtils.isBlank(s3MessageKey)
+                ? generateS3KeyForV2Message(messageProcessingId, ownerId, messageProcessingStartedTime, dataspace)
+                : s3MessageKey;
+    }
+
+    /**
+     * Sets s3 key that message was saved at
+     *
+     * @param s3MessageKey the s3 message key
+     */
+    public void setS3MessageKey(String s3MessageKey) {
+        this.s3MessageKey = s3MessageKey;
+    }
+
+    /**
+     * With s3 key that message was saved at
+     *
+     * @param s3MessageKey the s3 message key
+     * @return the message stack entry
+     */
+    public MessageStackEntry withS3MessageKey(String s3MessageKey) {
+        this.s3MessageKey = s3MessageKey;
+        return this;
+    }
+
+    /**
      * Gets s3 version id that message was last saved with.
      *
      * @return the s3 version id
@@ -389,6 +433,7 @@ public class MessageStackEntry {
                 .withOwnerId(ownerId)
                 .withApplicationOwnerId(applicationOwnerId)
                 .withDataspace(dataspace)
+                .withS3MessageKey(s3MessageKey)
                 .withS3VersionId(s3VersionId)
                 .withOriginatingTLRegion(originatingTLRegion)
                 .withOriginatingApplication(originatingApplication);

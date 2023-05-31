@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
@@ -469,7 +468,7 @@ public class MPFErrorHandlingUtil {
             MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(multiRegionResponseMessage)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
-                        .getPreSignedUrlFields(getEventClient(outboundIntermediateMessage.getContext()),
+                        .getPreSignedUrlFields(new EventClientHolder(outboundIntermediateMessage.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMapCompletable(urlFields -> mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                 payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
@@ -641,18 +640,6 @@ public class MPFErrorHandlingUtil {
     }
 
     /**
-     * Get Rx Event Client from the context.
-     *
-     * @param context TLContext
-     * @return Event Client Rx
-     */
-    private static EventClientRx getEventClient(TLContext context) {
-        return context instanceof DnpContextRx
-                ? ((DnpContextRx) context).transport().events()
-                : ((DnpContextJs) context).contextRx().transport().events();
-    }
-
-    /**
      * Creates the error message to be published back to the calling message service.
      *
      * @param logger                 ContextLogger
@@ -791,7 +778,7 @@ public class MPFErrorHandlingUtil {
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
-                        messageInError.getContext().getHeaders(), translateClient)
+                        messageInError.getContext().getHeaders(), translateClient, false)
                 .map(message -> message.withMessageError(messageError)
                         .withStepName(messageInError.getStepName())
                         .withDestinationTLRegion(messageInError.getDestinationTLRegion())

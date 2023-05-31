@@ -8,14 +8,19 @@ package com.tracelink.dnp.sdk.config;
 
 import com.google.common.cache.Cache;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -33,9 +38,11 @@ import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_8551_MPF_S3_PREFIX;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -57,6 +64,8 @@ public class MPFConfigRetriever implements TLCache {
 
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
+    private TLContext tlContext;
+
 
     public MPFConfigRetriever() {
         getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
@@ -83,6 +92,46 @@ public class MPFConfigRetriever implements TLCache {
             this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
             initialized = true;
         }
+    }
+
+    /**
+     * Set the TLContext to use for feature flag lookup.
+     *
+     * @param context TLContext
+     */
+    public void setTlContext(TLContext context) {
+        this.tlContext = context;
+    }
+
+    /**
+     * Check the FeatureToggleClient to determine whether to use the new s3 prefix format or not.
+     *
+     * @return True if new format should be used, else false
+     */
+    public boolean useNewS3Prefix() {
+        if (Objects.isNull(tlContext)) {
+            throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
+                    + "flag check");
+        }
+        if (tlContext instanceof DnpContextRx) {
+            return useNewS3Prefix((DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return useNewS3Prefix(((DnpContextJs) tlContext).contextRx());
+        } else {
+            return useNewS3Prefix((DnpContext) tlContext);
+        }
+    }
+
+    private boolean useNewS3Prefix(DnpContextRx context) {
+        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+    }
+
+    private boolean useNewS3Prefix(DnpContext context) {
+        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+    }
+
+    private boolean getUseNewPrefixValueFromSystem() {
+        return Boolean.parseBoolean(System.getProperty(TL_8551_MPF_S3_PREFIX));
     }
 
     /**
@@ -136,7 +185,7 @@ public class MPFConfigRetriever implements TLCache {
      * @param messageTopicFQN message topic fqn
      * @return message topic config
      */
-    public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
+    public Single<ActionFetchMessageTopicMessageTopicTypeDef> getConfigForMessageTopic(String messageTopicFQN) {
         return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
@@ -148,7 +197,8 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
+                .flatMap(messageTopic -> Json.decodeValue(messageTopic,
+                                ActionFetchMessageTopicMessageTopicTypeDef.class)
                         .toSingle());
     }
 

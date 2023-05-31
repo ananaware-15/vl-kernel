@@ -427,7 +427,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      */
     private String createS3MessageKeyForSelf() {
         return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
+                context.getPublishingOwnerId(), messageProcessingStartedTime,
                 context.getHeaders().getDataspace());
     }
 
@@ -438,8 +438,40 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      */
     public String createS3TransferMessageKeyForSelf() {
         return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                context.getHeaders().getContext().getOwnerId(), messageProcessingStartedTime,
+                context.getPublishingOwnerId(), messageProcessingStartedTime,
                 context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
+    }
+
+    /**
+     * Creates and returns a legacy s3 message key where this message will be stored.
+     *
+     * @return The legacy s3 key where this message will be stored based on current message values.
+     */
+    public String createLegacyS3MessageKeyForSelf() {
+        return MPFS3Helper.generateLegacyS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
+                messageProcessingStartedTime, context.getHeaders().getDataspace());
+    }
+
+    /**
+     * Creates and returns the legacy s3 message key where this message will be stored in the transfer bucket.
+     *
+     * @return The s3 key where this message will be stored based on current message values.
+     */
+    public String createLegacyS3TransferMessageKeyForSelf() {
+        return MPFS3Helper.generateLegacyS3KeyForV2Message(messageProcessingId,
+                context.getPublishingOwnerId(), messageProcessingStartedTime,
+                context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
+    }
+
+    /**
+     * Populates the s3 message key in the legacy format where this message will be stored and returns this
+     * message object.
+     *
+     * @return This message, with s3MessageKey populated.
+     */
+    public Message populateLegacyS3MessageKeyForSelf() {
+        s3MessageKey = createLegacyS3MessageKeyForSelf();
+        return this;
     }
 
     /**

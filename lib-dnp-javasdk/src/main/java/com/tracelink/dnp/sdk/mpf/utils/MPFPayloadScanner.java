@@ -9,26 +9,27 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.google.common.cache.Cache;
 import com.google.common.cache.RemovalCause;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.transport.EventClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.ActionAttributeAuditInfoTypeDef;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.lock.DistributedLockClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -47,10 +48,10 @@ public class MPFPayloadScanner implements TLCache {
     public static final String CLASS_SEPARATOR = "|";
 
     private volatile Cache<String, List<String>> presignedUrlFieldCache;
+    private final DistributedLockClientProviderImpl lockClientProvider = new DistributedLockClientProviderImpl();
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
-
     private static MPFPayloadScanner instance;
     private final ContextLogger contextLogger;
     private final Counter cacheRemovalSizeCounter;
@@ -61,6 +62,7 @@ public class MPFPayloadScanner implements TLCache {
     private static final String APP_NAME = "metadata-manager";
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
     private static final String GET_MODEL_OBJECT_TREE_EVENT = APP_NAME + ":get-model-object-tree:v3";
+    private static final String LOCK_PREFIX = "mpf-url-cache-";
 
     /**
      * Get mpf paylaod scanner instance.
@@ -151,30 +153,12 @@ public class MPFPayloadScanner implements TLCache {
      * Will attempt to read from cache first and then makes a call to SMDM to retrieve and traverse the schema
      * on cache miss.
      *
-     * @param eventClient       EventClientRx
+     * @param eventClient       EventClientHolder
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    public Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName) {
-        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
-            List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
-            return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
-                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
-        });
-    }
-
-    /**
-     * Retrieve a list of pre-signed URL fields for a given schema using non Rx eventClient.
-     * Will attempt to read from cache first and then makes a call to SMDM to retrieve and traverse the schema
-     * on cache miss.
-     *
-     * @param eventClient       EventClient
-     * @param payloadSchemaName Schema Name of payload object
-     * @return Single list of payload fields
-     */
-    public Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName) {
-        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
+    public Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient, String payloadSchemaName) {
+        return Single.fromCallable(Timer::start).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
                     .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
@@ -187,28 +171,17 @@ public class MPFPayloadScanner implements TLCache {
      * Determine if cache entry is null. If it is null, send get model object tree event to retrieve payload fields,
      * else return the list.
      *
-     * @param eventClient       Rx Event Client
+     * @param eventClient       Event Client Holder
      * @param payloadSchemaName Payload Schema Name
      * @param fields            List of fields returned from cache
      * @return Single list of pre-signed URL field paths
      */
-    private Single<List<String>> getPreSignedUrlFields(EventClientRx eventClient, String payloadSchemaName,
+    private Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient, String payloadSchemaName,
                                                        List<String> fields) {
-        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
-    }
-
-    /**
-     * Determine if cache entry is null. If it is null, send get model object tree event to retrieve payload fields,
-     * else return the list.
-     *
-     * @param eventClient       Non-Rx Event Client
-     * @param payloadSchemaName Payload Schema Name
-     * @param fields            List of fields returned from cache
-     * @return Single list of pre-signed URL field paths
-     */
-    private Single<List<String>> getPreSignedUrlFields(EventClient eventClient, String payloadSchemaName,
-                                                       List<String> fields) {
-        return fields != null ? Single.just(fields) : getObjectAndPopulateCache(eventClient, payloadSchemaName);
+        return Single.fromCallable(() -> Objects.isNull(fields))
+                .flatMap(isNull -> isNull
+                        ? getObjectAndPopulateCache(eventClient, payloadSchemaName)
+                        : Single.just(fields));
     }
 
     /**
@@ -227,35 +200,31 @@ public class MPFPayloadScanner implements TLCache {
     }
 
     /**
-     * Get the object model tree from MDM/SMDM and then populate the cache.
+     * Get the object model tree from MDM/SMDM and then populate the cache. Use a lock to prevent multiple threads
+     * getting a cache miss for a payloadSchemaName and all sending a request to SMDM
      *
-     * @param eventClient       Rx Event Client
+     * @param eventClient       Event Client Holder
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    private Single<List<String>> getObjectAndPopulateCache(EventClientRx eventClient, String payloadSchemaName) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
-                        getRequestPayload(payloadSchemaName), getAppName())
-                            .flatMap(response -> Single.just(populateCache(payloadSchemaName,
-                                    response.getAttributes())))
-                            .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
-    }
-
-    /**
-     * Get the object model tree from MDM/SMDM and then populate the cache.
-     *
-     * @param eventClient       Non-Rx Event Client
-     * @param payloadSchemaName Schema Name of payload object
-     * @return Single list of payload fields
-     */
-    private Single<List<String>> getObjectAndPopulateCache(EventClient eventClient, String payloadSchemaName) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample -> sendGetModelObjectTreeEvent(eventClient,
-                        getRequestPayload(payloadSchemaName), getAppName())
-                        .flatMap(response -> Single.just(populateCache(payloadSchemaName,
-                                response.getAttributes())))
-                        .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer)));
+    private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
+        return lockClientProvider.getClient().acquireLocalLockSingle(LOCK_PREFIX + payloadSchemaName, 10000,
+                        TimeUnit.MILLISECONDS)
+                .observeOn(Schedulers.io())
+                .flatMap(lock -> {
+                    List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+                    if (Objects.nonNull(retrievedFields)) {
+                        lock.release();
+                        return Single.just(retrievedFields);
+                    }
+                    Timer.Sample sample = Timer.start();
+                    return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName))
+                            .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
+                            .doOnEvent((val, err) -> {
+                                lock.release();
+                                sample.stop(loadCacheItemTimer);
+                            });
+                });
     }
 
     /**
@@ -281,33 +250,28 @@ public class MPFPayloadScanner implements TLCache {
     }
 
     /**
-     * Send event to MDM/SMDM to get model object tree using an NON Rx EventClient.
-     *
-     * @param eventClient   EventClient
-     * @param request       Event request
-     * @param appName       App name
-     * @return Single of event response
-     */
-    private Single<MetadataManagerGetModelObjectTreeResponseV3>
-            sendGetModelObjectTreeEvent(EventClient eventClient, MetadataManagerGetModelObjectTreeV3 request,
-                                        String appName) {
-        return eventClient.send(GET_MODEL_OBJECT_TREE_EVENT, appName, request,
-                MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
-    }
-
-    /**
      * Send event to MDM/SMDM to get model object tree using an Rx EventClient.
      *
-     * @param eventClient   EventClientRx
+     * @param eventClient   EventClientHolder
      * @param request       Event request
-     * @param appName       App name
      * @return Single of event response
      */
     private Single<MetadataManagerGetModelObjectTreeResponseV3>
-            sendGetModelObjectTreeEvent(EventClientRx eventClient, MetadataManagerGetModelObjectTreeV3 request,
-                                String appName) {
-        return eventClient.send(GET_MODEL_OBJECT_TREE_EVENT, appName, request,
-                MetadataManagerGetModelObjectTreeResponseV3.class);
+            sendGetModelObjectTreeEvent(EventClientHolder eventClient, MetadataManagerGetModelObjectTreeV3 request) {
+        return Single.fromCallable(eventClient::clientExists)
+                .flatMap(clientExists -> {
+                    contextLogger.debug(() -> "Calling SMDM for schema " + request.getSchemaId());
+                    if (!clientExists) {
+                        return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
+                                + "instantiated event client"));
+                    } else if (eventClient.rxClientExists()) {
+                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+                                request, MetadataManagerGetModelObjectTreeResponseV3.class);
+                    } else {
+                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+                                request, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
+                    }
+                });
     }
 
     /**
@@ -335,9 +299,9 @@ public class MPFPayloadScanner implements TLCache {
     private void traversModeledObject(List<ActionAttributeAuditInfoTypeDef> attributes, String path,
                                       List<String> urlPaths) {
         attributes.forEach(attribute -> {
-            if (attribute.getTypedef() != null) {
+            if (Objects.nonNull(attribute.getTypedef())) {
                 traversModeledObject(attribute.getTypedef().getAttributes(), path + attribute.getName()
-                                + CLASS_SEPARATOR, urlPaths);
+                        + CLASS_SEPARATOR, urlPaths);
             } else if (PRESIGNEDURLNAMEPATTERN.matcher(attribute.getName().toLowerCase()).find()) {
                 urlPaths.add(path + attribute.getName());
             }

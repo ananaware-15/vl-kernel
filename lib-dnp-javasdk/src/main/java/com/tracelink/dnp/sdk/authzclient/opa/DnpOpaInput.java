@@ -32,13 +32,13 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MESSAGEFLOW_MAIN_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MESSAGEFLOW_TRANSITION_HANDLER_MESSAGE;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOURCE_EVENT_NAME;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_CONFIGURE_HOT_RELOAD;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOURCE_EVENT_NAME;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
 
 public class DnpOpaInput {
     private static final String ENVIRONMENT = EnvironmentUtils.getNamespace();
@@ -87,6 +87,12 @@ public class DnpOpaInput {
 
     public ContextLogger getLogger() {
         return logger;
+    }
+
+    DnpOpaInput withSolutionId(String solutionId) {
+        this.authorizationSection.getJsonObject("environment")
+                .put("solutionId", solutionId);
+        return this;
     }
 
     /**
@@ -138,7 +144,7 @@ public class DnpOpaInput {
      */
     public boolean isSystemDebugInvokedByEnvManager(String handlerName) {
         return SYSTEM_DEBUG_HANDLERS.contains(handlerName)
-                && isLastCallingApp(ENV_MANAGER_APP_NAME) ;
+                && isLastCallingApp(ENV_MANAGER_APP_NAME);
     }
 
     private boolean isCurrentAppLastCallingApp() {
@@ -221,9 +227,25 @@ public class DnpOpaInput {
      * @return json format input for OPA to use
      */
     public JsonObject toJson() {
+        return this.toJson(null);
+    }
+
+    /**
+     * Inserts the enforcementPoint field and then converts the TLOpaInput instance to a JsonObject.
+     * This method allows the re-usage of the DnpOpaInput for multiple enforcement points without making a deep coppy
+     * of the DnpOpaInput object and also being thread safe.
+     *
+     * @param enforcementPoint the enforcement point name that this opa input is used for.
+     * @return json format input for OPA to use
+     */
+    public JsonObject toJson(String enforcementPoint) {
         JsonObject inputPayload = new JsonObject();
         if (this.authorizationSection != null) {
             inputPayload.put(AUTHORIZATION_KEY, authorizationSection);
+        }
+
+        if (StringUtils.isNotBlank(enforcementPoint)) {
+            inputPayload.put("enforcementPoint", enforcementPoint);
         }
 
         if (this.dataSection != null) {
@@ -291,8 +313,8 @@ public class DnpOpaInput {
 
     private static JsonObject generateStackInfo(Map<String, Object> stackMap) {
         return Objects.isNull(stackMap)
-               ? new JsonObject()
-               : JsonObject.of(stackMap);
+                ? new JsonObject()
+                : JsonObject.of(stackMap);
     }
 
     private static JsonObject generateEnvironmentInfo(HeadersInternalRequestHeaderV2 headers,

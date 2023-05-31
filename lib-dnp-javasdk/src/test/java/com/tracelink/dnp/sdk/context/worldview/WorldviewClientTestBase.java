@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.exception.WvClientException;
+import io.micrometer.core.instrument.AbstractTimer;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.schedulers.Schedulers;
@@ -41,7 +42,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({Schedulers.class, AbstractTimer.class})
 @Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class WorldviewClientTestBase {
 

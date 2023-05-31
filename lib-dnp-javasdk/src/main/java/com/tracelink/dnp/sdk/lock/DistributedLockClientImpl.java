@@ -75,6 +75,29 @@ public class DistributedLockClientImpl implements DistributedLockClient {
     }
 
     /**
+     * Acquiring asynchronous local lock by specifying a timeout
+     *
+     * @param name         name of the lock.
+     * @param waitTime     attempts to acquire a lock for the given name within timeout.
+     * @param waitTimeUnit unit of wait time
+     * @return return lock if successfully acquired else exception
+     */
+    @Override
+    public Single<TLLock> acquireLocalLockSingle(String name, int waitTime, TimeUnit waitTimeUnit) {
+        if (StringUtils.isEmpty(name)) {
+            return Single.error(new IllegalArgumentException(LOCK_NAME_VALIDATION_MSG));
+        }
+        if (waitTimeUnit.compareTo(TimeUnit.MILLISECONDS) != 0) {
+            waitTime = (int) TimeUnit.MILLISECONDS.convert(waitTime, waitTimeUnit);
+        }
+        if (waitTime < MIN_WAIT_TIME || waitTime > MAX_WAIT_TIME) {
+            return Single.error(new IllegalArgumentException(WAIT_TIME_VALIDATION_MSG));
+        }
+        return acquireLocalLock(name, waitTime);
+
+    }
+
+    /**
      * Acquiring asynchronous lock by specifying a timeout
      *
      * @param name     name of the lock.
@@ -83,6 +106,18 @@ public class DistributedLockClientImpl implements DistributedLockClient {
      */
     public Single<TLLock> acquireLock(String name, int waitTime) {
         return sharedData.rxGetLockWithTimeout(name, waitTime)
+                .map(TLLockImpl::new);
+    }
+
+    /**
+     * Acquiring asynchronous local lock by specifying a timeout
+     *
+     * @param name     name of the lock.
+     * @param waitTime attempts to acquire a lock for the given name within timeout in Milliseconds.
+     * @return return lock if successfully acquired else exception
+     */
+    public Single<TLLock> acquireLocalLock(String name, int waitTime) {
+        return sharedData.rxGetLocalLockWithTimeout(name, waitTime)
                 .map(TLLockImpl::new);
     }
 

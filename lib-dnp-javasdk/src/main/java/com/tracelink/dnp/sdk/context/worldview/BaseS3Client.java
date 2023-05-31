@@ -1871,13 +1871,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                     String parent,
                                                                     Map<String, Boolean> map) {
         if (attribute.has("typedef")) {
-            JsonNode nesAttribute = attribute.get("typedef");
-            ArrayNode attributeArray = (ArrayNode) nesAttribute.get("attributes");
-            for (JsonNode nesAttr : attributeArray) {
-                boolean isDatameshFact = nesAttr.get("isDataMeshFact").booleanValue();
-                String path = parent + "/" + nesAttr.get("name").asText();
-                contextLogger.debug("Adding key to attribute map:" + path);
-                map.put(path, isDatameshFact);
+            ArrayNode nesAttribute = (ArrayNode) attribute.get("typedef");
+            for (JsonNode nesNesAttribute : nesAttribute) {
+                parent = parent + "/" + attribute.get("objectType").asText();
+                generateAttributeMapForNestedFields(nesNesAttribute, parent, map);
             }
         } else {
             boolean isDatameshFact = attribute.get("isDataMeshFact").booleanValue();

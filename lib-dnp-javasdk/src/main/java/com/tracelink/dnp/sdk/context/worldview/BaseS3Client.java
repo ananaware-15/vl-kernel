@@ -1871,7 +1871,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                     String parent,
                                                                     Map<String, Boolean> map) {
         if (attribute.has("typedef")) {
-            ArrayNode nesAttribute = (ArrayNode) attribute.get("typedef");
+            JsonNode typedefNode =  attribute.get("typedef");
+            ArrayNode nesAttribute = (ArrayNode) typedefNode.get("attributes");
             for (JsonNode nesNesAttribute : nesAttribute) {
                 parent = parent + "/" + attribute.get("objectType").asText();
                 generateAttributeMapForNestedFields(nesNesAttribute, parent, map);

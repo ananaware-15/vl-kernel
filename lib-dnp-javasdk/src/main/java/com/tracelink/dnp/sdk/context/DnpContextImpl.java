@@ -207,7 +207,8 @@ public class DnpContextImpl implements DnpContext {
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
-                        if (isWvEnabled() && doCreateTldb(headers) && !getExcludeTldbForApps().contains(headers.event().appName())) {
+                        if (isWvEnabled() && doCreateTldb(headers) &&
+                                !getExcludeTldbForApps().contains(headers.event().appName())) {
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)

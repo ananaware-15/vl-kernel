@@ -207,12 +207,9 @@ public class DnpContextImpl implements DnpContext {
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
-                        logger.info("JAY read context appName {} excluded apps {} found {}", headers.event().appName(),
-                                getExcludeTldbForApps(),
-                                getExcludeTldbForApps().contains(headers.event().appName()));
-                        if (isWvEnabled() && doCreateTldb(headers)
-                                && !getExcludeTldbForApps().contains(headers.event().appName())) {
-                            logger.info("JAY read context getTldb() for app {}", headers.event().appName());
+                        if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
+                            logger.info("JAY read context getTldb() for app {}",
+                                    headers.event().appName());
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
@@ -223,6 +220,14 @@ public class DnpContextImpl implements DnpContext {
                         }
                     })
                 .map(WorldviewClientImpl.WALClientBuilder::build);
+    }
+
+    private boolean excludeTldbForApp(Headers headers) {
+        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName()))
+        logger.info("appName {} found {} in excluded apps {}",
+                headers.event().appName(), exclude,
+                getExcludeTldbForApps());
+        return exclude;
     }
 
     private Single<MemcachedClientImpl> getMemcached(

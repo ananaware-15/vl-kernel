@@ -356,10 +356,10 @@ public class DnpContextRxImpl implements DnpContextRx {
                     logger.info("JAY write context appName {} excluded apps {} found {}", headers.event().appName(),
                             getExcludeTldbForApps(),
                             getExcludeTldbForApps().contains(headers.event().appName()));
-                    if (isWvEnabled() && doCreateTldb(headers)
-                            && !getExcludeTldbForApps().contains(headers.event().appName())) {
+                    if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
-                        logger.info("JAY write context getTldb() for app {}", headers.event().appName());
+                        logger.info("JAY write context getTldb() for app {}",
+                                headers.event().appName());
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);
@@ -370,6 +370,15 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
                 .doOnEvent((ign, ex) -> sample.stop(wvClientInitTimer));
     }
+
+    private boolean excludeTldbForApp(Headers headers) {
+        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName()))
+        logger.info("appName {} found {} in excluded apps {}",
+                headers.event().appName(), exclude,
+                getExcludeTldbForApps());
+        return exclude;
+    }
+
 
     private Single<MemcachedClientRxImpl> getMemcachedRx(
             Vertx vertx,

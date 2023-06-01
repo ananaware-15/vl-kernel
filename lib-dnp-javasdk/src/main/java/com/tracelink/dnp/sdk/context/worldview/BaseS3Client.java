@@ -1873,8 +1873,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (attribute.has("typedef")) {
             JsonNode typedefNode =  attribute.get("typedef");
             ArrayNode nesAttribute = (ArrayNode) typedefNode.get("attributes");
+            parent = parent + "/" + attribute.get("name").asText();
             for (JsonNode nesNesAttribute : nesAttribute) {
-                parent = parent + "/" + attribute.get("name").asText();
                 generateAttributeMapForNestedFields(nesNesAttribute, parent, map);
             }
         } else {

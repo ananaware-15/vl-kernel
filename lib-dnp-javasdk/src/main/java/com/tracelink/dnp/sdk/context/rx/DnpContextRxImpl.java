@@ -361,8 +361,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);
                     } else {
-                        logger.info("worldview client not created for app {}",
-                                headers.event().appName());
                         return Maybe.fromCallable(() -> builder);
                     }
                 })

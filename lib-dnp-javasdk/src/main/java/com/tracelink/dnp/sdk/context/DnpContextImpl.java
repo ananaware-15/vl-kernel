@@ -223,7 +223,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private boolean excludeTldbForApp(Headers headers) {
-        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName()))
+        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
         logger.info("appName {} found {} in excluded apps {}",
                 headers.event().appName(), exclude,
                 getExcludeTldbForApps());

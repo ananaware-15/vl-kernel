@@ -353,13 +353,8 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
-                    logger.info("JAY write context appName {} excluded apps {} found {}", headers.event().appName(),
-                            getExcludeTldbForApps(),
-                            getExcludeTldbForApps().contains(headers.event().appName()));
                     if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
-                        logger.info("JAY write context getTldb() for app {}",
-                                headers.event().appName());
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder);

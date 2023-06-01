@@ -208,8 +208,6 @@ public class DnpContextImpl implements DnpContext {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
                         if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
-                            logger.info("JAY read context getTldb() for app {}",
-                                    headers.event().appName());
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)

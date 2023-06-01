@@ -208,12 +208,16 @@ public class DnpContextImpl implements DnpContext {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
                         if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
+                            logger.info("worldview client created for app {}",
+                                    headers.event().appName());
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                     .doOnSuccess(builder::withTLDB)
                                     .map(tldb -> builder);
                         } else {
+                            logger.info("worldview client not created for app {}",
+                                    headers.event().appName());
                             return Maybe.fromCallable(() -> builder);
                         }
                     })

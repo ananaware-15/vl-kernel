@@ -41,11 +41,6 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
     }
 
     @Override
-    public String getMessageType() {
-        return messageType;
-    }
-
-    @Override
     public Map<String, String> getContextVariables() {
         return contextVariables;
     }

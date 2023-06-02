@@ -208,8 +208,6 @@ public class DnpContextImpl implements DnpContext {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
                         if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
-                            logger.info("DnpContext - worldview client created for app {}",
-                                    headers.event().appName());
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
@@ -224,9 +222,10 @@ public class DnpContextImpl implements DnpContext {
 
     private boolean excludeTldbForApp(Headers headers) {
         boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
-        logger.info("DnpContext - app {} found {} in excluded apps {}",
-                headers.event().appName(), exclude,
-                getExcludeTldbForApps());
+        if (exclude) {
+            logger.info("DnpContext - app {} found in list of apps to skip worldview client",
+                    headers.event().appName());
+        }
         return exclude;
     }
 

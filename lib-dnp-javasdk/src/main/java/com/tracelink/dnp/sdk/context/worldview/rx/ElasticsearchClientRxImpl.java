@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
-import com.google.common.base.Joiner;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.Guid;
@@ -755,16 +756,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                             docMap.put(CREATED_BY_USER_ID, getUserId());
                         }
-                        DocWriteRequest<?> req =  (opType == DocWriteRequest.OpType.UPDATE)
+                        DocWriteRequest<?> req = (opType == DocWriteRequest.OpType.UPDATE)
                                 ? toUpdateRequest(targetIndex, docMap)
                                 : toIndexRequest(targetIndex, docMap, opType);
 
-                        OpensearchPayload opensearchPayload = new OpensearchPayload()
-                                .withPayload(Joiner.on(",").withKeyValueSeparator("=").join(docMap))
-                                .withTargetIndex(targetIndex)
-                                .withOperationType(opType.name());
-
-                        return Pair.of(req, opensearchPayload);
+                        try {
+                            OpensearchPayload opensearchPayload = new OpensearchPayload()
+                                    .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
+                                    .withTargetIndex(targetIndex)
+                                    .withOperationType(opType.name());
+                            return Pair.of(req, opensearchPayload);
+                        } catch (JsonProcessingException e) {
+                            throw new RuntimeException("Error when converting docMap to Json", e);
+                        }
                     }).forEachOrdered(pair -> {
                         request.add(pair.getLeft());
                         opensearchPayloads.add(pair.getRight());

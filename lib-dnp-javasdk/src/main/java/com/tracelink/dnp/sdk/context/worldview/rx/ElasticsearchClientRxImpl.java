@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.google.common.base.Joiner;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -759,7 +760,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 : toIndexRequest(targetIndex, docMap, opType);
 
                         OpensearchPayload opensearchPayload = new OpensearchPayload()
-                                .withPayload(docMap.toString())
+                                .withPayload(Joiner.on(",").withKeyValueSeparator("=").join(docMap))
                                 .withTargetIndex(targetIndex)
                                 .withOperationType(opType.name());
 

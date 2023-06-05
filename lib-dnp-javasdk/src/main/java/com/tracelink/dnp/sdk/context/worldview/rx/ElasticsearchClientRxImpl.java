@@ -10,9 +10,9 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.Data;
-import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.OpensearchPayload;
-import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.TlqeEstestappOpensearchBulkRequestV2;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.Data;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchManagerOpensearchBulkRequestV1;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchPayload;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -777,8 +777,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).flatMap(pair -> {
                     if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
                         contextLogger.info("usharma TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is true");
-                        TlqeEstestappOpensearchBulkRequestV2 opensearchBulkRequest =
-                                new TlqeEstestappOpensearchBulkRequestV2();
+                        OpensearchManagerOpensearchBulkRequestV1 opensearchBulkRequest =
+                                new OpensearchManagerOpensearchBulkRequestV1();
                         opensearchBulkRequest.setId(Guid.type1());
 
                         var data = new Data();

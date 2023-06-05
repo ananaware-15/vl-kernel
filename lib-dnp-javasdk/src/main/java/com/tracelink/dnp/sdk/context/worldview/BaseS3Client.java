@@ -1,5 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.google.common.collect.Lists;
@@ -67,6 +70,11 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+
+
+import io.vertx.reactivex.ext.web.client.HttpResponse;
+import io.vertx.reactivex.ext.web.client.WebClient;
+import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
@@ -96,12 +104,12 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -546,6 +554,46 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(o -> (PutObjectResponse) o);
     }
 
+    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternalHelper(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                                      InputStream inputStream, long contentLength,
+                                                                      Map<String, String> metadata) {
+
+        try {
+            // Create a JsonParser using the JsonFactory
+            var factory = new JsonFactory();
+            JsonParser parser = factory.createParser(inputStream);
+            var isDataNodePresent = false;
+
+            // Loop through the JSON stream tokens
+            while (parser.nextToken() != JsonToken.END_OBJECT) {
+                String fieldName = parser.getCurrentName();
+                if (fieldName != null) {
+                    if(DATA_NODE.equals(fieldName)){
+                        isDataNodePresent = true;
+                        continue;
+                    }
+                    parser.nextToken();
+                    String fieldValue = parser.getText();
+                    metadata.put(fieldName, fieldValue);
+                }
+            }
+
+            if(!isDataNodePresent){
+                metadata.clear();
+            }
+            inputStream.reset();
+            parser.close();
+        } catch (IOException e) {
+            throw new InternalException("Unable to parse S3 input stream", e);
+        }
+
+        metadata.put(OWNER_ID, ownerId);
+
+        return putObjectAsInputStreamInternal(s3TypeEnum, keyRelative, inputStream, contentLength, metadata);
+
+    }
+
+
     /**
      * Internal method to genarate a presigned url to get an object
      *
@@ -732,14 +780,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Single<PutObjectResponse> copyPresignedUrlObjectInternal(
             String sourcePresignedUrl,
             S3TypeEnum destinationS3Type,
-            String destinationKeyRelative) {
+            String destinationKeyRelative,
+            Vertx vertx) {
 
-        return Single.fromCallable(() -> {
-            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
-                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-            return response.get();
-        }).flatMap(httpResponse -> {
+        return WebClient.create(vertx)
+                .get(sourcePresignedUrl)
+                .as(BodyCodec.json(InputStream.class))
+                .rxSend()
+                .flatMap(httpResponse->{
+
             int statusCode = httpResponse.statusCode();
             if (statusCode != 200) {
                 String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
@@ -750,16 +799,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
 
             // get the content length from the response header
-            Optional<String> contentLengthInStr = httpResponse.headers().firstValue("Content-Length");
+            Optional<String> contentLengthInStr = Optional.of(httpResponse.headers().get("Content-Length"));
             long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
 
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
-            metadata.put(OWNER_ID, ownerId);
 
-            return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+            return putObjectAsInputStreamInternalHelper(destinationS3Type, destinationKeyRelative,
                     httpResponse.body(), contentLength, convertMetadataKeysToSnakeCase(metadata)).toSingle();
-        });
+
+                });
     }
 
     /**

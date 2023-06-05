@@ -1030,7 +1030,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
-                destinationS3Type, destinationKeyRelative);
+                destinationS3Type, destinationKeyRelative, vertx);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }

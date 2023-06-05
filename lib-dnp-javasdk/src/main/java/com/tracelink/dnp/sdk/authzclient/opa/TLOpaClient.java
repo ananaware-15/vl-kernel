@@ -4,39 +4,26 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 
 import java.util.List;
+import java.util.Map;
 
 public interface TLOpaClient {
 
     /**
      * Get a document that requires input.
      *
-     * @param dataPath path of requested document
-     * @param input    input (must be in json format)
+     * @param input input (must be in json format)
      * @return calculated document
      */
-    Single<JsonObject> queryDataWithInput(String dataPath, String input);
+    Single<JsonObject> queryEvaluatorWithInput(String input);
 
     /**
-     * @param dataPath the data path.
-     * @return a json object contained at the specified data path.
+     * @return a Boolean denoting if the bundle is active and there is at least one policy.
      */
-    Single<JsonObject> getDataForPath(String dataPath);
+    Single<Boolean> isOpaReady();
 
     /**
      * @param policiesFullName the policy full name.
-     * @return a json object containing the specified policy.
+     * @return a map containing the policy name and the policy content if found.
      */
-    Single<List<String>> getPoliciesRawContent(List<String> policiesFullName);
-
-    /**
-     * @param policyFullName the policy full name.
-     * @return a json object containing the specified policy.
-     */
-    Single<String> getPolicyRawContent(String policyFullName);
-
-    /**
-     * @param policyFullName the policy full name.
-     * @return a json object containing the specified policy.
-     */
-    Single<JsonObject> getPolicy(String policyFullName);
+    Single<Map<String, String>> getPoliciesRawContent(List<String> policiesFullName);
 }

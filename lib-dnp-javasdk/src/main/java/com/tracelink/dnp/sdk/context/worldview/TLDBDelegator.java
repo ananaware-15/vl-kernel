@@ -1470,7 +1470,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
         writeContext.setSkipDerivedFieldWithRelationshipLookup(
                 contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
-        writeContext.setExtendedSchemaMap(contextPack.getExtendedSchemaMap());
+        writeContext.setSubTypeMap(contextPack.getSubTypeMap());
+        writeContext.setSolutionId(contextPack.getSolutionId());
         return writeContext;
     }
 
@@ -1588,7 +1589,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         private WriteContext writeContext;
         private String solutionId;
-        private Map<String, Pair<String, Integer>> extendedSchemaMap = new HashMap<>();
+        private Map<Pair<String, String>, Triple<String, Integer, Long>> subTypeMap = new HashMap<>();
 
         public WriteContext getWriteContext() {
             return writeContext;
@@ -1599,12 +1600,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
-        public Map<String, Pair<String, Integer>> getExtendedSchemaMap() {
-            return extendedSchemaMap;
+        public Map<Pair<String, String>, Triple<String, Integer, Long>> getSubTypeMap() {
+            return subTypeMap;
         }
 
-        public void setExtendedSchemaMap(Map<String, Pair<String, Integer>> extendedSchemaMap) {
-            this.extendedSchemaMap = extendedSchemaMap;
+        public void setSubTypeMap(Map<Pair<String, String>, Triple<String, Integer, Long>> subTypeMap) {
+            this.subTypeMap = subTypeMap;
         }
 
         public String getSolutionId() {
@@ -1982,6 +1983,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 wrapper.setCurrentSubState(subState);
             }
         });
+    }
+
+    public TLDatabaseRx getInternalDatabase() {
+        return internalDatabase;
     }
 }
 

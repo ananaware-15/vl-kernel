@@ -181,6 +181,11 @@
             },
             "phoneNumberValue": {
               "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
               "index": true,
               "store": true
             },

@@ -611,7 +611,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return String : Path (E.g. dnpUser.phones)
      */
     private static String getNestedFieldPath(String absoluteFieldPath) {
-        if(absoluteFieldPath.endsWith(".keyword")){
+        if (absoluteFieldPath.endsWith(".keyword")) {
             return getNestedFieldPath(absoluteFieldPath.substring(0, absoluteFieldPath.lastIndexOf(".")));
         }
         var nestedFieldPath = absoluteFieldPath.substring(0, absoluteFieldPath.lastIndexOf("."));

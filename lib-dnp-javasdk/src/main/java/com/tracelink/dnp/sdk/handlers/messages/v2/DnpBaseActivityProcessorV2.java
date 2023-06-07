@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
@@ -140,6 +141,9 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 mpfIntermediateMessage.getMessage().getMessageProcessingId(),
                                 mpfIntermediateMessage.getMessage().getMessageProcessingStartedTime(),
                                 mpfIntermediateMessage.getUpdatedHeader(),
+                                Optional.ofNullable(activityReturn.getMessageOptions())
+                                        .map(MessageOptions::getPartitionGroupConfiguration)
+                                        .orElse(null),
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack(),
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),

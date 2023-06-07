@@ -132,6 +132,14 @@ public class OffsetTracker {
             KafkaConsumerRecord<String, String> consumerRecord,
             Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap) {
         return Single.fromCallable(() -> {
+            var messageTracker = tracker.get(consumerRecord);
+
+            // This null pointer check is to handle the case when setHandlers is called from a fallback.
+            // If the consumerRecord has already been processed in the actual flow, it may not exist in the tracker.
+            if (messageTracker == null) {
+                return messageProcessorsPayloadMap;
+            }
+
             var messageProcessors = messageProcessorsPayloadMap.keySet();
             contextLogger.debug("MPF_BATCH: Set handlers for consumerRecord {}: {}",
                     String.format("%s:%s:%d", consumerRecord.topic(), consumerRecord.partition(),
@@ -139,8 +147,8 @@ public class OffsetTracker {
                     messageProcessors.stream()
                             .map(TLMessageProcessor::getName).collect(Collectors.joining(","))
             );
-            tracker.get(consumerRecord).setHandlers(messageProcessors);
-            tracker.get(consumerRecord).setPendingHandlerCounter(messageProcessors.size());
+            messageTracker.setHandlers(messageProcessors);
+            messageTracker.setPendingHandlerCounter(messageProcessors.size());
             return messageProcessorsPayloadMap;
         });
     }
@@ -166,24 +174,35 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
+
+        var currentMessageTracker = tracker.get(consumerRecord);
+        var previousMessageTracker = tracker.previousKey(consumerRecord);
+
+        // This null pointer check is to handle the case when postMessageProcessing is called from a fallback.
+        // If the consumerRecord has already been processed in the actual flow, it may not exist in the tracker.
+        if (currentMessageTracker == null) {
+            return Completable.complete();
+        }
+
         contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
                         + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
-                tracker.get(consumerRecord).getMessageProcessingIdTypePair().toString(), tracker.size(),
+                currentMessageTracker.getMessageProcessingIdTypePair().toString(), tracker.size(),
                 batchSizeCounter,
                 commitPointer == null ? null : String.format("%s:%s:%d", commitPointer.topic(),
                         commitPointer.partition(), commitPointer.offset()),
-                tracker.previousKey(consumerRecord) == null ? null : String.format("%s:%s:%d",
-                        tracker.previousKey(consumerRecord).topic(),
-                        tracker.previousKey(consumerRecord).partition(),
-                        tracker.previousKey(consumerRecord).offset()
+                previousMessageTracker == null ? null : String.format("%s:%s:%d",
+                        previousMessageTracker.topic(),
+                        previousMessageTracker.partition(),
+                        previousMessageTracker.offset()
                 ));
-        tracker.get(consumerRecord).setPendingHandlerCounter(0);
-        tracker.get(consumerRecord).setSkipped(isSkipped);
+        currentMessageTracker.setPendingHandlerCounter(0);
+        currentMessageTracker.setReadyToCommit(true);
+        currentMessageTracker.setSkipped(isSkipped);
 
         moveCommitPointerLock.lock();
         try {
-            if ((tracker.previousKey(consumerRecord) == null && commitPointer == null)
-                    || (tracker.previousKey(consumerRecord).equals(commitPointer))) {
+            if ((previousMessageTracker == null && commitPointer == null)
+                    || (previousMessageTracker.equals(commitPointer))) {
                 moveCommitPointer(consumerRecord);
             }
         } finally {
@@ -336,7 +355,7 @@ public class OffsetTracker {
                         return Completable.complete();
                     }
                 }))
-        ).doOnError(e -> contextLogger.error(e.getMessage(), e))
+                ).doOnError(e -> contextLogger.error("Error while executePreCommitHookAndCommitRecords", e))
                 .doFinally(() -> {
                     boolean lockReleased = releaseLock(lockGuid);
                     contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
@@ -353,7 +372,9 @@ public class OffsetTracker {
      * @param consumerRecord the consumer record
      */
     private void moveCommitPointer(KafkaConsumerRecord<String, String> consumerRecord) {
-        if (tracker.get(consumerRecord) != null && tracker.get(consumerRecord).getPendingHandlerCounter() == 0) {
+        MessageTracker messageTracker = tracker.get(consumerRecord);
+        if (messageTracker != null && messageTracker.getPendingHandlerCounter() == 0
+                && messageTracker.isReadyToCommit()) {
             commitPointer = consumerRecord;
             batchSizeCounter.incrementAndGet();
             contextLogger.debug("MPF_BATCH: Commit Pointer moved to {}, Batch size counter {}",

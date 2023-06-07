@@ -776,7 +776,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return Pair.of(request, opensearchPayloads);
                 }).flatMap(pair -> {
                     if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
-                        contextLogger.info("usharma TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is true");
+                        contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is true");
                         OpensearchManagerOpensearchBulkRequestV1 opensearchBulkRequest =
                                 new OpensearchManagerOpensearchBulkRequestV1();
                         opensearchBulkRequest.setId(Guid.type1());
@@ -794,7 +794,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)
                                 .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
                     } else {
-                        contextLogger.info("usharma TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is false");
+                        contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is false");
                         return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
                     }
                 });

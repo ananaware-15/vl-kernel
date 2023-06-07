@@ -188,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.60.0</version>
+            <version>1.57.0-integration-TL-5166-CUSTOM-VER-SNAPSHOT</version>
         </dependency>
 
         <dependency>

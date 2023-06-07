@@ -1696,7 +1696,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             } else {
                 model = ProcessChainUtils.convertToJsonNode(modelAsString);
             }
-            contextLogger.debug("Model in isDeltaCalulationNeeded: {}", model);
             return ProcessChainUtils.isDeltaCalculationNeeded(customization.getBusinessRuleValidatorManager(), model);
         }
         return false;
@@ -1727,7 +1726,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
         //create map with pathToAttribute:isDatameshfact value
         Map<String,Boolean> attributeMap = generateAttributeMap(model);
-        contextLogger.debug("BaseS3Client Attribute Map: {}", attributeMap);
         if (contextLogger.isDebugEnabled()) {
             contextLogger.debug("Attribute map for model {}", modelInString);
             attributeMap.forEach((key, val) -> contextLogger.debug("Key: {}, value: {}", key, val));
@@ -1812,10 +1810,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setIsLargeObject(isLargeObject)
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
-
-        contextLogger.debug("context: source: {}, dest: {} ", context.getPayloadFromStore(),
-                context.getObjectFromRequest());
-
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
@@ -1852,10 +1846,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 String parent = attribute.get("objectType").asText();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
-//                    boolean isDatameshFact = nesAttribute.get("isDataMeshFact").booleanValue();
-//                    String path = parent + "/" + nesAttribute.get("name").asText();
-//                    contextLogger.debug("Adding key to attribute map:" + path);
-//                    map.put(path, isDatameshFact);
                     map = generateAttributeMapForNestedFields(nesAttribute, parent, map);
                 }
             }

@@ -9,6 +9,8 @@ public class EnvironmentUtils {
 
     private static final boolean WV_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WV_ENABLE", false);
+    private static final List<String> EXCLUDE_TLDB_FOR_APPS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EXCLUDE_TLDB_FOR_APPS", new ArrayList<>());
     private static final int EVENT_RETRIES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
@@ -69,6 +71,15 @@ public class EnvironmentUtils {
      */
     public static boolean isWvEnabled() {
         return WV_ENABLE;
+    }
+
+    /**
+     * Gets the list of application names that should not create a TLDB client if WV_ENABLE is true
+     *
+     * @return List of application names
+     */
+    public static List<String> getExcludeTldbForApps() {
+        return EXCLUDE_TLDB_FOR_APPS;
     }
 
     /**

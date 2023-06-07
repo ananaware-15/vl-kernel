@@ -29,7 +29,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import io.reactivex.Single;
 import org.apache.commons.collections4.map.HashedMap;
-import org.apache.commons.lang3.tuple.MutablePair;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -85,10 +85,14 @@ public abstract class TLDBClientBase {
     protected TLDBMetricRegistry tldbMetricRegistry;
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
+        String solutionId = getSolutionId();
+        if (StringUtils.isEmpty(solutionId)) {
+            throw new RuntimeException("(TLDBClientBase#packContext): failed to get solutionId.");
+        }
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())
-                .setSolutionId(getSolutionId())
+                .setSolutionId(solutionId)
                 .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())
@@ -495,7 +499,7 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         return Single.just(customizationMap)
-                .flatMap(mapPair -> {
+                .doOnSuccess(ignored -> {
                     // only insert custom schemas, skip any base schemas
                     var schemaRegistryInfo = customizationMap.values().stream()
                             .filter(customization -> !customization.isBaseSchema())
@@ -505,12 +509,10 @@ public abstract class TLDBClientBase {
                     contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
                             + "new schemas to insert to TLDB.", schemaRegistryInfo.size());
                     if (!schemaRegistryInfo.isEmpty()) {
-                        return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
-                                .map(writeResults -> customizationMap);
+                        dbRx.getInternalDatabase().getSchemaManager().loadSchema(schemaRegistryInfo);
                     }
-                    return Single.just(mapPair);
                 })
-                .flatMap(mapPair -> {
+                .flatMap(map -> {
                     for (String schemaId : contextMap.keySet()) {
                         for (var pipelineRequestContext: contextMap.get(schemaId)) {
                             var subType = pipelineRequestContext.getSubType();
@@ -527,9 +529,11 @@ public abstract class TLDBClientBase {
                                                 + "for schemaId: {}, and schemaVersion: {}, content: {}",
                                         schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
                                         schemaRegistryInfo.getSchemaContent());
-                                packContext.getExtendedSchemaMap()
-                                        .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
-                                                schemaRegistryInfo.getSchemaVersion()));
+                                packContext.getSubTypeMap()
+                                        .put(Pair.of(schemaId, subType), Triple.of(
+                                                schemaRegistryInfo.getSchemaId(),
+                                                schemaRegistryInfo.getSchemaVersion(),
+                                                schemaRegistryInfo.getSubVersion()));
                             }
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation

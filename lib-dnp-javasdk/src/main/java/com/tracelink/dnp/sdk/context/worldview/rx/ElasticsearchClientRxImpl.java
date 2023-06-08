@@ -767,7 +767,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .withOperationType(opType.name());
                             return Pair.of(req, opensearchPayload);
                         } catch (JsonProcessingException e) {
-                            throw new RuntimeException("Error when converting docMap to Json", e);
+                            throw new BadRequestException("Invalid JSON format for ES Document in request", e);
                         }
                     }).forEachOrdered(pair -> {
                         request.add(pair.getLeft());

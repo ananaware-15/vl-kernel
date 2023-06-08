@@ -598,7 +598,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         } catch (IOException e) {
             throw new InternalException("Unable to parse S3 input stream", e);
         }
-
+        contextLogger.info("usharma is used JsonFactory");
         metadata.put(OWNER_ID, ownerId);
 
         return putObjectAsInputStreamInternal(s3TypeEnum, keyRelative, inputStream, contentLength,
@@ -822,7 +822,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
                     // set the ownerId in the metadata
                     Map<String, String> metadata = new HashMap<>();
-
+                    contextLogger.info("usharma is calling putObjectAsInputStreamInternalHelper");
                     return putObjectAsInputStreamInternalHelper(destinationS3Type,
                             destinationKeyRelative,
                             httpResponse.body(), contentLength,

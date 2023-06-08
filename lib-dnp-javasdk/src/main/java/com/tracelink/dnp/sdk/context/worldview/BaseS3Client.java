@@ -1810,6 +1810,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setIsLargeObject(isLargeObject)
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
+
+        contextLogger.debug("context: source: {}", context.getPayloadFromStore());
+        contextLogger.debug("context: dest: {} ", context.getObjectFromRequest());
+
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {

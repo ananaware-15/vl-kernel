@@ -1850,7 +1850,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 String parent = attribute.get("objectType").asText();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
-                    boolean parentDataMeshFlag = attribute.get("isDataMeshFact").booleanValue();
+                    boolean parentDataMeshFlag = nesAttribute.get("isDataMeshFact").booleanValue();
                     map = generateAttributeMapForNestedFields(nesAttribute, parent, map, parentDataMeshFlag);
                 }
             }

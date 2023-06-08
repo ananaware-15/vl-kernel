@@ -20,7 +20,6 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
     String messageProcessingId;
     Map<String, String> contextVariables;
     PayloadWrapper<T> payloadWrapper;
-    String messageType;
 
     /**
      * Constructor
@@ -32,7 +31,6 @@ public class SingleMessageImpl<T extends TLObject> implements SingleMessage<T> {
         payloadWrapper = new PayloadWrapperImpl<>(intermediateMessageV2.getMessage(), payload);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
         contextVariables = intermediateMessageV2.getMessage().getContextVariables();
-        messageType = intermediateMessageV2.getMessage().getMessageType();
     }
 
     @Override

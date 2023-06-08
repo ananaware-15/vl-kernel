@@ -579,17 +579,18 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             // Loop through the JSON stream tokens
             while (parser.nextToken() != JsonToken.END_OBJECT) {
                 String fieldName = parser.getCurrentName();
+                contextLogger.info("usharma fieldName: " + fieldName);
                 if (fieldName != null) {
                     if (DATA_NODE.equals(fieldName)) {
                         isDataNodePresent = true;
                         continue;
                     }
                     parser.nextToken();
-                    String fieldValue = parser.getText();
-                    metadata.put(fieldName, fieldValue);
+                    //  String fieldValue = parser.getText();
+                    //  metadata.put(fieldName, fieldValue);
                 }
             }
-
+            contextLogger.info("usharma isDataNodePresent: " + isDataNodePresent);
             if (!isDataNodePresent) {
                 metadata.clear();
             }
@@ -603,7 +604,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         return putObjectAsInputStreamInternal(s3TypeEnum, keyRelative, inputStream, contentLength,
                 metadata);
-
     }
 
 

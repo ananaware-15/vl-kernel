@@ -22,6 +22,7 @@ import io.reactivex.Single;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
@@ -162,7 +163,7 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1) {
+    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1, Map<String, String> map) {
         return Single.just(List.of("index1"));
     }
 

@@ -145,15 +145,19 @@ public abstract class TLDBClientBase {
      * @param dbRx - TLDBDelegator
      * @return - pipelineRequestContextPack
      */
-    protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
-                                                                       TLDBDelegator.WriteContextPack packContext,
-                                                                       TLDBDelegator dbRx) {
+    protected Single<PipelineRequestContextPack> requestProcessorChain(
+            Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
+                .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
+                        dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
+                        primaryKeyContextualOwnerIdMap, packContext))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
+                        primaryKeyContextualOwnerIdMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomization(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -167,6 +171,23 @@ public abstract class TLDBClientBase {
                     markFailureToMetric(dataMap);
                     return TLDBDelegator.toSingleDnpException(e);
                 });
+    }
+
+    protected Single<PipelineRequestContextPack> contextualOwnerIdForCreateActions(
+            PipelineRequestContextPack ctx, List<String> jsons,
+            Map<String, String> primaryKeyContextualOwnerIdMap,
+            TLDBDelegator.WriteContextPack packContext) throws Exception {
+        //Put contextualOwnerIds in map for create requests
+        if (jsons == null) {
+            return Single.just(ctx);
+        }
+        List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
+        for (JsonNode jsonNode : jsonNodes) {
+            primaryKeyContextualOwnerIdMap.put(DbUtils.generatePrimaryKey(ProcessChainUtils.extractSchemaId(jsonNode),
+                            ProcessChainUtils.extractId(jsonNode)),
+                    packContext.getContextualOwnerId());
+        }
+        return Single.just(ctx);
     }
 
     protected Single<PipelineRequestContextPack> prepareToGetCustomization(
@@ -352,7 +373,8 @@ public abstract class TLDBClientBase {
             ContextLogger contextLogger,
             Map<String, PipelineRequestContext> primaryKeyMap,
             PipelineRequestContextPack pipelineRequestContextPack,
-            TLDBDelegator dbRx) {
+            TLDBDelegator dbRx,
+            Map<String, String> primaryKeyContextualOwnerIdMap) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
@@ -420,6 +442,15 @@ public abstract class TLDBClientBase {
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
                                                 String subType = ProcessChainUtils.extractSubType(jsonNode);
                                                 pipelineRequestContext.setSubType(subType);
+
+                                                //Put the contextualOwnerId read from the store into the map
+                                                JsonNode contextualOwnerIdJsonNode =
+                                                        jsonNode.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID);
+                                                if (contextualOwnerIdJsonNode != null
+                                                        && !contextualOwnerIdJsonNode.isNull()) {
+                                                    primaryKeyContextualOwnerIdMap.put(primaryKey,
+                                                            contextualOwnerIdJsonNode.asText());
+                                                }
                                             }
                                         }
                                     }

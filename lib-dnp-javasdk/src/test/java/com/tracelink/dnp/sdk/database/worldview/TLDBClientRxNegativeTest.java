@@ -198,7 +198,7 @@ public class TLDBClientRxNegativeTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class));
+                        any(TLDBDelegator.class), anyMap());
 
         doReturn(headers).when(dnpContext).headers();
         doReturn(eventHeaders).when(headers).event();

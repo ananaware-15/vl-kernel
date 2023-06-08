@@ -554,10 +554,22 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .map(o -> (PutObjectResponse) o);
     }
 
-    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternalHelper(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                                      InputStream inputStream, long contentLength,
-                                                                      Map<String, String> metadata) {
-
+    /**
+     * This is helper function to putObjectAsInputStreamInternal
+     *
+     * @param s3TypeEnum    s3TypeEnum
+     * @param keyRelative   keyRelative
+     * @param inputStream   inputStream of the object
+     * @param contentLength contentLength of the object
+     * @param metadata      metadata to be added to the object (the input stream passed can already have some metadata)
+     *                      This will overwrite or add to the existing metadata (Pass null if no changes are needed)
+     * @return Maybe of PutObjectResponse
+     */
+    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternalHelper(S3TypeEnum s3TypeEnum,
+                                                                            String keyRelative,
+                                                                            InputStream inputStream,
+                                                                            long contentLength,
+                                                                            Map<String, String> metadata) {
         try {
             // Create a JsonParser using the JsonFactory
             var factory = new JsonFactory();
@@ -568,7 +580,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             while (parser.nextToken() != JsonToken.END_OBJECT) {
                 String fieldName = parser.getCurrentName();
                 if (fieldName != null) {
-                    if(DATA_NODE.equals(fieldName)){
+                    if (DATA_NODE.equals(fieldName)) {
                         isDataNodePresent = true;
                         continue;
                     }
@@ -578,7 +590,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }
             }
 
-            if(!isDataNodePresent){
+            if (!isDataNodePresent) {
                 metadata.clear();
             }
             inputStream.reset();
@@ -589,7 +601,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         metadata.put(OWNER_ID, ownerId);
 
-        return putObjectAsInputStreamInternal(s3TypeEnum, keyRelative, inputStream, contentLength, metadata);
+        return putObjectAsInputStreamInternal(s3TypeEnum, keyRelative, inputStream, contentLength,
+                metadata);
 
     }
 
@@ -787,26 +800,33 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .get(sourcePresignedUrl)
                 .as(BodyCodec.json(InputStream.class))
                 .rxSend()
-                .flatMap(httpResponse->{
+                .flatMap(httpResponse -> {
 
-            int statusCode = httpResponse.statusCode();
-            if (statusCode != 200) {
-                String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
-                String message =
-                        String.format("Got back status %s when attempted to read the pre-signed url object."
-                                + " Message - %s", statusCode, body);
-                return Single.error(new BadRequestException(message));
-            }
+                    contextLogger
+                            .info("usharma got httpResponse from copy-presigned-url with status "
+                                    + httpResponse.statusCode());
+                    int statusCode = httpResponse.statusCode();
+                    if (statusCode != 200) {
+                        String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
+                        String message =
+                                String.format(
+                                        "Got back status %s when attempted to read the pre-signed url object."
+                                                + " Message - %s", statusCode, body);
+                        return Single.error(new BadRequestException(message));
+                    }
 
-            // get the content length from the response header
-            Optional<String> contentLengthInStr = Optional.of(httpResponse.headers().get("Content-Length"));
-            long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
+                    // get the content length from the response header
+                    Optional<String> contentLengthInStr = Optional
+                            .of(httpResponse.headers().get("Content-Length"));
+                    long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
 
-            // set the ownerId in the metadata
-            Map<String, String> metadata = new HashMap<>();
+                    // set the ownerId in the metadata
+                    Map<String, String> metadata = new HashMap<>();
 
-            return putObjectAsInputStreamInternalHelper(destinationS3Type, destinationKeyRelative,
-                    httpResponse.body(), contentLength, convertMetadataKeysToSnakeCase(metadata)).toSingle();
+                    return putObjectAsInputStreamInternalHelper(destinationS3Type,
+                            destinationKeyRelative,
+                            httpResponse.body(), contentLength,
+                            convertMetadataKeysToSnakeCase(metadata)).toSingle();
 
                 });
     }

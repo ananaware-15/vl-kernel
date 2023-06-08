@@ -71,6 +71,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
@@ -206,7 +207,7 @@ public class DnpContextImpl implements DnpContext {
                     .flatMapMaybe(pair -> {
                         WorldviewClientImpl.WALClientBuilder builder = pair.getLeft();
                         MemcachedClientImpl memcachedClient = pair.getRight();
-                        if (isWvEnabled() && doCreateTldb(headers)) {
+                        if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
                             TLDBClientRxCacheAdapter cacheAdapter =
                                     getTldbCacheAdapter(memcachedClient.getRx(), moduleContext);
                             return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
@@ -217,6 +218,15 @@ public class DnpContextImpl implements DnpContext {
                         }
                     })
                 .map(WorldviewClientImpl.WALClientBuilder::build);
+    }
+
+    private boolean excludeTldbForApp(Headers headers) {
+        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
+        if (exclude) {
+            logger.info("DnpContext - app {} found in list of apps to skip worldview client",
+                    headers.event().appName());
+        }
+        return exclude;
     }
 
     private Single<MemcachedClientImpl> getMemcached(

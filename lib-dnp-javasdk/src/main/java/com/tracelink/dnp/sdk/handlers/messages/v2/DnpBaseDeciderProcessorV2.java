@@ -470,6 +470,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 messageProcessingId,
                 messageProcessingStartedTime,
                 mpfIntermediateMessage.getUpdatedHeader(),
+                tlRequestMessage.getMessageOptions().getPartitionGroupConfiguration(),
                 disableTranslate
                         ? Optional.empty()
                         : Optional.of(translateClient),

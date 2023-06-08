@@ -17,6 +17,7 @@ import java.util.Set;
 public class MessageTracker {
 
     private int pendingHandlerCounter = -1;
+    private Boolean isReadyToCommit = false;
     private Set<TLMessageProcessor> messageProcessors;
     private final Pair<String, String> messageProcessingIdTypePair;
 
@@ -52,6 +53,14 @@ public class MessageTracker {
 
     public void setSkipped(boolean skipped) {
         isSkipped = skipped;
+    }
+
+    public Boolean isReadyToCommit() {
+        return isReadyToCommit;
+    }
+
+    public void setReadyToCommit(Boolean readyToCommit) {
+        isReadyToCommit = readyToCommit;
     }
 
 }

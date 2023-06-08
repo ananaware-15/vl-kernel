@@ -796,11 +796,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             Vertx vertx) {
 
-           return Single.fromCallable(() -> {
+        return Single.fromCallable(() -> {
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET()
                     .build();
-            CompletableFuture<java.net.http.HttpResponse<InputStream>> response = HttpClient
-                    .newBuilder().build()
+            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
             return response.get();
         }).flatMap(httpResponse -> {

@@ -12,7 +12,8 @@ import java.util.stream.Collectors;
 public interface CoreClientFactory {
 
     String DEFAULT_ES_ENDPOINT = "https://general-worldview-es";
-    <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration);
+    <T> T createCoreClient(Class<T> clientClass, Vertx vertx, AwsClientConfiguration awsClientConfiguration,
+                           ContextLogger contextLogger);
 
     /**
      * Load clients into local cache/map

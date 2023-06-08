@@ -132,7 +132,8 @@ public class AwsHub implements SchemaRepoObserver {
                 if (clientClass.isInstance(clientFromCache2)) {
                     return clientFromCache2;
                 } else {
-                    T genericClient = coreClientFactory.createCoreClient(clientClass, vertx, awsClientConfiguration);
+                    T genericClient = coreClientFactory.createCoreClient(clientClass, vertx,
+                            awsClientConfiguration, contextLogger);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
                             clientClass, genericClient);
                     return genericClient;

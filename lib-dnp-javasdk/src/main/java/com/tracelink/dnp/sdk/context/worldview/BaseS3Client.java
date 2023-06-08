@@ -72,7 +72,6 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 
-import io.vertx.reactivex.ext.web.client.HttpResponse;
 import io.vertx.reactivex.ext.web.client.WebClient;
 import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import software.amazon.awssdk.core.ResponseBytes;
@@ -110,6 +109,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -796,39 +796,42 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String destinationKeyRelative,
             Vertx vertx) {
 
-        return WebClient.create(vertx)
-                .get(sourcePresignedUrl)
-                .as(BodyCodec.json(InputStream.class))
-                .rxSend()
-                .flatMap(httpResponse -> {
+           return Single.fromCallable(() -> {
+            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET()
+                    .build();
+            CompletableFuture<java.net.http.HttpResponse<InputStream>> response = HttpClient
+                    .newBuilder().build()
+                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+            return response.get();
+        }).flatMap(httpResponse -> {
 
-                    contextLogger
-                            .info("usharma got httpResponse from copy-presigned-url with status "
-                                    + httpResponse.statusCode());
-                    int statusCode = httpResponse.statusCode();
-                    if (statusCode != 200) {
-                        String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
-                        String message =
-                                String.format(
-                                        "Got back status %s when attempted to read the pre-signed url object."
-                                                + " Message - %s", statusCode, body);
-                        return Single.error(new BadRequestException(message));
-                    }
+            contextLogger
+                    .info("usharma got httpResponse from copy-presigned-url with status "
+                            + httpResponse.statusCode());
 
-                    // get the content length from the response header
-                    Optional<String> contentLengthInStr = Optional
-                            .of(httpResponse.headers().get("Content-Length"));
-                    long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
+            int statusCode = httpResponse.statusCode();
+            if (statusCode != 200) {
+                String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
+                String message =
+                        String.format(
+                                "Got back status %s when attempted to read the pre-signed url object."
+                                        + " Message - %s", statusCode, body);
+                return Single.error(new BadRequestException(message));
+            }
 
-                    // set the ownerId in the metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    contextLogger.info("usharma is calling putObjectAsInputStreamInternalHelper");
-                    return putObjectAsInputStreamInternalHelper(destinationS3Type,
-                            destinationKeyRelative,
-                            httpResponse.body(), contentLength,
-                            convertMetadataKeysToSnakeCase(metadata)).toSingle();
+            // get the content length from the response header
+            Optional<String> contentLengthInStr = httpResponse.headers()
+                    .firstValue("Content-Length");
+            long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
 
-                });
+            // set the ownerId in the metadata
+            Map<String, String> metadata = new HashMap<>();
+            return putObjectAsInputStreamInternalHelper(destinationS3Type,
+                    destinationKeyRelative,
+                    httpResponse.body(), contentLength,
+                    convertMetadataKeysToSnakeCase(metadata)).toSingle();
+
+        });
     }
 
     /**

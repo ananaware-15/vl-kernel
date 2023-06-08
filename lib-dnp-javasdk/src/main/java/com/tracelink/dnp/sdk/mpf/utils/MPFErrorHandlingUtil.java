@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
@@ -580,6 +581,7 @@ public class MPFErrorHandlingUtil {
      */
     private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayload(Message message, MessageError messageError,
                                                                           int currentRetryCount) {
+        // TODO TL-3727 TL-10164 Add initiatingPartitionGroupName to error payload
         return new EnvironmentManagerMpfErrorPayloadV1()
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
@@ -748,7 +750,7 @@ public class MPFErrorHandlingUtil {
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                            translateClient,
+                                            new PartitionGroupConfiguration(), translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getMessageFlow())

@@ -1847,10 +1847,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             ArrayNode nestedAttributes = (ArrayNode) dataNode.get("objectTypeContainsObjectType");
             for (JsonNode attribute : nestedAttributes) {
+                boolean parentDataMeshFlag = attribute.get("isDataMeshFact").booleanValue();
                 String parent = attribute.get("objectType").asText();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
-                    map = generateAttributeMapForNestedFields(nesAttribute, parent, map);
+                    map = generateAttributeMapForNestedFields(nesAttribute, parent, map, parentDataMeshFlag);
                 }
             }
         }
@@ -1862,22 +1863,28 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param attribute attribute
      * @param parent parent
      * @param map map
+     * @param parentDataMeshFlag parentDataMeshFlag
      * @return map
      */
     public Map<String, Boolean> generateAttributeMapForNestedFields(JsonNode attribute,
                                                                     String parent,
-                                                                    Map<String, Boolean> map) {
+                                                                    Map<String, Boolean> map,
+                                                                    boolean parentDataMeshFlag) {
         if (attribute.has("typedef")) {
             JsonNode typedefNode =  attribute.get("typedef");
             ArrayNode nesAttribute = (ArrayNode) typedefNode.get("attributes");
             parent = parent + "/" + attribute.get("name").asText();
             for (JsonNode nesNesAttribute : nesAttribute) {
-                generateAttributeMapForNestedFields(nesNesAttribute, parent, map);
+                boolean nestedParentDataMeshFlag = nesNesAttribute.get("isDataMeshFact").booleanValue();
+                generateAttributeMapForNestedFields(nesNesAttribute, parent, map, nestedParentDataMeshFlag);
             }
         } else {
             boolean isDatameshFact = attribute.get("isDataMeshFact").booleanValue();
             String path = parent + "/" + attribute.get("name").asText();
             contextLogger.debug("Adding key to attribute map:" + path);
+            if (!parentDataMeshFlag) {
+                map.put(path, false);
+            }
             map.put(path, isDatameshFact);
         }
 

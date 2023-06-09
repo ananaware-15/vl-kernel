@@ -142,7 +142,7 @@ public class TLDBClientPositiveTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(client)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class));
+                        any(TLDBDelegator.class), anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();

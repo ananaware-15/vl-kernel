@@ -29,7 +29,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import io.reactivex.Single;
 import org.apache.commons.collections4.map.HashedMap;
-import org.apache.commons.lang3.tuple.MutablePair;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.MutableTriple;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
@@ -85,10 +85,14 @@ public abstract class TLDBClientBase {
     protected TLDBMetricRegistry tldbMetricRegistry;
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
+        String solutionId = getSolutionId();
+        if (StringUtils.isEmpty(solutionId)) {
+            throw new RuntimeException("(TLDBClientBase#packContext): failed to get solutionId.");
+        }
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())
-                .setSolutionId(getSolutionId())
+                .setSolutionId(solutionId)
                 .setUserId(getUserId())
                 .setOwnerId(getOwnerId())
                 .setContextualOwnerId(getContextualOwnerId())
@@ -141,15 +145,19 @@ public abstract class TLDBClientBase {
      * @param dbRx - TLDBDelegator
      * @return - pipelineRequestContextPack
      */
-    protected Single<PipelineRequestContextPack> requestProcessorChain(Map<FactGenerator.Action, List<String>> dataMap,
-                                                                       TLDBDelegator.WriteContextPack packContext,
-                                                                       TLDBDelegator dbRx) {
+    protected Single<PipelineRequestContextPack> requestProcessorChain(
+            Map<FactGenerator.Action, List<String>> dataMap, TLDBDelegator.WriteContextPack packContext,
+            TLDBDelegator dbRx, Map<String, String> primaryKeyContextualOwnerIdMap) {
         Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
         Map<String, PipelineRequestContext> primaryKeyMap = new HashedMap<>();
         ContextLogger contextLogger = packContext.getContextLogger();
 
         return prepareToGetCustomization(dataMap, contextMap, primaryKeyMap, packContext)
-                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx))
+                .flatMap(ctx -> contextualOwnerIdForCreateActions(ctx,
+                        dataMap.getOrDefault(FactGenerator.Action.CREATE, null),
+                        primaryKeyContextualOwnerIdMap, packContext))
+                .flatMap(ctx -> getStoredDataFromDB(contextLogger, primaryKeyMap, ctx, dbRx,
+                        primaryKeyContextualOwnerIdMap))
                 .flatMap(ctx -> dbRx.validateSubTypeField(ctx, contextMap, contextLogger))
                 .flatMap(ctx -> getAndProcessCustomization(packContext.getSolutionId(), contextMap, packContext,
                         ctx, dbRx))
@@ -163,6 +171,23 @@ public abstract class TLDBClientBase {
                     markFailureToMetric(dataMap);
                     return TLDBDelegator.toSingleDnpException(e);
                 });
+    }
+
+    protected Single<PipelineRequestContextPack> contextualOwnerIdForCreateActions(
+            PipelineRequestContextPack ctx, List<String> jsons,
+            Map<String, String> primaryKeyContextualOwnerIdMap,
+            TLDBDelegator.WriteContextPack packContext) throws Exception {
+        //Put contextualOwnerIds in map for create requests
+        if (jsons == null) {
+            return Single.just(ctx);
+        }
+        List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
+        for (JsonNode jsonNode : jsonNodes) {
+            primaryKeyContextualOwnerIdMap.put(DbUtils.generatePrimaryKey(ProcessChainUtils.extractSchemaId(jsonNode),
+                            ProcessChainUtils.extractId(jsonNode)),
+                    packContext.getContextualOwnerId());
+        }
+        return Single.just(ctx);
     }
 
     protected Single<PipelineRequestContextPack> prepareToGetCustomization(
@@ -348,7 +373,8 @@ public abstract class TLDBClientBase {
             ContextLogger contextLogger,
             Map<String, PipelineRequestContext> primaryKeyMap,
             PipelineRequestContextPack pipelineRequestContextPack,
-            TLDBDelegator dbRx) {
+            TLDBDelegator dbRx,
+            Map<String, String> primaryKeyContextualOwnerIdMap) {
 
         TLDBDelegator.ReadContextPack readContextPack = genNewReadContextPack();
         contextLogger.debug("TLDBDelegator getStoredDataProcessor: there are {} keys to find from TLDB.",
@@ -416,6 +442,15 @@ public abstract class TLDBClientBase {
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
                                                 String subType = ProcessChainUtils.extractSubType(jsonNode);
                                                 pipelineRequestContext.setSubType(subType);
+
+                                                //Put the contextualOwnerId read from the store into the map
+                                                JsonNode contextualOwnerIdJsonNode =
+                                                        jsonNode.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID);
+                                                if (contextualOwnerIdJsonNode != null
+                                                        && !contextualOwnerIdJsonNode.isNull()) {
+                                                    primaryKeyContextualOwnerIdMap.put(primaryKey,
+                                                            contextualOwnerIdJsonNode.asText());
+                                                }
                                             }
                                         }
                                     }
@@ -495,7 +530,7 @@ public abstract class TLDBClientBase {
 
         ContextLogger contextLogger = packContext.getContextLogger();
         return Single.just(customizationMap)
-                .flatMap(mapPair -> {
+                .doOnSuccess(ignored -> {
                     // only insert custom schemas, skip any base schemas
                     var schemaRegistryInfo = customizationMap.values().stream()
                             .filter(customization -> !customization.isBaseSchema())
@@ -505,12 +540,10 @@ public abstract class TLDBClientBase {
                     contextLogger.debug("TLDBDelegator CustomizationProcessor: there are {} "
                             + "new schemas to insert to TLDB.", schemaRegistryInfo.size());
                     if (!schemaRegistryInfo.isEmpty()) {
-                        return dbRx.insertSchema(schemaRegistryInfo, contextLogger)
-                                .map(writeResults -> customizationMap);
+                        dbRx.getInternalDatabase().getSchemaManager().loadSchema(schemaRegistryInfo);
                     }
-                    return Single.just(mapPair);
                 })
-                .flatMap(mapPair -> {
+                .flatMap(map -> {
                     for (String schemaId : contextMap.keySet()) {
                         for (var pipelineRequestContext: contextMap.get(schemaId)) {
                             var subType = pipelineRequestContext.getSubType();
@@ -527,9 +560,11 @@ public abstract class TLDBClientBase {
                                                 + "for schemaId: {}, and schemaVersion: {}, content: {}",
                                         schemaRegistryInfo.getSchemaId(), schemaRegistryInfo.getSchemaVersion(),
                                         schemaRegistryInfo.getSchemaContent());
-                                packContext.getExtendedSchemaMap()
-                                        .put(schemaId, new MutablePair<>(schemaRegistryInfo.getSchemaId(),
-                                                schemaRegistryInfo.getSchemaVersion()));
+                                packContext.getSubTypeMap()
+                                        .put(Pair.of(schemaId, subType), Triple.of(
+                                                schemaRegistryInfo.getSchemaId(),
+                                                schemaRegistryInfo.getSchemaVersion(),
+                                                schemaRegistryInfo.getSubVersion()));
                             }
                             // only if request has rule or data mesh is true, then we need to add it to
                             // context pack for further pipeline validation

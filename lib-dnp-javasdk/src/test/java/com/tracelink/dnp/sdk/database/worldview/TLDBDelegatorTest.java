@@ -65,6 +65,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -78,6 +79,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -528,7 +530,7 @@ public class TLDBDelegatorTest {
 
     @Test
     public void saveOneTest() throws Exception {
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
 
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
@@ -555,10 +557,10 @@ public class TLDBDelegatorTest {
                 .thenReturn(Single.just(mockBatchWriteResult));
 
         String jsonToSave = WRITE_FOR_SAVE.replace("ID_PLACEHOLDER",key);
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         String keyToExpect = WvUtils.getEffectiveKey(jsonToSave);
-        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult = delegator.saveOne(jsonToSave,
-                                                                                                                contextPack);
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
+                delegator.saveOne(jsonToSave, contextPack, primaryKeyContextualOwnerIdMap);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
@@ -568,7 +570,7 @@ public class TLDBDelegatorTest {
 
     @Test
     public void saveManyTest() throws Exception {
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
 
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
@@ -602,9 +604,9 @@ public class TLDBDelegatorTest {
 
         when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.saveMany(jsonsToSave, contextPack);
+                delegator.saveMany(jsonsToSave, contextPack, primaryKeyContextualOwnerIdMap);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
@@ -614,7 +616,7 @@ public class TLDBDelegatorTest {
 
     @Test
     public void insertOneTest() throws Exception {
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
 
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
@@ -647,12 +649,12 @@ public class TLDBDelegatorTest {
 
         when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.insertOne(jsonsToSave.get(0), contextPack);
+                delegator.insertOne(jsonsToSave.get(0), contextPack, primaryKeyContextualOwnerIdMap);
         writeResult.test().assertNoErrors();
 
-        verify(internalTLDB, times(1)).getScopeIndexesFromPayload(anyString(), anyString());
+        verify(internalTLDB, times(1)).getScopeIndexesFromPayload(anyString(), anyString(), anyMap());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -682,7 +684,7 @@ public class TLDBDelegatorTest {
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
 
         WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
         WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
@@ -693,12 +695,12 @@ public class TLDBDelegatorTest {
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
         when(internalTLDB.saveMany(any(TLDBWriteBatch.class), any( com.tracelink.wv.common.model.context.WriteContext.class)))
                 .thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult =
-                delegator.insertMany(jsonsToSave, contextPack);
+                delegator.insertMany(jsonsToSave, contextPack, primaryKeyContextualOwnerIdMap);
         writeResult.test().assertNoErrors();
 
-        verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString());
+        verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString(), anyMap());
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
                 any( com.tracelink.wv.common.model.context.WriteContext.class));
 
@@ -728,9 +730,10 @@ public class TLDBDelegatorTest {
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
-                delegator.deleteMany(keysToSave, contextPack);
+                delegator.deleteMany(keysToSave, contextPack, primaryKeyContextualOwnerIdMap);
         writeResult.test().assertNoErrors();
 
         verify(internalTLDB, times(1)).saveMany(any(TLDBWriteBatch.class),
@@ -760,9 +763,10 @@ public class TLDBDelegatorTest {
             jsonsToSave.add(jsonToSave);
             keysToSave.add("wv:dnp-user-schema#" + String.valueOf(i));
         }
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> writeResult =
-                delegator.deleteOne(keysToSave.get(0), contextPack);
+                delegator.deleteOne(keysToSave.get(0), contextPack, primaryKeyContextualOwnerIdMap);
         writeResult.test().assertNoErrors();
 
         //verify calls that were made
@@ -773,7 +777,7 @@ public class TLDBDelegatorTest {
 
     @Test
     public void batchWriteTest() throws Exception {
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
 
         TLDBDelegator.WriteContextPack contextPack = new TLDBDelegator.WriteContextPack();
         // create context pack
@@ -803,10 +807,10 @@ public class TLDBDelegatorTest {
 
         Mockito.when(tldbWriteBatch.getBatch()).thenReturn(dataWrapperMap);
         Mockito.when(writeBatch.toTLDBWriteBatch()).thenReturn(tldbWriteBatch);
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         //invoke the test
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult> writeResult =
-                delegator.batchWrite(writeBatch, contextPack);
+                delegator.batchWrite(writeBatch, contextPack, primaryKeyContextualOwnerIdMap);
        // writeResult.test().assertNoErrors();
 
         //verify calls that were made

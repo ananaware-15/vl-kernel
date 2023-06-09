@@ -170,6 +170,7 @@ public class BaseElasticsearchClientTest {
                 .thenReturn(defaultSolutionId);
 
         dnpContextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
 
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),

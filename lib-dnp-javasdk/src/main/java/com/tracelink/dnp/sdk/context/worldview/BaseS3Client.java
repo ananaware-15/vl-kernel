@@ -1848,9 +1848,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             ArrayNode nestedAttributes = (ArrayNode) dataNode.get("objectTypeContainsObjectType");
             for (JsonNode attribute : nestedAttributes) {
                 String parent = attribute.get("objectType").asText();
+                boolean parentDataMeshFlag = attribute.get("isDataMeshFact").booleanValue();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {
-                    boolean parentDataMeshFlag = nesAttribute.get("isDataMeshFact").booleanValue();
                     map = generateAttributeMapForNestedFields(nesAttribute, parent, map, parentDataMeshFlag);
                 }
             }
@@ -1874,11 +1874,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             JsonNode typedefNode =  attribute.get("typedef");
             ArrayNode nesAttribute = (ArrayNode) typedefNode.get("attributes");
             parent = parent + "/" + attribute.get("name").asText();
-            if (parentDataMeshFlag) {
-                parentDataMeshFlag = attribute.get("isDataMeshFact").booleanValue();
-            }
             for (JsonNode nesNesAttribute : nesAttribute) {
-                generateAttributeMapForNestedFields(nesNesAttribute, parent, map, parentDataMeshFlag);
+                boolean nestedParentDataMeshFlag = attribute.get("isDataMeshFact").booleanValue();
+                generateAttributeMapForNestedFields(nesNesAttribute, parent, map, nestedParentDataMeshFlag);
             }
         } else {
             boolean isDatameshFact = attribute.get("isDataMeshFact").booleanValue();
@@ -1886,9 +1884,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             contextLogger.debug("Adding key to attribute map:" + path);
             if (!parentDataMeshFlag) {
                 map.put(path, false);
-                String parentPath = path.replace("/"
-                        + path.split("[/]")[path.split("[/]").length - 1], "");
-                map.put(parentPath, false);
+                map.put(parent, false);
             } else if (parentDataMeshFlag) {
                 map.put(path, isDatameshFact);
             } else {

@@ -141,7 +141,8 @@ public class TLOpaClientImpl implements TLOpaClient {
                 .as(BodyCodec.string())
                 .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody)))
                 .onErrorResumeNext(ex ->
-                        Single.error(new InternalServerErrorException("Failed to connect to OPA server", ex)))
+                        Single.error(new InternalServerErrorException("Failed to connect to OPA server."
+                                + " Original cause: " + ex.getMessage(), ex)))
                 .flatMap(response -> {
                     int code = response.statusCode();
                     if (code >= 500) {

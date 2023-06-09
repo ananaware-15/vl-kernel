@@ -1848,6 +1848,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             ArrayNode nestedAttributes = (ArrayNode) dataNode.get("objectTypeContainsObjectType");
             for (JsonNode attribute : nestedAttributes) {
                 String parent = attribute.get("objectType").asText();
+                System.out.println("Attribute: " + attribute);
                 boolean parentDataMeshFlag = attribute.get("isDataMeshFact").booleanValue();
                 ArrayNode nesAttributes = (ArrayNode) attribute.get("attributes");
                 for (JsonNode nesAttribute : nesAttributes) {

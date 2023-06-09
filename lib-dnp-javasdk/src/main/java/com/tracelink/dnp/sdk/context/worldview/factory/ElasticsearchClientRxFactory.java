@@ -54,8 +54,9 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                                         WvAccessControls wvAccessControls,
                                         RedisClient redisClient,
                                         DnpContextRx dnpContextRx) {
-        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls, redisClient, dnpContextRx);
-        this.dnpContextRx =  dnpContextRx;
+        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls, redisClient,
+                dnpContextRx.solution());
+        this.dnpContextRx = dnpContextRx;
     }
 
     /**

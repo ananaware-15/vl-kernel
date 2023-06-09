@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -231,11 +232,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
-    }
-
-    @Override
-    public RestHighLevelClient getRestHighLevelClientRx() {
-        return restHighLevelClientRx;
     }
 
     /**
@@ -767,7 +763,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .withOperationType(opType.name());
                             return Pair.of(req, opensearchPayload);
                         } catch (JsonProcessingException e) {
-                            throw new BadRequestException("Invalid JSON format for ES Document in request", e);
+                            throw new InternalException("Invalid JSON format for ES Document in request", e);
                         }
                     }).forEachOrdered(pair -> {
                         request.add(pair.getLeft());

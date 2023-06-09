@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -108,6 +109,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PUBLISH_DATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionResponseMessage;
@@ -424,13 +426,16 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void publishV2MultiRegionFactWithProcessNetworkIdSuccessTest() {
+    public void publishV2MultiRegionFactWithMessageOptionsSuccessTest() {
         String pnwId = "testPnwId";
         spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE, new HelloRequest(),
                         new AdminMessageOptions()
                                 .withDestinationRegion(OTHER_REGION)
                                 .withHeadersOverride(new EventClientRx.HeadersOverride()
-                                        .withProcessNetworkId(pnwId)))
+                                        .withProcessNetworkId(pnwId))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withFailOnInvalidPartitionGroup(true)))
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -443,6 +448,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getDestinationTLRegion());
         assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
+        assertTrue(savedInnerMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARTITION_GROUP_NAME, savedInnerMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(savedOutboundMessage.getPartitionGroupConfiguration());
     }
 
     @Test
@@ -492,7 +500,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void publishV2SameRegionFactSuccessTest() {
         spiedMessageClientRx.publishFact(FACT_MESSAGE_TYPE, new MPFBaseUtil.MessagePayload(),
-                        new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION))
+                        new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION)
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)))
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -502,6 +512,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(FACT_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
+        assertFalse(outgoingMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
     }
 
     @Test
@@ -762,11 +774,13 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         String pnwId = "testPnwId";
         spiedMessageClientRx.sendRequest(DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE, tlObject,
                         new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10))
-                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId)))
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)))
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
                 .doOnError(e -> System.out.println("Send Request error encountered: " + e))
                 .test()
-                .awaitDone(5, TimeUnit.SECONDS)
+                .awaitCount(1)
                 .assertResult();
 
         Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
@@ -774,6 +788,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message message = s3MessageCaptor.getValue();
         assertEquals(2, message.getRetrialConfiguration().getMaxRetryCount());
         assertEquals(10, message.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertFalse(message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARTITION_GROUP_NAME, message.getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(pnwId, message.getContext().getHeaders().getProcessNetworkId());
         verify(adapter, times(1)).uploadMessageToS3(any(Message.class),
                 any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
@@ -790,7 +806,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                         new AdminMessageOptions()
                                 .withDestinationRegion(OTHER_REGION)
                                 .withRetrialConfiguration(mockRetrialConfig)
-                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId)))
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withFailOnInvalidPartitionGroup(true)))
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -806,6 +825,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 savedInnerMessage.getRetrialConfiguration().getParkBackOffInSeconds());
         assertEquals(mockRetrialConfig.getParkBackOffInSeconds(),
                 savedOutboundMessage.getRetrialConfiguration().getParkBackOffInSeconds());
+        assertTrue(savedInnerMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertEquals(PARTITION_GROUP_NAME, savedInnerMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertNull(savedOutboundMessage.getPartitionGroupConfiguration());
+
         assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
         assertEquals(CURRENT_TL_REGION, savedInnerMessage.getOriginatingTLRegion());

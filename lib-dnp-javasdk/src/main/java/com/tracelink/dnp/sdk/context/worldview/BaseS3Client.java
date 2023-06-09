@@ -1886,6 +1886,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             contextLogger.debug("Adding key to attribute map:" + path);
             if (!parentDataMeshFlag) {
                 map.put(path, false);
+                String parentPath = path.replace("/"
+                        + path.split("[/]")[path.split("[/]").length - 1], "");
+                map.put(parentPath, false);
             } else if (parentDataMeshFlag) {
                 map.put(path, isDatameshFact);
             } else {

@@ -414,7 +414,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         WriteResult writeResult = PowerMockito.mock(WriteResult.class);
         PowerMockito.when(writeResult.documents()).thenReturn(Collections.singletonList(writeResultEntry));
         PowerMockito.when(tldbClientRx.insertOne(anyString(), any(WriteContext.class))).thenReturn(Single.just(writeResult));
-        PowerMockito.when(tldbDelegator.insertOne(anyString(), any(TLDBDelegator.WriteContextPack.class))).thenReturn(Single.just(writeResult));
+        PowerMockito.when(tldbDelegator.insertOne(anyString(), any(TLDBDelegator.WriteContextPack.class), anyMap())).thenReturn(Single.just(writeResult));
 
         // Create DnpApplicationVerticleDelegateRx with startup context
         var delegateRx = new DnpApplicationVerticleDelegateRx(parentVerticle);

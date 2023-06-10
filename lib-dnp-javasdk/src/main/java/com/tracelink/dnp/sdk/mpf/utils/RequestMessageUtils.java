@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -484,8 +485,9 @@ public class RequestMessageUtils {
                                 return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                                 redisMessageType, messageProcessingId,
                                                 MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                                        .orElse(currentRegion),
-                                                currentRegion, translateClient, stack, messageFlow, useLegacyS3Key)
+                                                        .orElse(currentRegion), currentRegion,
+                                                messageOptions.getPartitionGroupConfiguration(),
+                                                translateClient, stack, messageFlow, useLegacyS3Key)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                                     }
                             );
@@ -584,6 +586,7 @@ public class RequestMessageUtils {
      * @param messageProcessingId          - Message processing id for the request message this response is for
      * @param messageProcessingStartedTime - UTC Time that message processing started for the message to create
      * @param header                       - Headers for the message being created
+     * @param partitionGroupConfiguration  - Configuration for partition group to publish response message
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist. must be non-empty for a response message
      * @param messageRequestDetail         - message request details to preserve
@@ -595,6 +598,7 @@ public class RequestMessageUtils {
                                                         TLObject payload, String messageProcessingId,
                                                         long messageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
+                                                        PartitionGroupConfiguration partitionGroupConfiguration,
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
@@ -605,8 +609,8 @@ public class RequestMessageUtils {
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                 requestS3MessageKey,
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
-                                currentTLRegion.orElse(null), translateClient, stack, messageRequestDetail,
-                                messageFlow)));
+                                currentTLRegion.orElse(null), partitionGroupConfiguration,
+                                translateClient, stack, messageRequestDetail, messageFlow)));
     }
 
 }

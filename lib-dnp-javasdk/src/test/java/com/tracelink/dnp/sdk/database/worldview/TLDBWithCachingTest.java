@@ -47,6 +47,7 @@ import org.junit.Test;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -357,8 +358,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
         contextPack.setRequesterMemberships(Sets.newHashSet(Guid.type1(), Guid.type1()));
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
-        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveOneSingle = tldbDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack);
+        Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveOneSingle =
+                tldbDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap);
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult batch = saveOneSingle.blockingGet();
     }
@@ -572,9 +575,10 @@ public class TLDBWithCachingTest implements QueryBuilder {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
 
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult
-                = tldbDelegator.insertOne(user, contextPack);
+                = tldbDelegator.insertOne(user, contextPack, primaryKeyContextualOwnerIdMap);
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult out[]
                 = new com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult[] {null};
@@ -606,9 +610,9 @@ public class TLDBWithCachingTest implements QueryBuilder {
         contextPack.setContextLogger(DnpLoggerFactory.builder().createLogger(TLDBDelegatorTest.class));
         contextPack.setWriteContext(writeContext);
 
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> writeResult
-                    = tldbDelegator.saveOne(user, contextPack);
+                    = tldbDelegator.saveOne(user, contextPack, primaryKeyContextualOwnerIdMap);
 
         com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult out[]
                 = new com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult[] {null};

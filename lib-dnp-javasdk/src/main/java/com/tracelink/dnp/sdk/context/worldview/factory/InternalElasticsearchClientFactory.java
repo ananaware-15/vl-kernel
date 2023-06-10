@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
+import com.tracelink.dnp.adminutils.elasticsearch.ElasticsearchRestHighLevelClientFactory;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -10,7 +11,8 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.Collections;
 
-public class InternalElasticsearchClientFactory implements ElasticsearchCoreClientFactory {
+public class InternalElasticsearchClientFactory implements ElasticsearchCoreClientFactory,
+        ElasticsearchRestHighLevelClientFactory {
 
     private final ContextLogger contextLogger;
     private final AwsHub awsHub;

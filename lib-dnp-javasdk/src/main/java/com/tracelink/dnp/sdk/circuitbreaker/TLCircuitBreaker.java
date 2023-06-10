@@ -75,10 +75,9 @@ public class TLCircuitBreaker implements Closeable {
         this.dependsOn.remove(builder.getName());
 
         // Setup metrics
-        String metricDisplayName = getMetricsDisplayName();
-        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
+        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), displayName);
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
-                builder.getMetricRegistry(), metricDisplayName);
+                builder.getMetricRegistry(), displayName);
 
         setupEventPublisherLogs(builder.getName());
 
@@ -420,10 +419,6 @@ public class TLCircuitBreaker implements Closeable {
         if (ex instanceof CallNotPermittedException) {
             Optional.ofNullable(circuitBreakerMetrics).ifPresent(TLCircuitBreakerMetrics::recordCallNotPermitted);
         }
-    }
-
-    private String getMetricsDisplayName() {
-        return displayName.replaceAll(":", "_");
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

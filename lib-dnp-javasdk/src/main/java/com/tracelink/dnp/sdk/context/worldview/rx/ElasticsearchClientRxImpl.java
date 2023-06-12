@@ -233,11 +233,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
 
-    @Override
-    public RestHighLevelClient getRestHighLevelClientRx() {
-        return restHighLevelClientRx;
-    }
-
     /**
      * Builds a {@link SearchSourceBuilder} object based on the specified {@link QueryObject}.
      *

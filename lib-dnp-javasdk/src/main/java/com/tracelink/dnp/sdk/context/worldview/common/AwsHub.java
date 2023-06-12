@@ -133,7 +133,7 @@ public class AwsHub implements SchemaRepoObserver {
                     return clientFromCache2;
                 } else {
                     T genericClient = coreClientFactory.createCoreClient(clientClass, vertx,
-                            awsClientConfiguration, contextLogger);
+                            awsClientConfiguration);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
                             clientClass, genericClient);
                     return genericClient;

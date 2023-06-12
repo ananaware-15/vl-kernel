@@ -164,6 +164,10 @@
               "fields": {
                 "keyword": {
                   "type": "keyword"
+                },
+                "normalized": {
+                  "type": "keyword",
+                  "normalizer": "lowercase"
                 }
               },
               "index": true,
@@ -181,6 +185,11 @@
             },
             "phoneNumberValue": {
               "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
               "index": true,
               "store": true
             },

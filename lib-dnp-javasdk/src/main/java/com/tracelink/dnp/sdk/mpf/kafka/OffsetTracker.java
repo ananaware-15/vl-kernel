@@ -92,9 +92,9 @@ public class OffsetTracker {
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
         }).map(rec -> {
+            pausePartitionsLock.lock();
             contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {}",
                     kafkaConsumer.isProcessing(), tracker.size());
-            pausePartitionsLock.lock();
             try {
                 if (tracker.size() > TRACKER_PAUSE_SIZE && !kafkaConsumer.isProcessing()) {
                     kafkaConsumer.pausePartitions();
@@ -336,9 +336,9 @@ public class OffsetTracker {
                         tracker.size(),
                         batchSizeCounter.get()))
                 .andThen(Completable.fromCallable(() -> {
+                    pausePartitionsLock.lock();
                     contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}",
                             kafkaConsumer.isProcessing());
-                    pausePartitionsLock.lock();
                     try {
                         if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE
                                 || tracker.size() <= TRACKER_RESUME_SIZE) && kafkaConsumer.isProcessing()) {

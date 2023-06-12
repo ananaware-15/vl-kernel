@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -18,6 +18,7 @@ public class MessageRequestDetail {
     private String requestPayloadSchemaName;
     private String requestPayload;
     private MPFMessageClass requestMessageClass;
+    private String requestPartitionGroupName;
     private MessageContext requestMessageContext;
 
     /**
@@ -162,6 +163,35 @@ public class MessageRequestDetail {
      */
     public MessageRequestDetail withRequestMessageClass(MPFMessageClass requestMessageClass) {
         this.requestMessageClass = requestMessageClass;
+        return this;
+    }
+
+    /**
+     * Gets request partition group name.
+     *
+     * @return the request partition group name
+     */
+    public String getRequestPartitionGroupName() {
+        return requestPartitionGroupName;
+    }
+
+    /**
+     * Sets request partition group name.
+     *
+     * @param requestPartitionGroupName the request partition group name
+     */
+    public void setRequestPartitionGroupName(String requestPartitionGroupName) {
+        this.requestPartitionGroupName = requestPartitionGroupName;
+    }
+
+    /**
+     * With request partition group name.
+     *
+     * @param requestPartitionGroupName the request partition group name
+     * @return this message request detail for chaining
+     */
+    public MessageRequestDetail withRequestPartitionGroupName(String requestPartitionGroupName) {
+        this.requestPartitionGroupName = requestPartitionGroupName;
         return this;
     }
 

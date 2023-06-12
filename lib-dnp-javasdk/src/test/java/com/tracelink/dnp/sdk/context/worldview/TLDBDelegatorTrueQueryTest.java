@@ -76,6 +76,7 @@ import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -89,6 +90,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -196,7 +198,7 @@ public class TLDBDelegatorTrueQueryTest {
     @Test
     public void saveOne_InvalidatesQueryScopes() {
         String scopeIndexes = "qc-scope#wv:dnp-user-schema:index-username:sam";
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndexes)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -240,9 +242,9 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack);
+                spiedDelegator.saveOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap);
 
         //com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult writeResult = saveSingle.blockingGet();
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
@@ -264,7 +266,7 @@ public class TLDBDelegatorTrueQueryTest {
     public void saveMany_InvalidatesQueryScopes() {
         String scopeIndex1 = "qc-scope#wv:dnp-user-schema:index-username:sam";
         String scopeIndex2 = "qc-scope#wv:dnp-user-schema:index-username:jay";
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndex1, scopeIndex2)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -313,9 +315,9 @@ public class TLDBDelegatorTrueQueryTest {
         when(mockRre2.getMetadata()).thenReturn(Metadata.builder().setDbTxId(1).setSchemaId("someOtherSchema").build());
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.saveMany(usersToInvalidate, contextPack);
+                spiedDelegator.saveMany(usersToInvalidate, contextPack, primaryKeyContextualOwnerIdMap);
 
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
@@ -337,7 +339,7 @@ public class TLDBDelegatorTrueQueryTest {
     @Test
     public void insertOne_InvalidatesQueryScopes() {
         String scopeIndexes = "qc-scope#wv:dnp-user-schema:index-username:sam";
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndexes)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -382,9 +384,9 @@ public class TLDBDelegatorTrueQueryTest {
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.insertOne(DNP_USER_TO_INVALIDATE, contextPack);
+                spiedDelegator.insertOne(DNP_USER_TO_INVALIDATE, contextPack, primaryKeyContextualOwnerIdMap);
 
         //com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult writeResult = saveSingle.blockingGet();
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
@@ -406,7 +408,7 @@ public class TLDBDelegatorTrueQueryTest {
     public void insertMany_InvalidatesQueryScopes() {
         String scopeIndex1 = "qc-scope#wv:dnp-user-schema:index-username:sam";
         String scopeIndex2 = "qc-scope#wv:dnp-user-schema:index-username:jay";
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndex1, scopeIndex2)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -456,9 +458,9 @@ public class TLDBDelegatorTrueQueryTest {
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult> saveSingle =
-                spiedDelegator.insertMany(usersToInvalidate, contextPack);
+                spiedDelegator.insertMany(usersToInvalidate, contextPack, primaryKeyContextualOwnerIdMap);
 
         TestObserver<WriteResult> writeResult = saveSingle.test().assertNoErrors();
 
@@ -481,7 +483,7 @@ public class TLDBDelegatorTrueQueryTest {
     public void batchUpdate_InvalidatesQueryScopes() {
         String scopeIndex1 = "qc-scope#wv:dnp-user-schema:index-username:sam";
         String scopeIndex2 = "qc-scope#wv:dnp-user-schema:index-username:jay";
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndex1, scopeIndex2)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -536,12 +538,13 @@ public class TLDBDelegatorTrueQueryTest {
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
 
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<BatchWriteResult> saveSingle =
-                spiedDelegator.batchWrite(spiedMainWriteBatch, contextPack);
+                spiedDelegator.batchWrite(spiedMainWriteBatch, contextPack, primaryKeyContextualOwnerIdMap);
 
         TestObserver<BatchWriteResult> writeResult = saveSingle.test().assertNoErrors();
 
-        verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString());
+        verify(internalTLDB, times(2)).getScopeIndexesFromPayload(anyString(), anyString(), anyMap());
         verify(spiedMainWriteBatch, times(1)).update(captor.capture(), captorOptions.capture());
 
         String qscopeObj1 = "{\"schemaId\":\"system:tldbQueryScope\",\"schemaVersion\":1," +
@@ -572,7 +575,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
         when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
 
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndex1)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -616,9 +619,9 @@ public class TLDBDelegatorTrueQueryTest {
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1)));
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> saveSingle =
-                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1), contextPack);
+                spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1), contextPack, primaryKeyContextualOwnerIdMap);
 
         TestObserver<DeleteResult> writeResult = saveSingle.test().assertNoErrors();
 
@@ -646,7 +649,7 @@ public class TLDBDelegatorTrueQueryTest {
         when(cacheAdapter.isDataCacheEnabled()).thenReturn(true);
         when(cacheAdapter.isQueryCacheEnabled()).thenReturn(true);
 
-        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString()))
+        when(internalTLDB.getScopeIndexesFromPayload(anyString(), anyString(), anyMap()))
                 .thenReturn(Single.just(List.of(scopeIndex1, scopeIndex2)));
 
         when(cacheAdapter.invalidateByKeys(any()))
@@ -691,10 +694,10 @@ public class TLDBDelegatorTrueQueryTest {
                 .thenReturn(Single.just(List.of(DNP_USER_TO_INVALIDATE_1, DNP_USER_TO_INVALIDATE_2)));
 
         when(internalTLDB.saveMany(any(), any())).thenReturn(Single.just(mockBatchWriteResult));
-
+        Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         Single<com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult> saveSingle =
                 spiedDelegator.deleteMany(List.of(DNP_USER_TO_INVALIDATE_1,
-                                                  DNP_USER_TO_INVALIDATE_2), contextPack);
+                                                  DNP_USER_TO_INVALIDATE_2), contextPack, primaryKeyContextualOwnerIdMap);
 
         TestObserver<DeleteResult> writeResult = saveSingle.test().assertNoErrors();
 

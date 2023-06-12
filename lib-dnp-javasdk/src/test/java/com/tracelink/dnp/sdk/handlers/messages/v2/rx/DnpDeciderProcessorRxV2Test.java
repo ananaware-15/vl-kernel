@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -98,6 +99,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
@@ -243,10 +246,15 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
+        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), anyString(),
+                any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
 
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
                 anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenCallRealMethod();
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
                 any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
@@ -1069,19 +1077,22 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseSendRequestMessageOptionsTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
         String pnwId = "testPnwId";
         int maxRetries = 10;
         int parkAndBackoff = 100;
-        requestMessage.setMessageOptions(new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
-                .withProcessNetworkId(pnwId)).withRetrialConfiguration(new MessageRetrialConfiguration()
-                .withMaxRetryCount(maxRetries).withParkBackOffInSeconds(parkAndBackoff)));
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
+                                .withRetrialConfiguration(new MessageRetrialConfiguration()
+                                        .withMaxRetryCount(maxRetries).withParkBackOffInSeconds(parkAndBackoff))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withFailOnInvalidPartitionGroup(true))))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -1098,24 +1109,30 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
                 .assertValue(value -> maxRetries == ((Message) value.get(0)).getRetrialConfiguration().getMaxRetryCount())
-                .assertValue(value -> parkAndBackoff == ((Message) value.get(0)).getRetrialConfiguration().getParkBackOffInSeconds());
+                .assertValue(value -> parkAndBackoff == ((Message) value.get(0)).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                .assertValue(value -> PARTITION_GROUP_NAME.equals(((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName()));
     }
 
     @Test
     public void deciderResponsePublishFactMessageOptionsTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
-        requestMessage.setPayload(new MessagePayload());
         String pnwId = "testPnwId";
-        TLFactMessageV2 factMessageV2 = new TLFactMessageV2().withMessageOptions(
-                new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
-                        .withProcessNetworkId(pnwId)));
-        factMessageV2.withPayload(new MessagePayload()).withMessageType(FACT_MESSAGE_TYPE);
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        returnSuccess.withRequest(requestMessage);
-        returnSuccess.withFact(factMessageV2);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME2))))
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -1128,6 +1145,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> value.size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
+                .assertValue(value -> PARTITION_GROUP_NAME.equals(((Message) value.get(0))
+                        .getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(value -> !((Message) value.get(0))
+                        .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                .assertValue(value -> PARTITION_GROUP_NAME2.equals(((Message) value.get(1))
+                        .getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(value -> !((Message) value.get(0))
+                        .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageType()
                         .equals(parentDeciderMessage.getMessageType()))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
@@ -1138,6 +1163,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(parentDeciderMessage.getMessageService()))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageClass()
                         .equals(parentDeciderMessage.getMessageClass()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestPartitionGroupName()
+                        .equals(parentDeciderMessage.getPartitionGroupConfiguration().getPartitionGroupName()))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
     }
@@ -1158,8 +1185,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, "Invalid messageType "
-                                + DECIDER_MESSAGE_TYPE + " for decider handler response.");
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage("Invalid messageType " + DECIDER_MESSAGE_TYPE + " for decider handler response.");
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString(), any(MPFS3Client.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
@@ -1383,7 +1410,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertFailure(MPFBadRequestException.class);
+                .assertError(MPFBadRequestException.class);
     }
 
     @Test
@@ -1409,7 +1436,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage("Failed to copy presigned url field");
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));

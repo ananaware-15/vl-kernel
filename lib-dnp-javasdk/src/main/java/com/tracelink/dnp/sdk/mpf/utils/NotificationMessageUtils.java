@@ -226,35 +226,37 @@ public class NotificationMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,
-                            MultiRegionMessageUtils.getDestinationTLRegion(messageOptions).orElse(currentRegion),
-                            currentRegion, useLegacyS3Key);
+                            currentRegion, messageOptions, useLegacyS3Key);
                 });
     }
 
     /**
      * The method to create a Message instance for publish fact message
      *
-     * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param payload             - payload
-     * @param header              - Headers for the message being created
-     * @param translateClient     - translateClient
-     * @param destinationTLRegion - destination region to send fact to
-     * @param originatingTLRegion - current region where fact will be sent from
-     * @param useLegacyS3Key      - Indicate whether the legacy s3 key format should be used
+     * @param logger          - contextLogger to log errors
+     * @param messageType     - message type
+     * @param payload         - payload
+     * @param header          - Headers for the message being created
+     * @param translateClient - translateClient
+     * @param currentRegion   - current region where fact will be sent from
+     * @param messageOptions  - message options to use to send fact
+     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending a fact
      */
     private static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                      HeadersInternalRequestHeaderV2 header,
                                                      Optional<TranslateClient> translateClient,
-                                                     String destinationTLRegion, String originatingTLRegion,
+                                                     String currentRegion, MessageOptions messageOptions,
                                                      boolean useLegacyS3Key) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, messageProcessingId, destinationTLRegion, originatingTLRegion,
+                                    redisMessageType, messageProcessingId,
+                                    MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                            .orElse(currentRegion), currentRegion,
+                                    messageOptions.getPartitionGroupConfiguration(),
                                     translateClient, new ArrayList<>(), null, useLegacyS3Key);
                         }
                 );

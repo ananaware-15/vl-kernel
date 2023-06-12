@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -417,6 +418,17 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.defaultLogger = Utils.createStartUpLogger(this.getClass(),
                     logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
             this.moduleHealthCheckMonitor = new ModuleHealthCheckMonitor(parent.getMessenger());
+
+            MetricRegistry metricRegistry = ModuleCollection.getItem(parent.moduleContext, MetricRegistry.class);
+            createProcessorCountMetric(metricRegistry, "events", eventProcessors);
+            createProcessorCountMetric(metricRegistry, "messages", messageProcessors);
+            createProcessorCountMetric(metricRegistry, "conditions", conditions);
+            createProcessorCountMetric(metricRegistry, "transitions", transitions);
+            createProcessorCountMetric(metricRegistry, "errorMessages", errorMessageProcessors);
+        }
+
+        private void createProcessorCountMetric(MetricRegistry metricRegistry, String name, List<?> processors) {
+            metricRegistry.gauge("handlers." + name + ".count", processors, List::size);
         }
 
         protected abstract ApplicationVerticleType getType();

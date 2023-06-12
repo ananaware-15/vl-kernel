@@ -36,7 +36,6 @@ import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonito
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -232,11 +231,6 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
     }
 
     private TLApplicationVerticle createTLApplicationVerticle() {
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleClassLoader(this.getClass().getClassLoader())
-                .withAppName("testApp")
-                .build();
-
         var verticle = new TLApplicationVerticle();
         verticle.init(io.vertx.core.Vertx.vertx(), Mockito.mock(Context.class));
         verticle.moduleContext = moduleContext;

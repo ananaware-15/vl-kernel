@@ -179,7 +179,11 @@ public class TLDBQueryLoader implements QueryLoader {
                     entry.getKey(), dbScopeValues.getOrDefault(entry.getKey(), 0L));
             Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
             Long caScopeTxSeq = entry.getValue();
-            if (dbScopeTxSeq > caScopeTxSeq) {
+
+            // Checking the freshness of the cache data:
+            // 1. If TxId is not present or set as 0 at the TLDb side, cache data is considered stale.
+            // 2. If TLDb TxId is greater than the WV cache TxId, the cache data is considered stale.
+            if (dbScopeTxSeq == 0 || (dbScopeTxSeq > caScopeTxSeq)) {
                 return true;
             }
         }

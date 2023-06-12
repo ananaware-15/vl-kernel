@@ -234,7 +234,7 @@ public class TLDBClientRxPositiveTest {
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class));
+                        any(TLDBDelegator.class), anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();
@@ -320,7 +320,7 @@ public class TLDBClientRxPositiveTest {
                 .publishFact(eq(TRANSITION_MESSAGE), any(WorkflowManagerActionTransitionMessageV1.class));
         String writeJson = JsonObject.fromJson(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"))
                 .get().toString();
-        verify(delegator, times(1)).insertOne(eq(writeJson), any());
+        verify(delegator, times(1)).insertOne(eq(writeJson), any(), anyMap());
         ArgumentCaptor<CommonTransitionV1> argument = ArgumentCaptor.forClass(CommonTransitionV1.class);
         verify(dnpContext.transport().events()).sendTransition(argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());
@@ -408,7 +408,7 @@ public class TLDBClientRxPositiveTest {
         verify(dnpContext.transport().events(), times(1)).sendTransition(any());
         String writeJson = JsonObject.fromJson(TLDBTestUtils.jsonWithState("TestSecondState", "newSub"))
                 .get().toString();
-        verify(delegator, times(1)).insertOne(eq(writeJson), any());
+        verify(delegator, times(1)).insertOne(eq(writeJson), any(), anyMap());
         ArgumentCaptor<CommonTransitionV1> argument = ArgumentCaptor.forClass(CommonTransitionV1.class);
         verify(dnpContext.transport().events()).sendTransition(argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());

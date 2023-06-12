@@ -10,11 +10,13 @@ import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.Query;
+import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -106,7 +108,7 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     }
 
     @Override
-    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1) {
+    public Single<List<String>> getScopeIndexesFromPayload(String s, String s1, Map<String, String> map) {
         return Single.just(List.of("index1"));
     }
 
@@ -114,5 +116,10 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public Single<List<String>> getScopeIndexesFromQuery(com.tracelink.dnp.api.context.worldview.tldb.query.Query query,
                                                          String s) {
         return Single.just(List.of("index1"));
+    }
+
+    @Override
+    public SchemaManager getSchemaManager() {
+        return null;
     }
 }

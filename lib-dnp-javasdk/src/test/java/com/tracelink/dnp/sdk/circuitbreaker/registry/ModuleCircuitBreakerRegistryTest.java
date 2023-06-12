@@ -28,7 +28,6 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.internal.CircuitBreakerStateMachine;
-import io.micrometer.core.instrument.MeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -40,7 +39,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -166,7 +164,6 @@ public class ModuleCircuitBreakerRegistryTest {
         assertThat(cb, is(not(circuitBreaker)));
     }
 
-    @SuppressWarnings("unchecked")
     @Test
     public void testHandleStateTransition() {
         // Configure mocking
@@ -237,7 +234,6 @@ public class ModuleCircuitBreakerRegistryTest {
         assertAllTimersForTopic(topic2);
     }
 
-    @SuppressWarnings("unchecked")
     @Test
     public void testHandleDependencyTransition() {
         // Configure mocking

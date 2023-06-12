@@ -448,9 +448,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
                 .withRequestPayloadSchemaName(payloadSchemaName)
                 .withRequestPayload(payload)
                 .withRequestMessageClass(messageClass)
-                .withRequestPartitionGroupName(Optional.ofNullable(partitionGroupConfiguration)
-                        .map(PartitionGroupConfiguration::getPartitionGroupName)
-                        .orElse(null))
+                .withRequestPartitionGroupName(partitionGroupConfiguration)
                 .withRequestMessageContext(context)
                 : s3Details.getRequestDetails();
     }

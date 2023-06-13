@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
@@ -91,7 +92,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFConfigRetriever.class, ProducerRegistry.class, JsonSchemaManager.class, KafkaProducer.class,
-        MPFKafkaProducer.class, MessageAdapterV2Impl.class})
+        MPFKafkaProducer.class, MessageAdapterV2Impl.class, RedisClientHolder.class})
 @SuppressWarnings("unchecked")
 public class MessageClientJsTest extends JsTestBase {
 

@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ApplicationManagerFetchMessageTopicsResponseV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -33,7 +32,8 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
 
     private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
 
-    private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFPartitionGroupInfoRetriever.class);
+    private static ContextLogger contextLogger = DnpLoggerFactory.builder()
+            .createLogger(MPFPartitionGroupInfoRetriever.class);
     private RedisClient redisClient;
     private Cache<String, List<PartitionGroup>> partitionGroupCacheCache;
     private static MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
@@ -70,8 +70,8 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param messageTopicFQN message topic fqn
      * @return single of partition
      */
-    public PartitionGroup getConfigForMessageTopic(String messageTopicFQN) {
-        return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
+    public Single<List<PartitionGroup>> getConfigForMessageTopic(String messageTopicFQN) {
+        return getHashFromCacheEvent(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -84,14 +84,6 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
                 });
     }
 
-    public String getPartitionGroupInfo(String messageTopicFQN) {
-
-    }
-
-    private List<PartitionGroup> getHashFromCache(String hashKey, String field) {
-        return getHashFromCacheEvent(hashKey, field);
-    }
-
     /**
      * Retrieves the cached data from instance cache. If not found, the data is retrieved from redis
      *
@@ -99,21 +91,38 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param field   the field name
      * @return a Single
      */
-    private List<PartitionGroup> getHashFromCacheEvent(String hashKey, String field) {
-        String key = hashKey + '~' + field;
-        if (hashKey.equals(MESSAGE_TOPIC_CONFIG_TABLE)) {
-            List<PartitionGroup> val = partitionGroupCacheCache.getIfPresent(key);
-            if (val != null) {
-                contextLogger.debug(() -> getCacheLog(true, hashKey, field));
-                return val;
-            } else {
-                contextLogger.debug(() -> getCacheLog(false, hashKey, field));
-                return redisClient.rxGetHashFieldValue(hashKey, field)
-                        .map(str -> Json.decodeValue(str, ActionFetchMessageTopicMessageTopicTypeDef.class).toSingle()
-                                .map(topicTypeDef -> partitionGroupCacheCache.put(key, topicTypeDef.getPartitionGroups())));
-            }
+    public Single<List<PartitionGroup>> getHashFromCacheEvent(String hashKey, String field) {
+        List<PartitionGroup> val = partitionGroupCacheCache.getIfPresent(field);
+        if (val != null) {
+            contextLogger.debug(() -> getCacheLog(true, hashKey, field));
+            return Single.just(val);
+        } else {
+            contextLogger.debug(() -> getCacheLog(false, hashKey, field));
+            return redisClient.rxGetHashFieldValue(hashKey, field)
+                    .flatMap(str -> Json.decodeValue(str, ActionFetchMessageTopicMessageTopicTypeDef.class)
+                            .toSingle()).map(topicTypeDef -> {
+                                partitionGroupCacheCache.put(field, topicTypeDef.getPartitionGroups());
+                                return topicTypeDef.getPartitionGroups();
+                            });
         }
-        throw new RuntimeException("Invalid Redis cache entry");
+    }
+
+    /**
+     * Gets partitionGroupInfo from the cache, error if not found.
+     *
+     * @param topicFqn  topic to find partitionGroups for
+     * @return  list of partitionGroups associated to the topic
+     * @throws MPFInternalServerErrorException if partitionGroups not found for topic
+     */
+    public List<PartitionGroup> getPartitionGroupsFromCache(String topicFqn) throws MPFInternalServerErrorException {
+        List<PartitionGroup> val = partitionGroupCacheCache.getIfPresent(topicFqn);
+        if (val != null) {
+            contextLogger.debug(() -> getCacheLog(true, MESSAGE_TOPIC_CONFIG_TABLE, topicFqn));
+            return val;
+        } else {
+            throw new MPFInternalServerErrorException("Failed to retrieve partitionGroupInfo for topic "
+                    + topicFqn + ". Cache failed to load.");
+        }
     }
 
     private String getCacheLog(boolean isFound, String hashKey, String field) {

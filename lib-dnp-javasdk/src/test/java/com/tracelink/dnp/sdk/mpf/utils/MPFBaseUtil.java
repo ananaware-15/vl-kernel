@@ -272,7 +272,7 @@ public class MPFBaseUtil {
                 .withObjectTypeId(OBJECT_TYPE_ID)
                 .withIsDeleted(IS_DELETED)
                 .withReadAccess(PUBLIC)
-                .withWriteAccess(PUBLIC);
+                .withWriteAccess(PUBLIC).withDefaultTopicFqn("myTopic");
     }
 
     public static MessageType getErrorDeciderMessageType() {
@@ -284,7 +284,7 @@ public class MPFBaseUtil {
                 .withIsDeleted(IS_DELETED)
                 .withReadAccess(PUBLIC)
                 .withWriteAccess(PUBLIC)
-                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
+                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE).withDefaultTopicFqn("myTopic");
     }
 
     public static MessageService getFactMessageService() {
@@ -325,7 +325,7 @@ public class MPFBaseUtil {
                 .withDefaultTopicFqn(TOPIC)
                 .withReadAccess(PUBLIC)
                 .withWriteAccess(PUBLIC)
-                .withIsDeleted(IS_DELETED);
+                .withIsDeleted(IS_DELETED).withDefaultTopicFqn("myTopic");
     }
 
     public static AppMessageInfo getMockAppMessageInfo() {

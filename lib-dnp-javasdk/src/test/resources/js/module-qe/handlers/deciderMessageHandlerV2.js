@@ -24,7 +24,19 @@ function handleMessage(context, singleMessage) {
                 "payload": responsePayload
             }
         ],
-        "factList": [],
+        "factList": [
+            {
+                "messageType": "app-name:fact:v1",
+                "payload": responsePayload,
+                "messageOptions": {
+                    "partitionGroupConfiguration": {
+                        "partitionGroupName": "partitionGroupName",
+                        "partitionKey": "partitionKey",
+                        "failOnInvalidPartitionGroup": true
+                    }
+                }
+            }
+        ],
         "actionType": "SEND_REQUEST",
         "contextVariables": singleMessage.getContextVariables()
     };

@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.27.0</version>
+            <version>4.28.0</version>
         </dependency>
 
         <dependency>
@@ -781,7 +781,7 @@
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v1</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree:v3</param>
                         <param>schemas/events/metadata-manager:get-model-object-tree-response:v3</param>
-
+                        <param>schemas/types/opensearch-manager:opensearchBulkRequest:v1</param>
                         <param>schemas/types/message-service-manager:timerMessagePayload:v2</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>

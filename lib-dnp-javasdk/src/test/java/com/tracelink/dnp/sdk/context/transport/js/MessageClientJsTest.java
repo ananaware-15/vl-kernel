@@ -64,6 +64,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockFactMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -239,7 +240,8 @@ public class MessageClientJsTest extends JsTestBase {
                 .withProcessNetworkId("pnwId"))
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withPartitionGroupName(PARTITION_GROUP_NAME)
-                        .withFailOnInvalidPartitionGroup(true)))
+                        .withFailOnInvalidPartitionGroup(true)
+                        .withPartitionKey(PARTITION_KEY)))
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
 
@@ -258,6 +260,7 @@ public class MessageClientJsTest extends JsTestBase {
         Message outgoingMessage = s3MessageCaptor.getValue();
         assertTrue(outgoingMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, outgoingMessage.getPartitionGroupConfiguration().getPartitionKey());
     }
 
     @Test(timeout = TIMEOUT)
@@ -366,7 +369,8 @@ public class MessageClientJsTest extends JsTestBase {
                 .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId("pnwId"))
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                         .withFailOnInvalidPartitionGroup(false)
-                        .withPartitionGroupName(PARTITION_GROUP_NAME)))
+                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                        .withPartitionKey(PARTITION_KEY)))
                 .doOnSuccess(resp -> {
                     assertThat(resp, is(not(emptyOrNullString())));
 
@@ -385,6 +389,7 @@ public class MessageClientJsTest extends JsTestBase {
         Message outgoingMessage = s3MessageCaptor.getValue();
         assertFalse(outgoingMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, outgoingMessage.getPartitionGroupConfiguration().getPartitionKey());
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
     }

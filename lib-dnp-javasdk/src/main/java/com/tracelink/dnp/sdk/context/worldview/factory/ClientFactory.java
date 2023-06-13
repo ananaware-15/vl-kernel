@@ -45,24 +45,6 @@ public abstract class ClientFactory {
                             Vertx vertx,
                             WvAccessControls wvAccessControls,
                             RedisClient redisClient,
-                            DnpContextRx dnpContextRx) {
-        this.contextLogger = contextLogger;
-        this.dnpHeaderData = dnpHeaderData;
-        this.moduleContext = moduleContext;
-        this.vertx = vertx;
-        this.wvAccessControls = wvAccessControls;
-        this.redisClient = redisClient;
-        this.solutionClient = dnpContextRx.solution();
-        this.awsClientConfiguration = AwsClientConfigRegistry.getConfig(contextLogger, moduleContext);
-        this.awsHub = AwsHub.getInstance(vertx, moduleContext, contextLogger);
-    }
-
-    protected ClientFactory(ContextLogger contextLogger,
-                            DnpHeaderData dnpHeaderData,
-                            ModuleContext moduleContext,
-                            Vertx vertx,
-                            WvAccessControls wvAccessControls,
-                            RedisClient redisClient,
                             SolutionClient solutionClient) {
         this.contextLogger = contextLogger;
         this.dnpHeaderData = dnpHeaderData;

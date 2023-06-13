@@ -10,9 +10,9 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.Data;
-import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.OpensearchPayload;
-import com.tracelink.dnp.pojos.tlqeestestapp.opensearchbulkrequestv2.TlqeEstestappOpensearchBulkRequestV2;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.Data;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchManagerOpensearchBulkRequestV1;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchPayload;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -762,7 +763,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                     .withOperationType(opType.name());
                             return Pair.of(req, opensearchPayload);
                         } catch (JsonProcessingException e) {
-                            throw new RuntimeException("Error when converting docMap to Json", e);
+                            throw new InternalException("Invalid JSON format for ES Document in request", e);
                         }
                     }).forEachOrdered(pair -> {
                         request.add(pair.getLeft());
@@ -772,8 +773,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).flatMap(pair -> {
                     if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
                         contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is true");
-                        TlqeEstestappOpensearchBulkRequestV2 opensearchBulkRequest =
-                                new TlqeEstestappOpensearchBulkRequestV2();
+                        OpensearchManagerOpensearchBulkRequestV1 opensearchBulkRequest =
+                                new OpensearchManagerOpensearchBulkRequestV1();
                         opensearchBulkRequest.setId(Guid.type1());
 
                         var data = new Data();
@@ -786,7 +787,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         "noOpsType", "noOpsId", 0, 0, 0, true));
 
                         return dnpContextRx.transport().messages()
-                                .publishFact("tlqe-estestapp:opensearchBulkRequest:v1", opensearchBulkRequest)
+                                .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)
                                 .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
                     } else {
                         contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is false");

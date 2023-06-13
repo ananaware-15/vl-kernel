@@ -7,16 +7,10 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
-
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-
-
 import java.util.Map;
-
-import io.reactivex.Completable;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.

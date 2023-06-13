@@ -115,6 +115,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
 
     private static WorldviewMetricRegistry worldviewMetricRegistry;
     private static SchemaValidator schemaValidator;
+    private static DnpContextRx dnpContextRx;
     private static SolutionClient solutionClient;
     private static final String appName = "ESClientAppJs-Tester";
     private static final String dataspace = "default";
@@ -246,6 +247,8 @@ public class ElasticsearchClientJsTest extends JsTestBase {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
+        dnpContextRx = Mockito.mock(DnpContextRx.class);
+
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
@@ -254,7 +257,7 @@ public class ElasticsearchClientJsTest extends JsTestBase {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient,
+                dnpContextRx,
                 null));
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);

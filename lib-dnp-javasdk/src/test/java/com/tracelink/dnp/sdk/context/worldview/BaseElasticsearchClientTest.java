@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -64,7 +65,6 @@ import java.util.stream.Collectors;
 
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -89,6 +89,7 @@ public class BaseElasticsearchClientTest {
     private static SchemaValidator schemaValidator;
     private static WvAccessControls ownerWvAccessControlsMock;
     private static SolutionClient solutionClient;
+    private static DnpContextRx dnpContextRx;
     private List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
@@ -168,6 +169,9 @@ public class BaseElasticsearchClientTest {
         Mockito.when(solutionClient.id())
                 .thenReturn(defaultSolutionId);
 
+        dnpContextRx = Mockito.mock(DnpContextRx.class);
+        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
+
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
                 schemaValidator,
@@ -176,7 +180,7 @@ public class BaseElasticsearchClientTest {
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 Mockito.mock(RedisClient.class),
-                solutionClient,
+                dnpContextRx,
                 null));
 
 

@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 
 /**
  * Request message details to preserve when sending a response.
@@ -18,7 +19,7 @@ public class MessageRequestDetail {
     private String requestPayloadSchemaName;
     private String requestPayload;
     private MPFMessageClass requestMessageClass;
-    private String requestPartitionGroupName;
+    private PartitionGroupConfiguration requestPartitionGroupConfiguration;
     private MessageContext requestMessageContext;
 
     /**
@@ -167,31 +168,32 @@ public class MessageRequestDetail {
     }
 
     /**
-     * Gets request partition group name.
+     * Gets request partition group configuration.
      *
-     * @return the request partition group name
+     * @return the request partition group configuration
      */
-    public String getRequestPartitionGroupName() {
-        return requestPartitionGroupName;
+    public PartitionGroupConfiguration getRequestPartitionGroupConfiguration() {
+        return requestPartitionGroupConfiguration;
     }
 
     /**
-     * Sets request partition group name.
+     * Sets request partition group configuration.
      *
-     * @param requestPartitionGroupName the request partition group name
+     * @param requestPartitionGroupConfiguration the request partition group configuration
      */
-    public void setRequestPartitionGroupName(String requestPartitionGroupName) {
-        this.requestPartitionGroupName = requestPartitionGroupName;
+    public void setRequestPartitionGroupConfiguration(PartitionGroupConfiguration requestPartitionGroupConfiguration) {
+        this.requestPartitionGroupConfiguration = requestPartitionGroupConfiguration;
     }
 
     /**
-     * With request partition group name.
+     * With request partition group configuration.
      *
-     * @param requestPartitionGroupName the request partition group name
+     * @param requestPartitionGroupConfiguration the request partition group configuration
      * @return this message request detail for chaining
      */
-    public MessageRequestDetail withRequestPartitionGroupName(String requestPartitionGroupName) {
-        this.requestPartitionGroupName = requestPartitionGroupName;
+    public MessageRequestDetail withRequestPartitionGroupConfiguration(
+            PartitionGroupConfiguration requestPartitionGroupConfiguration) {
+        this.requestPartitionGroupConfiguration = requestPartitionGroupConfiguration;
         return this;
     }
 

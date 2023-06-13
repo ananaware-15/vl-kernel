@@ -191,7 +191,7 @@ public class MessageRequestDetail {
      * @param requestPartitionGroupConfiguration the request partition group configuration
      * @return this message request detail for chaining
      */
-    public MessageRequestDetail withRequestPartitionGroupName(
+    public MessageRequestDetail withRequestPartitionGroupConfiguration(
             PartitionGroupConfiguration requestPartitionGroupConfiguration) {
         this.requestPartitionGroupConfiguration = requestPartitionGroupConfiguration;
         return this;

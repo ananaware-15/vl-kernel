@@ -1095,6 +1095,53 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     }
 
     /**
+     * Tests the search method with a nested query with keyword index containing OR operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithKeywordIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.phones.phoneNumberValue.keyword:\"123-456-7890\" OR dnpUser.phones.phoneNumberType:\"cell\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                2, searchResponse.getHits().getTotalHits().value);
+    }
+
+
+    /**
+     * Tests the search method with a nested query with normalized type containing OR operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithNormalizedIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.phones.phoneNumberValue.normalized:\"123-456-7890\" OR dnpUser.phones.phoneNumberType:\"cell\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                2, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
      * Tests the search method with a nested query containing AND operator.
      *
      * @throws Exception if an error occurs while running the test.

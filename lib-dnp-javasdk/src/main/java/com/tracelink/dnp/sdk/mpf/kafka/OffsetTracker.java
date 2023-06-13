@@ -100,6 +100,7 @@ public class OffsetTracker {
             try {
                 if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePause.get()) {
                     kafkaConsumer.pausePartitions();
+                    isBackPressurePause.getAndSet(true);
                     contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
                             + ", trackerSize : {}", kafkaConsumer.isProcessing(), tracker.size());
                 }
@@ -345,6 +346,7 @@ public class OffsetTracker {
                         if (isBackPressurePause.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
                                 || tracker.size() == TRACKER_RESUME_SIZE)) {
                             kafkaConsumer.resumePartition();
+                            isBackPressurePause.getAndSet(false);
                             contextLogger.debug("MPF_BATCH:kafkaConsumer resumePartition. isProcessing : {} "
                                             + ", trackerSize : {}, batchSizeCounter {} ", kafkaConsumer.isProcessing(),
                                     tracker.size(), batchSizeCounter.get());

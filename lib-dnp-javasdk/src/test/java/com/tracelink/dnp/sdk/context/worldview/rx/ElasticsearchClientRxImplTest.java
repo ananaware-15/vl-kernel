@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
@@ -20,8 +21,11 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
+import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
 import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
@@ -118,7 +122,15 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyObject;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mock;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
@@ -128,7 +140,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchClientRxImpl.class})
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Rule
@@ -249,7 +261,11 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .thenReturn(defaultSolutionId);
 
         dnpContextRx = Mockito.mock(DnpContextRx.class);
-
+        Mockito.when(dnpContextRx.solution()).thenReturn(solutionClient);
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                .thenReturn(false);
         // default client is owner membership with linking enabled
         defaultElasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),
@@ -299,6 +315,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         BDDMockito.given(ElasticsearchUtils.getElasticsearchMapping(vertx, defaultAppName, contextLogger))
                 .willReturn(testMapping);
         ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, defaultAppName, contextLogger);
+    }
+
+    @Before
+    public void setupFeatureClient(){
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                .thenReturn(false);
     }
 
     @Before
@@ -388,6 +412,30 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             }
             return Single.just(customization);
         }).when((BaseWorldviewClient) esClient, "getNoOpsLatestCustomizationFromRedis", anyString(), anyString());
+    }
+
+    @Test
+    public void testOpenSearchBatchProcessing() throws Exception {
+        // Step #1: Index documents
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> payload = List.of(dnpUserData);
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(
+                FeatureToggleClient.check(anyString(), anyBoolean(), (DnpContextRx) anyObject()))
+                .thenReturn(true);
+        Single<BulkResponse> indexResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, payload);
+        TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
+        EventClientRxImpl eventClientRx = mock(EventClientRxImpl.class);
+        when(transportClientRx.events()).thenReturn(eventClientRx);
+        mockStatic(TransportClientRxImpl.class);
+        whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
+        when(dnpContextRx.transport()).thenReturn(transportClientRx);
+        when(dnpContextRx.transport().messages()).thenReturn(spy(MessageClientRx.class));
+        when(dnpContextRx.transport().messages().publishFact(anyString(), any()))
+                .thenReturn(Completable.complete());
+        assertEquals(200, indexResponse.blockingGet().status().getStatus());
+        assertEquals("noOpsId",
+                indexResponse.blockingGet().getItems()[0].getResponse().getId());
     }
 
     @Test

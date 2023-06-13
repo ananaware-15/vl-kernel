@@ -7,7 +7,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 
-public class ElasticsearchClientFactoryProvider implements ElasticsearchRestHighLevelClientFactoryProvider {
+public class ElasticsearchRestHighLevelClientFactoryProviderImpl
+        implements ElasticsearchRestHighLevelClientFactoryProvider {
 
     @Override
     public ElasticsearchRestHighLevelClientFactory getClientFactory(ContextLogger contextLogger) {

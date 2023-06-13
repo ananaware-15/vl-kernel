@@ -372,6 +372,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             isProcessing.decrementAndGet();
         }
 
+        getLogger().debug("isConsumerPaused : {}", isConsumerPaused);
         if (!shuttingDown && !isConsumerPaused.get()) {
             getLogger().debug(() -> "Resuming consumption");
             kafkaConsumer.resume();

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -53,6 +54,7 @@ public class OffsetTracker {
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
+    private AtomicBoolean isBackPressurePause = new AtomicBoolean(false);
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
 
@@ -96,7 +98,7 @@ public class OffsetTracker {
             contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {}",
                     kafkaConsumer.isProcessing(), tracker.size());
             try {
-                if (tracker.size() > TRACKER_PAUSE_SIZE) {
+                if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePause.get()) {
                     kafkaConsumer.pausePartitions();
                     contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
                             + ", trackerSize : {}", kafkaConsumer.isProcessing(), tracker.size());
@@ -340,7 +342,8 @@ public class OffsetTracker {
                     contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}",
                             kafkaConsumer.isProcessing());
                     try {
-                        if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE || tracker.size() == TRACKER_RESUME_SIZE)) {
+                        if (isBackPressurePause.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
+                                || tracker.size() == TRACKER_RESUME_SIZE)) {
                             kafkaConsumer.resumePartition();
                             contextLogger.debug("MPF_BATCH:kafkaConsumer resumePartition. isProcessing : {} "
                                             + ", trackerSize : {}, batchSizeCounter {} ", kafkaConsumer.isProcessing(),

@@ -183,6 +183,8 @@ public class OffsetTracker {
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
 
+        moveCommitPointerLock.lock();
+
         var currentMessageTracker = tracker.get(consumerRecord);
         var previousMessageTracker = tracker.previousKey(consumerRecord);
 
@@ -191,8 +193,6 @@ public class OffsetTracker {
         if (currentMessageTracker == null) {
             return Completable.complete();
         }
-
-        moveCommitPointerLock.lock();
 
         contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
                         + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",

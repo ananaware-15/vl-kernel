@@ -278,12 +278,18 @@ public class OffsetTracker {
                             tracker.remove(currentMessage);
                             commitPointer = null;
                             batchSizeCounter.decrementAndGet();
+                            contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer null tracker {},"
+                                            + " batchSizeCounter : {}, commitPointer",
+                                    tracker.size(), batchSizeCounter.get(), commitPointer);
                             break;
                         } else {
                             var prevMessage = currentMessage;
                             currentMessage = tracker.nextKey(currentMessage);
                             tracker.remove(prevMessage);
                             batchSizeCounter.decrementAndGet();
+                            contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer tracker {},"
+                                            + " batchSizeCounter : {}, commitPointer",
+                                    tracker.size(), batchSizeCounter.get(), commitPointer);
                         }
                         commitCounter++;
                     }

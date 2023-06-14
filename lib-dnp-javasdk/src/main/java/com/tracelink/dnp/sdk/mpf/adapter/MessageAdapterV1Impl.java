@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -25,11 +26,11 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -40,8 +41,12 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.Maybe;
+import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -50,12 +55,6 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import io.micrometer.core.instrument.DistributionSummary;
-import io.reactivex.Maybe;
-import io.reactivex.Observable;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -237,7 +236,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                                                                        String topic) {
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(kafkaMessageInternal).orElseThrow(IllegalStateException::new),
-                kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType());
+                kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType(), new PartitionGroupConfiguration());
     }
 
     /**

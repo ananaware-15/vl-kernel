@@ -134,7 +134,8 @@ public class MessageClientJsTest extends JsTestBase {
         when(adapter.uploadMessageToS3(any(MPFPayloadBase.class), any(S3ClientRx.class),
                 any(MPFS3Helper.class), anyBoolean())).thenReturn(Single.just(Pair.of("s3_id", new Message())));
         when(adapter.createKafkaMessage(eq("s3_id"), any(Message.class), any()))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
+                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
+                        new PartitionGroupConfiguration())));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         jsEntity = createEntity();

@@ -95,6 +95,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
@@ -342,7 +343,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                         .withProcessNetworkId(pnwId))
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                 .withPartitionGroupName(PARTITION_GROUP_NAME)
-                                .withFailOnInvalidPartitionGroup(true)));
+                                .withFailOnInvalidPartitionGroup(true)
+                                .withPartitionKey(PARTITION_KEY)));
 
         Mockito.verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(),
                 any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
@@ -350,6 +352,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         assertEquals(pnwId, outgoingMessage.getContext().getHeaders().getProcessNetworkId());
         assertTrue(outgoingMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, outgoingMessage.getPartitionGroupConfiguration().getPartitionKey());
         verify(adapter, times(1)).uploadMessageToS3(
                 any(Message.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
@@ -378,6 +381,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         assertEquals(pnwId, savedInnerMessage.getContext().getHeaders().getProcessNetworkId());
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
         assertFalse(savedInnerMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertNull(savedInnerMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertEquals(PARTITION_GROUP_NAME, savedInnerMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         assertNull(savedOutboundMessage.getPartitionGroupConfiguration());
     }
@@ -523,7 +527,8 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
                                 .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                         .withFailOnInvalidPartitionGroup(false)
-                                        .withPartitionGroupName(PARTITION_GROUP_NAME)));
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withPartitionKey(PARTITION_KEY)));
 
         verifyMultiRegionMessage();
         assertSuccessfulSendMultiRegionRequest(savedInnerMessage, capturedKafkaMessage, savedOutboundMessage);
@@ -540,6 +545,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
         assertFalse(savedInnerMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARTITION_GROUP_NAME, savedInnerMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, savedInnerMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertNull(savedOutboundMessage.getPartitionGroupConfiguration());
         assertEquals(CURRENT_TL_REGION, savedInnerMessage.getOriginatingTLRegion());
         assertEquals(CURRENT_TL_REGION, savedOutboundMessage.getDestinationTLRegion());

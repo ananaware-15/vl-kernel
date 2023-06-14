@@ -171,11 +171,8 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
                         .withEndIndex(topicTypeDef.getNumberPartitions() - 1));
             }
             defaultPartitionGroup.setRanges(defaultPartitionRanges);
-            topicTypeDef.getPartitionGroups().add(defaultPartitionGroup);
+            groupMap.putIfAbsent(DEFAULT_PARTITION_GROUP, defaultPartitionGroup);
 
-            if (StringUtils.isNotBlank(topicFqn)) {
-                groupMap.putIfAbsent(topicFqn, defaultPartitionGroup);
-            }
         }
         partitionGroupCache.put(topicFqn, groupMap);
         return groupMap;

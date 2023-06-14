@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.config;
 
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import io.reactivex.Single;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
@@ -57,7 +59,10 @@ public class MPFPartitionGroupInfoRetrieverTest {
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
         List<PartitionGroup> pgs = new ArrayList<>();
-        PartitionGroup myPg = new PartitionGroup().withName("myPg");
+        List<PartitionGroupRangeTypeDefinition> ranges = new ArrayList<>();
+        PartitionGroupRangeTypeDefinition range1 = new PartitionGroupRangeTypeDefinition().withStartIndex(0).withEndIndex(2);
+        ranges.add(range1);
+        PartitionGroup myPg = new PartitionGroup().withName("myPg").withRanges(ranges);
         pgs.add(myPg);
         topicTypeDef.setPartitionGroups(pgs);
         topicTypeDef.setNumberPartitions(10);
@@ -72,6 +77,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
                 .test().assertNoErrors();
         Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
         Assert.assertNotNull(myPgs.get("myPg"));
+        Assert.assertNotNull(myPgs.get(DEFAULT_PARTITION_GROUP));
     }
 
     @Test

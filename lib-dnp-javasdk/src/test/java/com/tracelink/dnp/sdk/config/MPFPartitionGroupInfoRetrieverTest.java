@@ -18,6 +18,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
@@ -59,6 +60,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
         PartitionGroup myPg = new PartitionGroup().withName("myPg");
         pgs.add(myPg);
         topicTypeDef.setPartitionGroups(pgs);
+        topicTypeDef.setNumberPartitions(10);
         when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
     }
@@ -68,8 +70,8 @@ public class MPFPartitionGroupInfoRetrieverTest {
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic")
                 .test().assertNoErrors();
-        List<PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
-        Assert.assertEquals(myPgs.get(0).getName(), "myPg");
+        Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
+        Assert.assertNotNull(myPgs.get("myPg"));
     }
 
     @Test

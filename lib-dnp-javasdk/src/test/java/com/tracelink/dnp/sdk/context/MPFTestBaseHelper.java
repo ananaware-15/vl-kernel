@@ -460,6 +460,7 @@ public class MPFTestBaseHelper {
         PartitionGroup myPg = new PartitionGroup().withName("myPg");
         pgs.add(myPg);
         topicTypeDef.setPartitionGroups(pgs);
+        topicTypeDef.setNumberPartitions(10);
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);

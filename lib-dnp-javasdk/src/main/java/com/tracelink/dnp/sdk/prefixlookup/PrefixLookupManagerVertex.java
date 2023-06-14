@@ -522,7 +522,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                                     EVENT_ROUTING_HASH + owner);
                             return Single.just(new HashMap<>());
                         }),
-                redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+                getWorkflowRoutes(keys, newKey, owner, logger),
                 PrefixLookupManagerVertex::addWorkflowEvents);
     }
 
@@ -535,5 +535,23 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         String appName = headerV2.getContext().getAppName();
         String eventName = headerV2.getEventName();
         return StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
+    }
+
+    /**
+     * Gets the workflow routes from redis. Fails back to old redis table if not found.
+     *
+     * @param oldKeys - workflow route key in old format
+     * @param newKey - workflow route key in new format
+     * @param owner - owner id
+     * @param logger - context logger
+     * @return Map of workflow routes
+     */
+    private Single<Map<String, String>> getWorkflowRoutes(
+            List<String> oldKeys, String newKey, String owner, ContextLogger logger) {
+        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH + ":" + owner,
+                        List.of(newKey), logger)
+                .flatMap(workflowRoutes -> workflowRoutes.isEmpty()
+                        ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, oldKeys, logger)
+                        : Single.just(workflowRoutes));
     }
 }

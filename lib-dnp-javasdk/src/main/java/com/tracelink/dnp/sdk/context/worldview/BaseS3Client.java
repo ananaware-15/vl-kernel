@@ -147,7 +147,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
     protected final ModuleContext moduleContext;
-
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;

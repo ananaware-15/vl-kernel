@@ -19,7 +19,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Message for storage in S3/kafka.
@@ -448,9 +447,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
                 .withRequestPayloadSchemaName(payloadSchemaName)
                 .withRequestPayload(payload)
                 .withRequestMessageClass(messageClass)
-                .withRequestPartitionGroupName(Optional.ofNullable(partitionGroupConfiguration)
-                        .map(PartitionGroupConfiguration::getPartitionGroupName)
-                        .orElse(null))
+                .withRequestPartitionGroupConfiguration(partitionGroupConfiguration)
                 .withRequestMessageContext(context)
                 : s3Details.getRequestDetails();
     }

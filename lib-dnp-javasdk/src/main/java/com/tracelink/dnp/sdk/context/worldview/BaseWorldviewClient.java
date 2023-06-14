@@ -24,10 +24,8 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public abstract class BaseWorldviewClient {
 
@@ -266,9 +264,9 @@ public abstract class BaseWorldviewClient {
                                                 + "and schemaIds and subTypes: %s", solutionId, schemaIdsAndSubTypes));
                             } else {
                                 schemaValidator.loadSchema(customizationMap.values().stream()
-                                                .filter(customization -> !customization.isBaseSchema())
-                                                .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
-                                                .collect(Collectors.toList()),
+                                        .filter(customization -> !customization.isBaseSchema())
+                                        .map(TLCustomizationCache.Customization::getSchemaRegistryInfo)
+                                        .collect(Collectors.toList()),
                                         contextLogger);
                             }
                             return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, null)));
@@ -277,7 +275,6 @@ public abstract class BaseWorldviewClient {
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId
                                         + " and schemaIds and subTypes: " + schemaIdsAndSubTypes, ex)));
     }
-
 
     /**
      * Get solutionId from solutionClient

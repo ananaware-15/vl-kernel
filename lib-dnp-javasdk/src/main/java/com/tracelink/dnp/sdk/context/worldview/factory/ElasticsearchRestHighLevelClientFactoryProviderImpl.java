@@ -6,7 +6,9 @@ import com.tracelink.dnp.adminutils.elasticsearch.ElasticsearchRestHighLevelClie
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.utils.functional.Try;
+import com.google.auto.service.AutoService;
 
+@AutoService(ElasticsearchRestHighLevelClientFactoryProvider.class)
 public class ElasticsearchRestHighLevelClientFactoryProviderImpl
         implements ElasticsearchRestHighLevelClientFactoryProvider {
 

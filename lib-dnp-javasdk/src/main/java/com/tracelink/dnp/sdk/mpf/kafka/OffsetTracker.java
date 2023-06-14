@@ -184,7 +184,7 @@ public class OffsetTracker {
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
 
         moveCommitPointerLock.lock();
-
+        contextLogger.debug("moveCommitPointerLock_test start postMessageProcessing");
         var currentMessageTracker = tracker.get(consumerRecord);
         var previousMessageTracker = tracker.previousKey(consumerRecord);
 
@@ -216,6 +216,7 @@ public class OffsetTracker {
                 moveCommitPointer(consumerRecord);
             }
         } finally {
+            contextLogger.debug("moveCommitPointerLock_test end postMessageProcessing");
             moveCommitPointerLock.unlock();
         }
 
@@ -259,6 +260,7 @@ public class OffsetTracker {
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
+                contextLogger.debug("moveCommitPointerLock_test start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
                 try {
@@ -296,6 +298,7 @@ public class OffsetTracker {
                         commitCounter++;
                     }
                 } finally {
+                    contextLogger.debug("moveCommitPointerLock_test end executePreCommitHookAndCommitRecords");
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());

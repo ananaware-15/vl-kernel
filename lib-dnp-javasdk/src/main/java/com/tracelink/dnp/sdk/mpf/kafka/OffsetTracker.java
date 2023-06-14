@@ -192,6 +192,8 @@ public class OffsetTracker {
             return Completable.complete();
         }
 
+        moveCommitPointerLock.lock();
+
         contextLogger.debug("MPF_BATCH: Post processing message for: {}, Tracker size: {}, "
                         + "Batch size counter: {}, Commit Pointer: {}, Previous Key: {}",
                 currentMessageTracker.getMessageProcessingIdTypePair().toString(), tracker.size(),
@@ -203,11 +205,11 @@ public class OffsetTracker {
                         previousMessageTracker.partition(),
                         previousMessageTracker.offset()
                 ));
+
         currentMessageTracker.setPendingHandlerCounter(0);
         currentMessageTracker.setReadyToCommit(true);
         currentMessageTracker.setSkipped(isSkipped);
 
-        moveCommitPointerLock.lock();
         try {
             if ((previousMessageTracker == null && commitPointer == null)
                     || (previousMessageTracker.equals(commitPointer))) {

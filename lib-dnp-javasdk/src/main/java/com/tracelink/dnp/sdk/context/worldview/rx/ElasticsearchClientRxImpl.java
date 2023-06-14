@@ -774,7 +774,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     });
                     return Pair.of(request, opensearchPayloads);
                 }).flatMap(pair -> {
-                    if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
+                    if (System.getenv("MPF_BATCH_PROCESSING").equals("true")) {
                         contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is true");
                         OpensearchManagerOpensearchBulkRequestV1 opensearchBulkRequest =
                                 new OpensearchManagerOpensearchBulkRequestV1();

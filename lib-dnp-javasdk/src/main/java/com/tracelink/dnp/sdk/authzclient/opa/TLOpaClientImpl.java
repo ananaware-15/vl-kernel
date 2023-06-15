@@ -180,7 +180,7 @@ public class TLOpaClientImpl implements TLOpaClient {
         }
 
         WebClient oldClient = clientRef.getAndSet(createWebClient());
-        oldClient.close();
+        Try.run(oldClient::close);
     }
 
     private WebClient createWebClient() {

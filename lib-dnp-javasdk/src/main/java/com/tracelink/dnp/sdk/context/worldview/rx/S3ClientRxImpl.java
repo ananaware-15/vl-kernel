@@ -1338,7 +1338,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     // fetch schemas, models and business rules from Redis
                     Timer.Sample customizationSample = Timer.start();
                     Single<PutObjectResponse> putObjectResponseSingle =
-                            getLatestCustomizationFromRedisWithSubType(getSolutionId(),
+                            getLatestCustomizationFromRedis(getSolutionId(),
                             schemaId, this.eventClientRx)
                             .map(customizationFromRedis -> {
                                 customizationFromRedis.ifPresent(customization::set);

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
@@ -20,15 +21,20 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 
 public class TLOpaClientImpl implements TLOpaClient {
     private static final String EVALUATOR_DATA_PATH = "/v1/data/evaluator";
     private static final String VERSION_AND_POLICIES_PATH = "/v1/policies/";
-    private final WebClient httpClient;
+    private static final int MAX_RETRY_COUNT = 4;
+    private final Vertx vertx;
+    private final Object httpClientLock = new Object();
+    private WebClient httpClient;
     private String policiesPrefix;
 
     TLOpaClientImpl(Vertx vertx) {
-        httpClient = WebClient.create(vertx, new WebClientOptions().setDefaultPort(8181));
+        this.vertx = vertx;
+        httpClient = createWebClient();
     }
 
     /**
@@ -137,12 +143,20 @@ public class TLOpaClientImpl implements TLOpaClient {
 
     //packaged scope for testing purposes
     Single<HttpResponse<String>> send(HttpMethod method, String uri, String requestBody) {
-        return httpClient.request(method, uri)
-                .as(BodyCodec.string())
-                .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody)))
+        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
+                .withExponentialDelay(250, 1.5)
+                .withMaximumRetryCount(MAX_RETRY_COUNT)
+                .build();
+
+        return Single.fromCallable(this::getHttpClient)
+                .flatMap(client -> client.request(method, uri)
+                        .as(BodyCodec.string())
+                        .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody))))
+                .doOnError(ex -> closeHttpClient())
+                .retryWhen(retryRx)
                 .onErrorResumeNext(ex ->
-                        Single.error(new InternalServerErrorException("Failed to connect to OPA server."
-                                + " Original cause: " + ex.getMessage())))
+                        Single.error(new InternalServerErrorException("Failed to connect to OPA server: "
+                                + ex.getMessage())))
                 .flatMap(response -> {
                     int code = response.statusCode();
                     if (code >= 500) {
@@ -152,5 +166,28 @@ public class TLOpaClientImpl implements TLOpaClient {
                     }
                     return Single.just(response);
                 });
+    }
+
+    private WebClient getHttpClient() {
+        if (httpClient == null) {
+            synchronized (httpClientLock) {
+                if (httpClient == null) {
+                    httpClient = createWebClient();
+                }
+            }
+        }
+
+        return httpClient;
+    }
+
+    private void closeHttpClient() {
+        synchronized (httpClientLock) {
+            Try.run(() -> Optional.ofNullable(httpClient).ifPresent(WebClient::close));
+            httpClient = null;
+        }
+    }
+
+    private WebClient createWebClient() {
+        return WebClient.create(vertx, new WebClientOptions().setDefaultPort(8181));
     }
 }

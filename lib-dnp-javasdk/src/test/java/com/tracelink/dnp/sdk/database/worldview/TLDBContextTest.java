@@ -120,13 +120,13 @@ public class TLDBContextTest {
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
 
 
-        when(tlDatabaseRx.getScopeIndexesFromPayload(anyString(), anyString())).thenReturn(Single.just(List.of()));
+        when(tlDatabaseRx.getScopeIndexesFromPayload(anyString(), anyString(), anyMap())).thenReturn(Single.just(List.of()));
         when(tlDatabaseRx.getScopeIndexesFromQuery(any(QueryWithScope.class), anyString())).thenReturn(Single.just(List.of()));
 
         doReturn(Single.just(new PipelineRequestContextPack()))
                 .when(clientRx)
                 .requestProcessorChain(anyMap(), any(TLDBDelegator.WriteContextPack.class),
-                        any(TLDBDelegator.class));
+                        any(TLDBDelegator.class), anyMap());
 
         doReturn(solutionClient).when(dnpContext).solution();
         doReturn("solutionId").when(solutionClient).id();

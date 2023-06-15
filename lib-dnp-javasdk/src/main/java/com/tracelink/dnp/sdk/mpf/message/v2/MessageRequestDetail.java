@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 
 /**
  * Request message details to preserve when sending a response.
@@ -18,6 +19,7 @@ public class MessageRequestDetail {
     private String requestPayloadSchemaName;
     private String requestPayload;
     private MPFMessageClass requestMessageClass;
+    private PartitionGroupConfiguration requestPartitionGroupConfiguration;
     private MessageContext requestMessageContext;
 
     /**
@@ -162,6 +164,36 @@ public class MessageRequestDetail {
      */
     public MessageRequestDetail withRequestMessageClass(MPFMessageClass requestMessageClass) {
         this.requestMessageClass = requestMessageClass;
+        return this;
+    }
+
+    /**
+     * Gets request partition group configuration.
+     *
+     * @return the request partition group configuration
+     */
+    public PartitionGroupConfiguration getRequestPartitionGroupConfiguration() {
+        return requestPartitionGroupConfiguration;
+    }
+
+    /**
+     * Sets request partition group configuration.
+     *
+     * @param requestPartitionGroupConfiguration the request partition group configuration
+     */
+    public void setRequestPartitionGroupConfiguration(PartitionGroupConfiguration requestPartitionGroupConfiguration) {
+        this.requestPartitionGroupConfiguration = requestPartitionGroupConfiguration;
+    }
+
+    /**
+     * With request partition group configuration.
+     *
+     * @param requestPartitionGroupConfiguration the request partition group configuration
+     * @return this message request detail for chaining
+     */
+    public MessageRequestDetail withRequestPartitionGroupConfiguration(
+            PartitionGroupConfiguration requestPartitionGroupConfiguration) {
+        this.requestPartitionGroupConfiguration = requestPartitionGroupConfiguration;
         return this;
     }
 

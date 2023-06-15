@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -737,25 +738,27 @@ public class MessageUtils {
     /**
      * The method to create a Message instance for sending a v2 message
      *
-     * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
-     * @param header              - Header for the message being sent
-     * @param redisMessageType    - Message type from Redis
-     * @param messageProcessingId - Message ID based off the GUID and type/service
-     * @param destinationTLRegion - Destination region for message
-     * @param originatingTLRegion - Region where message was created
-     * @param translateClient     - translateClient
-     * @param stack               - message stack to persist
-     * @param messageFlow         - messageFlow information
-     * @param useLegacyKey        - indicate if created message should use the legacy s3 key format
+     * @param logger                      - contextLogger to log errors
+     * @param messageType                 - message type
+     * @param messageService              - message service
+     * @param payload                     - payload
+     * @param header                      - Header for the message being sent
+     * @param redisMessageType            - Message type from Redis
+     * @param messageProcessingId         - Message ID based off the GUID and type/service
+     * @param destinationTLRegion         - Destination region for message
+     * @param originatingTLRegion         - Region where message was created
+     * @param partitionGroupConfiguration - configuration for partition group to use for message.
+     * @param translateClient             - translateClient
+     * @param stack                       - message stack to persist
+     * @param messageFlow                 - messageFlow information
+     * @param useLegacyKey                - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         String destinationTLRegion, String originatingTLRegion,
+                                        PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
                                         TLMessageFlowState messageFlow, boolean useLegacyKey) {
         long timeNow = MessageUtils.getTimeNow();
@@ -764,6 +767,7 @@ public class MessageUtils {
         }
         Message message = MessageUtils.createNewMessage(stack, header)
                 .withS3MessageFile(messageProcessingId)
+                .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -810,7 +814,7 @@ public class MessageUtils {
                                                             TimerRequestHolder timerHolder,
                                                             TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-
+        // TODO: TL-3727 Add partitionGroupConfiguration to message published from timer
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -860,6 +864,7 @@ public class MessageUtils {
      * @param s3MessageKey                 - Full S3 key where response message will be stored
      * @param destinationTLRegion          - Destination region for response message
      * @param originatingTLRegion          - Region where response message was created
+     * @param partitionGroupConfiguration  - Configuration for partition group to publish response
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
@@ -871,6 +876,7 @@ public class MessageUtils {
                                                 MessageType redisMessageType, String messageProcessingId,
                                                 long messageProcessingStartedTime, String s3MessageKey,
                                                 String destinationTLRegion, String originatingTLRegion,
+                                                PartitionGroupConfiguration partitionGroupConfiguration,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
@@ -883,6 +889,7 @@ public class MessageUtils {
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
+                .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)

@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
@@ -28,6 +29,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private String s3MessageKey;
     private String s3VersionId;
     private MessageRetrialConfiguration retrialConfiguration;
+    private PartitionGroupConfiguration partitionGroupConfiguration;
     private MessageError messageError;
     private int currentRetryCount;
     private long messageDelay;
@@ -130,6 +132,35 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      */
     public Message withS3VersionId(String s3VersionId) {
         this.s3VersionId = s3VersionId;
+        return this;
+    }
+
+    /**
+     * Get the PartitionGroupConfiguration object.
+     *
+     * @return Partition Group Configuration
+     */
+    public PartitionGroupConfiguration getPartitionGroupConfiguration() {
+        return partitionGroupConfiguration;
+    }
+
+    /**
+     * Set the value for partition group configuration.
+     *
+     * @param partitionGroupConfiguration Partition Group Configuration object
+     */
+    public void setPartitionGroupConfiguration(PartitionGroupConfiguration partitionGroupConfiguration) {
+        this.partitionGroupConfiguration = partitionGroupConfiguration;
+    }
+
+    /**
+     * Set the value for partition group configuration and returns the message.
+     *
+     * @param partitionGroupConfiguration Partition Group Configuration object
+     * @return the message
+     */
+    public Message withPartitionGroupConfiguration(PartitionGroupConfiguration partitionGroupConfiguration) {
+        this.partitionGroupConfiguration = partitionGroupConfiguration;
         return this;
     }
 
@@ -416,6 +447,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
                 .withRequestPayloadSchemaName(payloadSchemaName)
                 .withRequestPayload(payload)
                 .withRequestMessageClass(messageClass)
+                .withRequestPartitionGroupConfiguration(partitionGroupConfiguration)
                 .withRequestMessageContext(context)
                 : s3Details.getRequestDetails();
     }

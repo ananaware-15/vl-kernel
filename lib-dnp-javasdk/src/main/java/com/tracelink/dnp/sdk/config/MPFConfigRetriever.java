@@ -17,7 +17,6 @@ import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.MessageTopic;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -176,28 +175,6 @@ public class MPFConfigRetriever implements TLCache {
                     }
                 })
                 .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
-                        .toSingle());
-    }
-
-    /**
-     * Fetches the message topic configuration based on the FQN.
-     *
-     * @param messageTopicFQN message topic fqn
-     * @return message topic config
-     */
-    public Single<MessageTopic> getConfigForMessageTopic(String messageTopicFQN) {
-        return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .onErrorResumeNext(err -> {
-                    String errMsg;
-                    if (err instanceof KeyNotFoundException) {
-                        errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
-                    } else {
-                        errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
-                    }
-                })
-                .flatMap(messageTopic -> Json.decodeValue(messageTopic, MessageTopic.class)
                         .toSingle());
     }
 

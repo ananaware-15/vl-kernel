@@ -65,11 +65,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.contains;
@@ -413,7 +416,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         WriteResult writeResult = PowerMockito.mock(WriteResult.class);
         PowerMockito.when(writeResult.documents()).thenReturn(Collections.singletonList(writeResultEntry));
         PowerMockito.when(tldbClientRx.insertOne(anyString(), any(WriteContext.class))).thenReturn(Single.just(writeResult));
-        PowerMockito.when(tldbDelegator.insertOne(anyString(), any(TLDBDelegator.WriteContextPack.class))).thenReturn(Single.just(writeResult));
+        PowerMockito.when(tldbDelegator.insertOne(anyString(), any(TLDBDelegator.WriteContextPack.class), anyMap())).thenReturn(Single.just(writeResult));
 
         // Create DnpApplicationVerticleDelegateRx with startup context
         var delegateRx = new DnpApplicationVerticleDelegateRx(parentVerticle);
@@ -500,14 +503,21 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .test()
                 .awaitCount(1)
                 .assertValue(CollectionUtils::isNotEmpty)
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"name\":\"test-name\""))
-                .assertValue(list -> ((Message) list.get(0)).getPayload().contains("\"id\":\"test-ID\""))
+                .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"name\":\"test-name\""))
+                .assertValue(list -> ((Message) list.get(1)).getPayload().contains("\"id\":\"test-ID\""))
+                .assertValue(list -> Objects.isNull(((Message) list.get(1)).getPartitionGroupConfiguration()))
+                .assertValue(list -> PARTITION_GROUP_NAME.equals(((Message) list.get(0))
+                                .getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(list -> PARTITION_KEY.equals(((Message) list.get(0))
+                        .getPartitionGroupConfiguration().getPartitionKey()))
+                .assertValue(list -> ((Message) list.get(0))
+                        .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(list -> {
                     Message savedMessage = captor.getValue();
                     Map<String, String> cvs = savedMessage.getContextVariables();
                     return cvs != null && !cvs.isEmpty() && cvs.get("var1").equals("val1");
                 });
-        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
+        verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));

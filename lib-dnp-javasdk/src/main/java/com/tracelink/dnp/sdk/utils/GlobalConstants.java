@@ -46,4 +46,5 @@ public class GlobalConstants {
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE = "forwarding:outbound-request-messageType:v1";
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE =
             "forwarding:outbound-request-messageService";
+    public static final String DEFAULT_PARTITION_GROUP = "DEFAULT_PARTITION_GROUP";
 }

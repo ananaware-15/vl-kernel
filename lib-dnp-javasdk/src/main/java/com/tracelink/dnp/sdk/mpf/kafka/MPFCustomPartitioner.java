@@ -26,6 +26,10 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
+/**
+ * Class to provide custom partitioning logic for MPF.
+ * Created on 15JUN2023
+ */
 public class MPFCustomPartitioner extends DefaultPartitioner {
 
     private static final ContextLogger logger = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);

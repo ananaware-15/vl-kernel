@@ -11,21 +11,19 @@ import io.vertx.reactivex.core.Vertx;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.*;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -34,8 +32,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PrepareForTest(RedisClientHolder.class)
 public class MPFPartitionGroupInfoRetrieverTest {
 
-    private static Vertx vertx;
-    protected RedisClient redisClient;
+    private Vertx vertx;
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -55,7 +52,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
     public void beforeEach() {
         vertx = mock(Vertx.class);
         mockStatic(RedisClientHolder.class);
-        redisClient = PowerMockito.mock(RedisClient.class);
+        RedisClient redisClient = PowerMockito.mock(RedisClient.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
         List<PartitionGroup> pgs = new ArrayList<>();
@@ -66,18 +63,54 @@ public class MPFPartitionGroupInfoRetrieverTest {
         pgs.add(myPg);
         topicTypeDef.setPartitionGroups(pgs);
         topicTypeDef.setNumberPartitions(10);
-        when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
+        Mockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
     }
 
     @Test
-    public void mpfPartitionGroupInfoRetrieverTest() throws Exception {
+    public void mpfPartitionGroupInfoRetrieverTest() {
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic")
                 .test().assertNoErrors();
         Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
         Assert.assertNotNull(myPgs.get("myPg"));
+        Assert.assertEquals(0, myPgs.get("myPg").getRanges().get(0).getStartIndex().intValue());
+        Assert.assertEquals(2, myPgs.get("myPg").getRanges().get(0).getEndIndex().intValue());
         Assert.assertNotNull(myPgs.get(DEFAULT_PARTITION_GROUP));
+        Assert.assertEquals(3, myPgs.get(DEFAULT_PARTITION_GROUP).getRanges().get(0).getStartIndex().intValue());
+        Assert.assertEquals(9, myPgs.get(DEFAULT_PARTITION_GROUP).getRanges().get(0).getEndIndex().intValue());
+    }
+
+    @Test
+    public void mpfPartitionGroupInfoRetrieverDefaultExistsTest() {
+        RedisClient redisClient = PowerMockito.mock(RedisClient.class);
+        when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        List<PartitionGroup> pgs = new ArrayList<>();
+        List<PartitionGroupRangeTypeDefinition> ranges = new ArrayList<>();
+        List<PartitionGroupRangeTypeDefinition> defaultRanges = new ArrayList<>();
+        PartitionGroupRangeTypeDefinition range1 = new PartitionGroupRangeTypeDefinition().withStartIndex(0).withEndIndex(1);
+        PartitionGroupRangeTypeDefinition defaultRange = new PartitionGroupRangeTypeDefinition().withStartIndex(2).withEndIndex(9);
+        ranges.add(range1);
+        defaultRanges.add(defaultRange);
+        PartitionGroup myPg = new PartitionGroup().withName("myPg").withRanges(ranges);
+        PartitionGroup defaultPg = new PartitionGroup().withName(DEFAULT_PARTITION_GROUP).withRanges(defaultRanges);
+        pgs.add(myPg);
+        pgs.add(defaultPg);
+        topicTypeDef.setPartitionGroups(pgs);
+        topicTypeDef.setNumberPartitions(10);
+        Mockito.when(redisClient.rxGetHashFieldValue(anyString(), anyString()))
+                .thenReturn(Single.just(Json.encode(topicTypeDef)));
+
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+        MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic")
+                .test().assertNoErrors();
+        Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
+        Assert.assertEquals(0, myPgs.get("myPg").getRanges().get(0).getStartIndex().intValue());
+        Assert.assertEquals(1, myPgs.get("myPg").getRanges().get(0).getEndIndex().intValue());
+        Assert.assertNotNull(myPgs.get(DEFAULT_PARTITION_GROUP));
+        Assert.assertEquals(2, myPgs.get(DEFAULT_PARTITION_GROUP).getRanges().get(0).getStartIndex().intValue());
+        Assert.assertEquals(9, myPgs.get(DEFAULT_PARTITION_GROUP).getRanges().get(0).getEndIndex().intValue());
     }
 
     @Test

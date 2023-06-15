@@ -183,7 +183,6 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      *
      * @param topicFqn  topic to find partitionGroups for
      * @return  map of partitionGroupsNames to partitionGroups
-     * @throws MPFInternalServerErrorException if partitionGroups not found for topic
      */
     public Map<String, PartitionGroup> getPartitionGroupsFromCache(String topicFqn) {
         Map<String, PartitionGroup> val = partitionGroupCache.getIfPresent(topicFqn);

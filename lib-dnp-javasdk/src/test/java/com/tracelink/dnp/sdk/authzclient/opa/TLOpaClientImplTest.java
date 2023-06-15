@@ -29,11 +29,13 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
@@ -166,7 +168,7 @@ public class TLOpaClientImplTest {
         Map<String, String> map = Maps.newHashMap();
         addRawPolicy(policyName, policyContent, map);
 
-        var generalMap = Maps.newHashMap(MapUtils.emptyIfNull(map));
+        var generalMap = Maps.newHashMap(map);
         generalMap.putAll(OPA_CONFIG_MAP);
         Pair<Integer, String> errorPair = Pair.of(null, null);
         var stubbing = when(webClient.request(any(HttpMethod.class), anyString()));
@@ -183,5 +185,38 @@ public class TLOpaClientImplTest {
 
         PowerMockito.verifyStatic(WebClient.class, Mockito.times(2));
         WebClient.create(any(), any());
+
+        AtomicInteger failureCount = Whitebox.getInternalState(client, AtomicInteger.class);
+        assertThat(failureCount.get(), is(0));
+    }
+
+    @Test
+    public void testSendMaxRetries() {
+        var policyName = "evaluator.rego";
+        var policyContent = "package test default=true";
+
+        Map<String, String> map = Maps.newHashMap();
+        addRawPolicy(policyName, policyContent, map);
+
+        var generalMap = Maps.newHashMap(map);
+        generalMap.putAll(OPA_CONFIG_MAP);
+        Pair<Integer, String> errorPair = Pair.of(null, null);
+        var stubbing = when(webClient.request(any(HttpMethod.class), anyString()));
+        mockSendResponseAnswer(generalMap, errorPair, stubbing, new IllegalStateException("Client is closed"));
+
+        TLOpaClientImpl client = new TLOpaClientImpl(vertx);
+        client.send(HttpMethod.GET, "any", "")
+                .doOnSuccess(resp -> System.out.println("Success: " + resp.statusCode()))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(30, TimeUnit.SECONDS)
+                .assertError(InternalServerErrorException.class);
+
+        // +1 for create during constructor, +1 for create after last retry
+        PowerMockito.verifyStatic(WebClient.class, Mockito.times(TLOpaClientImpl.MAX_RETRY_COUNT + 2));
+        WebClient.create(any(), any());
+
+        AtomicInteger failureCount = Whitebox.getInternalState(client, AtomicInteger.class);
+        assertThat(failureCount.get(), is(TLOpaClientImpl.MAX_RETRY_COUNT + 1));
     }
 }

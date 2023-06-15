@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -22,10 +24,8 @@ import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 public abstract class BaseWorldviewClient {
 
@@ -207,7 +207,7 @@ public abstract class BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<Optional<TLCustomizationCache.Customization>> getLatestCustomizationFromRedis(
-            String solutionId, String schemaId)
+            String solutionId, String schemaId, EventClientRx eventClientRx)
             throws WvClientException {
         if (redisClient == null) {
             return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
@@ -217,7 +217,7 @@ public abstract class BaseWorldviewClient {
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
-                        tlRedisClient, contextLogger)
+                        tlRedisClient, contextLogger, eventClientRx)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(

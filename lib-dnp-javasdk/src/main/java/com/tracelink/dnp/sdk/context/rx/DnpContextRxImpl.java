@@ -85,6 +85,7 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
+import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
@@ -352,7 +353,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .flatMapMaybe(pair -> {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
-                    if (isWvEnabled() && doCreateTldb(headers)) {
+                    if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
@@ -364,6 +365,16 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
                 .doOnEvent((ign, ex) -> sample.stop(wvClientInitTimer));
     }
+
+    private boolean excludeTldbForApp(Headers headers) {
+        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
+        if (exclude) {
+            logger.info("DnpContextRx - app {} found in list of apps to skip worldview client",
+                    headers.event().appName());
+        }
+        return exclude;
+    }
+
 
     private Single<MemcachedClientRxImpl> getMemcachedRx(
             Vertx vertx,
@@ -542,7 +553,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log()),
                 redisClient,
-                dnpContextRx.solution()).createClient();
+                dnpContextRx).createClient();
 
     }
 

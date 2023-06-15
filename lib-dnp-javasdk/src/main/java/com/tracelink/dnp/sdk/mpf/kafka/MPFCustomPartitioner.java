@@ -32,10 +32,11 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
  */
 public class MPFCustomPartitioner extends DefaultPartitioner {
 
-    private static final ContextLogger logger = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);
+    private static ContextLogger logger = DnpLoggerFactory.builder().createLogger(MPFCustomPartitioner.class);
 
     @Override
-    public int partition(String topic, Object key, byte[] keyBytes, Object message, byte[] valueBytes, Cluster cluster) {
+    public int partition(String topic, Object key, byte[] keyBytes, Object messageJson, byte[] valueBytes,
+                         Cluster cluster) {
         logger.info("Called custom partitioner");
         PartitionGroupConfiguration config = (PartitionGroupConfiguration) key;
         boolean configIsNull = Objects.isNull(config);
@@ -57,7 +58,7 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
 
         String partitionKey;
         if (configIsNull || StringUtils.isBlank(config.getPartitionKey())) {
-            String mpId = Json.decodeValue((String) message, Message.class)
+            String mpId = Json.decodeValue((String) messageJson, Message.class)
                     .orElseThrow(err -> new RuntimeException("Error decoding Message in MPFCustomPartitioner", err))
                     .getMessageProcessingId();
             partitionKey = StringUtils.substring(mpId, mpId.length() - 36);

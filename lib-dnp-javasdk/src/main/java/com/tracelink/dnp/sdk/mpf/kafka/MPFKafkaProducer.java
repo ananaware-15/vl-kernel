@@ -34,6 +34,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_CUSTOM_PARTITIONER_CLASSPATH;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
+
 /**
  * MPF Kafka Producer. Contains all generic kafka producer operations.
  * This is a Singleton class and should be accessed by calling getInstance()
@@ -117,7 +120,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
-            producerConfigs.put("partitioner.class", "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner");
+            producerConfigs.put(PARTITIONER_CLASS, MPF_CUSTOM_PARTITIONER_CLASSPATH);
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         })
                 .doOnComplete(() -> contextLogger.debug(() -> "Successfully initialized kafka producer."))

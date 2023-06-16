@@ -37,13 +37,12 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
     @Override
     public int partition(String topic, Object key, byte[] keyBytes, Object messageJson, byte[] valueBytes,
                          Cluster cluster) {
-        logger.info("Called custom partitioner");
         PartitionGroupConfiguration config = (PartitionGroupConfiguration) key;
         boolean configIsNull = Objects.isNull(config);
         String group = configIsNull || StringUtils.isBlank(config.getPartitionGroupName())
                 ? DEFAULT_PARTITION_GROUP
                 : config.getPartitionGroupName();
-        logger.info("Group is: " + group);
+        logger.debug(() -> "Partition Group: " + group);
         List<PartitionGroupRangeTypeDefinition> ranges = MPFPartitionGroupInfoRetriever.getInstance()
                 .getPartitionGroupsFromCache(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(topic))
                 .get(group)
@@ -52,7 +51,6 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
         ranges.forEach(range -> {
             for (int i = range.getStartIndex(); i <= range.getEndIndex(); i++) {
                 partitions.add(i);
-                logger.info("Adding partition: " + i);
             }
         });
 
@@ -65,13 +63,13 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
         } else {
             partitionKey = config.getPartitionKey();
         }
-        logger.info("Partition key: " + partitionKey);
+        logger.debug(() -> "Partition key: " + partitionKey);
 
         int index = Utils
                 .toPositive(Utils.murmur2(partitionKey.getBytes(StandardCharsets.UTF_8))) % (partitions.size());
+        int partition = partitions.get(index);
 
-        logger.info("Index: " + index);
-        logger.info("Chosen partition: " + partitions.get(index));
-        return partitions.get(index);
+        logger.debug(() -> "Chosen partition: " + partition);
+        return partition;
     }
 }

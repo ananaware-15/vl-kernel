@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.22.0-integration-TL-7264-handle-null-empty-values-during-query-api-SNAPSHOT</version>
+            <version>4.29.0</version>
         </dependency>
 
         <dependency>

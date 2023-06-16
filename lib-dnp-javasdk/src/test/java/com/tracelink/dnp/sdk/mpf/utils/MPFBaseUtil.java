@@ -137,7 +137,10 @@ public class MPFBaseUtil {
     public static final String CURRENT_TL_REGION = "tl-us-region";
     public static final String PARTITION_GROUP_NAME = "partitionGroupName";
     public static final String PARTITION_GROUP_NAME2 = "partitionGroupName2";
+    public static final String PARTITION_KEY = "partitionKey";
+    public static final String PARTITION_KEY2 = "partitionKey2";
     public static final String PARENT_PARTITION_GROUP_NAME = "parentPartitionGroupName";
+    public static final String PARENT_PARTITION_KEY = "parentPartitionKey";
     public static final String CURRENT_AWS_REGION = Region.US_EAST_1.id();
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
@@ -272,7 +275,7 @@ public class MPFBaseUtil {
                 .withObjectTypeId(OBJECT_TYPE_ID)
                 .withIsDeleted(IS_DELETED)
                 .withReadAccess(PUBLIC)
-                .withWriteAccess(PUBLIC);
+                .withWriteAccess(PUBLIC).withDefaultTopicFqn("myTopic");
     }
 
     public static MessageType getErrorDeciderMessageType() {
@@ -284,7 +287,7 @@ public class MPFBaseUtil {
                 .withIsDeleted(IS_DELETED)
                 .withReadAccess(PUBLIC)
                 .withWriteAccess(PUBLIC)
-                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE);
+                .withMessageClass(MessageType.MessageClass.ERROR_RESPONSE).withDefaultTopicFqn("myTopic");
     }
 
     public static MessageService getFactMessageService() {
@@ -325,7 +328,7 @@ public class MPFBaseUtil {
                 .withDefaultTopicFqn(TOPIC)
                 .withReadAccess(PUBLIC)
                 .withWriteAccess(PUBLIC)
-                .withIsDeleted(IS_DELETED);
+                .withIsDeleted(IS_DELETED).withDefaultTopicFqn("myTopic");
     }
 
     public static AppMessageInfo getMockAppMessageInfo() {
@@ -627,7 +630,8 @@ public class MPFBaseUtil {
                 .withMessageService(parentStackEntry.getMessageService())
                 .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime())
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                        .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME));
+                        .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)
+                        .withPartitionKey(PARENT_PARTITION_KEY));
         parentMessage.getS3Details().getChildList().add(MessageChildListEntry
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
@@ -840,6 +844,7 @@ public class MPFBaseUtil {
         if (Objects.nonNull(legacyMessage.getS3Details())
                 && Objects.nonNull(legacyMessage.getS3Details().getRequestDetails())) {
             legacyMessage.getS3Details().getRequestDetails().setRequestMessageContext(null);
+            legacyMessage.getS3Details().getRequestDetails().setRequestPartitionGroupConfiguration(null);
         }
         return legacyMessage;
     }

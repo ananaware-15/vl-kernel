@@ -129,19 +129,9 @@ public class MPFCustomPartitionerTest {
     public void testPartitionWithEmptyPgConfigProvided() {
         PartitionGroupConfiguration keyConfig = new PartitionGroupConfiguration();
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithEmptyPgConfigProvided() selected partition is {}", partition);
-        assertTrue((partition >= 0 && partition < 10)
-                || (partition > 19 && partition < 30)
-                || (partition > 39 && partition < 50));
-    }
-
-    @Test
-    public void testPartitionWithNullPgConfig() {
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, null, null, messageStr,
-                serializedMessage, cluster);
-        contextLogger.info("testPartitionWithNullPgConfig() selected partition is {}", partition);
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
@@ -152,7 +142,7 @@ public class MPFCustomPartitionerTest {
         PartitionGroupConfiguration keyConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(DEFAULT_PARTITION_GROUP);
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithDefaultGroupAndNoKey() selected partition is {}", partition);
         assertTrue((partition >= 0 && partition < 10)
@@ -165,7 +155,7 @@ public class MPFCustomPartitionerTest {
         PartitionGroupConfiguration keyConfig = new PartitionGroupConfiguration()
                 .withPartitionKey("partitionKey");
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithNoGroupAndKey() selected partition is {}", partition);
         assertEquals(25, partition);
@@ -177,7 +167,7 @@ public class MPFCustomPartitionerTest {
                 .withPartitionGroupName(DEFAULT_PARTITION_GROUP)
                 .withPartitionKey("partitionKey");
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithDefaultGroupAndKey() selected partition is {}", partition);
         assertEquals(25, partition);
@@ -188,7 +178,7 @@ public class MPFCustomPartitionerTest {
         PartitionGroupConfiguration keyConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_1);
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG1AndNoKey() selected partition is {}", partition);
         assertTrue(partition > 9 && partition < 20);
@@ -200,7 +190,7 @@ public class MPFCustomPartitionerTest {
                 .withPartitionGroupName(PARTITION_GROUP_1)
                 .withPartitionKey("specific_partition_key");
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG1AndKey() selected partition is {}", partition);
         assertEquals(16, partition);
@@ -211,7 +201,7 @@ public class MPFCustomPartitionerTest {
         PartitionGroupConfiguration keyConfig = new PartitionGroupConfiguration()
                 .withPartitionGroupName(PARTITION_GROUP_2);
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG2AndNoKey() selected partition is {}", partition);
         assertTrue(partition > 29 && partition < 40);
@@ -223,7 +213,7 @@ public class MPFCustomPartitionerTest {
                 .withPartitionGroupName(PARTITION_GROUP_2)
                 .withPartitionKey("123456789");
         byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
-        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG2AndKey() selected partition is {}", partition);
         assertEquals(36, partition);
@@ -238,7 +228,7 @@ public class MPFCustomPartitionerTest {
         int partition = -1;
         boolean exceptionCaught = false;
         try {
-            partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, keyConfig, serializedKeyConfig, messageStr,
+            partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
                     serializedMessage, cluster);
             fail();
         } catch (RuntimeException e) {
@@ -246,6 +236,19 @@ public class MPFCustomPartitionerTest {
         }
         assertEquals(-1, partition);
         assertTrue(exceptionCaught);
+    }
+
+    @Test
+    public void testPartitionConfigInvalidGroupUseDefault() {
+        PartitionGroupConfiguration keyConfig = new PartitionGroupConfiguration()
+                .withPartitionGroupName("Invalid");
+        byte[] serializedKeyConfig = Json.encode(keyConfig).get().getBytes();
+        int partition = mpfCustomPartitioner.partition(MPF_TEST_TOPIC, Json.encode(keyConfig).get(), serializedKeyConfig, messageStr,
+                serializedMessage, cluster);
+        contextLogger.info("testPartitionConfigInvalidGroupIgnore() selected partition is {}", partition);
+        assertTrue((partition >= 0 && partition < 10)
+                || (partition > 19 && partition < 30)
+                || (partition > 39 && partition < 50));
     }
 
     private void loadPartitionGroups() {

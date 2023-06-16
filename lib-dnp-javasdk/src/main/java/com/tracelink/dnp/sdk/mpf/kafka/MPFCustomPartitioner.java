@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -22,7 +23,7 @@ import org.apache.kafka.common.utils.Utils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
@@ -37,16 +38,16 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
     @Override
     public int partition(String topic, Object key, byte[] keyBytes, Object messageJson, byte[] valueBytes,
                          Cluster cluster) {
-        PartitionGroupConfiguration config = (PartitionGroupConfiguration) key;
-        boolean configIsNull = Objects.isNull(config);
-        String group = configIsNull || StringUtils.isBlank(config.getPartitionGroupName())
+        PartitionGroupConfiguration config = Json.decodeValue((String) key, PartitionGroupConfiguration.class).get();
+        String groupName = StringUtils.isBlank(config.getPartitionGroupName())
                 ? DEFAULT_PARTITION_GROUP
                 : config.getPartitionGroupName();
-        logger.debug(() -> "Partition Group: " + group);
-        List<PartitionGroupRangeTypeDefinition> ranges = MPFPartitionGroupInfoRetriever.getInstance()
-                .getPartitionGroupsFromCache(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(topic))
-                .get(group)
-                .getRanges();
+        logger.debug(() -> "Partition Group: " + groupName);
+        Map<String, PartitionGroup> partitionGroups = MPFPartitionGroupInfoRetriever.getInstance()
+                .getPartitionGroupsFromCache(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(topic));
+        PartitionGroup partitionGroup = partitionGroups
+                .get(partitionGroups.containsKey(groupName) ? groupName : DEFAULT_PARTITION_GROUP);
+        List<PartitionGroupRangeTypeDefinition> ranges = partitionGroup.getRanges();
         List<Integer> partitions = new ArrayList<>();
         ranges.forEach(range -> {
             for (int i = range.getStartIndex(); i <= range.getEndIndex(); i++) {
@@ -55,7 +56,7 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
         });
 
         String partitionKey;
-        if (configIsNull || StringUtils.isBlank(config.getPartitionKey())) {
+        if (StringUtils.isBlank(config.getPartitionKey())) {
             String mpId = Json.decodeValue((String) messageJson, Message.class)
                     .orElseThrow(err -> new RuntimeException("Error decoding Message in MPFCustomPartitioner", err))
                     .getMessageProcessingId();

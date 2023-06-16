@@ -7,7 +7,10 @@
 package com.tracelink.dnp.sdk.mpf.message;
 
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.utils.parser.Json;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
+
+import java.util.Objects;
 
 /**
  * Wrapper for kafka outbound message.
@@ -35,7 +38,9 @@ public class KafkaOutboundMessageWrapper {
         this.kafkaMessageJson = kafkaMessageJson;
         this.messageType = messageType;
         this.pauseDuration = 0;
-        this.partitionGroupConfiguration = partitionGroupConfiguration;
+        this.partitionGroupConfiguration = Objects.isNull(partitionGroupConfiguration)
+                ? new PartitionGroupConfiguration()
+                : partitionGroupConfiguration;
     }
 
     /**
@@ -53,7 +58,9 @@ public class KafkaOutboundMessageWrapper {
         this.kafkaMessageJson = kafkaMessageJson;
         this.messageType = messageType;
         this.pauseDuration = pauseDuration;
-        this.partitionGroupConfiguration = partitionGroupConfiguration;
+        this.partitionGroupConfiguration = Objects.isNull(partitionGroupConfiguration)
+                ? new PartitionGroupConfiguration()
+                : partitionGroupConfiguration;
     }
 
     /**
@@ -88,6 +95,6 @@ public class KafkaOutboundMessageWrapper {
     }
 
     public KafkaProducerRecord<Object, String> toProducerRecord() {
-        return KafkaProducerRecord.create(topicName, partitionGroupConfiguration, kafkaMessageJson);
+        return KafkaProducerRecord.create(topicName, Json.encode(partitionGroupConfiguration).get(), kafkaMessageJson);
     }
 }

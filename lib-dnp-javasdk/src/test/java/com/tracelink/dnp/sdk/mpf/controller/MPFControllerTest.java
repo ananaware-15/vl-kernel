@@ -27,7 +27,6 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -536,8 +535,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterV1).uploadMessagesToS3(anyList());
         doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        new PartitionGroupConfiguration())))).when(
+                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
                 adapterV1).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV1.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
@@ -558,8 +556,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        new PartitionGroupConfiguration())))).when(
+                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
                 adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
@@ -580,8 +577,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
         doReturn(Single.just(new HashMap<>())).when(adapterErrorV2).uploadMessagesToS3(anyList());
         doReturn(Single.just(
-                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType",
-                        new PartitionGroupConfiguration())))).when(
+                List.of(new KafkaOutboundMessageWrapper("topicName", "kafkaMessageJson", "messageType")))).when(
                 adapterErrorV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
 
         when(adapterErrorV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(Maps.newHashMap()));
@@ -764,7 +760,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         List<KafkaOutboundMessageWrapper> retVal = List.of(new KafkaOutboundMessageWrapper("",
                 Json.encode(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
-                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE, new PartitionGroupConfiguration()));
+                Optional.empty())), MPF_DECIDER_ERROR_MESSAGE_TYPE));
         doReturn(Single.just(retVal)).when(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), offsetTracker)
                 .test()

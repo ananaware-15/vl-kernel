@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -222,8 +221,7 @@ public class MPFKafkaProducerTest {
     private List<KafkaOutboundMessageWrapper> getOutgoingMessages() {
         List<KafkaOutboundMessageWrapper> retVal = new ArrayList<>();
         retVal.add(new KafkaOutboundMessageWrapper(TOPIC,
-                Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)), "",
-                new PartitionGroupConfiguration()));
+                Json.encode(createMockDeciderMPFKafkaMessageInternal(contextLogger)), ""));
         return retVal;
     }
 

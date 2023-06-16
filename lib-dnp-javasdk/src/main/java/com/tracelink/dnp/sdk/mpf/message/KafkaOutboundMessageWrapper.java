@@ -30,17 +30,14 @@ public class KafkaOutboundMessageWrapper {
      * @param topicName                     the topic name
      * @param kafkaMessageJson              the kafka message json
      * @param messageType                   the message type
-     * @param partitionGroupConfiguration   the partition group configuration
      */
-    public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType,
-                                       PartitionGroupConfiguration partitionGroupConfiguration) {
+    @Deprecated
+    public KafkaOutboundMessageWrapper(String topicName, String kafkaMessageJson, String messageType) {
         this.topicName = topicName;
         this.kafkaMessageJson = kafkaMessageJson;
         this.messageType = messageType;
         this.pauseDuration = 0;
-        this.partitionGroupConfiguration = Objects.isNull(partitionGroupConfiguration)
-                ? new PartitionGroupConfiguration()
-                : partitionGroupConfiguration;
+        this.partitionGroupConfiguration = new PartitionGroupConfiguration();
     }
 
     /**

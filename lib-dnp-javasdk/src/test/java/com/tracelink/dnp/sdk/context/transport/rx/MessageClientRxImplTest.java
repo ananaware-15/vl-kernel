@@ -272,8 +272,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                     return Single.just(Pair.of(message.getS3MessageKey(), message));
                 });
         when(adapter.createKafkaMessage(anyString(), any(Message.class), any()))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
-                        new PartitionGroupConfiguration())));
+                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);

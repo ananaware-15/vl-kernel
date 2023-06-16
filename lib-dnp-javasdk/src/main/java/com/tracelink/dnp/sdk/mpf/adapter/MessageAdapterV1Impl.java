@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -236,7 +235,7 @@ public class MessageAdapterV1Impl implements MessageAdapter {
                                                                        String topic) {
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(kafkaMessageInternal).orElseThrow(IllegalStateException::new),
-                kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType(), new PartitionGroupConfiguration());
+                kafkaMessageInternal.getMpfHeaderInternal().getInputMessageType());
     }
 
     /**

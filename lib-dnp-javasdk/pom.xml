@@ -182,7 +182,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.56.0-integration-TL-7264-handle-null-empty-values-during-query-api-SNAPSHOT</version>
+            <version>1.63.0</version>
             <exclusions>
             <exclusion>
                 <groupId>com.tracelink</groupId>
@@ -320,7 +320,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.31.0-CB-PR-249-DRAFT-SNAPSHOT</version>
+            <version>5.33.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

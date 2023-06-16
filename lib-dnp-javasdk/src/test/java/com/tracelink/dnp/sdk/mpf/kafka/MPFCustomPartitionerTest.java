@@ -54,11 +54,9 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
- * Test class for MPFKafkaProducer.
+ * Test class for MPFCustomPartitionerTest.
  * <p>
- * Create 04NOV2021
- *
- * @author alyman
+ * Created 16JUN2023
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)

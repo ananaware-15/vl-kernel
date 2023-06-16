@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -98,10 +99,14 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -196,6 +201,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(context.transport()).thenReturn(transportClient);
         message = MPFBaseUtil.createMockDeciderMessage(logger);
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+        mpfIntermediateMessage.setContextLogger(logger);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
@@ -211,6 +217,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
+        responseMpfIntermediateMessage.setContextLogger(logger);
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
         mpfs3Helper = mock(MPFS3Helper.class);
@@ -220,26 +227,34 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             Assert.fail("MPFS3Helper initialization failed: " + Arrays.toString(e.getStackTrace()));
         }
 
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(message.getS3MessageKey()), any(MPFS3Client.class),
-                any(ContextLogger.class))).thenReturn(Single.just(Json.encode(message)));
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(message.getS3MessageKey()), any(MPFS3Client.class),
+                any(ContextLogger.class))).thenReturn(Single.just(message));
+        when(mpfs3Helper.getMPFMessageFromS3(same(message.getS3MessageKey()), any(MPFS3Client.class)))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(message), null)));
 
-        when(mpfs3Helper.getMPFMessageFromS3(ArgumentMatchers.same(responseMessage.getS3MessageKey()),
+        when(mpfs3Helper.getAndDecodeS3File(ArgumentMatchers.same(responseMessage.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(responseMessage)));
+                .thenReturn(Single.just(responseMessage));
 
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
                 anyString(), anyString(), anyLong(), nullable(String.class), any(MPFS3Client.class),
                 any(ContextLogger.class))).thenReturn(Single.just(Json.encode(parentDeciderMessage)));
-        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()), any(MPFS3Client.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
-        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()),
+        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class),
+                any(HeadersInternalRequestHeaderV2.class)))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
+        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class)))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
+        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), anyString(),
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
 
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
                 anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenCallRealMethod();
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenCallRealMethod();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
                 any(MPFS3Client.class), any(ContextLogger.class))).thenCallRealMethod();
@@ -598,7 +613,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> (value.size() == 2));
+                .assertValue(value -> (value.size() == 2))
+                .assertValue(value -> ((Message) value.get(1)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE));
     }
 
     @Test
@@ -623,7 +640,76 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage)
                 .test()
                 .assertNoErrors()
-                .assertValue(value -> (value.size() == 1));
+                .assertValue(value -> (value.size() == 1))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE));
+    }
+
+    @Test
+    public void timerMessageWithDestinationRegionCreateTest() {
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        timerMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+        timerMessage.setPayload(new MessagePayload());
+        timerMessage.setMessageOptions(new AdminMessageOptions().withDestinationRegion(OTHER_REGION));
+        List<TLTimerMessageV2> timerList = new ArrayList<>();
+        timerList.add(timerMessage);
+
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setTimerList(timerList);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> (value.size() == 1))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
+                .assertValue(value -> OTHER_REGION.equals(
+                        decodeSubmitTimerPayloadV2(((Message) value.get(0)).getPayload()).getData().getRegion()));
+    }
+
+    @Test
+    public void timerMessageWithMessageFlowCreateTest() {
+
+        TLTimerMessageV2 timerMessage = new TLTimerMessageV2();
+        timerMessage.setTimerName("TimerCreateTest");
+        timerMessage.setMsUntilExecute(2000);
+        timerMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
+        timerMessage.setMessageType(DECIDER_MESSAGE_TYPE);
+        timerMessage.setPayload(new MessagePayload());
+        List<TLTimerMessageV2> timerList = new ArrayList<>();
+        timerList.add(timerMessage);
+
+
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setTimerList(timerList);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        mpfIntermediateMessage.getMessage().setMessageFlow(new TLMessageFlowState().withCurrentBaseState("baseState"));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> (value.size() == 1))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType()
+                        .equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
+                .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
+                .assertValue(value -> "baseState".equals(decodeSubmitTimerPayloadV2(((Message) value.get(0)).getPayload()).getData()
+                        .getMessageFlowStatus().getCurrentBaseState()));
     }
 
     @Test
@@ -820,9 +906,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getMessageProcessingId()),
                 eq(parentDeciderMessage.getMessageProcessingStartedTime()), anyString(), anyString(),
                 eq(expectedRequestVersionId), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(parentDeciderMessage.clone().withS3VersionId(expectedRequestVersionId)));
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
-                eq(expectedRequestVersionId), any(MPFS3Client.class), any(ContextLogger.class)))
+                .thenReturn(Single.just(parentDeciderMessage.withS3VersionId(expectedRequestVersionId)));
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), eq(expectedRequestVersionId),
+                any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new RuntimeException("Failed to read versioned request message")));
 
         Message updatedLatestRequestMessage = parentDeciderMessage.clone().withS3VersionId(VERSION_ID);
@@ -845,9 +931,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getHistory().size()
                         == updatedLatestRequestMessage.getS3Details().getHistory().size());
         verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
-                eq(expectedRequestVersionId), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
+                eq(expectedRequestVersionId), any(MPFS3Client.class), any(ContextLogger.class));
     }
 
     @Test
@@ -889,14 +975,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         String expectedRequestVersionId = "deciderResponseSendRequestReprocessedMessageTest-requestVersionId";
         MessageUtils.getLatestMessageStackEntry(responseMessage).setS3VersionId(expectedRequestVersionId);
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
-        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), eq(expectedRequestVersionId), any(MPFS3Client.class),
-                any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(parentDeciderMessage.withContextVariables(testContextVars))));
-        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class)))
-                .thenReturn(Single.just(createMockGetObjectResponse(
-                        Json.encode(parentDeciderMessage.withContextVariables(null)), VERSION_ID)));
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getMessageProcessingId()), anyLong(), anyString(),
+                anyString(), eq(expectedRequestVersionId), any(MPFS3Client.class), nullable(ContextLogger.class)))
+                .thenReturn(Single.just(parentDeciderMessage.withContextVariables(testContextVars)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
@@ -927,19 +1008,16 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Message legacyResponseMessage = MPFBaseUtil.createMockLegacyMessage(responseMessage);
         MPFIntermediateMessageV2 legacyResponseIntermediateMessage = new MPFIntermediateMessageV2(legacyResponseMessage,
                 contextReqs);
-        when(mpfs3Helper.getMPFMessageFromS3(eq(legacyResponseMessage.determineS3MessageKey()),
-                any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(legacyResponseMessage)));
 
         Message parentDeciderMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
                 .createMockParentDeciderMessage(context.log(), legacyResponseMessage, false));
 
-        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getMessageProcessingId()),
-                anyString(), anyString(), anyLong(), any(MPFS3Client.class)))
+        when(mpfs3Helper.getMPFMessageFromS3(any(MessageStackEntry.class), any(MPFS3Client.class),
+                any(HeadersInternalRequestHeaderV2.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.determineS3MessageKey()),
-                any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(Json.encode(parentDeciderMessage)));
+                any(MPFS3Client.class)))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -999,19 +1077,22 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseSendRequestMessageOptionsTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
         String pnwId = "testPnwId";
         int maxRetries = 10;
         int parkAndBackoff = 100;
-        requestMessage.setMessageOptions(new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
-                .withProcessNetworkId(pnwId)).withRetrialConfiguration(new MessageRetrialConfiguration()
-                .withMaxRetryCount(maxRetries).withParkBackOffInSeconds(parkAndBackoff)));
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
+                                .withRetrialConfiguration(new MessageRetrialConfiguration()
+                                        .withMaxRetryCount(maxRetries).withParkBackOffInSeconds(parkAndBackoff))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withFailOnInvalidPartitionGroup(true))))
+                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -1028,24 +1109,30 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageType(), DECIDER_RESPONSE_MESSAGE_TYPE))
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
                 .assertValue(value -> maxRetries == ((Message) value.get(0)).getRetrialConfiguration().getMaxRetryCount())
-                .assertValue(value -> parkAndBackoff == ((Message) value.get(0)).getRetrialConfiguration().getParkBackOffInSeconds());
+                .assertValue(value -> parkAndBackoff == ((Message) value.get(0)).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(value -> ((Message) value.get(0)).getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                .assertValue(value -> PARTITION_GROUP_NAME.equals(((Message) value.get(0)).getPartitionGroupConfiguration().getPartitionGroupName()));
     }
 
     @Test
     public void deciderResponsePublishFactMessageOptionsTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
-        requestMessage.setMessageService(DECIDER_MESSAGE_SERVICE_ONE);
-        requestMessage.setPayload(new MessagePayload());
         String pnwId = "testPnwId";
-        TLFactMessageV2 factMessageV2 = new TLFactMessageV2().withMessageOptions(
-                new MessageOptions().withHeadersOverride(new EventClientRx.HeadersOverride()
-                        .withProcessNetworkId(pnwId)));
-        factMessageV2.withPayload(new MessagePayload()).withMessageType(FACT_MESSAGE_TYPE);
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        returnSuccess.withRequest(requestMessage);
-        returnSuccess.withFact(factMessageV2);
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE_ONE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME2))))
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
+                                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME))))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -1058,6 +1145,14 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> value.size() == 2)
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageType(), FACT_MESSAGE_TYPE))
                 .assertValue(value -> pnwId.equals(((Message) value.get(0)).getContext().getHeaders().getProcessNetworkId()))
+                .assertValue(value -> PARTITION_GROUP_NAME.equals(((Message) value.get(0))
+                        .getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(value -> !((Message) value.get(0))
+                        .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
+                .assertValue(value -> PARTITION_GROUP_NAME2.equals(((Message) value.get(1))
+                        .getPartitionGroupConfiguration().getPartitionGroupName()))
+                .assertValue(value -> !((Message) value.get(0))
+                        .getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup())
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageType()
                         .equals(parentDeciderMessage.getMessageType()))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
@@ -1068,6 +1163,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(parentDeciderMessage.getMessageService()))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageClass()
                         .equals(parentDeciderMessage.getMessageClass()))
+                .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestPartitionGroupName()
+                        .equals(parentDeciderMessage.getPartitionGroupConfiguration().getPartitionGroupName()))
                 .assertValue(value -> ((Message) value.get(1)).getS3Details().getRequestDetails().getRequestMessageContext().getPublishingOwnerId()
                         .equals(parentDeciderMessage.getContext().getPublishingOwnerId()));
     }
@@ -1088,8 +1185,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, "Invalid messageType "
-                                + DECIDER_MESSAGE_TYPE + " for decider handler response.");
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage("Invalid messageType " + DECIDER_MESSAGE_TYPE + " for decider handler response.");
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString(), any(MPFS3Client.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class),
@@ -1313,7 +1410,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage)
                 .test()
                 .awaitCount(1)
-                .assertFailure(MPFBadRequestException.class);
+                .assertError(MPFBadRequestException.class);
     }
 
     @Test
@@ -1339,7 +1436,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, "Failed to copy presigned url field");
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage("Failed to copy presigned url field");
 
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));

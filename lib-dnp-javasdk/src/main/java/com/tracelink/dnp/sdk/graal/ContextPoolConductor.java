@@ -131,10 +131,7 @@ public class ContextPoolConductor {
     }
 
     private void processConfigChange(JsonObject data) {
-        JsConfigOptions configOptions = new JsConfigOptions(data.getMap());
-        buildOptions.setEnableHotReload(configOptions.isEnableHotReload());
-
-        JsPoolOptions poolOptions = configOptions.getPoolOptions();
+        JsPoolOptions poolOptions = new JsConfigOptions(data.getMap()).getPoolOptions();
         if (!poolOptions.equals(jsPoolOptions)) {
             jsPoolOptions = poolOptions;
             var pool = createStandardPool(poolOptions);

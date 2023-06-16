@@ -1,10 +1,9 @@
 package com.tracelink.dnp.sdk.context.timer;
 
 import com.tracelink.dnp.api.context.DnpContext;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
-import com.tracelink.dnp.utils.functional.Try;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
@@ -111,13 +110,12 @@ public class TimerClientImpl implements TimerClient {
 
         @SuppressWarnings("ResultOfMethodCallIgnored")
         public void run(long id) {
-            ContextLogger childLogger = context.log().createChildLogger();
-            Maybe.fromCallable(() -> new DnpContextImpl(context, childLogger))
-                    .flatMap(ctx -> Try.run(() -> handler.accept(ctx)).toMaybe())
-                    .subscribeOn(Schedulers.io())
-                    .subscribe(Functions.emptyConsumer(),
-                            ex -> childLogger.error("Timer [" + id + "] callback failed", ex),
-                            Functions.EMPTY_ACTION);
+            DnpContext childContext = context.createChildContext();
+            Maybe.just(childContext)
+                    .observeOn(Schedulers.io())
+                    .flatMapCompletable(ctx -> Completable.fromAction(() -> handler.accept(ctx)))
+                    .subscribe(Functions.EMPTY_ACTION,
+                            ex -> childContext.log().error("Timer [" + id + "] callback failed", ex));
         }
     }
 }

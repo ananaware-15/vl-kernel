@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
@@ -53,8 +54,7 @@ import io.reactivex.Single;
 import io.vertx.core.VertxOptions;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
-
-import org.joda.time.DateTime;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -68,6 +68,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -82,16 +83,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.PARTITION_BY_PUBLISHED_DATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_COPY_FAILED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE_FAILED;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -124,9 +133,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static final String MOCK_INITIAL_OUTBOUND_DATASPACE = "default";
     private static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
     private static final String MOCK_PRESIGNED_URL = "generated pre-signed url";
-    private static final String MOCK_TRANSFER_PRESIGNED_URL = "transfer/dataspace/mpf-system/"
-            + MPFS3Helper.getDateFromEpochTime(DateTime.now()
-            .getMillis()) + "/ownerId/dfdfsasd";
+    private static final String TRANSFER_BUCKET_NAME = "transfer-bucket-name";
 
     public static final String MESSAGE_SERVICE = "application-manager:messageService1";
     public static final String MESSAGE_TYPE = "application-manager:messageType1:v1";
@@ -175,6 +182,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         s3ClientRx = mock(S3ClientRxImpl.class);
         when(s3ClientRx.putUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
         when(s3ClientRx.updateUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString(), any())).thenReturn(getMockSinglePutObjectResponse());
+        when(s3ClientRx.copyObject(any(S3TypeEnum.class), anyString(), any(S3TypeEnum.class), anyString())).thenReturn(getMockSinglePutObjectResponse());
         when(s3ClientRx.copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString())).thenReturn(getMockSinglePutObjectResponse());
         when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString())).thenReturn(getMockMaybeBytes());
 
@@ -210,12 +218,17 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
         mpfs3Client = mock(MPFS3Client.class);
         when(mpfs3Client.putObjectAsBytes(anyString(), any(), anyString())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean())).thenReturn(getMockSinglePutObjectResponse());
-        when(mpfs3Client.generatePresignedUrl(anyString())).thenReturn(MOCK_PRESIGNED_URL);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class))).thenReturn(getMockSinglePutObjectResponse());
+        when(mpfs3Client.generatePresignedUrl(anyString())).thenCallRealMethod();
+        when(mpfs3Client.generatePresignedUrlTransfer(anyString())).thenCallRealMethod();
+        when(mpfs3Client.generatePresignedUrlBucket(anyString(), anyString())).thenReturn(MOCK_PRESIGNED_URL);
         when(mpfs3Client.readFromS3(anyString(), anyString()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
-        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
+        when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(),
+                any(ContextLogger.class)))
                 .thenReturn(getMockSingleCopyObjectResponse());
+
+        Whitebox.setInternalState(mpfs3Client, "transferBucketName", TRANSFER_BUCKET_NAME);
         spiedMpfs3Helper = spy(mpfs3Helper);
     }
 
@@ -224,7 +237,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
         MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);
         Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
-        when(mpfs3Client.readV2MessageFromS3(anyString(), anyString(), anyString(), anyString()))
+        when(mpfs3Client.readV2MessageFromS3(anyString(), isNull()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         Json.encode(message).get().getBytes())));
 
@@ -236,10 +249,60 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
-        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.getMessageProcessingId()),
-                eq(parentEntry.getOwnerId()),
-                eq(MPFS3Helper.getDateFromEpochTime(parentEntry.getMessageProcessingStartedTime())),
-                eq(parentEntry.getDataspace()));
+        verify(spiedMpfs3Helper, times(1)).getMPFMessageFromS3(any(MessageStackEntry.class),
+                any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class));
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.determineS3MessageKey()), isNull());
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageFromS3LegacyFormat() {
+        Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
+        MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);
+        Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
+        when(mpfs3Client.readV2MessageFromS3(eq(parentEntry.getMessageProcessingId()), isNull()))
+                .thenReturn(Single.error(new RuntimeException()));
+        String legacyKey = MPFS3Client.generateLegacyKeyV2(parentEntry.getMessageProcessingId(),
+                parentEntry.getOwnerId(), MPFS3Helper.getDateFromEpochTime(parentEntry.getMessageProcessingStartedTime()),
+                parentEntry.getDataspace(), S3TypeEnum.STATIC);
+        when(mpfs3Client.readV2MessageFromS3(eq(legacyKey), isNull()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        Json.encode(message).get().getBytes())));
+
+        spiedMpfs3Helper
+                .getAndDecodeS3File(parentEntry, requestMessage.getContext().getHeaders(), true, mpfs3Client,
+                        contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()))
+                .assertValue(mi -> !MPFS3Helper.isLegacyKey(mi.getS3MessageKey()));
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.determineS3MessageKey()), isNull());
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(legacyKey), isNull());
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageFromS3LegacyFormatUseNewS3PrefixFalse() {
+        when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(false);
+        Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
+        MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);
+        Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
+        when(mpfs3Client.readV2MessageFromS3(anyString(), isNull()))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        Json.encode(message).get().getBytes())));
+
+        spiedMpfs3Helper
+                .getAndDecodeS3File(parentEntry, requestMessage.getContext().getHeaders(), true, mpfs3Client,
+                        contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()))
+                .assertValue(mi -> MPFS3Helper.isLegacyStaticMpfS3Location(message.getS3MessageKey()));
+        verify(spiedMpfs3Helper, times(1)).getMPFMessageFromS3(any(MessageStackEntry.class),
+                any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class));
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.determineS3MessageKey()), isNull());
     }
 
     @Test
@@ -247,7 +310,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
         MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);
         Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
-        when(mpfs3Client.readV2MessageFromS3(anyString(), anyString(), anyString(), anyString(), eq(VERSION_ID)))
+        when(mpfs3Client.readV2MessageFromS3(anyString(), eq(VERSION_ID)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         Json.encode(message).get().getBytes())));
 
@@ -258,19 +321,47 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
-        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(parentEntry.getMessageProcessingId()),
-                eq(parentEntry.getOwnerId()),
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(
+                MPFS3Helper.generateS3KeyForV2Message(parentEntry.getMessageProcessingId(), parentEntry.getOwnerId(),
+                        parentEntry.getMessageProcessingStartedTime(), parentEntry.getDataspace())),
+                eq(parentEntry.getS3VersionId()));
+    }
+
+    @Test
+    public void testRetrieveAndDecodeVersionedMessageFromS3LegacyFormat() {
+        Message requestMessage = MPFBaseUtil.createMockActivityMessage(contextLogger);
+        MessageStackEntry parentEntry = MessageUtils.getLatestMessageStackEntry(requestMessage);
+        Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
+        String fullKey = MPFS3Helper.generateS3KeyForV2Message(parentEntry.getMessageProcessingId(), parentEntry.getOwnerId(),
+                parentEntry.getMessageProcessingStartedTime(), parentEntry.getDataspace());
+        when(mpfs3Client.readV2MessageFromS3(eq(fullKey), eq(VERSION_ID)))
+                .thenReturn(Single.error(new RuntimeException()));
+        when(mpfs3Client.readV2MessageFromLegacyS3(eq(parentEntry.getMessageProcessingId()), eq(parentEntry.getOwnerId()),
                 eq(MPFS3Helper.getDateFromEpochTime(parentEntry.getMessageProcessingStartedTime())),
-                eq(parentEntry.getDataspace()), eq(parentEntry.getS3VersionId()));
+                        eq(parentEntry.getDataspace()), eq(VERSION_ID)))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
+                        Json.encode(message).get().getBytes())));
+
+        spiedMpfs3Helper.getAndDecodeS3File(parentEntry, requestMessage.getContext().getHeaders(), false, mpfs3Client,
+                        contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(fullKey), eq(parentEntry.getS3VersionId()));
+        verify(mpfs3Client, times(1)).readV2MessageFromLegacyS3(eq(parentEntry.getMessageProcessingId()),
+                eq(parentEntry.getOwnerId()), eq(MPFS3Helper.getDateFromEpochTime(parentEntry.getMessageProcessingStartedTime())),
+                eq(parentEntry.getDataspace()), eq(VERSION_ID));
     }
 
     @Test
     public void testRetrieveAndDecodeMessageWithAdditionalFieldsFromS3() {
-        Message requestMessage = MPFBaseUtil.createMockDeciderResponseMessage(contextLogger);
+        Message requestMessage = createMockDeciderResponseMessage(contextLogger);
         Message message = MPFBaseUtil.createMockParentDeciderMessage(contextLogger, requestMessage, false);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        when(mpfs3Client.readV2MessageFromS3(anyString(), anyString(), anyString(), anyString()))
+        when(mpfs3Client.readV2MessageFromS3(anyString(), isNull()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         spiedMpfs3Helper
@@ -289,7 +380,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        when(mpfs3Client.readV2MessageFromS3(anyString()))
+        when(mpfs3Client.readV2MessageFromS3(anyString(), isNull()))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         spiedMpfs3Helper
@@ -308,11 +399,14 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        MessageStackEntry entry = new MessageStackEntry().withMessageProcessingId(message.getMessageProcessingId())
+                .withOwnerId(message.getContext().getPublishingOwnerId())
+                .withDataspace(message.getContext().getHeaders().getDataspace())
+                .withMessagePublishedTime(message.getMessagePublishedTime());
         when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
                 .thenReturn(Maybe.just(messageAsStringWithAdditionalFields.getBytes()));
         spiedMpfs3Helper
-                .getAndDecodeS3File(message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getContext().getOwnerId(), s3ClientRx, contextLogger)
+                .getAndDecodeS3File(entry, s3ClientRx, contextLogger)
                 .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -339,42 +433,43 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     String updatedPayloadString = Json.encode(payload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    compareUris(message, updatedPayloadString, false, message.getS3MessageKey());
+                    compareUris(updatedPayloadString, false, message.getS3MessageKey(), message.getMessageProcessingId());
                     assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), false));
+                            message.getS3MessageKey(), false, message.getMessageProcessingId()));
                 })
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean());
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
     }
 
     @Test
     public void testCopyPresignedUrlsToMPFS3LocationTransfer() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
         Map<String, Object> payload = new ObjectMapper().convertValue(Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get(), new TypeReference<>() {});
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
 
         spiedMpfs3Helper
-                .copyPresignedUrlsToMPFS3TransferLocation(presignedUrls, payload, message.getPayloadSchemaName(),
-                        mpfs3Client, contextLogger, message)
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(), message,
+                        mpfs3Client, contextLogger)
                 .doOnComplete(() -> {
                     String updatedPayloadString = Json.encode(payload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    compareUris(message, updatedPayloadString, false, message.getS3MessageKey()
-                            .replace("static", "transfer"));
+                    compareUris(updatedPayloadString, false, message.createS3TransferMessageKeyForSelf(),
+                            message.getMessageProcessingId());
                     assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey().replace("static", "transfer"), false));
+                            message.createS3TransferMessageKeyForSelf(), false, message.getMessageProcessingId()));
                 })
                 .test()
                 .assertNoErrors();
 
         verify(mpfs3Client, times(37)).copyObjectFromUri(any(S3TypeEnum.class), anyString(),
-                any(S3TypeEnum.class), anyString());
+                any(S3TypeEnum.class), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -395,19 +490,21 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     String updatedPayloadString = Json.encode(payload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    compareUris(message, updatedPayloadString, false, message.determineS3MessageKey()
+                    compareUris(updatedPayloadString, false, message.determineS3MessageKey()
                             .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
-                                    S3TypeEnum.TRANSFER.toString().toLowerCase()));
+                                    S3TypeEnum.TRANSFER.toString().toLowerCase()), message.getMessageProcessingId());
                     checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
                             message.determineS3MessageKey()
                                     .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
                                             S3TypeEnum.TRANSFER.toString().toLowerCase()),
-                            false);
+                            false, message.getMessageProcessingId());
                 })
                 .test()
                 .assertNoErrors();
 
-        verify(mpfs3Client, times(74)).copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean());
+        verify(mpfs3Client, times(37))
+                .copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -426,9 +523,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     String updatedPayloadString = Json.encode(payload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    compareUris(message, updatedPayloadString, true, message.getS3MessageKey());
+                    compareUris(updatedPayloadString, true, message.getS3MessageKey(), message.getMessageProcessingId());
                     assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), true));
+                            message.getS3MessageKey(), true, message.getMessageProcessingId()));
                 })
                 .test()
                 .assertNoErrors();
@@ -458,6 +555,77 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testReuseMPFLegacyS3PresignedUrls() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_LEGACY_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, mpfs3Client,
+                        contextLogger)
+                .doOnComplete(() -> {
+                    String updatedPayloadString = Json.encode(payload).get();
+                    assertEquals(Json.decodeValue(updatedPayloadString,
+                                    PresignedUrlTestClass.class).get(),
+                            MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_LEGACY_PRESIGNED_URL_URI));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testReuseMPFS3PresignedUrls_nestedField() {
+        PresignedUrlTestClass originalPayload =
+                MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_NESTED);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, mpfs3Client,
+                        contextLogger)
+                .doOnComplete(() -> {
+                    String updatedPayloadString = Json.encode(payload).get();
+                    assertEquals(Json.decodeValue(updatedPayloadString,
+                                    PresignedUrlTestClass.class).get(),
+                            MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_NESTED_URI));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testReuseMPFS3PresignedUrls_nestedFieldURI() {
+        PresignedUrlTestClass originalPayload =
+                MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_NESTED_URI);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, mpfs3Client,
+                        contextLogger)
+                .doOnComplete(() -> {
+                    String updatedPayloadString = Json.encode(payload).get();
+                    assertEquals(Json.decodeValue(updatedPayloadString,
+                                    PresignedUrlTestClass.class).get(),
+                            MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_NESTED_URI));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testDontReuseTransferMPFS3PresignedUrls() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL
                 .replace("static", "transfer"));
@@ -475,9 +643,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     String updatedPayloadString = Json.encode(payload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    compareUris(message, updatedPayloadString, false, message.getS3MessageKey());
+                    compareUris(updatedPayloadString, false, message.getS3MessageKey(), message.getMessageProcessingId());
                     assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), false));
+                            message.getS3MessageKey(), false, message.getMessageProcessingId()));
                 })
                 .test()
                 .assertNoErrors();
@@ -498,12 +666,12 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
-                    compareUris(message, updatedPayloadString, false, message.getS3MessageKey());
+                    compareUris(updatedPayloadString, false, message.getS3MessageKey(), message.getMessageProcessingId());
 
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
                     return checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), false);
+                            message.getS3MessageKey(), false, message.getMessageProcessingId());
                 });
     }
 
@@ -511,7 +679,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testDontReuseTransferMPFS3PresignedUrls_wvS3Client() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL
                 .replace("static", "transfer"));
-        Message message = MPFBaseUtil.createMockDeciderResponseMessage(contextLogger, originalPayload)
+        Message message = createMockDeciderResponseMessage(contextLogger, originalPayload)
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         Map<String, Object> genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
@@ -523,20 +691,123 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
-                    compareUris(message, updatedPayloadString, true, message.getS3MessageKey());
+                    compareUris(updatedPayloadString, true, message.getS3MessageKey(), message.getMessageProcessingId());
 
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
                     return checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), true);
+                            message.getS3MessageKey(), true, message.getMessageProcessingId());
                 });
     }
 
-    private void compareUris(Message message, String updatedPayloadString, boolean isResponse,
-                             String destinationS3Key) {
+    @Test
+    public void testFileInMpfS3ButIsMrMessage() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        message.setDestinationTLRegion("tl-eu-region");
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
+        verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC),
+                anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testFileInMpfS3ButIsMrMessage_wvClient() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_URI);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, s3ClientRx, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(s3ClientRx, never()).copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString());
+        String key = StringUtils.stripEnd(MPFS3Helper.generateKeyForS3ClientRx(message.getMessageProcessingId(),
+                        message.getContext().getPublishingOwnerId(),
+                        MPFS3Helper.getDateFromEpochTime(message.getMessageProcessingStartedTime())),
+                message.getMessageProcessingId());
+        verify(s3ClientRx, times(37)).copyObject(eq(S3TypeEnum.STATIC),
+                startsWith(MOCK_MPF_PRESIGNED_URL_WV_S3_URI), eq(S3TypeEnum.TRANSFER),
+                startsWith(key));
+    }
+
+    @Test
+    public void testFileInMpfTransferS3ButIsMrMessage() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_TRANSFER_PRESIGNED_URL_URI);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        message.setDestinationTLRegion(OTHER_REGION);
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
+        verify(mpfs3Client, never()).copyObjectFromUri(eq(S3TypeEnum.STATIC),
+                anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testUrlInMpfTransferS3() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_TRANSFER_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, mpfs3Client, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class));
+        verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
+                eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testUrlInMpfTransferS3_publishToTargetRegion() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_TRANSFER_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withOriginatingTLRegion(OTHER_REGION)
+                .withDestinationTLRegion(CURRENT_TL_REGION);
+        Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, s3ClientRx, contextLogger)
+                .test()
+                .assertNoErrors();
+        verify(s3ClientRx, times(37)).copyPresignedURLObject(eq(MOCK_MPF_TRANSFER_PRESIGNED_URL),
+                eq(S3TypeEnum.STATIC), anyString());
+        verify(s3ClientRx, never()).copyObject(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString());
+    }
+
+    private void compareUris(String updatedPayloadString, boolean isResponse, String destinationS3Key,
+                             String messageProcessingIdId) {
         List<String> expectedPresignedUrlValues = MPFBaseUtil.getPresignedUrlTestClassFieldNames()
                 .stream().map(presignedUrl ->
-                        getExpectedMPFS3Location(presignedUrl, destinationS3Key, isResponse))
+                        getExpectedMPFS3Location(presignedUrl, destinationS3Key, isResponse, messageProcessingIdId))
                 .collect(Collectors.toList());
         AtomicBoolean foundAll = new AtomicBoolean(true);
         expectedPresignedUrlValues.forEach(expectedValue -> {
@@ -548,40 +819,41 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             }
         });
         assertTrue(foundAll.get());
-        String response = isResponse ? "-response" : "";
+        String response = isResponse ? "response-" : "";
 
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-testPresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-anotherPresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-macpresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-us_presignedurl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-testPresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-anotherPresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-macpresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-nestedFieldArray-us_presignedurl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[0]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[1]"));
-        assertTrue(updatedPayloadString.contains(destinationS3Key + response + "-data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[1]"));
+        String filePrefix = StringUtils.stripEnd(destinationS3Key, messageProcessingIdId);
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-testPresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-anotherPresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-macpresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-us_presignedurl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-testPresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-anotherPresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-macpresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-nestedFieldArray-us_presignedurl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[0]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[1]"));
+        assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[1]"));
     }
 
     @Test
     public void testCopyPresignedUrlsToMPFS3TransferLocation_wvS3Client() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_TRANSFER_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
-        message.setDestinationTLRegion("other-region");
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
@@ -591,16 +863,12 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
-                    compareUris(message, updatedPayloadString, false, message.determineS3MessageKey()
-                            .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
-                                    S3TypeEnum.TRANSFER.toString().toLowerCase()));
+                    compareUris(updatedPayloadString, false, message.createS3TransferMessageKeyForSelf(),
+                            message.getMessageProcessingId());
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
                     return checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.determineS3MessageKey()
-                                    .replace(S3TypeEnum.STATIC.toString().toLowerCase(),
-                                            S3TypeEnum.TRANSFER.toString().toLowerCase()),
-                            false);
+                            message.createS3TransferMessageKeyForSelf(), false, message.getMessageProcessingId());
                 });
     }
 
@@ -611,7 +879,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), anyBoolean()))
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")))
                 .thenReturn(getMockSinglePutObjectResponse());
 
@@ -646,26 +914,26 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testCopyPresignedUrlFileToS3Transfer() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_TRANSFER_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
-                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json")
+                .withDestinationTLRegion(OTHER_REGION);
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
 
         spiedMpfs3Helper
-                .copyPresignedUrlsToMPFS3TransferLocation(presignedUrls, genericPayload,
-                        message.getPayloadSchemaName(), mpfs3Client, contextLogger, message)
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), message, mpfs3Client, contextLogger)
                 .doOnComplete(() -> {
-                    List<String> expectedPresignedUrlValues =
-                            MPFBaseUtil.getPresignedUrlTestClassFieldNames().stream().map(presignedUrl ->
-                                            getExpectedMPFS3Location(presignedUrl, message.getS3MessageKey(), false))
-                                    .collect(Collectors.toList());
                     String updatedPayloadString = Json.encode(genericPayload).get();
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
-                    assertTrue(expectedPresignedUrlValues.stream().allMatch(updatedPayloadString::contains)
-                            && checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
-                            message.getS3MessageKey(), false));
-                });
+                    compareUris(updatedPayloadString, false, message.createS3TransferMessageKeyForSelf(),
+                            message.getMessageProcessingId());
+                    assertTrue(checkPresignedUrlFieldsForUpdatedPayload(originalPayload, updatedPayload,
+                            message.createS3TransferMessageKeyForSelf(), false, message.getMessageProcessingId()));
+                })
+                .test()
+                .assertNoErrors();
     }
 
     @Test
@@ -676,6 +944,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String fieldName = "field1";
         genericPayload.put(fieldName, "invalidPresignedUrl");
         List<String> presignedUrls = List.of(fieldName);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
@@ -685,6 +955,40 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         fieldName, message.getPayloadSchemaName()));
     }
 
+    @Test
+    public void testInvalidPresignedUrlBypassFailure_errorResponse() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.IMPL.decodeValueRelaxed(
+                        message.getPayload(), EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload(),
+                GenericTLObject.class).get();
+        String fieldName = "field1";
+        genericPayload.put(fieldName, "invalidPresignedUrl");
+        List<String> presignedUrls = List.of(fieldName);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, PAYLOAD_SCHEMA_NAME,
+                        message, mpfs3Client, contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+    @Test
+    public void testInvalidPresignedUrlBypassFailure_multiRegionResponse() {
+        Message message = MPFBaseUtil.createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(contextLogger));
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class).get();
+        String fieldName = "field1";
+        genericPayload.put(fieldName, "invalidPresignedUrl");
+        List<String> presignedUrls = List.of(fieldName);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
+                        message, mpfs3Client, contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
 
     @Test
     public void testInvalidNestedFieldFailure() {
@@ -697,6 +1001,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         innerObject.put(fieldName, "invalidPresignedUrl");
         genericPayload.put("data", innerObject);
         List<String> presignedUrls = List.of(fieldPath);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.error(new IllegalArgumentException("Invalid presignedUrl")));
 
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
@@ -715,13 +1021,60 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        String staticBucketName = "static-bucket-name";
+        Whitebox.setInternalState(mpfs3Client, "staticBucketName", staticBucketName);
 
         spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
                         message.getPayloadSchemaName(), mpfs3Client)
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
-                    verify(mpfs3Client, times(37)).generatePresignedUrl(anyString());
+                    verify(mpfs3Client, times(37))
+                            .generatePresignedUrlBucket(anyString(), eq(staticBucketName));
+                    return Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
+                            .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL));
+                });
+    }
+
+    @Test
+    public void testGeneratePresignedUrlsFromMPFS3Location_nestedField() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(
+                "static/1234/mpf-system/12345678/mpfs3/location[0]");
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        String staticBucketName = "static-bucket-name";
+        Whitebox.setInternalState(mpfs3Client, "staticBucketName", staticBucketName);
+
+        spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client)
+                .test()
+                .assertNoErrors()
+                .assertValue(updatedPayloadString -> {
+                    verify(mpfs3Client, times(37))
+                            .generatePresignedUrlBucket(anyString(), eq(staticBucketName));
+                    return Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
+                            .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL));
+                });
+    }
+
+    @Test
+    public void testGeneratePresignedUrlsFromMPFTransferUrls() {
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(
+                MOCK_MPF_TRANSFER_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get();
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+        spiedMpfs3Helper.generatePresignedUrlsFromMPFS3Location(presignedUrls, genericPayload,
+                        message.getPayloadSchemaName(), mpfs3Client)
+                .test()
+                .assertNoErrors()
+                .assertValue(updatedPayloadString -> {
+                    verify(mpfs3Client, times(37)).generatePresignedUrlTransfer(anyString());
                     return Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
                             .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL));
                 });
@@ -756,7 +1109,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-        when(mpfs3Client.generatePresignedUrl(anyString()))
+        String staticBucketName = "static-bucket-name";
+        Whitebox.setInternalState(mpfs3Client, "staticBucketName", staticBucketName);
+        when(mpfs3Client.generatePresignedUrlBucket(anyString(), anyString()))
                 .thenThrow(new IllegalArgumentException("Invalid presignedUrl"))
                 .thenReturn("pre-signed url");
 
@@ -768,16 +1123,25 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         presignedUrls.get(0), message.getPayloadSchemaName()));
     }
 
+    //TODO TL-5705 This test doesn't really belong here and should be removed and put into MPFS3Client test
+    @Test
+    public void testGenerateUrlForTransfer() throws Exception {
+        String srcUrl = "sourceUrl";
+        String url = mpfs3Client.generatePresignedUrlTransfer(srcUrl);
+        verify(mpfs3Client, times(1)).generatePresignedUrlBucket(eq(srcUrl), eq(TRANSFER_BUCKET_NAME));
+    }
+
     private boolean checkPresignedUrlFieldsForUpdatedPayload(PresignedUrlTestClass originalPayload,
                                                              PresignedUrlTestClass updatedPayload,
                                                              String s3MessageKey,
-                                                             boolean isResponse) {
+                                                             boolean isResponse,
+                                                             String mpId) {
         boolean areUpdatesCorrect = updatedPayload.getMypresignedurl()
-                .equals(getExpectedMPFS3Location("mypresignedurl", s3MessageKey, isResponse))
+                .equals(getExpectedMPFS3Location("mypresignedurl", s3MessageKey, isResponse, mpId))
                 && updatedPayload.getData().getNestedField2().getUspresignedurl()
-                .equals(getExpectedMPFS3Location("data|nestedField2|us_presignedurl", s3MessageKey, isResponse))
+                .equals(getExpectedMPFS3Location("data|nestedField2|us_presignedurl", s3MessageKey, isResponse, mpId))
                 && updatedPayload.getData().getTestPRESIGNEDURL()
-                .equals(getExpectedMPFS3Location("data|testPRESIGNEDURL", s3MessageKey, isResponse));
+                .equals(getExpectedMPFS3Location("data|testPRESIGNEDURL", s3MessageKey, isResponse, mpId));
         boolean areNonUpdatesCorrect = updatedPayload.getId().equals(originalPayload.getId())
                 && updatedPayload.getData().getPresignedUrlNot().equals(originalPayload.getData().getPresignedUrlNot())
                 && updatedPayload.getData().getNestedField().getField2()
@@ -785,8 +1149,10 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         return areUpdatesCorrect && areNonUpdatesCorrect;
     }
 
-    private String getExpectedMPFS3Location(String presignedUrl, String s3MessageKey, boolean isResponse) {
-        return String.format("%s-%s%s", s3MessageKey, isResponse ? "response-" : "",
+    private String getExpectedMPFS3Location(String presignedUrl, String s3MessageKey, boolean isResponse,
+                                            String mpId) {
+        String fileKey = StringUtils.stripEnd(s3MessageKey, mpId);
+        return String.format("%s%s%s", fileKey, isResponse ? "response-" : "",
                 presignedUrl.replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), "-"));
     }
 
@@ -809,10 +1175,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     @Test
     public void testSaveToS3() {
         MessageInternal messageInternal = createMockMessageInternal();
-        HeadersInternalRequestHeaderV2 headers = MessageUtils.getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal().getInputMessageType(),
-                moduleContext, "activity-service");
 
         spiedMpfs3Helper.saveMPFMessageToS3(Json.encode(messageInternal).get(),
                         messageInternal.getDnpMessageHeaderInternal(),
@@ -839,7 +1201,29 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertNoErrors()
-                .assertValue(messageKey -> message.determineS3MessageKey().equals(messageKey));
+                .assertValue(messageKey -> message.determineS3MessageKey().equals(messageKey))
+                .assertValue(messageKey -> !MPFS3Helper.isLegacyKey(messageKey));
+        verify(mpfs3Client, times(1))
+                .putObjectAsBytes(eq(message.determineS3MessageKey()), any(), eq(S3TypeEnum.STATIC));
+        assertEquals(expectedVersionId, message.getS3VersionId());
+    }
+
+    @Test
+    public void testSaveMessageToS3UseNewS3PrefixFalse() {
+        when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(false);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        String expectedVersionId = "testSaveMessageToS3-versionId";
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
+
+        spiedMpfs3Helper
+                .saveMPFMessageToS3(message, message.determineS3MessageKey(), mpfs3Client)
+                .doOnSuccess(s -> System.out.println("save succeeded: message id: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(messageKey -> message.determineS3MessageKey().equals(messageKey))
+                .assertValue(MPFS3Helper::isLegacyStaticMpfS3Location);
         verify(mpfs3Client, times(1))
                 .putObjectAsBytes(eq(message.determineS3MessageKey()), any(), eq(S3TypeEnum.STATIC));
         assertEquals(expectedVersionId, message.getS3VersionId());
@@ -860,7 +1244,31 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertNoErrors()
-                .assertValue(expectedMessageKey::equals);
+                .assertValue(expectedMessageKey::equals)
+                .assertValue(key -> !MPFS3Helper.isLegacyKey(key));
+        verify(mpfs3Client, times(1))
+                .putObjectAsBytes(eq(expectedMessageKey), any(), eq(S3TypeEnum.TRANSFER));
+        assertEquals(expectedVersionId, message.getS3VersionId());
+    }
+
+    @Test
+    public void testSaveMessageToS3TransferUseNewS3PrefixFalse() {
+        when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(false);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        String expectedVersionId = "testSaveMessageToS3-versionId";
+        String expectedMessageKey = message.determineS3MessageKey()
+                .replace(S3TypeEnum.STATIC.toString().toLowerCase(), S3TypeEnum.TRANSFER.toString().toLowerCase());
+        when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
+
+        spiedMpfs3Helper
+                .saveMPFMessageToTransferS3(message, mpfs3Client)
+                .doOnSuccess(s -> System.out.println("save succeeded: message id: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(expectedMessageKey::equals)
+                .assertValue(MPFS3Helper::isLegacyTransferMpfS3Location);
         verify(mpfs3Client, times(1))
                 .putObjectAsBytes(eq(expectedMessageKey), any(), eq(S3TypeEnum.TRANSFER));
         assertEquals(expectedVersionId, message.getS3VersionId());
@@ -872,14 +1280,32 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String expectedVersionId = "testSaveToS3_wvS3ClientCreate-versionId";
         when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), false, s3ClientRx)
+        spiedMpfs3Helper.saveMPFMessageToS3(message, false, s3ClientRx)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertNoErrors()
-                .assertValue(km -> km.equals(message.determineS3MessageKey()));
+                .assertValue(km -> km.equals(message.determineS3MessageKey()))
+                .assertValue(km -> !MPFS3Helper.isLegacyKey(km));
+        verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
+                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
+        assertEquals(expectedVersionId, message.getS3VersionId());
+    }
+
+    @Test
+    public void testSaveToS3_wvS3ClientCreateUseNewS3PrefixFalse() {
+        when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(false);
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        String expectedVersionId = "testSaveToS3_wvS3ClientCreate-versionId";
+        when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
+                .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
+        spiedMpfs3Helper.saveMPFMessageToS3(message, false, s3ClientRx)
+                .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(km -> km.equals(message.determineS3MessageKey()))
+                .assertValue(MPFS3Helper::isLegacyStaticMpfS3Location);
         verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
                 ArgumentMatchers.contains(message.getMessageProcessingId()), any());
         assertEquals(expectedVersionId, message.getS3VersionId());
@@ -891,9 +1317,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         String expectedVersionId = "testSaveToS3_wvS3ClientUpdate-versionId";
         when(s3ClientRx.updateUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), true, s3ClientRx)
+        spiedMpfs3Helper.saveMPFMessageToS3(message, true, s3ClientRx)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -911,9 +1335,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(s3ClientRx.putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), anyString(), any()))
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
         when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(false));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), null, s3ClientRx)
+        spiedMpfs3Helper.saveMPFMessageToS3(message, null, s3ClientRx)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -932,9 +1354,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(PutObjectResponse.builder().versionId(expectedVersionId).build()));
 
         when(s3ClientRx.doesObjectExist(eq(S3TypeEnum.STATIC), anyString())).thenReturn(Single.just(true));
-        spiedMpfs3Helper.saveMPFMessageToS3(message, message.getContext().getPublishingOwnerId(),
-                        message.getMessageProcessingId(), message.getMessageProcessingStartedTime(),
-                        message.getContext().getHeaders().getDataspace(), null, s3ClientRx)
+        spiedMpfs3Helper.saveMPFMessageToS3(message, null, s3ClientRx)
                 .doOnSuccess(s -> System.out.println("save succeeded: s3Id: " + s + " - kafkaMessage: " + s))
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
@@ -979,6 +1399,18 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("error encountered: " + e))
                 .test()
                 .assertFailure(err -> "No such key".equals(err.getMessage()));
+    }
+
+    @Test
+    public void testGetMPFMessageFromS3() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        when(mpfs3Client.readV2MessageFromS3(anyString(), anyString()))
+                .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(message).get(), VERSION_ID)));
+
+        spiedMpfs3Helper.getMPFMessageFromS3(message.determineS3MessageKey(), VERSION_ID, mpfs3Client, contextLogger)
+                .test().awaitCount(1).assertNoErrors();
+        verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(message.determineS3MessageKey()),
+                eq(VERSION_ID));
     }
 
     /**
@@ -1080,10 +1512,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     private static Maybe<byte[]> getMockMaybeBytes() {
         return Maybe.just(messageInternalAsString.getBytes());
-    }
-
-    private static Maybe<byte[]> getMockEmptyMaybeBytes() {
-        return Maybe.empty();
     }
 
     private MessageInternal createMockMessageInternal() {
@@ -1267,6 +1695,16 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             + "\t\"payload\": \"{\\n  \\\"$schema\\\" : \\\"http://json-schema.org/draft-04/schema#\\\",\\n  \\\"title\\\" : \\\"analytics:browse-analyticsTransactionIdentifierType-response:v1\\\",\\n  \\\"type\\\" : \\\"object\\\",\\n  \\\"javaInterfaces\\\" : [ \\\"com.tracelink.dnp.api.TLObject\\\" ],\\n  \\\"properties\\\" : {\\n    \\\"result\\\" : {\\n      \\\"title\\\" : \\\"Result\\\",\\n      \\\"description\\\" : \\\"String result\\\",\\n      \\\"type\\\" : \\\"string\\\"\\n    }\\n  },\\n  \\\"required\\\" : [ \\\"result\\\" ]\\n}\"\n"
             + "}";
     private static final String MOCK_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
+            + "static/default/mpf-system/" + PARTITION_BY_PUBLISHED_DATE + "20221130/" + PARTITION_BY_OWNER_ID
+            + "00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-messag"
+            + "eService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd/data-testPresignedUrl?X-Amz-Security-Token=FwoGZXIvYXdzEHAaDNsTlrLb%"
+            + "2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBUMv4fp%2BV0cfpJ0t9I92yGqi2W"
+            + "kJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsHEoiWkFtxb8zJmfSRV6gV8KObGn"
+            + "ZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Dat"
+            + "e=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential=ASIA4PSPCSVGBNNVPGEE%2F202"
+            + "21130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae85b1947505a560a7e63a5d3f6f0"
+            + "a48b2cfbbc530d";
+    private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
             + "static/default/mpf-system/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
             + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
             + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
@@ -1275,6 +1713,42 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
             + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
             + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
+    private static final String MOCK_MPF_PRESIGNED_URL_NESTED = "https://devkubvir-devtest03-dnp-static.s3.us-east-1."
+            + "amazonaws.com/static/default/mpf-system/20230427/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-"
+            + "notification-messageType%3Av1-FACT-2a02b22b-e51f-11ed-afab-7be5c442e1f4-data-mpfTestPayloadUrlsList-test"
+            + "PresignedUrl%5B1%5D?response-content-disposition=inline&X-Amz-Security-Token=IQoJb3JpZ2luX2VjEEAaCXVzLWV"
+            + "hc3QtMSJHMEUCIQDE%2FZGwilgjDaFw0SdsglK4IRDn1d0z%2BCtf%2FWEfauYnrwIgR6SXcxHwQtP9sJHLGgWmeSmKZsPCR%2FvcxbH"
+            + "f3Hv1HvIq%2FwIISRACGgw4NTgwODU1NjE2NzYiDERiLfJirrh5qHwrjircAo5uRxdceu9Ddnd4l2u3Ud2RdTnE8wjHHVzUk3FFHaoeR"
+            + "GKGD%2BsKfP%2BqSBYm058LyChfqh%2FB9p2kc6CtoLTIW5%2Frx3T7eyEo8j2EwoEeXpv1qHc0cPYjGJiW5vtKfbhCop9NhlAaMTSzk"
+            + "%2F4UOOZhMzfAiT0oLV03gYRupK7eX8g3nBFK1YMYVwKrSpsh00UyAkt5zPeG6qcs3t4ZS9YFq9VjrrNBeD8go1NUqF2J8JrprFDTiNN"
+            + "niZXx6oQGWBdkWg%2BrEWgP%2Bg5ywvEK1KP39cpXEBY5ZpqlU1wV8t1q8Fr7U59nGHK7rxkRBjGo2BhiUC3FtfnMNncPHJ3DHMHWpfS"
+            + "c%2B%2BMwLynbKExuQ0cE1jDFzTEBXDVojDwbwep1PvrlCW9MdJl%2BocaT0IPgMgRAkvC1otKZ3vb11ozbfCr4N8YckbxluCOg3jqMs"
+            + "37GfUjVpFP1dscY7Ru2XjOMHTDYt6qiBjqzAovZRkv1WaZQS5tzkjsB04PHbVibTyS3KEoxdu%2BGW%2BJILwxudtCISY4LB8a44ifyT"
+            + "LBhAm%2F3Bl46dppZiIzFZk8K6eDDwyQ8WCWyHm7pZt1YcDEL50lcLcXzRrrj8d2hL7V3c5PFeS1wqr8ijQG%2B3pN%2FW5wcAZaAt%2"
+            + "Fjt72PfkfZLFYMAKYCtb5I6Tf%2BnPybRPFGFWfnawcKoeS4ZI7LAJ0QP1SzCLOijBvTmyVW7nzReQEgsLLmrz9jTKoNSCkv7CilU9n9"
+            + "PUdu8B2B8VquU5HhABlMLpv3V2o324D7tSAubnQzhrrLAy8zGpLqfE3E6%2FusvgYnq2psBFIOrUIx6S7VC7%2BJFHxzSNKX17MLxkb6"
+            + "RHMXBdOHy7E%2FSyUazHL4b%2BYi32q7OuS%2FU9Cs6xHb6o5ewg8U%3D&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20"
+            + "230427T173306Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential=ASIA4PSPCSVGFKJWGP6J%2F2023042"
+            + "7%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=05fbdecd84a728bd1e3f4962f2a2c45820956d85a0be2811876d4a"
+            + "29f89bde70";
+    private static final String MOCK_MPF_TRANSFER_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-transfer.s3.us-east-1"
+            + ".amazonaws.com/transfer/default/mpf-system/20230331/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple"
+            + "-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-data-testPresignedUrl?response-content"
+            + "-disposition=inline&X-Amz-Security-Token=IQoJb3JpZ2luX2VjEE8aCXVzLWVhc3QtMSJHMEUCIQDs5p9CkM2cejBkMbR"
+            + "eU%2FEPviPv7YwlTt2ACKCzJ0HvawIgf%2FKVq00tRBKylAogY%2BtIS951JTB%2F%2BsD7oZR78I43CEcq%2FwIIRxACGgw4NTg"
+            + "wODU1NjE2NzYiDIgse2i%2FXu8%2FmqT7RyrcAuISg5DW5AOtqnvY4e3ZsNWMqE94O1urO6axlxPVJg8m%2Fj%2F7dur%2BwLcuW"
+            + "ECiJXgsl5TgA%2FtD7%2FZzco4eT4muLgop2vld8GwQoDguGdGf7l7GsB8WVe60r75%2FGfboaYC%2BI3nSt7pjQj2H5u%2F7DjD"
+            + "DRoLjxXCHDrBKei2AJWxCdj5rVwBvYt8I3JiWWg6LPqppYoLWL%2FuApkeFdAud%2FR8NRRqGPedhLjb6RojCIjY90dgHo5wVZnw"
+            + "6K0SS%2FBxERU66KAm%2BUURH0Cv5olNi4gdoA1RyzDoHcuOEJ6L3ZQ8AlfAu9qWF4jq56GL%2FihvpuuJcR6prYIsKr3MJpFDnF"
+            + "cjjZW3U5caO0RJJlIGWDQI0Zl5%2F5iJID8E85MMtjPPtTFwrJUfSTncZgYZcSyvYL8qFHJlu185xhaUleVsfvYELeNR50LpkFAL"
+            + "Unf%2B69jMxzkWDt0jkLpI0%2B3TObFjtFjCApPWhBjqzAo7G0vPlGOAu%2FfZ%2FI8vb2wL9gQQ9aT7t1NAfDLCOtAKlP7RkVoo"
+            + "DRhV%2FBzl5eusfybu2xa0NcRSlROJAD9vbe9x1ghWTQQ29SM0JXBv%2BAUUKE9lGJvaNMU9KjqpnsaU6m%2Bdvk0VoB2BZkWfoi"
+            + "EPgcgvWPfy%2BSSu2tGM6uLTeYWt%2BydAqfeIoA%2F%2FEURohEuCjGx4hFz2YfKvFdaqN1QXRUOGHbNepl5B2w4PuhuWbclV6C"
+            + "PnoePWZ%2FWBDLUbpMrwIo5R5TI%2FOQrfNHG8EheXVWW9L5eNLbwKSGbtNoQkTYmlYXqkdMFTb6N56l%2B2OPa8GugMzi%2Fffu"
+            + "0m1Y5nmuDpeiXGMCi2f6ymj2MRK2lCDKeb8fhIs7by0lRDcZ8sZM0Tf8BZGTjvmu%2BJ%2BFq0UWipSCnSsEaE%3D&X-Amz-"
+            + "Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20230417T140923Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-"
+            + "Amz-Credential=ASIA4PSPCSVGBAJRQKST%2F20230417%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=9533"
+            + "8674693a80dcd52fabb74962f7b7e9067caf4a08c473b10e75deef28c86b";
     private static final String MOCK_NON_MPF_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
             + "static/default/mpf-test/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
             + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
@@ -1293,8 +1767,20 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
             + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
             + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
-    private static final String MOCK_MPF_PRESIGNED_URL_URI = "static/default/mpf-system/20221130/00000000-0000-0000-"
+    private static final String MOCK_MPF_PRESIGNED_URL_URI = "static/default/mpf-system/" + PARTITION_BY_PUBLISHED_DATE
+            + "20221130/" + PARTITION_BY_OWNER_ID + "00000000-0000-0000-0000-000000000000/mpf-test:simple-decider-"
+            + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd/data-testPresignedUrl";
+    private static final String MOCK_MPF_LEGACY_PRESIGNED_URL_URI = "static/default/mpf-system/20221130/00000000-0000-0000-"
             + "0000-000000000000/mpf-test:simple-decider-messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-"
+            + "data-testPresignedUrl";
+    private static final String MOCK_MPF_PRESIGNED_URL_NESTED_URI = "static/default/mpf-system/20230427/00000000-0000-"
+            + "0000-0000-000000000000/mpf-test:simple-notification-messageType:v1-FACT-2a02b22b-e51f-11ed-afab-"
+            + "7be5c442e1f4-data-mpfTestPayloadUrlsList-testPresignedUrl[1]";
+    private static final String MOCK_MPF_PRESIGNED_URL_WV_S3_URI = PARTITION_BY_PUBLISHED_DATE + "20221130/"
+            + PARTITION_BY_OWNER_ID + "00000000-0000-0000-0000-000000000000/mpf-test:simple-decider-messageService-"
+            + "PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd/data-testPresignedUrl";
+    private static final String MOCK_MPF_TRANSFER_PRESIGNED_URL_URI = "transfer/default/mpf-system/20230331/00000000-0000-0000-"
+            + "0000-000000000000/mpf-test%3Asimple-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-"
             + "data-testPresignedUrl";
 }
 

@@ -7,23 +7,19 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClient;
 import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClientImpl;
+import com.tracelink.dnp.sdk.authzclient.opa.TLOpaClientImplTest;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Jwts;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.ext.web.client.HttpRequest;
-import org.apache.commons.lang3.reflect.FieldUtils;
+import io.vertx.reactivex.ext.web.client.WebClient;
 import org.joda.time.DateTime;
-import org.junit.AfterClass;
-import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -36,17 +32,9 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
-@PrepareForTest({TLOpaClientImpl.class, CircuitBreakerProxy.class})
+@PrepareForTest({WebClient.class, TLOpaClientImpl.class, CircuitBreakerProxy.class})
 public class DnpPolicyClientRxImplTest extends ContextTestHelper {
     private static final ContextLogger logger = UnitTestUtils.createUnitTestLogger(DnpPolicyClientRxImplTest.class);
-    private static final Vertx vertx = Vertx.vertx();
-
-    @AfterClass
-    public static void afterClass() {
-        if (vertx != null) {
-            vertx.close();
-        }
-    }
 
     @Test
     public void testEvaluate() {
@@ -96,16 +84,21 @@ public class DnpPolicyClientRxImplTest extends ContextTestHelper {
                 .put("result", JsonObject.fromJson(opaResponse).get());
 
         PowerMockito.mockStatic(CircuitBreakerProxy.class);
-        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any()))
+        PowerMockito.when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString()))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        PolicyVerifier policyVerifier = new PolicyVerifier(vertx);
-        Try.run(() -> {
-            var opaClient = (TLOpaClient) FieldUtils.readDeclaredField(policyVerifier, "opaClient", true);
-            var opaClientSpy = PowerMockito.spy(opaClient);
-            PowerMockito.doReturn(Single.just(sendResult)).when(opaClientSpy, "send", any(HttpRequest.class), anyString());
-            FieldUtils.writeDeclaredField(policyVerifier, "opaClient", opaClientSpy, true);
-        }).onFailure(th -> Assert.fail(th.getMessage()));
+        WebClient webClient = TLOpaClientImplTest.createMockedWebClient();
+
+        PolicyVerifier policyVerifier = new PolicyVerifier(PowerMockito.mock(Vertx.class));
+        String evalResponse = JsonObject.of(
+                Map.of("result",
+                        Map.of(
+                                "assigned_ep_policy", Map.of("orig", "test.rego"),
+                                "assigned_ep_policy_eval_result", JsonObject.fromJson(opaResponse).get().getMap()
+                        )
+                )
+        ).toString();
+        TLOpaClientImplTest.mockSendResponse(webClient, Map.of("/v1/data/evaluator", evalResponse), null);
 
         SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
         Mockito.when(solutionClient.id()).thenReturn("sol_id");

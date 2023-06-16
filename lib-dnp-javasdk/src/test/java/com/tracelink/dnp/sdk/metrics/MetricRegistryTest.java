@@ -1,29 +1,26 @@
 package com.tracelink.dnp.sdk.metrics;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Tags;
 import io.vertx.micrometer.backends.BackendRegistries;
+import org.apache.commons.compress.utils.Lists;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -32,10 +29,6 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({BackendRegistries.class})
 public class MetricRegistryTest {
 
     private static final String APP_ID = uuid();
@@ -44,8 +37,7 @@ public class MetricRegistryTest {
     private static final String MODULE_NAME = MetricRegistryTest.class.getSimpleName();
     private static final String MANIFEST_ID = uuid();
     private static ModuleContext moduleContext;
-
-    @Mock
+    private final List<MetricRegistry> metricRegistries = Lists.newArrayList();
     private MeterRegistry meterRegistry;
 
     @BeforeClass
@@ -55,13 +47,9 @@ public class MetricRegistryTest {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
 
-        moduleContext = ModuleContext.builder()
-                .withApplicationId(APP_ID)
-                .withAppName(APP_NAME)
-                .withBuildName(BUILD_NAME)
-                .withModuleName(MODULE_NAME)
-                .withManifestId(MANIFEST_ID)
-                .build();
+        TestUtils.setupMicrometerMetrics();
+
+        moduleContext = createModuleContext(MANIFEST_ID);
     }
 
     @AfterClass
@@ -73,17 +61,27 @@ public class MetricRegistryTest {
 
     @Before
     public void beforeEach() {
-        meterRegistry = PowerMockito.mock(MeterRegistry.class);
+        meterRegistry = Mockito.spy(BackendRegistries.getDefaultNow());
+    }
 
-        PowerMockito.mockStatic(BackendRegistries.class);
-        PowerMockito.when(BackendRegistries.getDefaultNow()).thenReturn(meterRegistry);
+    @After
+    public void afterEach() {
+        metricRegistries.forEach(MetricRegistry::close);
+        metricRegistries.clear();
+
+        List<Meter> meters = meterRegistry.getMeters();
+        if (meters.size() > 0) {
+            System.out.println("**** Not all meters were deleted");
+            meters.forEach(meter -> System.out.println(">> " + meter.getId().getName()));
+        }
+        assertThat(meters.size(), is(0));
     }
 
     @Test
     public void testNameAndTagsVarargs() {
         String metricName = "testNameAndTagsVarargs";
 
-        MetricRegistry registry = new MetricRegistry(moduleContext);
+        MetricRegistry registry = createMetricRegistry(moduleContext);
         registry.counter(metricName, Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
 
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -101,7 +99,7 @@ public class MetricRegistryTest {
         String metricName = "testNameAndTagsList";
         List<Pair<String, String>> tags = Arrays.asList(Pair.of("tag1", "val1"), Pair.of("tag2", "val2"));
 
-        MetricRegistry registry = new MetricRegistry(moduleContext);
+        MetricRegistry registry = createMetricRegistry(moduleContext);
         registry.counter(metricName, tags);
 
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -119,7 +117,7 @@ public class MetricRegistryTest {
         String metricName = "testNameAndTagsMap";
         Map<String, String> tags = Map.of("tag1", "val1", "tag2", "val2");
 
-        MetricRegistry registry = new MetricRegistry(moduleContext);
+        MetricRegistry registry = createMetricRegistry(moduleContext);
         registry.counter(metricName, tags);
 
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -136,7 +134,7 @@ public class MetricRegistryTest {
     public void testNameAndTagsNoContext() {
         String metricName = "testNameAndTagsNoContext";
 
-        MetricRegistry registry = new MetricRegistry();
+        MetricRegistry registry = createMetricRegistry();
         registry.counter(metricName);
 
         ArgumentCaptor<String> nameCaptor = ArgumentCaptor.forClass(String.class);
@@ -152,6 +150,61 @@ public class MetricRegistryTest {
 
         Optional<Tag> optionalTag = tags.stream().filter(tag -> tag.getKey().equals("sdkVersion")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
+    }
+
+    @Test
+    public void testClose() {
+        String metricName = "testClose";
+        String manifestId = uuid();
+
+        // Create two registries with a counter of the same name
+        MetricRegistry registry0 = createMetricRegistry(moduleContext);
+        MetricRegistry registry1 = createMetricRegistry(createModuleContext(manifestId));
+
+        registry0.counter(metricName);
+        registry1.counter(metricName);
+
+        // Now close registry0
+        registry0.close();
+
+        // Metric for registry1 should still exist
+        List<Meter> meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(1));
+
+        Meter.Id meterId = meters.get(0).getId();
+        assertThat(meterId.getName(),
+                is(String.format("%s.%s.%s", moduleContext.getAppName(), moduleContext.getModuleName(), metricName)));
+
+        Optional<Tag> manifestIdTag =
+                meterId.getTags().stream().filter(tag -> tag.getKey().equals("manifestId")).findFirst();
+        assertThat(manifestIdTag.isPresent(), is(true));
+        assertThat(manifestIdTag.get().getValue(), is(manifestId));
+    }
+
+    @Test
+    public void testRemoveAll() {
+        String metricNameRoot = "testRemoveAll.";
+        String metricNameBase0 = metricNameRoot + "metrics0.";
+        String metricNameBase1 = metricNameRoot + "metrics1.";
+        String metricName0 = metricNameBase0 + "counter";
+        String metricName1 = metricNameBase1 + "counter";
+
+        MetricRegistry registry = createMetricRegistry(moduleContext);
+        registry.counter(metricName0);
+        registry.counter(metricName1);
+
+        // Both metrics should exist
+        List<Meter> meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(2));
+
+        // Remove the first metric
+        registry.removeAll(metricNameBase0);
+
+        // Only 1 metric should exist
+        meters = meterRegistry.getMeters();
+        assertThat(meters.size(), is(1));
+        assertThat(meters.get(0).getId().getName(),
+                is(String.format("%s.%s.%s", moduleContext.getAppName(), moduleContext.getModuleName(), metricName1)));
     }
 
     private void assertTags(Tags tags) {
@@ -188,5 +241,27 @@ public class MetricRegistryTest {
 
         optionalTag = tags.stream().filter(tag -> tag.getKey().equals("sdkVersion")).findFirst();
         assertThat(optionalTag.isPresent(), is(true));
+    }
+
+    private MetricRegistry createMetricRegistry() {
+        return createMetricRegistry(null);
+    }
+
+    private MetricRegistry createMetricRegistry(ModuleContext moduleContext) {
+        MetricRegistry registry = Objects.nonNull(moduleContext)
+                ? new MetricRegistry(moduleContext, meterRegistry)
+                : new MetricRegistry(meterRegistry);
+        metricRegistries.add(registry);
+        return registry;
+    }
+
+    private static ModuleContext createModuleContext(String manifestId) {
+        return ModuleContext.builder()
+                .withApplicationId(APP_ID)
+                .withAppName(APP_NAME)
+                .withBuildName(BUILD_NAME)
+                .withModuleName(MODULE_NAME)
+                .withManifestId(manifestId)
+                .build();
     }
 }

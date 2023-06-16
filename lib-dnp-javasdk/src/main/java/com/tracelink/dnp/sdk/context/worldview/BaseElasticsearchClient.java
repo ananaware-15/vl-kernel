@@ -2,20 +2,25 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.SchemaValidationException;
+import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.schema.Schema;
@@ -61,6 +66,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -71,6 +77,7 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
+    private Map<String, Boolean> responseMap = new ConcurrentHashMap<>();
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
                                       DnpHeaderData dnpHeaderData,
@@ -836,14 +843,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     private Single<List<String>> constructSchemaIdsAndAclQuery(String[] schemaIds) {
         return Completable.fromCallable(() -> {
             if (schemaIds == null || schemaIds.length == 0) {
-                throw new BadRequestException(SCHEMA_ID + " cannot be empty");
+                throw new BadRequestException(SCHEMA_IDS + " cannot be empty");
             }
             return Completable.complete();
         }).andThen(Observable
                 .fromArray(schemaIds)
                 .map((schemaId) -> {
+                    if (schemaId == null || schemaId.trim().length() == 0) {
+                        throw new BadRequestException(SCHEMA_IDS + " cannot have a empty schemaId");
+                    }
                     if (schemaValidator.getSchema(schemaId) == null) {
-                        throw new BadRequestException("Schema for " + SCHEMA_ID + " is not found");
+                        throw new BadRequestException("Schema for " + schemaId + " is not found");
                     }
                     return new StringBuilder()
                             .append("(")
@@ -856,6 +866,155 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             .toString();
                 })
                 .toList());
+    }
+
+    /**
+     * Returns true if the immediate parent field type is nested
+     * @param absoluteFieldPath absoluteFieldPath
+     * @return boolean
+     */
+    protected Boolean isImmediateParentFieldNested(String absoluteFieldPath) {
+        String[] field = absoluteFieldPath.split("[.]");
+        String fieldToSearch = absoluteFieldPath.replace("."
+                + field[field.length - 1], "");
+
+        if (responseMap.containsKey(fieldToSearch)) {
+            contextLogger.debug("Response returned directly from the request level map.");
+            return responseMap.get(fieldToSearch);
+        } else {
+            contextLogger.debug("Response returned after processing the es mapping.");
+            Map<String, Object> esMapping = getEsMappingForSchemaId(field[0]);
+            for (String key : esMapping.keySet()) {
+                requestLevelMap(esMapping, key, field[0]);
+            }
+            return responseMap.getOrDefault(fieldToSearch, false);
+        }
+    }
+
+    /**
+     * Returns as map with field type and corresponding boolean result if it contains nested field or not
+     * @param esMapping esMapping
+     * @param key key
+     * @param parent parent
+     * @return map containing field type and corresponding boolean result
+     */
+    protected void requestLevelMap(Map<String, Object> esMapping,
+                                                   String key,
+                                                   String parent) {
+        parent = parent + "." + key;
+        Map<String, Object> map = (Map<String, Object>) esMapping.get(key);
+        if (map.containsKey("type") && map.containsKey("properties")) {
+            responseMap.put(parent, map.get("type").equals("nested"));
+            esMapping = (Map<String, Object>) map.get("properties");
+            List<String> keysToSearch1 = new ArrayList<>(esMapping.keySet());
+            for (String key1 : keysToSearch1) {
+                requestLevelMap(esMapping, key1, parent);
+            }
+        } else if (map.containsKey("type")) {
+            responseMap.put(parent, map.get("type").equals("nested"));
+            map.remove(key);
+        } else {
+            if (map.containsKey("properties")) {
+                responseMap.put(parent, false);
+                esMapping = (Map<String, Object>) map.get("properties");
+                for (String key1 : esMapping.keySet()) {
+                    requestLevelMap(esMapping, key1, parent);
+                }
+            }
+        }
+    }
+
+
+    /**
+     * Gets a schema mapping from schema repo
+     * @param schemaId schemaId
+     * @return map
+     */
+    protected Map<String, Object> getEsMappingForSchemaId(String schemaId) {
+        String appName = schemaId.split(":")[0];
+
+        List<String> esMappings = SchemasRepo.getInstance(null, contextLogger).getESMappingsForApp(appName);
+
+        return esMappings
+                .stream()
+                .map(JsonObject::fromJson)
+                .filter(Try::isSuccess)
+                .map(Try::get)
+                .filter((esMapping) -> {
+                    if (esMapping != null) {
+                        return esMapping.getJsonObject("properties").containsKey(schemaId);
+                    } else {
+                        return false;
+                    }
+                })
+                .map(mapping -> mapping.getJsonObject("properties").getJsonObject(schemaId)
+                .getJsonObject("properties").getMap())
+                .limit(1).findFirst().orElse(new HashMap<>());
+    }
+
+    /**
+     * Validates a JSON payload against an Elasticsearch (ES) mapping.
+     *
+     * @param payload    the JSON payload to be validated.
+     * @param apiVersion the ES API version.
+     * @return a Single that emits the validated JSON payload as a string.
+     * @throws BadRequestException if the payload could not be translated to JSON.
+     */
+    protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
+        // Version V1 is to maintain the backward compatibility
+        // Skip the strip off logic
+        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
+
+        if (apiVersion == ESApiVersionEnum.V1) {
+            return Single.just(payload);
+        }
+
+        // Version V2 : Strip off the field whose index and store set as false in ES mapping
+        return Single.fromCallable(() -> JsonObject.fromJson(payload).get()
+                        .getString(SCHEMA_ID))
+                .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
+                .flatMap(schemaId -> ElasticsearchUtils.getESMappingStoredFieldSet(schemaId, application, contextLogger)
+                        .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
+                                + "are set to true. No data in the payload will be stored."))))
+                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),
+                        indexedFieldSet, null))
+                .map(JsonObject::toString);
+    }
+
+    /**
+     * To strips off the fields from the payload whose store property in ES Mapping set as false.
+     *
+     * @param jsonObject   The JSON object to be validated
+     * @param storedFields The set of stored fields
+     * @param parentField  The name of the parent field, if any.
+     * @return The validated JSON object with false attributes removed.
+     */
+    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
+                                                                 String parentField) {
+        Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
+        while (fieldIterator.hasNext()) {
+            String field = fieldIterator.next();
+            String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
+            // This field is valid, recursively validate any nested objects
+            if (jsonObject.getValue(field) instanceof JsonObject) {
+                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields, absoluteField);
+            } else if (jsonObject.getValue(field) instanceof JsonArray) {
+                // If the field is an array, validate each item in the array
+                JsonArray jsonArray = jsonObject.getJsonArray(field);
+                for (int i = 0; i < jsonArray.size(); i++) {
+                    if (jsonArray.getValue(i) instanceof JsonObject) {
+                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields, absoluteField);
+                    }
+                }
+            } else {
+                // This field is not valid, remove it from the object
+                // Skip top level (metadata fields)
+                if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                    jsonObject.putNull(field);
+                }
+            }
+        }
+        return jsonObject;
     }
 
 }

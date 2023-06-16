@@ -229,11 +229,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
 
     private Single<WriteResult> insertOneWithDb(
-            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper
                 .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
                         .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -261,9 +262,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                      .map(rre -> rre.payload().get()).collect(Collectors.toList())));
     }
 
-    private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads) {
+    private Single<List<String>> getScopeKeysForPayloads(TLDatabaseRx db, List<String> payloads,
+                                                         Map<String, String> primaryKeyContextualOwnerIdMap) {
         return Observable.fromIterable(payloads)
-                .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload, WvUtils.QUERY_SCOPE_SCHEMA_ID))
+                .flatMapSingle(payload -> db.getScopeIndexesFromPayload(payload,
+                        WvUtils.QUERY_SCOPE_SCHEMA_ID, primaryKeyContextualOwnerIdMap))
                 .observeOn(Schedulers.io())
                 .flatMapIterable(l -> l)
                 .toList();
@@ -298,17 +301,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.just(batch);
     }
 
-    private Single<WriteBatch> invalidateScopes(TLDatabaseRx db, WriteDataWrapper dataWrapper, WriteBatch batch) {
+    private Single<WriteBatch> invalidateScopes(TLDatabaseRx db, WriteDataWrapper dataWrapper, WriteBatch batch,
+                                                Map<String, String> primaryKeyContextualOwnerIdMap) {
         return Single.just(batch)
-                .flatMap(bat -> getScopeKeysForPayloads(db, dataWrapper.objectsForUpdateAsJson)
-                        .flatMap(scopekeys -> addScopeKeyUpdates(batch, scopekeys)));
+                .flatMap(bat ->
+                        getScopeKeysForPayloads(db, dataWrapper.objectsForUpdateAsJson, primaryKeyContextualOwnerIdMap)
+                                .flatMap(scopekeys -> addScopeKeyUpdates(batch, scopekeys)));
     }
 
     /*
      * invalidate cache entries and save payload to the db
      */
     private Single<WriteResult> saveOneWithDb(
-            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         WriteOptions writeOptions = new WriteOptions();
         writeOptions.setCreateIfNotExist(true);
         writeOptions.setSkipVerChk(params.getRight().isSkipVerChk());
@@ -319,7 +325,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return dataWrapper;
         })
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
                         .flatMap(batch -> batch.save(dw.objectsForUpdateAsJson, writeOptions).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -334,14 +340,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<DeleteResult> deleteOneWithDb(
-            TLDatabaseRx db, Pair<String, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() ->
                 WriteDataWrapper.createForKeyList(WriteDataWrapper.Type.DELETE,
                         List.of(params.getLeft()),
                         defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
                         .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -527,10 +534,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<WriteResult> insertManyWithDb(
-            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
                         .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -545,11 +553,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<WriteResult> saveManyWithDb(
-            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
 
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(SAVE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
                         .flatMap(batch -> batch.save(dw.objectsForUpdateAsJson).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -593,11 +602,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<DeleteResult> deleteManyWithDb(
-            TLDatabaseRx db, Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForKeyList(DELETE, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch))
+                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
                         .flatMap(batch -> batch.delete(List.copyOf(dw.keysForUpdate)).toSingle())
                         .map(dw::setWorkingBatch)
                 )
@@ -612,10 +622,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<BatchWriteResult> batchWriteWithDb(
-            TLDatabaseRx db, Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params) {
+            TLDatabaseRx db,
+            Triple<WriteBatch, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForWriteBatch(BATCH, params.getLeft(), defaultLogger))
                 .flatMap(dw -> loadDocumentsForDelete(db, dw, defaultLogger, params.getRight()))
-                .flatMap(dw -> invalidateScopes(db, dw, dw.batchForUpdate)
+                .flatMap(dw -> invalidateScopes(db, dw, dw.batchForUpdate, params.getMiddle())
                                 .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
@@ -971,11 +982,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param json        a json represents data to be inserted
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap map of keys and corresponding contextOwnerId
      * @return An observable that displays result of insertion.
      */
-    public Single<WriteResult> insertOne(String json, WriteContextPack contextPack) {
+    public Single<WriteResult> insertOne(String json, WriteContextPack contextPack,
+                                         Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(json, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertOneWithDb));
     }
@@ -1180,11 +1194,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param json the record to be saved
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @return An observable that displays the result of saving one record.
      */
-    public Single<WriteResult> saveOne(String json, WriteContextPack contextPack) {
+    public Single<WriteResult> saveOne(String json, WriteContextPack contextPack,
+                                       Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(json, writeContext);
+        Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(json, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveOneWithDb));
     }
@@ -1196,11 +1213,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param key primary key of the record that will be deleted.
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @return An observable that displays result of deletion.
      */
-    public Single<DeleteResult> deleteOne(String key, WriteContextPack contextPack) {
+    public Single<DeleteResult> deleteOne(String key, WriteContextPack contextPack,
+                                          Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<String, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(key, writeContext);
+        Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(key, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteOneWithDb));
     }
@@ -1212,11 +1232,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param jsons A list of jsons, each json represents one record to insert.
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @return An observable that displays result of inserting multiple records.
      */
-    public Single<WriteResult> insertMany(List<String> jsons, WriteContextPack contextPack) {
+    public Single<WriteResult> insertMany(List<String> jsons, WriteContextPack contextPack,
+                                          Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
+        Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(jsons, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::insertManyWithDb));
     }
@@ -1247,11 +1270,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param jsons A list of jsons, each json represents one record to insert.
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @return An observable that displays result of saving multiple records.
      */
-    public Single<WriteResult> saveMany(List<String> jsons, WriteContextPack contextPack) {
+    public Single<WriteResult> saveMany(List<String> jsons, WriteContextPack contextPack,
+                                        Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(jsons, writeContext);
+        Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(jsons, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::saveManyWithDb));
     }
@@ -1263,11 +1289,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param keys A list of primary keys of which records will be deleted.
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @return An observable that displays result of deleting multiple records.
      */
-    public Single<DeleteResult> deleteMany(List<String> keys, WriteContextPack contextPack) {
+    public Single<DeleteResult> deleteMany(List<String> keys, WriteContextPack contextPack,
+                                           Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<List<String>, com.tracelink.wv.common.model.context.WriteContext> params = Pair.of(keys, writeContext);
+        Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(keys, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::deleteManyWithDb));
     }
@@ -1277,12 +1306,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      *
      * @param batch A list of jsons, each json represents one record to insert.
      * @param contextPack write request context pack
+     * @param primaryKeyContextualOwnerIdMap primaryKey and their contextualOwnerIds
      * @return An observable that displays result of saving multiple records.
      */
-    public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContextPack contextPack) {
+    public Single<BatchWriteResult> batchWrite(WriteBatch batch, WriteContextPack contextPack,
+                                               Map<String, String> primaryKeyContextualOwnerIdMap) {
         com.tracelink.wv.common.model.context.WriteContext writeContext = genInternalWriteContext(contextPack);
-        Pair<WriteBatch, com.tracelink.wv.common.model.context.WriteContext> params =
-                Pair.of(batch, writeContext);
+        Triple<WriteBatch, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params =
+                Triple.of(batch, primaryKeyContextualOwnerIdMap, writeContext);
         return getDbInstance(writeContext.getLogger())
                 .flatMap(TLDatabaseRx -> chainAsync(TLDatabaseRx, params, this::batchWriteWithDb));
     }
@@ -1618,7 +1649,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         writeContext.setSkipVerChk(contextPack.getWriteContext().isSkipVerChk());
         writeContext.setSkipDerivedFieldWithRelationshipLookup(
                 contextPack.getWriteContext().isSkipDerivedFieldWithRelationshipLookup());
-        writeContext.setExtendedSchemaMap(contextPack.getExtendedSchemaMap());
+        writeContext.setSubTypeMap(contextPack.getSubTypeMap());
+        writeContext.setSolutionId(contextPack.getSolutionId());
         return writeContext;
     }
 
@@ -1736,7 +1768,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         private WriteContext writeContext;
         private String solutionId;
-        private Map<String, Pair<String, Integer>> extendedSchemaMap = new HashMap<>();
+        private Map<Pair<String, String>, Triple<String, Integer, Long>> subTypeMap = new HashMap<>();
 
         public WriteContext getWriteContext() {
             return writeContext;
@@ -1747,12 +1779,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return this;
         }
 
-        public Map<String, Pair<String, Integer>> getExtendedSchemaMap() {
-            return extendedSchemaMap;
+        public Map<Pair<String, String>, Triple<String, Integer, Long>> getSubTypeMap() {
+            return subTypeMap;
         }
 
-        public void setExtendedSchemaMap(Map<String, Pair<String, Integer>> extendedSchemaMap) {
-            this.extendedSchemaMap = extendedSchemaMap;
+        public void setSubTypeMap(Map<Pair<String, String>, Triple<String, Integer, Long>> subTypeMap) {
+            this.subTypeMap = subTypeMap;
         }
 
         public String getSolutionId() {
@@ -2130,6 +2162,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 wrapper.setCurrentSubState(subState);
             }
         });
+    }
+
+    public TLDatabaseRx getInternalDatabase() {
+        return internalDatabase;
     }
 }
 

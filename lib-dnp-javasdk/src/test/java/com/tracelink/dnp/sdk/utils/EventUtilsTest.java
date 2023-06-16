@@ -21,6 +21,7 @@ import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.MultiMap;
 import io.vertx.reactivex.core.eventbus.Message;
 
+import org.apache.commons.collections.MapUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -38,6 +39,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -48,8 +51,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doReturn;
 
 @SuppressWarnings("unchecked")
@@ -502,5 +505,41 @@ public class EventUtilsTest extends JavaTestBase {
         EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testGetSolutionDisableSolutionIdLookup() {
+        dnpContextBuilder.getModuleContext().getConfigMap().put(DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+        dnpContextBuilder.getModuleContext().getConfigMap().put(SOLUTION_ID_KEY, "xyz");
+        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
+                .map(solutionClient -> {
+                    assertEquals(solutionClient.id(), "xyz");
+                    return solutionClient;
+                })
+                .test()
+                .assertNoErrors();
+        dnpContextBuilder.getModuleContext().getConfigMap().remove(DISABLE_SOLUTION_ID_LOOKUP_KEY);
+    }
+
+    @Test
+    public void testGetEventType() {
+        String eventType = "app:" + EventUtils.DataObjectEventType.CREATE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.BROWSE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.BULK_READ.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.DELETE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.IDENTITY.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.QUERY.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.READ.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + EventUtils.DataObjectEventType.UPDATE.prefix();
+        assertTrue(EventUtils.getEventType(eventType).isSuccess());
+        eventType = "app:" + "INVALID";
+        assertTrue(EventUtils.getEventType(eventType).isFailure());
     }
 }

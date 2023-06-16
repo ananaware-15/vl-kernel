@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
@@ -24,11 +25,10 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
@@ -47,8 +47,8 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -69,9 +69,9 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -135,6 +135,9 @@ public class MPFBaseUtil {
     public static final String VERSION_ID = "versionId";
     public static final String OTHER_REGION = "tl-eu-region";
     public static final String CURRENT_TL_REGION = "tl-us-region";
+    public static final String PARTITION_GROUP_NAME = "partitionGroupName";
+    public static final String PARTITION_GROUP_NAME2 = "partitionGroupName2";
+    public static final String PARENT_PARTITION_GROUP_NAME = "parentPartitionGroupName";
     public static final String CURRENT_AWS_REGION = Region.US_EAST_1.id();
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
@@ -151,36 +154,15 @@ public class MPFBaseUtil {
     public static final String OBJECT_TYPE_ID = "objectTypeId";
     public static final String PUBLIC = "public";
     public static final int MESSAGE_TYPE_VERSION = 1;
-    public static final String MESSAGE_SERVICE_TYPE = "messageServiceType";
-    public static final String AWS_SERVICE_EXCEPTION = "AwsServiceException thrown";
     public static final String CONSUMER_GROUP_NAME = "ConsumerGroupName";
     public static final int PARTITION = 0;
     public static final String KEY = "key";
     public static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
-    public static final long CONSUMED_TIME = 1L;
-    public static final long PROCESS_TIME = 1L;
-    public static final long PUBLISH_TIME = 1L;
     public static final String MPF_DELIMITER = ":";
     public static final String MPF_DEFAULT_DECIDER_NOTATION = ":*";
     public static final String ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD = "environment-manager:mpfErrorPayload:v1";
     public static final String PUBLISH_DATE = "20220324";
     public static String messageProcessingId = "123456789";
-    public static int historySize = 2;
-
-    public static final String PAYLOAD = "{\n"
-            + "  \"$schema\" : \"http://json-schema.org/draft-04/schema#\",\n"
-            + "  \"title\" : \"analytics:browse-analyticsTransactionIdentifierType-response:v1\",\n"
-            + "  \"type\" : \"object\",\n"
-            + "  \"javaInterfaces\" : [ \"com.tracelink.dnp.api.TLObject\" ],\n"
-            + "  \"properties\" : {\n"
-            + "    \"result\" : {\n"
-            + "      \"title\" : \"Result\",\n"
-            + "      \"description\" : \"String result\",\n"
-            + "      \"type\" : \"string\"\n"
-            + "    }\n"
-            + "  },\n"
-            + "  \"required\" : [ \"result\" ]\n"
-            + "}";
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
@@ -228,10 +210,17 @@ public class MPFBaseUtil {
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
-    public static MessageType getTimerMessageType() {
+    public static MessageType getTimerMessageTypeV1() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json")
+                .withMessageClass(MessageType.MessageClass.FACT);
+    }
+
+    public static MessageType getTimerMessageTypeV2() {
+        return getMockMessageType()
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v2.json")
                 .withMessageClass(MessageType.MessageClass.FACT);
     }
 
@@ -392,22 +381,9 @@ public class MPFBaseUtil {
                 contextLogger, ModuleContext.builder().build());
     }
 
-    public static MPFKafkaMessageInternal createMockDeciderMPFKafkaMessageInternalLargePayload(
-            ContextLogger contextLogger) {
-        return MessageUtils
-                .createMpfKafkaMessageFromMessageInternal(createMockDeciderMessageInternalLarge(contextLogger),
-                        contextLogger, ModuleContext.builder().build());
-    }
-
     public static MPFKafkaMessageInternal createMockFactMPFKafkaMessageInternal(ContextLogger contextLogger) {
         return MessageUtils.createMpfKafkaMessageFromMessageInternal(createMockFactMessageInternal(contextLogger),
                 contextLogger, ModuleContext.builder().build());
-    }
-
-    public static MessageInternal createMockDeciderMessageInternalLarge(ContextLogger logger) {
-        MessagePayload payload = new MessagePayload();
-        payload.setName(createLargePayload());
-        return createMockDeciderMessageInternal(logger, payload);
     }
 
     public static MessageInternal createMockDeciderMessageInternal(ContextLogger logger) {
@@ -451,47 +427,6 @@ public class MPFBaseUtil {
     public static MessageInternal createMockFactMessageInternal(ContextLogger logger, MessagePayload messagePayload) {
         return NotificationMessageUtils.createFactMessageInternal(logger, createMockDNPMessageHeaderInternal(),
                 FACT_V1_MESSAGE_TYPE, messagePayload, Optional.empty()).blockingGet();
-    }
-
-    private static String createLargePayload() {
-        int size = 1024 * 1024 + 1;
-        return "f".repeat(size);
-    }
-
-    public static MPFHeaderInternal createMockDeciderMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.DECIDER_REQUEST);
-        mpfHeaderInternal.setInputMessageType(DECIDER_MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(DECIDER_MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
-    }
-
-    public static MPFHeaderInternal createMockActivityRequestMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
-        mpfHeaderInternal.setInputMessageType(ACTIVITY_MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(ACTIVITY_MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
-    }
-
-    public static MPFHeaderInternal createMockFactMPFHeaderInternal() {
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
-        mpfHeaderInternal.setInputMessageType(FACT_MESSAGE_TYPE);
-        mpfHeaderInternal.setMessageKeyId("1");
-        mpfHeaderInternal.setDestinationMessageService(FACT_MESSAGE_SERVICE);
-        mpfHeaderInternal.setPayloadSchemaName(PAYLOAD_SCHEMA_NAME);
-        mpfHeaderInternal.setPublishTime(1L);
-        mpfHeaderInternal.setNeedSkip(false);
-        return mpfHeaderInternal;
     }
 
     public static DNPMessageHeaderInternal createMockDNPMessageHeaderInternal() {
@@ -690,7 +625,9 @@ public class MPFBaseUtil {
                 .withMessageProcessingStartedTime(parentStackEntry.getMessageProcessingStartedTime())
                 .withMessageType(parentStackEntry.getMessageType())
                 .withMessageService(parentStackEntry.getMessageService())
-                .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime());
+                .withMessagePublishedTime(parentStackEntry.getMessagePublishedTime())
+                .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME));
         parentMessage.getS3Details().getChildList().add(MessageChildListEntry
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
@@ -731,7 +668,7 @@ public class MPFBaseUtil {
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new MessageOptions(), null).blockingGet()
+                        new MessageOptions(), null, false).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
     }
@@ -762,8 +699,8 @@ public class MPFBaseUtil {
         long messageProcessingStartedTime = MessageUtils.getTimeNow();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
-                        createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
+                        createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
+                        stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
                                 messageProcessingStartedTime, DATASPACE), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
@@ -777,7 +714,8 @@ public class MPFBaseUtil {
         long messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
         return RequestMessageUtils.createResponseMessage(logger, DECIDER_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, new MessagePayload(), messageProcessingId,
-                        messageProcessingStartedTime, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
+                        messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
+                        new PartitionGroupConfiguration(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID,
                                 messageProcessingStartedTime, DATASPACE), null)
@@ -801,7 +739,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions(), null).blockingGet();
+                new MessageOptions(), null, false).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -812,11 +750,20 @@ public class MPFBaseUtil {
         return message;
     }
 
+    public static Message createMockActivityMultiRegionResponseMessage(ContextLogger logger,
+                                                                       String messageProcessingId) {
+        Message message = createMockActivityResponseMessage(logger, messageProcessingId)
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withOriginatingTLRegion(OTHER_REGION);
+        MessageUtils.getLatestMessageStackEntry(message).setOriginatingTLRegion(OTHER_REGION);
+        return message;
+    }
+
     public static Message createMockActivityOutboundMessage(Message requestMessage,
                                                             ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                             ContextLogger logger) {
         return RequestMessageUtils.createOutboundMpfRequestMessage(
-                requestMessage, outboundMessagePayload, logger, Optional.empty()
+                requestMessage, outboundMessagePayload, logger, Optional.empty(), false
         ).blockingGet();
     }
 
@@ -838,7 +785,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
-                        null)
+                        null, false)
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;
@@ -857,13 +804,20 @@ public class MPFBaseUtil {
     public static Message createMockNotificationMultiRegionMessage(
             ContextLogger logger, Message factMessage, ForwardingOutboundMpfMessageV1 payload) {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
-                payload, factMessage.getContext().getHeaders(), logger, Optional.empty()
+                payload, factMessage.getContext().getHeaders(), logger, Optional.empty(), false
         ).blockingGet();
+    }
+
+    public static Message createMockMultiRegionResponseMessage(Message responseMessage) {
+        responseMessage.withDestinationTLRegion(OTHER_REGION).withOriginatingTLRegion(CURRENT_TL_REGION);
+        MessageUtils.getLatestMessageStackEntry(responseMessage).setOriginatingTLRegion(OTHER_REGION);
+        return responseMessage;
     }
 
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
-                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, logger).blockingGet();
+                FACT_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
+                .blockingGet();
     }
 
     /**
@@ -876,9 +830,9 @@ public class MPFBaseUtil {
         Message legacyMessage = message.clone()
                 .withS3MessageKey(null);
         legacyMessage.getStack().forEach(messageStackEntry -> {
-            messageStackEntry.setOwnerId(null);
+            messageStackEntry.setOwnerId(OWNER_ID);
             messageStackEntry.setApplicationOwnerId(null);
-            messageStackEntry.setDataspace(null);
+            messageStackEntry.setDataspace(DATASPACE);
             messageStackEntry.setS3VersionId(null);
         });
         legacyMessage.getContext().setPublishingOwnerId(null);
@@ -1002,12 +956,31 @@ public class MPFBaseUtil {
                 .collect(Collectors.toList());
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV1.class).get();
+    public static ForwardingOutboundMpfMessageV1 createMockOutboundAppS3MessagePayload(Message multiRegionMessage) {
+        return new ForwardingOutboundMpfMessageV1()
+                .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message(Json.encode(multiRegionMessage).get()));
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV1 decodeSubmitTimerPayload(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class).get();
+    public static ForwardingOutboundMpfMessageV1 createMockOutboundPresignedFilePayload(Message multiRegionMessage,
+                                                                                        MPFS3Client mpfs3Client) {
+        String transferMessageUri = multiRegionMessage.createS3TransferMessageKeyForSelf();
+        when(mpfs3Client.readV2MessageFromS3Transfer(eq(transferMessageUri)))
+                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().versionId(VERSION_ID).build(),
+                        Json.encode(multiRegionMessage).get().getBytes())));
+        return new ForwardingOutboundMpfMessageV1()
+                .withData(new com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withPresignedS3MessageFile(transferMessageUri));
+    }
+
+    public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(String encodedTimerPayload) {
+        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV2.class).get();
+    }
+
+    public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(Message message) {
+        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class).get();
     }
 
     public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {

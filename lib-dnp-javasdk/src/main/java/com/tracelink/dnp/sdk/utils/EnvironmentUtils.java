@@ -9,6 +9,8 @@ public class EnvironmentUtils {
 
     private static final boolean WV_ENABLE =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("WV_ENABLE", false);
+    private static final List<String> EXCLUDE_TLDB_FOR_APPS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EXCLUDE_TLDB_FOR_APPS", new ArrayList<>());
     private static final int EVENT_RETRIES =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("EVENT_RETRIES", 5);
     private static final int EVENT_PROCESSOR_BUFFER_SIZE =
@@ -29,6 +31,10 @@ public class EnvironmentUtils {
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue(
                     "DEFAULT_APPCONFIG_EXCEPTION_RETRY_INITIAL_DEALY_MS", 2000L);
+    private static final int MESSAGE_STATIC_URL_EXPIRY_MINUTES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_STATIC_URL_EXPIRY_MINUTES", 1);
+    private static final int MESSAGE_TRANSFER_URL_EXPIRY_MINUTES =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MESSAGE_TRANSFER_URL_EXPIRY_MINUTES", 1);
 
     private static final String DEPLOYMENT_NAME =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEPLOYMENT_NAME", StringUtils.EMPTY);
@@ -65,6 +71,15 @@ public class EnvironmentUtils {
      */
     public static boolean isWvEnabled() {
         return WV_ENABLE;
+    }
+
+    /**
+     * Gets the list of application names that should not create a TLDB client if WV_ENABLE is true
+     *
+     * @return List of application names
+     */
+    public static List<String> getExcludeTldbForApps() {
+        return EXCLUDE_TLDB_FOR_APPS;
     }
 
     /**
@@ -139,6 +154,24 @@ public class EnvironmentUtils {
      */
     public static String getDeploymentName() {
         return DEPLOYMENT_NAME;
+    }
+
+    /**
+     * Gets the value in minutes for pre-signed URL expiry for the static bucket.
+     *
+     * @return Value in minutes
+     */
+    public static int getMessageStaticUrlExpiryMinutes() {
+        return MESSAGE_STATIC_URL_EXPIRY_MINUTES;
+    }
+
+    /**
+     * Gets the value in minutes for pre-signed URL expiry for the transfer bucket.
+     *
+     * @return Value in minutes
+     */
+    public static int getMessageTransferUrlExpiryMinutes() {
+        return MESSAGE_TRANSFER_URL_EXPIRY_MINUTES;
     }
 
     /**

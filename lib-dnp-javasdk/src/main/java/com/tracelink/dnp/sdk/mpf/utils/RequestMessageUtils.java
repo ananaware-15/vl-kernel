@@ -7,18 +7,17 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
-import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -48,8 +47,10 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RE
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
@@ -281,7 +282,7 @@ public class RequestMessageUtils {
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())
                 .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
         return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
+                .flatMap(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateRequestId(messageService, guid);
                             return MessageUtils.createTimerRequestMessage(logger, messageType,
@@ -290,7 +291,7 @@ public class RequestMessageUtils {
                                                     header, timerHolder),
                                             redisMessageType, messageProcessingId, translateClient,
                                             stack, timerHolder, messageFlowState)
-                                    .withRetrialConfiguration(retrialConfig);
+                                    .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );
     }
@@ -298,36 +299,35 @@ public class RequestMessageUtils {
     /**
      * Update the child list for the parent of a request message that was delayed using an MPF timer.
      *
-     * @param logger         context logger
-     * @param requestMessage request message being sent
-     * @param mpfs3Helper    mpf s3 helper
-     * @param s3Client       worldview s3 client
+     * @param logger            context logger
+     * @param requestMessage    request message being sent
+     * @param mpfs3Helper       mpf s3 helper
+     * @param s3Client          worldview s3 client
+     * @param outboundMessage   outbound message to save in the history stack
      * @return Single of the request message.
      */
     public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
                                                                             Message requestMessage,
                                                                             MPFS3Helper mpfs3Helper,
-                                                                            S3ClientRx s3Client) {
+                                                                            S3ClientRx s3Client,
+                                                                            Message outboundMessage) {
         if (requestMessage.getStack().isEmpty()) {
-            return Single.just(requestMessage);
+            return Single.just(outboundMessage);
         }
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
-        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry.getMessageProcessingId(),
-                        parentMessageStackEntry.getMessageProcessingStartedTime(),
-                        parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                .getContextualOwner()),
-                        s3Client, logger)
+        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry, s3Client, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+                    if (outboundMessage.getPayloadSchemaName().startsWith(
+                            FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
+                        parentMessage.getS3Details().getHistory()
+                                .add(MessageHistoryEntry.convertToHistoryEntry(
+                                        MessageChildListEntry.convertToChildListEntry(outboundMessage)));
+                    }
                     logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
-                    return mpfs3Helper.saveMPFMessageToS3(parentMessage,
-                            parentMessageStackEntry.getOwnerId(requestMessage.getContext().getHeaders()
-                                    .getContextualOwner()), parentMessage.getMessageProcessingId(),
-                            parentMessage.getMessageProcessingStartedTime(),
-                            parentMessageStackEntry.getDataspace(requestMessage.getContext().getHeaders()
-                                    .getDataspace()), true, s3Client);
-                }).flatMap(ign -> Single.just(requestMessage));
+                    return mpfs3Helper.saveMPFMessageToS3(parentMessage, true, s3Client);
+                }).flatMap(ign -> Single.just(outboundMessage));
     }
 
     /**
@@ -386,6 +386,7 @@ public class RequestMessageUtils {
                         .getHeaders().getContextualOwner()))
                 .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
+                .withS3MessageKey(processedMessage.determineS3MessageKey())
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName())
                 .withOriginatingTLRegion(processedMessageDestinationTLRegion));
@@ -421,7 +422,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions(), null);
+                translateClient, new ArrayList<>(), new MessageOptions(), null, false);
     }
 
 
@@ -442,7 +443,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions, null);
+                translateClient, new ArrayList<>(), messageOptions, null, false);
     }
 
     /**
@@ -457,16 +458,16 @@ public class RequestMessageUtils {
      * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
      * @param messageFlow     - Message flow info
+     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow) {
-        return TLRedisClientRegistry.getProvider().getClient()
-                .map(redisClient -> new RegionUtils(redisClient, logger))
-                .flatMap(regionUtils -> regionUtils.getTlRegions()
+                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow,
+                                                       boolean useLegacyS3Key) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                         .onErrorReturn(err -> List.of())
                         .flatMapCompletable(availableTlRegions ->
                                 Completable.fromAction(() -> {
@@ -474,7 +475,7 @@ public class RequestMessageUtils {
                                     populateRetrialDefaultsIfNeeded(messageOptions);
                                     updateProcessNetworkIdIfNeeded(header, messageOptions);
                                 })).andThen(Single.defer(() ->
-                                MultiRegionMessageUtils.getCurrentTLRegion(regionUtils, logger))))
+                                MultiRegionMessageUtils.getCurrentTLRegion(logger)))
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
@@ -484,8 +485,9 @@ public class RequestMessageUtils {
                                 return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                                                 redisMessageType, messageProcessingId,
                                                 MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                                        .orElse(currentRegion),
-                                                currentRegion, translateClient, stack, messageFlow)
+                                                        .orElse(currentRegion), currentRegion,
+                                                messageOptions.getPartitionGroupConfiguration(),
+                                                translateClient, stack, messageFlow, useLegacyS3Key)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                                     }
                             );
@@ -495,22 +497,38 @@ public class RequestMessageUtils {
     /**
      * The method to create a Multi-Region Message instance for send request message
      *
-     * @param requestMessage         - Message to send cross-region
+     * @param message                - Request/response message to send cross-region
      * @param outboundMessagePayload - Outbound message payload containing message to send cross-region
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
+     * @param useLegacyS3Key         - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createOutboundMpfRequestMessage(Message requestMessage,
+    public static Single<Message> createOutboundMpfRequestMessage(Message message,
                                                                   ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                   ContextLogger logger,
-                                                                  Optional<TranslateClient> translateClient) {
+                                                                  Optional<TranslateClient> translateClient,
+                                                                  boolean useLegacyS3Key) {
         return createRequestMessage(logger,
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
-                outboundMessagePayload, requestMessage.getContext().getHeaders(), translateClient,
-                requestMessage.getStack(),
-                new MessageOptions().withRetrialConfiguration(requestMessage.getRetrialConfiguration()),
-                requestMessage.getMessageFlow());
+                outboundMessagePayload, message.getContext().getHeaders(), translateClient,
+                message.getStack(),
+                new MessageOptions().withRetrialConfiguration(getRetrialConfigForOutboundRequest(message)),
+                message.getMessageFlow(), useLegacyS3Key);
+    }
+
+    /**
+     * Determine retrial config to use for outbound request message. Will use default configs for multi-region responses
+     *
+     * @param multiRegionMessage Multi-region message wrapped by outbound message to get retrial config for.
+     * @return the retrial configuration to use for the outbound request message.
+     */
+    private static MessageRetrialConfiguration getRetrialConfigForOutboundRequest(Message multiRegionMessage) {
+        return multiRegionMessage.getMessageClass().isRequest
+                ? multiRegionMessage.getRetrialConfiguration()
+                : new MessageRetrialConfiguration()
+                .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
+                .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
     }
 
     /**
@@ -559,25 +577,6 @@ public class RequestMessageUtils {
     }
 
     /**
-     * Populate the retry configuration with default values if none are specified.
-     *
-     * @param messageOptions message options object to set defaults on
-     */
-    private static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
-        if (null == messageOptions.getRetrialConfiguration()) {
-            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
-        }
-        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
-    }
-
-    /**
      * The method to create a Message instance for response from a request message.
      *
      * @param logger                       - contextLogger to log errors
@@ -587,6 +586,7 @@ public class RequestMessageUtils {
      * @param messageProcessingId          - Message processing id for the request message this response is for
      * @param messageProcessingStartedTime - UTC Time that message processing started for the message to create
      * @param header                       - Headers for the message being created
+     * @param partitionGroupConfiguration  - Configuration for partition group to publish response message
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist. must be non-empty for a response message
      * @param messageRequestDetail         - message request details to preserve
@@ -598,6 +598,7 @@ public class RequestMessageUtils {
                                                         TLObject payload, String messageProcessingId,
                                                         long messageProcessingStartedTime,
                                                         HeadersInternalRequestHeaderV2 header,
+                                                        PartitionGroupConfiguration partitionGroupConfiguration,
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
@@ -608,8 +609,8 @@ public class RequestMessageUtils {
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                 requestS3MessageKey,
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
-                                currentTLRegion.orElse(null), translateClient, stack, messageRequestDetail,
-                                messageFlow)));
+                                currentTLRegion.orElse(null), partitionGroupConfiguration,
+                                translateClient, stack, messageRequestDetail, messageFlow)));
     }
 
 }

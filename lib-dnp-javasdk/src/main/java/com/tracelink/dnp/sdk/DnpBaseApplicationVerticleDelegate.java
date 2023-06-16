@@ -3,7 +3,9 @@ package com.tracelink.dnp.sdk;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.TLApplicationVerticle.InternalDelegate;
@@ -128,9 +130,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("modules", err))
                 .doOnComplete(() -> initModuleAccessControlContext(moduleContext, appModules))
                 .andThen(Maybe.defer(() -> createStartupContext(moduleContext, config)))
-                .doOnSuccess(ctx -> startupContext = ctx)
                 .doOnError(err -> defaultLogger.error("Failed to build startupContext", err))
-                .ignoreElement()
+                .flatMapCompletable(ctx -> {
+                    startupContext = ctx;
+                    messagePipelineManager.setTLContext(startupContext);
+                    MPFConfigRetriever.getInstance().setTlContext(startupContext);
+                    if (ctx instanceof DnpContextRx) {
+                        return FeatureToggleClient.initialize((DnpContextRx) ctx);
+                    } else {
+                        return Completable.complete();
+                    }
+                })
                 .andThen(Completable.defer(() -> registerEventHandlers(config, scannerResults.getEventHandlers())))
                 .doOnError(err -> logRegisterError("event handlers", err))
                 .andThen(Completable.defer(() -> registerProxyEventHandlers(config, scannerResults.getProxyHandlers())))
@@ -240,9 +250,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .doOnSuccess(eventProcessors::add)
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " proxy event handler", ex))
-                        .flatMapCompletable(processor -> processor.register(startupContext)
-                                .doOnComplete(() -> defaultLogger.info("Registered {} proxy event handler [{}]",
-                                        getType(), processor.getInput()))
+                        .flatMapCompletable(processor -> processor.localRegister(startupContext)
                                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
                                         + " proxy event handler [" + processor.getInput() + "]", ex)))
                         // Ignore error if event handler fails to register

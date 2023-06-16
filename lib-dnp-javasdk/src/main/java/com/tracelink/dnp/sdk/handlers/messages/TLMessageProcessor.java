@@ -9,6 +9,7 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -17,6 +18,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
@@ -72,6 +74,17 @@ public interface TLMessageProcessor {
      * @return list of generic MPF payload messages going out
      */
     Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase message);
+
+    /**
+     * Batch processing support. This method passes all messages that are ready for processing
+     *
+     * @param dnpContextRx dpnContextRx
+     * @param messageProcessingIdTypePairs List of message identifier consists of a message processing id
+     *                                     and a message type
+     * @return Completable
+     */
+    Completable preCommitHook(DnpContextRx dnpContextRx,
+                              List<Pair<String, String>> messageProcessingIdTypePairs);
 
     /**
      * Get FQN for message handlers

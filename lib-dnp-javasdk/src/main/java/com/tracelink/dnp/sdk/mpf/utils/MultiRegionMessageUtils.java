@@ -16,10 +16,12 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Single;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +40,19 @@ public class MultiRegionMessageUtils {
 
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX = "forwarding:outboundMpfMessage:";
     public static final String FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN = "forwarding:outboundMpfMessage:v1.json";
+    public static final String MULTIREGION_PROCESSOR_MESSAGE_COUNT = "multiregion.processor.message.count";
+
+    /**
+     * Get available TL Regions
+     *
+     * @param logger logger
+     * @return available TL regions
+     */
+    public static Single<List<String>> getAvailableTLRegions(ContextLogger logger) {
+        return TLRedisClientRegistry.getProvider().getClient()
+                .map(redisClient -> new RegionUtils(redisClient, logger))
+                .flatMap(RegionUtils::getTlRegions);
+    }
 
     /**
      * Gets the originatingTLRegion from the message stack to use as the destination region for a response message.
@@ -92,14 +107,59 @@ public class MultiRegionMessageUtils {
     }
 
     /**
-     * Determine if the given outgoing message will be sent cross-region.
+     * Determine if the given outgoing message will be sent cross-region. Originating region will be considered current
      *
      * @param outgoingMessage Outgoing message
      * @return True if message will be sent as a multi-region message. False if message will be sent to current region
      */
     public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage) {
+        return isOutgoingMessageMultiRegion(outgoingMessage, outgoingMessage.getOriginatingTLRegion());
+    }
+
+    /**
+     * Determine if the given outgoing message will be sent cross-region.
+     *
+     * @param outgoingMessage Outgoing message
+     * @param currentRegion   Current region
+     * @return True if message will be sent as a multi-region message. False if message will be sent to current region
+     */
+    public static boolean isOutgoingMessageMultiRegion(Message outgoingMessage, String currentRegion) {
         return StringUtils.isNotBlank(outgoingMessage.getDestinationTLRegion())
-                && !outgoingMessage.getDestinationTLRegion().equals(outgoingMessage.getOriginatingTLRegion());
+                && !outgoingMessage.getDestinationTLRegion().equals(currentRegion);
+    }
+
+    /**
+     * Determines if the given message is a forwarding outbound message based on the payload schema.
+     *
+     * @param message Message to check if it is a forwarding outbound message.
+     * @return True if message uses a forwarding outbound payload schema, false otherwise.
+     */
+    public static boolean isForwardingOutboundMessage(Message message) {
+        return message.getPayloadSchemaName().startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX);
+    }
+
+    /**
+     * If given message has a forwarding outbound payload, get the message that it wraps.
+     *
+     * @param message     Message to unwrap
+     * @param mpfs3Client MPF S3 client
+     * @param logger      Context logger
+     * @return Message if not outbound or the message that it wraps if it is a forwarding outbound message.
+     */
+    public static Single<Message> unwrapMessageIfOutbound(Message message, MPFS3Client mpfs3Client,
+                                                          ContextLogger logger) {
+        return Single.fromCallable(() -> isForwardingOutboundMessage(message))
+                .flatMap(isOutboundMessage -> isOutboundMessage
+                        ? Json.IMPL.decodeValueRelaxed(message.getPayload(), ForwardingOutboundMpfMessageV1.class)
+                        .toSingle()
+                        .flatMap(outboundPayload ->
+                                StringUtils.isBlank(outboundPayload.getData().getPresignedS3MessageFile())
+                                        ? Single.just(outboundPayload.getData().getAppS3Message())
+                                        : MPFS3Helper.getMPFMessageFromS3Transfer(
+                                        outboundPayload.getData().getPresignedS3MessageFile(), mpfs3Client,
+                                        logger))
+                        .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
+                        : Single.just(message));
     }
 
     /**
@@ -140,6 +200,7 @@ public class MultiRegionMessageUtils {
      * @param translateClient    Translate client to create message with
      * @param mpfS3Helper        MPF s3 helper
      * @param mpfS3Client        MPF s3 client
+     * @param metricRegistry     metrics registry to use
      * @return Forwarding outbound message wrapping the given multi-region message
      */
     public static Single<Message> createOutboundMessage(Message multiRegionMessage,
@@ -147,13 +208,19 @@ public class MultiRegionMessageUtils {
                                                          ContextLogger logger,
                                                          Optional<TranslateClient> translateClient,
                                                          MPFS3Helper mpfS3Helper,
-                                                         MPFS3Client mpfS3Client) {
+                                                         MPFS3Client mpfS3Client,
+                                                         MetricRegistry metricRegistry) {
+        Counter multiRegionMessageCounter = metricRegistry.counter(
+                MULTIREGION_PROCESSOR_MESSAGE_COUNT);
+        multiRegionMessageCounter.increment();
         return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper, mpfS3Client)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                        multiRegionMessage.getContext().getHeaders(), logger, translateClient)
+                        multiRegionMessage.getContext().getHeaders(), logger, translateClient,
+                        MPFS3Helper.isLegacyKey(multiRegionMessage.getS3MessageKey()))
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient))
+                        outboundMessagePayload, logger, translateClient,
+                        MPFS3Helper.isLegacyKey(multiRegionMessage.determineS3MessageKey())))
                 .map(outboundMessage ->
                         setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
     }

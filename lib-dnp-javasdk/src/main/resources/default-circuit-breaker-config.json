@@ -32,6 +32,7 @@
     "recordExceptions": [
       "com.tracelink.dnp.adminutils.redis.exception.RedisTimeoutException",
       "com.tracelink.dnp.api.exceptions.InternalServerErrorException",
+      "java.io.IOException",
       "java.util.concurrent.TimeoutException"
     ]
   },

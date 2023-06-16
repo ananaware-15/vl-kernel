@@ -24,8 +24,8 @@ import java.util.Map;
 
 public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
-    public static final String DATAMESH_FACT_MESSAGE_TYPE_MPF_V2 =
-            "datamesh-pipeline-manager:datamesh-fact-messageType-mpf-v2:v2";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE_SOURCE_FACT_PRESIGNED_URL =
+            "datamesh-pipeline-manager:datamesh-fact-messageType-sourceFactPresignedUrl:v1";
 
     /**
      * extract schemaId from TLDB request payload
@@ -332,7 +332,7 @@ public class ProcessChainUtils {
     }
 
     private static String isMPFv2(boolean isMPFv2) {
-        return isMPFv2 ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_MPF_V2
+        return isMPFv2 ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_SOURCE_FACT_PRESIGNED_URL
                 : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
     }
 }

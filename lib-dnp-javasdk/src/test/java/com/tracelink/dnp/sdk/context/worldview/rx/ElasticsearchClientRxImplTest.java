@@ -40,6 +40,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -54,8 +55,6 @@ import com.tracelink.wv.utils.security.AccessControlHelper;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
@@ -1033,6 +1032,53 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         Query query = new Query();
         query.setNestedQuery("dnpUser.hobbies.tag:\"test\" OR dnpUser.phones.phoneNumberType:\"cell\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                2, searchResponse.getHits().getTotalHits().value);
+    }
+
+    /**
+     * Tests the search method with a nested query with keyword index containing OR operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithKeywordIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.phones.phoneNumberValue.keyword:\"123-456-7890\" OR dnpUser.phones.phoneNumberType:\"cell\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals("Search returned incorrect number of hits",
+                2, searchResponse.getHits().getTotalHits().value);
+    }
+
+
+    /**
+     * Tests the search method with a nested query with normalized type containing OR operator.
+     *
+     * @throws Exception if an error occurs while running the test.
+     */
+    @Test
+    public void testSearchWithNestedQueryWithNormalizedIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUser1.data.json",
+                "/elasticsearch/data/dnpUser2.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser.phones.phoneNumberValue.normalized:\"123-456-7890\" OR dnpUser.phones.phoneNumberType:\"cell\"");
         QueryObject queryObject = QueryObject.builder("dnpUser")
                 .withQuery(query)
                 .build();
@@ -2580,8 +2626,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             Mockito.when(eventHeaders.processNetworkId()).thenReturn(null);
         }
 
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         ElasticsearchClientRxImpl elasticsearchClientRx = PowerMockito.spy(new ElasticsearchClientRxImpl(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders),

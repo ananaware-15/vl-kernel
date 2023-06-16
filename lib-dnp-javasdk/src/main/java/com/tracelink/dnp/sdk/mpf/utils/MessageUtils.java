@@ -6,11 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
 import com.tracelink.dnp.api.TLObject;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFHeader;
 import com.tracelink.dnp.api.context.messages.MPFHistory;
@@ -24,6 +26,8 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
@@ -31,7 +35,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv1.MessageServiceManagerTimerMessagePayloadV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -56,6 +60,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -733,32 +738,36 @@ public class MessageUtils {
     /**
      * The method to create a Message instance for sending a v2 message
      *
-     * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
-     * @param header              - Header for the message being sent
-     * @param redisMessageType    - Message type from Redis
-     * @param messageProcessingId - Message ID based off the GUID and type/service
-     * @param destinationTLRegion - Destination region for message
-     * @param originatingTLRegion - Region where message was created
-     * @param translateClient     - translateClient
-     * @param stack               - message stack to persist
-     * @param messageFlow         - messageFlow information
+     * @param logger                      - contextLogger to log errors
+     * @param messageType                 - message type
+     * @param messageService              - message service
+     * @param payload                     - payload
+     * @param header                      - Header for the message being sent
+     * @param redisMessageType            - Message type from Redis
+     * @param messageProcessingId         - Message ID based off the GUID and type/service
+     * @param destinationTLRegion         - Destination region for message
+     * @param originatingTLRegion         - Region where message was created
+     * @param partitionGroupConfiguration - configuration for partition group to use for message.
+     * @param translateClient             - translateClient
+     * @param stack                       - message stack to persist
+     * @param messageFlow                 - messageFlow information
+     * @param useLegacyKey                - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
                                         MessageType redisMessageType, String messageProcessingId,
                                         String destinationTLRegion, String originatingTLRegion,
+                                        PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow) {
+                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        return MessageUtils.createNewMessage(stack, header)
+        Message message = MessageUtils.createNewMessage(stack, header)
                 .withS3MessageFile(messageProcessingId)
+                .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -773,8 +782,10 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .populateS3MessageKeyForSelf();
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+        return useLegacyKey
+                ? message.populateLegacyS3MessageKeyForSelf()
+                : message.populateS3MessageKeyForSelf();
     }
 
     /**
@@ -793,47 +804,50 @@ public class MessageUtils {
      * @param messageFlowState    - message flow state
      * @return Message object for sending an MPF request
      */
-    public static Message createTimerRequestMessage(ContextLogger logger, String messageType,
-                                                    String messageService, TLObject payload,
-                                                    HeadersInternalRequestHeaderV2 header,
-                                                    MessageType redisMessageType,
-                                                    String messageProcessingId,
-                                                    Optional<TranslateClient> translateClient,
-                                                    List<MessageStackEntry> stack,
-                                                    TimerRequestHolder timerHolder,
-                                                    TLMessageFlowState messageFlowState) {
+    public static Single<Message> createTimerRequestMessage(ContextLogger logger, String messageType,
+                                                            String messageService, TLObject payload,
+                                                            HeadersInternalRequestHeaderV2 header,
+                                                            MessageType redisMessageType,
+                                                            String messageProcessingId,
+                                                            Optional<TranslateClient> translateClient,
+                                                            List<MessageStackEntry> stack,
+                                                            TimerRequestHolder timerHolder,
+                                                            TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-        if (null == stack) {
-            stack = new ArrayList<>();
-        }
-        return new Message()
-                .withS3MessageFile(messageProcessingId)
-                .withSchemaVersion("2")
-                .withStack(stack)
-                .withMessageFlow(messageFlowState)
-                .withContext(new MessageContext()
-                        .withHeaders(header)
-                        .withPublishingOwnerId(header.getContext().getOwnerId()))
-                .withS3Details(new MessageS3Detail()
-                        .withSubscribingApps(new ArrayList<>())
-                        .withChildList(new ArrayList<>())
-                        .withHistory(new ArrayList<>()))
-                .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
-                //All BaseMessageDetail setters below this line
-                .withMessageProcessingId(messageProcessingId)
-                .withMessageType(messageType)
-                .withMessageService(messageService)
-                .withStepName(null)
-                .withMessagePublishedTime(timeNow)
-                .withMessageProcessingStartedTime(timeNow)
-                .withPaused(false)
-                //.withDestinationTLRegion(null) //TODO TL-1998 update for cross-region functionality
-                //.withOriginatingTLRegion(null) //TODO TL-1998 update for cross-region functionality
-                .withContextVariables(new HashMap<>())
-                .withMessageClass(redisMessageType.getMessageClass())
-                .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .populateS3MessageKeyForSelf();
+        // TODO: TL-3727 Add partitionGroupConfiguration to message published from timer
+        List<MessageStackEntry> finalStack;
+        finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
+        return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                .map(currentRegion -> new Message()
+                        .withS3MessageFile(messageProcessingId)
+                        .withSchemaVersion("2")
+                        .withStack(finalStack)
+                        .withMessageFlow(messageFlowState)
+                        .withContext(new MessageContext()
+                                .withHeaders(header)
+                                .withPublishingOwnerId(header.getContext().getOwnerId()))
+                        .withS3Details(new MessageS3Detail()
+                                .withSubscribingApps(new ArrayList<>())
+                                .withChildList(new ArrayList<>())
+                                .withHistory(new ArrayList<>()))
+                        .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
+                        //All BaseMessageDetail setters below this line
+                        .withMessageProcessingId(messageProcessingId)
+                        .withMessageType(messageType)
+                        .withMessageService(messageService)
+                        .withStepName(null)
+                        .withMessagePublishedTime(timeNow)
+                        .withMessageProcessingStartedTime(timeNow)
+                        .withPaused(false)
+                        .withOriginatingTLRegion(currentRegion.orElse(null))
+                        .withDestinationTLRegion(timerHolder.getDestinationRegion() == null
+                                ? currentRegion.orElse(null)
+                                : timerHolder.getDestinationRegion())
+                        .withContextVariables(new HashMap<>())
+                        .withMessageClass(redisMessageType.getMessageClass())
+                        .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                        .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                        .populateS3MessageKeyForSelf());
     }
 
     /**
@@ -850,6 +864,7 @@ public class MessageUtils {
      * @param s3MessageKey                 - Full S3 key where response message will be stored
      * @param destinationTLRegion          - Destination region for response message
      * @param originatingTLRegion          - Region where response message was created
+     * @param partitionGroupConfiguration  - Configuration for partition group to publish response
      * @param translateClient              - translateClient
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
@@ -861,6 +876,7 @@ public class MessageUtils {
                                                 MessageType redisMessageType, String messageProcessingId,
                                                 long messageProcessingStartedTime, String s3MessageKey,
                                                 String destinationTLRegion, String originatingTLRegion,
+                                                PartitionGroupConfiguration partitionGroupConfiguration,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
@@ -873,6 +889,7 @@ public class MessageUtils {
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
+                .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
                 .withMessageProcessingId(messageProcessingId)
                 .withMessageType(messageType)
@@ -923,6 +940,48 @@ public class MessageUtils {
                 && StringUtils.isNotBlank(messageOptions.getHeadersOverride().getProcessNetworkId())) {
             header.setProcessNetworkId(messageOptions.getHeadersOverride().getProcessNetworkId());
         }
+    }
+
+
+
+    /**
+     * Populate the retry configuration with default values if none are specified.
+     *
+     * @param messageOptions message options object to set defaults on
+     */
+    public static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (null == messageOptions.getRetrialConfiguration()) {
+            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
+        }
+        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        }
+        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
+            messageOptions.getRetrialConfiguration()
+                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        }
+    }
+
+    /**
+     * Validate the publish fact request
+     *
+     * @param messageType - message type
+     * @param payload     - payload
+     * @return Completable
+     */
+    public static Completable validatePublishFactRequest(String messageType, TLObject payload) {
+        if (StringUtils.isEmpty(messageType)) {
+            String errMsg = String.format("Empty messageType: %s", messageType);
+            return Completable.error(new MPFBadRequestException(errMsg));
+
+        } else if (payload == null) {
+            return Completable.error(new MPFBadRequestException("Empty payload"));
+
+        }
+        return MPFConfigRetriever.getInstance()
+                .getConfigForMessageType(messageType)
+                .ignoreElement();
     }
 
     /**
@@ -1035,7 +1094,7 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
                 .toSingle()
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
@@ -1046,9 +1105,37 @@ public class MessageUtils {
                                                 messageType.getPayloadSchemaName())))))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
-                : Json.IMPL.decodeValueRelaxed(message.getPayload(), GenericTLObject.class)
-                .map(payload -> Pair.of(payload, message.getPayloadSchemaName()))
-                .toSingle();
+                : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
+    }
+
+    /**
+     * Update any non-blank presigned url fields for the payload of an outgoing message.
+     *
+     * @param message     Outgoing message with payload to update.
+     * @param context     TL Context
+     * @param mpfS3Helper Helper for MPF S3 ops
+     * @param mpfS3Client MPF S3 client
+     * @return Single of updated message.
+     */
+    public static Single<Message> updateMessagePayloadForOutgoingMessage(Message message,
+                                                                         TLContext context,
+                                                                         MPFS3Helper mpfS3Helper,
+                                                                         MPFS3Client mpfS3Client) {
+        return getPayloadToUpdateForOutgoingMessage(message)
+                .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
+                        .getPreSignedUrlFields(new EventClientHolder(context), payloadToUpdateAndSchemaName.getRight())
+                        .flatMap(urlFields -> {
+                            context.log().debug(() -> "Found presignedUrl fields " + urlFields + " for "
+                                    + "payloadSchemaName " + payloadToUpdateAndSchemaName.getRight());
+                            Map<String, Object> payloadMap = Json.IMPL.getMapper()
+                                    .convertValue(payloadToUpdateAndSchemaName.getLeft(), new TypeReference<>() {});
+                            return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
+                                            payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
+                                            mpfS3Client, context.log())
+                                    .andThen(Single.defer(() ->
+                                            Single.just(Json.IMPL.getMapper().writeValueAsString(payloadMap))));
+                        })).flatMap(updatedPayload -> getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
+                        .map(message::withPayload));
     }
 
     /**
@@ -1056,17 +1143,19 @@ public class MessageUtils {
      *
      * @param message             Outgoing message to get updated payload for.
      * @param updatedInnerPayload Updated payload. May be a nested field in the message payload, such as for timers.
-     * @return Updated message payload.
+     * @return Single of updated message payload.
      */
-    public static Try<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
+    public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
                 .flatMap(timerPayload -> {
                     timerPayload.getData().setPayload(updatedInnerPayload);
                     return Json.encode(timerPayload);
                 }).mapException(err ->
-                        new MPFBadRequestException("Failed to update payload of timer for presigned urls.", err))
-                : Try.ofNullable(updatedInnerPayload);
+                        new MPFBadRequestException("Failed to update payload of timer for pre-signed urls.", err))
+                .toSingle()
+                : updateNestedPayloadForMessage(message.getPayload(), message.getPayloadSchemaName(),
+                updatedInnerPayload);
     }
 
     /**
@@ -1104,7 +1193,7 @@ public class MessageUtils {
      * @param logger            logger to use
      * @return Single pair of the payload to update as a generic object and its payloadSchemaName
      */
-    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForIncomingForwardingMessage(
+    public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForForwardingMessage(
             String payload, String payloadSchemaName, MPFS3Client mpfs3Client, ContextLogger logger) {
         return payloadSchemaName.startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
                 ? Json.IMPL.decodeValueRelaxed(payload, ForwardingOutboundMpfMessageV1.class).toSingle()
@@ -1120,7 +1209,7 @@ public class MessageUtils {
                         })
                         .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class)
                                 .toSingle().flatMap(message ->
-                                        getPayloadToUpdateForIncomingForwardingMessage(message.getPayload(),
+                                        getPayloadToUpdateForForwardingMessage(message.getPayload(),
                                                 message.getPayloadSchemaName(), mpfs3Client, logger)))
                 // Nested payloads may be errors that need updating.
                 : getNestedPayloadToUpdateForMessage(payload, payloadSchemaName);
@@ -1163,11 +1252,11 @@ public class MessageUtils {
      * @param contextLogger       logger to use
      * @return Updated message payload.
      */
-    public static Single<String> getUpdatedPayloadForIncomingForwardingMessage(String payload,
-                                                                     String payloadSchemaName,
-                                                                     String updatedInnerPayload,
-                                                                     MPFS3Client mpfs3Client,
-                                                                     ContextLogger contextLogger) {
+    public static Single<String> getUpdatedPayloadForForwardingMessage(String payload,
+                                                                       String payloadSchemaName,
+                                                                       String updatedInnerPayload,
+                                                                       MPFS3Client mpfs3Client,
+                                                                       ContextLogger contextLogger) {
         return payloadSchemaName.startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
                 ? Json.IMPL.decodeValueRelaxed(payload, ForwardingOutboundMpfMessageV1.class).toSingle()
                         .flatMap(forwardingPayload -> forwardingPayload.getData().getAppS3Message()
@@ -1199,7 +1288,7 @@ public class MessageUtils {
                                                               MPFS3Client mpfs3Client, ContextLogger contextLogger,
                                                               boolean isAppS3Message) {
         return Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle()
-                .flatMap(message -> getUpdatedPayloadForIncomingForwardingMessage(message.getPayload(),
+                .flatMap(message -> getUpdatedPayloadForForwardingMessage(message.getPayload(),
                         message.getPayloadSchemaName(), updatedInnerPayload, mpfs3Client, contextLogger)
                                 .flatMap(updatedPayload -> isAppS3Message
                                         ? Json.encode(message.withPayload(updatedPayload))

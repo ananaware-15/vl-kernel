@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.EventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -25,7 +26,6 @@ import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.exceptions.HandlerException;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
@@ -35,8 +35,8 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
@@ -91,9 +91,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         extends DnpBaseProcessor
         implements TLEventProcessor {
 
+    private static final String METRIC_EVENT_PROCESS_PREFIX = "event.rx.process.";
+    private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
+
     protected final Vertx vertx;
-    protected JsonObject moduleConfig;
-    protected ModuleContext moduleContext;
     protected TypeReferenceWrapper<T> requestClass;
     protected TypeReferenceWrapper<V> responseClass;
     protected Counter handleEventSuccess;
@@ -108,34 +109,34 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private final AtomicInteger eventsInProgress = new AtomicInteger();
+    protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
-    protected PrefixLookupManagerVertex prefixLookupManagerVertex;
+    protected PrefixLookupManager prefixLookupManagerVertex;
     protected PolicyVerifier policyVerifier;
 
     private final String className;
     private String eventTopic;
+    private String processEventTimerName;
+    private String handleEventTimerName;
     private MessageConsumer<String> messageConsumer;
     private Disposable consumerDisposable;
     private TLHandler tlHandler;
-    private String configSubId;
     private String breakerSubId;
 
     protected DnpBaseEventProcessor(DnpEventProcessorBuilder builder) {
+        super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
         this.vertx = builder.getVertx();
-        this.moduleConfig = JsonObject.of(builder.getConfig().getMap());
         this.prefix = builder.getPrefix();
-        this.moduleContext = builder.getModuleContext();
-        this.defaultLogger = createLogger(builder.getLicensePlate());
         this.vaultKeyLoader = builder.getVaultKeyLoader();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.policyVerifier = builder.getPolicyVerifier();
         this.prefixLookupManagerVertex = builder.getPrefixLookupManager();
+        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
 
         this.className = getClass().getSimpleName();
         this.eventBus = vertx.eventBus();
         this.exceptionUtils = new ErrorHandlingUtils();
-        this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
         this.handlerEnforcement = isEnableHandlerEnforcement();
         this.circuitBreakerRegistry =
                 ModuleCollection.getItem(moduleContext, ModuleCircuitBreakerRegistry.class);
@@ -152,12 +153,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         setAnnotationInformation(builder.getScanRecord());
     }
 
+    @Override
     protected Completable onConfigChange(JsonObject data) {
-        return Completable.fromAction(() -> {
-            this.moduleConfig = data;
-            this.businessContextCfg = parseBusinessContextConfiguration(moduleConfig);
-            this.handlerEnforcement = isEnableHandlerEnforcement();
-        });
+        return super.onConfigChange(data).andThen(Completable.defer(() ->
+                Completable.fromAction(() -> this.handlerEnforcement = isEnableHandlerEnforcement())));
     }
 
     private boolean isEnableHandlerEnforcement() {
@@ -205,7 +204,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     protected Completable baseRegister(boolean isLocal) {
         if (!isLocal) {
             VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-            configSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
             breakerSubId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
                     this::onCircuitBreakerTransition);
         }
@@ -215,7 +213,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
     protected Completable baseUnregister() {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-        messenger.unsubscribe(configSubId);
         messenger.unsubscribe(breakerSubId);
 
         return Completable.fromAction(this::closeCircuitBreaker)
@@ -330,6 +327,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
 
         if (!isDisposed) {
             consumerDisposable.dispose();
+            defaultLogger.info("Event handler [{}] consumer disposed", eventTopic);
         }
     }
 
@@ -369,15 +367,20 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnError(ex -> defaultLogger.error("Error while unregistering event consumer", ex))
                 .doOnComplete(() -> defaultLogger.info("Event handler unregistered successfully [{}]",
                         messageConsumer.address()))
-                : Completable.complete();
+                : Completable.fromAction(() ->
+                defaultLogger.debug("Event handler [{}] not registered, skipping unregister", eventTopic));
     }
 
     private Single<MessageConsumer<String>> registerEventConsumer(boolean isLocal) {
         return getAnnotationInformation()
                 .map(annotationInfo -> {
                     eventTopic = annotationInfo.input();
-                    String replyTopic = annotationInfo.output();
 
+                    String topicNameForMetric = eventTopic.replaceAll(":", "_");
+                    processEventTimerName = METRIC_EVENT_PROCESS_PREFIX + topicNameForMetric;
+                    handleEventTimerName = METRIC_EVENT_HANDLE_PREFIX + topicNameForMetric;
+
+                    String replyTopic = annotationInfo.output();
                     String addressFQN = prefix + eventTopic;
                     final String address;
                     if (!PropertiesUtils.disableRouting()) {
@@ -463,6 +466,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processEvent(Message<String> request, String topic, String replyTopic) {
+        Timer.Sample processEventSample = Timer.start();
         Maybe<DnpIntermediateRequest<String>> extractedRequest = extractHeadersAndBuildContext(request, topic);
         return extractedRequest
                 .onErrorResumeNext(
@@ -474,7 +478,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .flatMap(im -> validateRequest(im, topic))
                 .flatMap(im -> invokeHandler(im, topic, replyTopic))
                 .flatMap(im -> createAndValidateResponse(im, replyTopic))
-                .flatMapCompletable(this::replyOnSuccess);
+                .flatMapCompletable(this::replyOnSuccess)
+                .doOnEvent(ex -> {
+                    Map<String, String> tags = Map.of(
+                            "topic", topic,
+                            "isSuccess", String.valueOf(Objects.isNull(ex)));
+                    Timer processEventTimer = metricRegistry.timer(processEventTimerName, tags);
+                    processEventSample.stop(processEventTimer);
+                });
     }
 
     private Maybe<DnpIntermediateRequest<String>> extractHeadersAndBuildContext(Message<String> event, String topic) {
@@ -609,7 +620,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 .doOnSuccess(in -> logRequest(in.context().log(), topic, request))
                 .flatMap(in -> {
                     long startTime = System.currentTimeMillis();
+                    Timer.Sample handleEventSample = Timer.start();
                     return handleEvent(in, request, topic)
+                            .doOnEvent((ign, ex) -> {
+                                Map<String, String> tags = Map.of(
+                                        "topic", topic,
+                                        "isSuccess", String.valueOf(Objects.isNull(ex)));
+                                Timer handleEventTimer = metricRegistry.timer(handleEventTimerName, tags);
+                                handleEventSample.stop(handleEventTimer);
+                            })
                             .doOnSuccess(req -> {
                                 logResponse(input.context().log(), topic, replyTopic, startTime, req.payload());
                                 handleEventSuccess.increment();

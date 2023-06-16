@@ -75,10 +75,9 @@ public class TLCircuitBreaker implements Closeable {
         this.dependsOn.remove(builder.getName());
 
         // Setup metrics
-        String metricDisplayName = getMetricsDisplayName();
-        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), metricDisplayName);
+        logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), displayName);
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
-                builder.getMetricRegistry(), metricDisplayName);
+                builder.getMetricRegistry(), displayName);
 
         setupEventPublisherLogs(builder.getName());
 
@@ -270,6 +269,19 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onSuccess(long duration, TimeUnit durationUnit) {
         circuitBreaker.onSuccess(duration, durationUnit);
+        circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+    }
+
+    /**
+     * Records a successful call with a result.
+     *
+     * @param duration     - The elapsed time duration of the call
+     * @param durationUnit - The duration unit
+     * @param result       - The call result
+     */
+    public void onResult(long duration, TimeUnit durationUnit, Object result) {
+        circuitBreaker.onResult(duration, durationUnit, result);
+        circuitBreakerMetrics.recordSuccess(duration, durationUnit);
     }
 
     /**
@@ -281,6 +293,7 @@ public class TLCircuitBreaker implements Closeable {
      */
     public void onError(long duration, TimeUnit durationUnit, Throwable throwable) {
         circuitBreaker.onError(duration, durationUnit, throwable);
+        circuitBreakerMetrics.recordError(duration, durationUnit);
     }
 
     /**
@@ -396,11 +409,9 @@ public class TLCircuitBreaker implements Closeable {
         long duration = circuitBreaker.getCurrentTimestamp() - start;
         TimeUnit durationUnit = circuitBreaker.getTimestampUnit();
         if (Objects.isNull(error)) {
-            circuitBreaker.onResult(duration, durationUnit, result);
-            circuitBreakerMetrics.recordSuccess(duration, durationUnit);
+            onResult(duration, durationUnit, result);
         } else {
-            circuitBreaker.onError(duration, durationUnit, error);
-            circuitBreakerMetrics.recordError(duration, durationUnit);
+            onError(duration, durationUnit, error);
         }
     }
 
@@ -408,10 +419,6 @@ public class TLCircuitBreaker implements Closeable {
         if (ex instanceof CallNotPermittedException) {
             Optional.ofNullable(circuitBreakerMetrics).ifPresent(TLCircuitBreakerMetrics::recordCallNotPermitted);
         }
-    }
-
-    private String getMetricsDisplayName() {
-        return displayName.replaceAll(":", "_");
     }
 
     public static TLCircuitBreakerBuilder<?> builder() {

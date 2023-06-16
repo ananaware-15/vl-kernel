@@ -2,7 +2,10 @@ package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
@@ -12,12 +15,12 @@ import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.Context;
@@ -52,7 +55,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "javax.net.ssl.*", "org.xml.*", "javax.management.*", "sun.security.ssl.*"})
-@PrepareForTest({Schedulers.class, BackendRegistries.class, RedisClientHolder.class})
+@PrepareForTest({Schedulers.class, BackendRegistries.class, RedisClientHolder.class, FeatureToggleClient.class})
 public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
 
     private static final String MODULE_NAME = "module-qe";
@@ -66,6 +69,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+        when(FeatureToggleClient.initialize(any(DnpContextRx.class))).thenReturn(Completable.complete());
     }
 
     @Test
@@ -73,15 +77,11 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "default");
         defaultConfig.put("initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
 
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleClassLoader(this.getClass().getClassLoader())
-                .withAppName("testApp")
-                .build();
         TLApplicationVerticle parentVerticle = createTLApplicationVerticle(moduleContext);
 
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);
         HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(moduleContext, defaultConfig);
-        assertEquals("testApp", headers.getContext().getAppName());
+        assertEquals(moduleContext.getAppName(), headers.getContext().getAppName());
         assertEquals("", headers.getContext().getAuthzToken());
         assertEquals(GlobalConstants.PROMETHEUS_OWNER_ID, headers.getContext().getOwnerId());
         assertEquals("default", headers.getDataspace());
@@ -215,7 +215,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
         Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
 
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         Whitebox.setInternalState(verticle, prefixLookupManager, TLBaseVerticle.class);
 
         var metricRegistry = new MetricRegistry(moduleContext);

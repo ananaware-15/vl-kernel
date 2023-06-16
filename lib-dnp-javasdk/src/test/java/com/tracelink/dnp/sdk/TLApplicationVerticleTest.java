@@ -30,12 +30,12 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -52,7 +52,6 @@ import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -232,11 +231,6 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
     }
 
     private TLApplicationVerticle createTLApplicationVerticle() {
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleClassLoader(this.getClass().getClassLoader())
-                .withAppName("testApp")
-                .build();
-
         var verticle = new TLApplicationVerticle();
         verticle.init(io.vertx.core.Vertx.vertx(), Mockito.mock(Context.class));
         verticle.moduleContext = moduleContext;
@@ -250,7 +244,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
         Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
 
-        PrefixLookupManagerVertex prefixLookupManager = PowerMockito.mock(PrefixLookupManagerVertex.class);
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         Whitebox.setInternalState(verticle, prefixLookupManager, TLBaseVerticle.class);
 
         return verticle;

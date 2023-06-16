@@ -1855,9 +1855,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 } else {
                     parentDataMeshFlag = true;
                 }
-                ArrayNode nesAttributes = (ArrayNode) attribute.get(JsonAttributes.ATTRIBUTES);
-                for (JsonNode nesAttribute : nesAttributes) {
-                    map = generateAttributeMapForNestedFields(nesAttribute, parent, map, parentDataMeshFlag);
+                if (!attribute.isEmpty()) {
+                    ArrayNode nesAttributes = (ArrayNode) attribute.get(JsonAttributes.ATTRIBUTES);
+                    for (JsonNode nesAttribute : nesAttributes) {
+                        map = generateAttributeMapForNestedFields(nesAttribute, parent, map, parentDataMeshFlag);
+                    }
                 }
             }
         }

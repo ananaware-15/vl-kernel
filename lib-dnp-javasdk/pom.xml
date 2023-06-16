@@ -183,12 +183,6 @@
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
             <version>1.63.0</version>
-            <exclusions>
-            <exclusion>
-                <groupId>com.tracelink</groupId>
-                <artifactId>lib-wv-common</artifactId>
-            </exclusion>
-            </exclusions>
         </dependency>
 
         <dependency>
@@ -203,10 +197,6 @@
                 <exclusion>
                     <groupId>com.tracelink</groupId>
                     <artifactId>lib-wv-client</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>com.tracelink</groupId>
-                    <artifactId>lib-wv-common</artifactId>
                 </exclusion>
             </exclusions>
         </dependency>

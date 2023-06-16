@@ -50,6 +50,7 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
 /**
@@ -287,10 +288,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
                                             String topic) {
         if (Objects.nonNull(message.getPartitionGroupConfiguration())
-                && message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()
                 && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
-            throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
-                    message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
+            if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
+                throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
+                        message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
+            } else {
+                messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
+                        message.getPartitionGroupConfiguration().getPartitionGroupName(),
+                        topic,
+                        DEFAULT_PARTITION_GROUP);
+            }
         }
     }
 

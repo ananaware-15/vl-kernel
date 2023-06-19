@@ -304,7 +304,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return isBatchProcessing;
     }
 
-
     private Completable pollWithoutBatchProcessing() {
         return consumerRecordObservable
                 .buffer(config.getConsumerPollIntervalMs(),

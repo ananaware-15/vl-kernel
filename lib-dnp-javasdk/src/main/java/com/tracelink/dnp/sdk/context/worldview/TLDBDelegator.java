@@ -107,6 +107,8 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
+import static com.tracelink.wv.common.util.schema.SchemaUtils.TL_EMPTY_VALUE;
+import static com.tracelink.wv.common.util.schema.SchemaUtils.TL_NULL_VALUE;
 
 public class TLDBDelegator implements SchemaRepoObserver {
 
@@ -1519,13 +1521,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 }
                 if (emptyAllowedIndexes.contains(attributeName)) {
                     if (constants.length == 0) {
-                        constants = new Object[]{"TL_NULL_VALUE"};
+                        constants = new Object[]{TL_NULL_VALUE};
                     } else {
                         for (int i = 0; i < constants.length; i++) {
                             if (constants[i] == null) {
-                                constants[i] = "TL_NULL_VALUE";
+                                constants[i] = TL_NULL_VALUE;
                             } else if (((String)constants[i]).length() == 0) {
-                                constants[i] = "TL_EMPTY_VALUE";
+                                constants[i] = TL_EMPTY_VALUE;
                             }
                         }
                     }
@@ -1608,9 +1610,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
         for (int i = 1; i < facetFieldValues.size(); i++) {
             if (emptyAllowedIndexes.contains(indexName)) {
                 if (facetFieldValues.get(i).equals("\"\"")) {
-                    facetFieldValues.set(i, "TL_EMPTY_VALUE");
+                    facetFieldValues.set(i, TL_EMPTY_VALUE);
                 } else if (facetFieldValues.get(i).equalsIgnoreCase("null")) {
-                    facetFieldValues.set(i, "TL_NULL_VALUE");
+                    facetFieldValues.set(i, TL_NULL_VALUE);
                 }
             }
         }

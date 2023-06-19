@@ -31,6 +31,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
@@ -73,6 +74,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
     private final MPFController mpfController;
+    private boolean enabledMPFBatchProcessing = false;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
@@ -276,17 +278,32 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private boolean isBatchProcessing() {
         boolean isBatchProcessing = false;
-        if (pipelineManager.getTLContext() instanceof DnpContext) {
+        Object tlContext = pipelineManager.getTLContext();
+
+        // Check if TL context is an instance of DnpContext or DnpContextRx
+        if (tlContext instanceof DnpContext) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContext) pipelineManager.getTLContext());
+                    (DnpContext) tlContext);
             getLogger().debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
-        } else if (pipelineManager.getTLContext() instanceof DnpContextRx) {
+        } else if (tlContext instanceof DnpContextRx) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContextRx) pipelineManager.getTLContext());
+                    (DnpContextRx) tlContext);
             getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
+        getLogger().debug("MPF_BATCH: isBatchProcessing 1: {}", isBatchProcessing);
+
+        // Check if MPF batch processing is enabled in configMap
+        enabledMPFBatchProcessing = MapUtils.getBoolean(pipelineManager.getModuleContext().getConfigMap(),
+                "enabledMPFBatchProcessing", false);
+        getLogger().debug("MPF_BATCH: isBatchProcessing enabledMPFBatchProcessing: {}", enabledMPFBatchProcessing);
+
+        // Enable MPF batch processing only if both FeatureFlag and ConfigMap have it set to true
+        isBatchProcessing = isBatchProcessing && enabledMPFBatchProcessing;
+        getLogger().debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
+
         return isBatchProcessing;
     }
+
 
     private Completable pollWithoutBatchProcessing() {
         return consumerRecordObservable

@@ -234,7 +234,8 @@ public class TLDBQueryConverterTest {
         Term term = Filters.notEqual(SCHEMA_ID, INDEX_NAME, INDEX_VALUE);
         Query query = Filters.query(term);
         query.setMaximumResults(0);
-        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
+        List<String> emptyAllowedIndexes = new ArrayList<>();
+        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query, emptyAllowedIndexes);
         assertTrue(queryWithScopeTry.isFailure());
         queryWithScopeTry
                 .onFailure(e -> {
@@ -244,7 +245,7 @@ public class TLDBQueryConverterTest {
                 });
 
         query.setMaximumResults(-100);
-        queryWithScopeTry = toWorldviewQueryWithScope(query);
+        queryWithScopeTry = toWorldviewQueryWithScope(query, emptyAllowedIndexes);
         assertTrue(queryWithScopeTry.isFailure());
         queryWithScopeTry
                 .onFailure(e -> {
@@ -256,14 +257,16 @@ public class TLDBQueryConverterTest {
 
     private QueryWithScope convertToWVQueryWithScope(Term term) {
         Query query = Filters.query(term);
-        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
+        List<String> emptyAllowedIndexes = new ArrayList<>();
+        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query, emptyAllowedIndexes);
         assertTrue(queryWithScopeTry.isSuccess());
         return queryWithScopeTry.get();
     }
 
     private void convertToWVQueryWithScopeAndCheckErrorMessage(Term term, String comparisonOperatorAbbrev) {
         Query query = Filters.query(term);
-        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query);
+        List<String> emptyAllowedIndexes = new ArrayList<>();
+        Try<QueryWithScope> queryWithScopeTry = toWorldviewQueryWithScope(query, emptyAllowedIndexes);
         assertTrue(queryWithScopeTry.isFailure());
         String expectErrorMessage = "toWorldviewTerm: Empty attributeName in query, comparisonOperator: "
                 + comparisonOperatorAbbrev;

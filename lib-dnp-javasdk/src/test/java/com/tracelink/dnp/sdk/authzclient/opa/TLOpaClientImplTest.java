@@ -22,14 +22,20 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import org.mockito.stubbing.OngoingStubbing;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
@@ -61,12 +67,21 @@ public class TLOpaClientImplTest {
         return client;
     }
 
-    public static void mockSendResponse(WebClient webClient, Map<String, String> requestPathToResponseMap,
+    public static void mockSendResponse(WebClient webClient,
+                                        Map<String, String> requestPathToResponseMap,
                                         Pair<Integer, String> errorStatusCodeAndMessage) {
-        var generalMap = Maps.newHashMap(MapUtils.emptyIfNull(requestPathToResponseMap));
+        HashMap<String, String> generalMap = Maps.newHashMap(MapUtils.emptyIfNull(requestPathToResponseMap));
         generalMap.putAll(OPA_CONFIG_MAP);
         Pair<Integer, String> errorPair = ObjectUtils.defaultIfNull(errorStatusCodeAndMessage, Pair.of(null, null));
-        when(webClient.request(any(HttpMethod.class), anyString())).thenAnswer(invocationOnMock -> {
+        var stubbing = when(webClient.request(any(HttpMethod.class), anyString()));
+        mockSendResponseAnswer(generalMap, errorPair, stubbing, null);
+    }
+
+    public static <T> OngoingStubbing<T> mockSendResponseAnswer(HashMap<String, String> generalMap,
+                                                                Pair<Integer, String> errorPair,
+                                                                OngoingStubbing<T> ongoingStubbing,
+                                                                Throwable rxSendError) {
+        return ongoingStubbing.thenAnswer(invocationOnMock -> {
             var uri = invocationOnMock.getArgument(1, String.class);
             String responseBody = generalMap.get(uri);
             int statusCode = ObjectUtils.defaultIfNull(errorPair.getKey(),
@@ -77,7 +92,8 @@ public class TLOpaClientImplTest {
             HttpResponse<String> response = new HttpResponse<>(del, TypeArg.of(String.class));
             HttpRequest<String> request = PowerMockito.mock(HttpRequest.class);
             when(request.as(ArgumentMatchers.<BodyCodec<String>>any())).thenReturn(request);
-            when(request.rxSendBuffer(any(Buffer.class))).thenReturn(Single.just(response));
+            when(request.rxSendBuffer(any(Buffer.class)))
+                    .thenReturn(rxSendError == null ? Single.just(response) : Single.error(rxSendError));
             return request;
         });
     }
@@ -142,5 +158,65 @@ public class TLOpaClientImplTest {
                 .test()
                 .assertError(InternalServerErrorException.class)
                 .assertError(ex -> ex.getMessage().equals("Invalid response from OPA server [500] : [Expected] : [null]"));
+    }
+
+    @Test
+    public void testSendWithRetry() {
+        var policyName = "evaluator.rego";
+        var policyContent = "package test default=true";
+
+        Map<String, String> map = Maps.newHashMap();
+        addRawPolicy(policyName, policyContent, map);
+
+        var generalMap = Maps.newHashMap(map);
+        generalMap.putAll(OPA_CONFIG_MAP);
+        Pair<Integer, String> errorPair = Pair.of(null, null);
+        var stubbing = when(webClient.request(any(HttpMethod.class), anyString()));
+        stubbing = mockSendResponseAnswer(generalMap, errorPair, stubbing, new IllegalStateException("Client is closed"));
+        mockSendResponseAnswer(generalMap, errorPair, stubbing, null);
+
+        TLOpaClientImpl client = new TLOpaClientImpl(vertx);
+        client.send(HttpMethod.GET, "any", "")
+                .doOnSuccess(resp -> System.out.println("Success: " + resp.statusCode()))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(30, TimeUnit.SECONDS)
+                .assertNoErrors();
+
+        PowerMockito.verifyStatic(WebClient.class, Mockito.times(2));
+        WebClient.create(any(), any());
+
+        AtomicInteger failureCount = Whitebox.getInternalState(client, AtomicInteger.class);
+        assertThat(failureCount.get(), is(0));
+    }
+
+    @Test
+    public void testSendMaxRetries() {
+        var policyName = "evaluator.rego";
+        var policyContent = "package test default=true";
+
+        Map<String, String> map = Maps.newHashMap();
+        addRawPolicy(policyName, policyContent, map);
+
+        var generalMap = Maps.newHashMap(map);
+        generalMap.putAll(OPA_CONFIG_MAP);
+        Pair<Integer, String> errorPair = Pair.of(null, null);
+        var stubbing = when(webClient.request(any(HttpMethod.class), anyString()));
+        mockSendResponseAnswer(generalMap, errorPair, stubbing, new IllegalStateException("Client is closed"));
+
+        TLOpaClientImpl client = new TLOpaClientImpl(vertx);
+        client.send(HttpMethod.GET, "any", "")
+                .doOnSuccess(resp -> System.out.println("Success: " + resp.statusCode()))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitDone(30, TimeUnit.SECONDS)
+                .assertError(InternalServerErrorException.class);
+
+        // +1 for create during constructor, +1 for create after last retry
+        PowerMockito.verifyStatic(WebClient.class, Mockito.times(TLOpaClientImpl.MAX_RETRY_COUNT + 2));
+        WebClient.create(any(), any());
+
+        AtomicInteger failureCount = Whitebox.getInternalState(client, AtomicInteger.class);
+        assertThat(failureCount.get(), is(TLOpaClientImpl.MAX_RETRY_COUNT + 1));
     }
 }

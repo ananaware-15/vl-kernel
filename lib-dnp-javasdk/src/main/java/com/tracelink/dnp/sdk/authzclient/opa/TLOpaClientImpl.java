@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
@@ -20,15 +22,22 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class TLOpaClientImpl implements TLOpaClient {
+    static final int MAX_RETRY_COUNT = 4;
+    private static final int SEND_FAILURE_COUNT_FATAL = 30;
     private static final String EVALUATOR_DATA_PATH = "/v1/data/evaluator";
     private static final String VERSION_AND_POLICIES_PATH = "/v1/policies/";
-    private final WebClient httpClient;
+    private final Vertx vertx;
+    private final AtomicReference<WebClient> clientRef = new AtomicReference<>();
+    private final AtomicInteger failureCount = new AtomicInteger();
     private String policiesPrefix;
 
     TLOpaClientImpl(Vertx vertx) {
-        httpClient = WebClient.create(vertx, new WebClientOptions().setDefaultPort(8181));
+        this.vertx = vertx;
+        clientRef.set(createWebClient());
     }
 
     /**
@@ -137,12 +146,21 @@ public class TLOpaClientImpl implements TLOpaClient {
 
     //packaged scope for testing purposes
     Single<HttpResponse<String>> send(HttpMethod method, String uri, String requestBody) {
-        return httpClient.request(method, uri)
-                .as(BodyCodec.string())
-                .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody)))
+        ExponentialRetryRx retryRx = ExponentialRetryRx.builder()
+                .withExponentialDelay(250, 1.5)
+                .withMaximumRetryCount(MAX_RETRY_COUNT)
+                .build();
+
+        return Single.fromCallable(clientRef::get)
+                .flatMap(client -> client.request(method, uri)
+                        .as(BodyCodec.string())
+                        .rxSendBuffer(Buffer.buffer(StringUtils.defaultString(requestBody))))
+                .doOnError(ex -> onSendFailure())
+                .retryWhen(retryRx)
                 .onErrorResumeNext(ex ->
-                        Single.error(new InternalServerErrorException("Failed to connect to OPA server."
-                                + " Original cause: " + ex.getMessage())))
+                        Single.error(new InternalServerErrorException("Failed to connect to OPA server: "
+                                + ex.getMessage())))
+                .doOnSuccess(ign -> failureCount.set(0))
                 .flatMap(response -> {
                     int code = response.statusCode();
                     if (code >= 500) {
@@ -152,5 +170,20 @@ public class TLOpaClientImpl implements TLOpaClient {
                     }
                     return Single.just(response);
                 });
+    }
+
+    private void onSendFailure() {
+        int count = failureCount.incrementAndGet();
+        if (count >= SEND_FAILURE_COUNT_FATAL) {
+            // Something is horribly wrong
+            LivenessManager.getInstance().setAliveStatusFalse("Unable to connect to OPA server");
+        }
+
+        WebClient oldClient = clientRef.getAndSet(createWebClient());
+        Try.run(oldClient::close);
+    }
+
+    private WebClient createWebClient() {
+        return WebClient.create(vertx, new WebClientOptions().setDefaultPort(8181));
     }
 }

@@ -116,7 +116,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.28.0</version>
+            <version>4.29.0</version>
         </dependency>
 
         <dependency>
@@ -189,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.60.0</version>
+            <version>1.63.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -324,7 +324,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.32.0</version>
+            <version>5.33.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -765,6 +765,7 @@
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
+                        <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v1</param>
                         <param>schemas/types/workflow-manager:actionTransitionMessage:v1</param>
                         <param>schemas/events/workflow-manager:read-workflow-version:v1</param>

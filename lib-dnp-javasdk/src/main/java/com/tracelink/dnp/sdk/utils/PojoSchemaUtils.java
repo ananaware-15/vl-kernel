@@ -58,7 +58,7 @@ public class PojoSchemaUtils {
         } else if (str.length == 1) {
             return Character.toString(str[0].charAt(0)).toUpperCase() + str[0].substring(1);
         }
-        return StringUtils.join(Stream.of(str).map(s -> pascalCase(s.split("-"))).collect(Collectors.toList()), "");
+        return StringUtils.join(Stream.of(str).map(s -> pascalCase(s.split("[-_]"))).collect(Collectors.toList()), "");
     }
 
     /**

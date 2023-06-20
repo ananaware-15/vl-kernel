@@ -162,7 +162,8 @@ public class MPFController {
                                                     messageAdapter.getS3ObjectId()));
                         } else {
                             messageAdapter.setConsumedTime();
-                            return processRecord(messageAdapter, consumerRecord, offsetTracker)
+                            return offsetTracker.wrapInMetricsSingle(processRecord(messageAdapter, consumerRecord,
+                                            offsetTracker),"message.process.record")
                                     .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                             .info("Successfully processed and committed message to kafka "
                                                     + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -180,8 +181,10 @@ public class MPFController {
                         getLogger().error("Error occurred while processing message. "
                                 + "Committing message with exception.", err);
                         return offsetTracker.setHandlers(consumerRecord, Map.of())
-                                .flatMapCompletable(procAndPayload -> offsetTracker
-                                        .postMessageProcessing(consumerRecord, true))
+                                .flatMapCompletable(procAndPayload ->
+                                        offsetTracker.wrapInMetricsCompletable(offsetTracker
+                                        .postMessageProcessing(consumerRecord, true),
+                                        "message.post.process"))
                                 .andThen(Single.just(true));
                     })
                     .observeOn(Schedulers.io());
@@ -209,7 +212,8 @@ public class MPFController {
                                             messageAdapter.getS3ObjectId()));
                         } else {
                             messageAdapter.setConsumedTime();
-                            return processRecord(messageAdapter, consumerRecord, null)
+                            return offsetTracker.wrapInMetricsSingle(processRecord(messageAdapter, consumerRecord,
+                                            null),"message.process.record")
                                     .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                             .info("Successfully processed and committed message to kafka "
                                                     + "with s3 object id: {}", messageAdapter.getS3ObjectId()))

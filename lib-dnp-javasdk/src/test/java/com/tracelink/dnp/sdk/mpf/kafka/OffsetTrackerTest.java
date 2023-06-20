@@ -72,7 +72,7 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
         offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
-                contextLogger, contextReqs);
+                contextLogger, contextReqs, null);
     }
 
 

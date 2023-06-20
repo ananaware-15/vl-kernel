@@ -10,15 +10,22 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricsEnum;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.wv.common.util.Guid;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
@@ -55,6 +62,7 @@ public class OffsetTracker {
     private AtomicInteger batchSizeCounter = new AtomicInteger();
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
+    private MPFMetricRegistry mpfMetricRegistry;
 
     /**
      * Constructor for OffsetTracker
@@ -64,15 +72,18 @@ public class OffsetTracker {
      * @param batchMaxIntervalMs interval for processing batch of messages in milliseconds
      * @param contextLogger      ContextLogger
      * @param contextReqs        MPFContextReqsCarrier
+     * @param moduleContext      moduleContext
      */
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer, int batchMaxSize, int batchMaxIntervalMs,
-                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs, ModuleContext moduleContext) {
         this.kafkaConsumer = kafkaConsumer;
         this.batchMaxSize = batchMaxSize;
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
+        this.mpfMetricRegistry = new MPFMetricRegistry(OffsetTracker.class, moduleContext);
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
-                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1(), false))
+                .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
+                        false),"preCommitHook"))
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
@@ -160,7 +171,7 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
-        return postMessageProcessing(consumerRecord, false);
+        return wrapInMetricsCompletable(postMessageProcessing(consumerRecord, false),"post.message.process");
     }
 
     /**
@@ -212,7 +223,7 @@ public class OffsetTracker {
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return executePreCommitHookAndCommitRecords(lock, true);
+            return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lock, true), "message.precommithook");
         } else {
             return Completable.complete();
         }
@@ -302,8 +313,8 @@ public class OffsetTracker {
                                         contextLogger.debug("MPF_BATCH: About to call preCommitHook on messages: {}",
                                                 messageIdTypePairs.toString());
                                         var dnpContextRx = (DnpContextRx) context;
-                                        return handler.preCommitHook(dnpContextRx,
-                                                messageIdTypePairs)
+                                        return wrapInMetricsCompletable(handler.preCommitHook(dnpContextRx,
+                                                messageIdTypePairs),"preCommitHook")
                                                 .retryWhen(errors -> {
                                                     var backoff = ExponentialRetryRx.builder().withExponentialDelay(
                                                             EnvironmentUtils.getMessageBackoffMs(), 1.5)
@@ -407,5 +418,65 @@ public class OffsetTracker {
 
     private boolean releaseLock(String lockGuid) {
         return PRE_COMMIT_HOOK_LOCK.remove(lockGuid);
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @return Completable
+     */
+    public Completable wrapInMetricsCompletable(Completable action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample ->
+                        action.doOnEvent(ex -> {
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric);
+                        })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * method to record counter metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param ex         exception
+     */
+    protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessCounter(metricEnum).increment(1);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureCounter(metricEnum,ex).increment(1);
+        }
+    }
+
+    /**
+     * method to record timer metrics data
+     *
+     * @param metricEnum metricEnum
+     */
+    protected void recordTimerMetricData(String metricEnum) {
+        mpfMetricRegistry.getTimer(metricEnum + ".latency");
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @param <T>    Generic type T
+     * @return Single T
+     */
+    public <T> Single<T> wrapInMetricsSingle(Single<T> action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric,ex);
+                            recordTimerMetricData(metric);
+                        })).observeOn(Schedulers.io());
     }
 }

@@ -8,8 +8,10 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -69,6 +71,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -143,6 +146,50 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
         setBusinessContextLog(logger, messageType, payload);
         logger.info("handleMessage enter [{}] blocking?={}", messageType, false);
+    }
+
+    /**
+     * Override since messages can define log configuration at more levels than events can.  Configuration is
+     * searched for in the following order:
+     * <ol>
+     *     <li>messageService:messageType:version</li>
+     *     <li>messageService:messageType</li>
+     *     <li>messageService:*</li>
+     *     <li>messageType:version</li>
+     *     <li>messageType</li>
+     * </ol>
+     */
+    @Override
+    protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
+        if (messageService != null) {
+            // Look for a configuration of form "messageService:messageType" with a possible version suffix.
+            String topicName = messageService + ":" + messageType;
+            List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                    businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
+
+            // Look for a configuration of form "messageService:messageType" if not already checked.
+            String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+            if (topicName.equals(nonVersionTopicName)) {
+                return rulesForTopicName;
+            }
+            rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
+
+            // Look for a configuration of form "messageService:*"
+            String messageServiceOnlyTopicName = messageService + ":*";
+            rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
+        }
+
+        // Fallback to the parent which only looks for configuration based on messageType
+        return super.getLogConfig(messageType);
     }
 
     protected abstract <S extends TLObject> Single<T> handleMessage(MPFIntermediateMessageV2 intermediateMessage,

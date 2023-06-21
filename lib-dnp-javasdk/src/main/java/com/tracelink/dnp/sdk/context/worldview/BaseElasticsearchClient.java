@@ -77,6 +77,7 @@ import java.util.stream.Stream;
 public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     public static final String DOC_ID_SEPARATOR = "_";
+    public static final String DOC_ID = "docId";
     private Map<String, Boolean> responseMap = new ConcurrentHashMap<>();
 
     protected BaseElasticsearchClient(ContextLogger contextLogger,
@@ -742,9 +743,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return String.join(DOC_ID_SEPARATOR, ownerId, application, dataspace, schemaId, id);
     }
 
-    protected void validateKeysAndAccessControl(RestHighLevelClient restHighLevelClient,
-                                                ESIndexTypeEnum indexType,
-                                                List<String> keys) throws BadRequestException, IOException {
+    protected Map<String, String> validateKeysAndAccessControl(RestHighLevelClient restHighLevelClient,
+                                                               ESIndexTypeEnum indexType,
+                                                               List<String> keys) 
+            throws BadRequestException, IOException {
 
         var keyValidationResult = getKeyValidationResult(keys);
         var keyValidationFailures = keyValidationResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
@@ -756,14 +758,18 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .map(mapItem -> mapItem.get("docId").toString())
                 .collect(Collectors.toList());
 
-        var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(docIds))
-                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));
-        var accessControlCheckResult = getUpdateAccessControlValidationResult(indexedDocs);
+        var indexedDocs = getInternal(restHighLevelClient, indexType, new HashSet<>(docIds));
+        var idToContentMap = indexedDocs.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getRight()));
+        var idToIndexMap = indexedDocs.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, item -> item.getValue().getLeft()));
+        var accessControlCheckResult = getUpdateAccessControlValidationResult(idToContentMap);
         var accessControlFailures = accessControlCheckResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
         List<ElasticsearchValidationResult> failures =
                 Stream.concat(keyValidationFailures.stream(), accessControlFailures.stream())
                         .collect(Collectors.toList());
         handleValidationFailures(failures);
+        return idToIndexMap;
     }
 
     protected void parseQuery(SearchSourceBuilder searchSourceBuilder,

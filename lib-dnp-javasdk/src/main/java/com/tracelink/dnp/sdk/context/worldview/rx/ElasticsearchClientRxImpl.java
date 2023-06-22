@@ -223,7 +223,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         try {
                             opensearchPayload = new OpensearchPayload()
                                     .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
-                                    .withTargetIndex(idToContentMap.get(key))
+                                    .withTargetIndex(idToContentMap.getOrDefault(key, defaultIndexName))
                                     .withOperationType(DocWriteRequest.OpType.DELETE.toString());
                             return Pair.of(req, opensearchPayload);
                         } catch (JsonProcessingException e) {

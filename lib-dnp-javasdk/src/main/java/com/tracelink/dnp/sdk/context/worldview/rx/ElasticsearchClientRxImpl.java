@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEn
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.Data;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchManagerOpensearchBulkRequestV1;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchPayload;

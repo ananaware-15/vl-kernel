@@ -109,7 +109,7 @@ public class ModuleHealthCheckTest {
         assertThat(errMsg.getValue(), containsString("Module health check failed"));
         assertThat(errThrow.getValue(), is(instanceOf(TimeoutException.class)));
 
-        Mockito.verify(circuitBreaker, Mockito.times(2)).onError(anyLong(), any(), any());
+        Mockito.verify(circuitBreaker).onError(anyLong(), any(), any());
     }
 
     @Test(timeout = 5000)

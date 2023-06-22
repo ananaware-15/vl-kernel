@@ -145,7 +145,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
         setBusinessContextLog(logger, messageType, payload);
-        logger.info("handleMessage enter [{}] blocking?={}", messageType, false);
+        String handler = (messageService == null) ? messageType : (messageService + ":" + messageType);
+        logger.info("handleMessage enter [{}] blocking?={}", handler, false);
     }
 
     /**
@@ -162,7 +163,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     @Override
     protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
         if (messageService != null) {
-            // Look for a configuration of form "messageService:messageType" with a possible version suffix.
+            // Look for a configuration of form "messageService:messageType:version".
             String topicName = messageService + ":" + messageType;
             List<BusinessContextConfiguration.Rule> rulesForTopicName =
                     businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
@@ -170,17 +171,16 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 return rulesForTopicName;
             }
 
-            // Look for a configuration of form "messageService:messageType" if not already checked.
+            // Look for a configuration of form "messageService:messageType".
             String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-            if (topicName.equals(nonVersionTopicName)) {
-                return rulesForTopicName;
-            }
-            rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
-            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-                return rulesForTopicName;
+            if (! topicName.equals(nonVersionTopicName)) {
+                rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+                if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                    return rulesForTopicName;
+                }
             }
 
-            // Look for a configuration of form "messageService:*"
+            // Look for a configuration of form "messageService:*".
             String messageServiceOnlyTopicName = messageService + ":*";
             rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
             if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
@@ -188,7 +188,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
             }
         }
 
-        // Fallback to the parent which only looks for configuration based on messageType
+        // Fallback to the parent which only looks for configuration based on message type.
         return super.getLogConfig(messageType);
     }
 

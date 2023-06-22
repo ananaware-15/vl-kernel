@@ -145,7 +145,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
         setBusinessContextLog(logger, messageType, payload);
-        String handler = (messageService == null) ? messageType : (messageService + ":" + messageType);
+        String handler = messageService + ":" + messageType;
         logger.info("handleMessage enter [{}] blocking?={}", handler, false);
     }
 
@@ -223,12 +223,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.info("handleMessage exit [{}] success, took {} ms", messageType, diff);
+        String handler = messageService + ":" + messageType;
+        logger.info("handleMessage exit [{}] success, took {} ms", handler, diff);
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleMessage exit [" + messageType + "] error, took " + diff + " ms", ex);
+        String handler = messageService + ":" + messageType;
+        logger.error("handleMessage exit [" + handler + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 

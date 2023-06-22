@@ -143,10 +143,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
+    protected void logMessage(ContextLogger logger, String messageService, String messageType, TLObject payload) {
         setBusinessContextLog(logger, messageType, payload);
-        String handler = messageService + ":" + messageType;
-        logger.info("handleMessage enter [{}] blocking?={}", handler, false);
+        logger.info("handleMessage enter [{}:{}] blocking?={}", messageService, messageType, false);
     }
 
     /**
@@ -200,8 +199,10 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return Single.just(intermediateMessage)
                 .doOnSuccess(in -> {
                     ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageService = intermediateMessage.getMessage().getMessageService();
                     String messageType = intermediateMessage.getContext().headers().message().messageType();
-                    logMessage(logger, messageType, payload);
+
+                    logMessage(logger, messageService, messageType, payload);
                 })
                 .flatMap(in -> {
                     ContextLogger logger = intermediateMessage.getContext().log();
@@ -209,28 +210,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     logger.addBusinessContext("messageProcessingId", messageProcessingId);
 
                     long startTime = System.currentTimeMillis();
+                    String messageService = intermediateMessage.getMessage().getMessageService();
+                    String messageType = intermediateMessage.getContext().headers().message().messageType();
                     return handleMessage(intermediateMessage, payload)
-                            .doOnSuccess(ign -> {
-                                String messageType = intermediateMessage.getContext().headers().message().messageType();
-                                logMessageResponse(logger, messageType, startTime);
-                            })
-                            .doOnError(ex -> {
-                                String messageType = intermediateMessage.getContext().headers().message().messageType();
-                                logMessageResponse(logger, messageType, startTime, ex);
-                            });
+                            .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
+                            .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
+    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        String handler = messageService + ":" + messageType;
-        logger.info("handleMessage exit [{}] success, took {} ms", handler, diff);
+        logger.info("handleMessage exit [{}:{}] success, took {} ms", messageService, messageType, diff);
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
+    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime,
+                                      Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        String handler = messageService + ":" + messageType;
-        logger.error("handleMessage exit [" + handler + "] error, took " + diff + " ms", ex);
+        logger.error("handleMessage exit [" + messageService + ":" + messageType + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 

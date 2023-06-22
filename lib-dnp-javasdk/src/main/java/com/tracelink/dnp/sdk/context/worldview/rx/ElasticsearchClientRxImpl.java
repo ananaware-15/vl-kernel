@@ -179,10 +179,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         Single<MultiGetResponse> action = initialize().toSingle(() -> {
             var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
-
+            // if any of the key is not found, use the first index of the alias as the default value for index
+            // param in MultiGetRequest
+            var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
             MultiGetRequest request = new MultiGetRequest();
             keys.stream()
-                    .map(key -> new MultiGetRequest.Item(idToContentMap.get(key), key)
+                    .map(key -> new MultiGetRequest.Item(
+                            idToContentMap.getOrDefault(key, idToContentMap.getOrDefault(key, defaultIndexName)), key)
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
@@ -206,12 +209,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         Single<BulkResponse> action = initialize().toSingle(() -> {
             var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
+            // if any of the key is not found, use the first index of the alias as the default value for index
+            // param in BulkRequest
+            var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
             BulkRequest request = new BulkRequest();
             var opensearchPayloads = new ArrayList<OpensearchPayload>();
             keys.stream()
                     .map(key -> {
-                        var req = new DeleteRequest(idToContentMap.get(key), key);
-
+                        var req = new DeleteRequest(idToContentMap.getOrDefault(key, defaultIndexName), key);
                         var docMap = new HashMap<String, Object>();
                         docMap.put(DOC_ID, key);
                         OpensearchPayload opensearchPayload;

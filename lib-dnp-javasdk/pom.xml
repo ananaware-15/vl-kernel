@@ -188,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.63.0-CUSTOM-integration-TL-5166-added-null-checks-SNAPSHOT</version>
+            <version>1.64.0-CB-PR-140-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

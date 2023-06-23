@@ -16,25 +16,26 @@ import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.kafka.client.config.TLKafkaProducerConfig;
-
-import io.reactivex.Flowable;
-import io.reactivex.schedulers.Schedulers;
-
-import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
-
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.kafka.common.errors.InvalidPidMappingException;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_CUSTOM_PARTITIONER_CLASSPATH;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
 
 /**
  * MPF Kafka Producer. Contains all generic kafka producer operations.
@@ -119,6 +120,7 @@ public class MPFKafkaProducer implements TLKafkaProducer {
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
+            producerConfigs.put(PARTITIONER_CLASS, MPF_CUSTOM_PARTITIONER_CLASSPATH);
             kafkaProducer = KafkaProducer.create(vertx, producerConfigs);
         })
                 .doOnComplete(() -> contextLogger.debug(() -> "Successfully initialized kafka producer."))

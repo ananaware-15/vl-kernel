@@ -96,6 +96,31 @@ public abstract class BaseWorldviewClient {
         this.tokenClient = wvAccessControls.getTokenClient();
     }
 
+    protected BaseWorldviewClient(
+            ContextLogger contextLogger,
+            DnpHeaderData dnpHeaderData,
+            SchemaValidator schemaValidator,
+            WvAccessControls wvAccessControls,
+            WorldviewMetricRegistry worldviewMetricRegistry,
+            RedisClient redisClient,
+            SolutionClient solutionClient,
+            EventClientRx eventClientRx) {
+        this.dnpHeaderData = dnpHeaderData;
+        this.ownerId = dnpHeaderData.getOwnerId();
+        this.dataspace = dnpHeaderData.getDataSpace();
+        this.processNetworkId = dnpHeaderData.getProcessNetworkId();
+        this.contextualOwner = dnpHeaderData.getContextualOwner();
+        this.application = dnpHeaderData.getAppName();
+        this.contextLogger = contextLogger;
+        this.schemaValidator = schemaValidator;
+        this.wvAccessControls = wvAccessControls;
+        this.worldviewMetricRegistry = worldviewMetricRegistry;
+        this.redisClient = redisClient;
+        this.tlCustomizationCache = new TLCustomizationCache(schemaValidator, eventClientRx);
+        this.solutionClient = solutionClient;
+        this.tokenClient = wvAccessControls.getTokenClient();
+    }
+
     /**
      * Wrapper to wrap the result of the APIs in their respective metrics
      *
@@ -217,7 +242,7 @@ public abstract class BaseWorldviewClient {
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
-                        tlRedisClient, contextLogger, eventClientRx)
+                        tlRedisClient, contextLogger)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(

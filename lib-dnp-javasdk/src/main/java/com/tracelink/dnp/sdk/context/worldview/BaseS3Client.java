@@ -7,6 +7,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
@@ -226,6 +227,54 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         contextLogger.debug("EnableS3BackwardCompatibility: " + enableS3BackwardCompatibility);
     }
 
+    protected BaseS3Client(Vertx vertx,
+                           DnpHeaderData dnpHeaderData,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig,
+                           ContextLogger contextLogger,
+                           SchemaValidator schemaValidator,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient,
+                           MessageClientRx messageClientRx,
+                           RedisClient redisClient,
+                           SolutionClient solutionClient,
+                           WvFactGenerationConfig wvFactGenerationConfig,
+                           WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext,
+                           EventClientRx eventClientRx) {
+        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, eventClientRx);
+        this.vertx = vertx;
+        this.s3Configuration = clientConfig.getS3Configuration();
+        this.s3Client = s3Client;
+        this.s3AsyncClient = s3AsyncClient;
+        this.messageClient = messageClient;
+        this.messageClientRx = messageClientRx;
+        this.redisClient = redisClient;
+        this.moduleContext = moduleContext;
+
+        this.isLinkingOn = wvAccessControls.isLinkingOn();
+        this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
+        this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
+        this.wvFactGenerationConfig = wvFactGenerationConfig;
+        this.tokenClient = wvAccessControls.getTokenClient();
+
+        this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
+
+        this.presigner = S3Presigner.builder()
+                .credentialsProvider(clientConfig.getCredentialsProvider())
+                .region(clientConfig.getRegion())
+                .build();
+
+        Try.run(this::initialize)
+                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
+                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
+        enableS3BackwardCompatibility = MapUtils
+                .getBoolean(moduleContext.getConfigMap(), "enableS3BackwardCompatibility", true);
+        contextLogger.debug("EnableS3BackwardCompatibility: " + enableS3BackwardCompatibility);
+    }
+
     protected BaseS3Client(Vertx vertx, DnpHeaderData dnpHeaderData, S3Client s3Client, S3AsyncClient s3AsyncClient,
                            AwsClientConfiguration clientConfig, ContextLogger contextLogger,
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
@@ -242,10 +291,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClientRx messageClientRx, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
-                           ModuleContext moduleContext) {
+                           ModuleContext moduleContext, EventClientRx eventClientRx) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, null, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
-                wvAccessControls, moduleContext);
+                wvAccessControls, moduleContext, eventClientRx);
     }
 
     private void initialize() throws WvConfigException {

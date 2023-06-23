@@ -526,7 +526,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return redisClient
                 .init()
                 .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(
-                        solutionId, schemaIds, client, contextLogger, null))
+                        solutionId, schemaIds, client, contextLogger))
                 .onErrorResumeNext(Single::error);
     }
 

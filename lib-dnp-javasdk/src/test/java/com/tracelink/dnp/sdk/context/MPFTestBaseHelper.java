@@ -29,6 +29,8 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
@@ -40,6 +42,7 @@ import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -63,6 +66,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.functional.Try;
@@ -93,21 +97,14 @@ import software.amazon.awssdk.regions.Region;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -116,7 +113,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @SuppressWarnings("rawtypes")
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({
-        BackendRegistries.class, MPFConfigRetriever.class, ProducerRegistry.class,
+        BackendRegistries.class, MPFConfigRetriever.class, RedisClientHolder.class, ProducerRegistry.class,
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
@@ -130,6 +127,7 @@ public class MPFTestBaseHelper {
     protected static PrefixLookupManager prefixLookupManager;
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
+    protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
     protected static MPFKafkaProducer mpfKafkaProducer;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
@@ -453,6 +451,20 @@ public class MPFTestBaseHelper {
         // Must be overridden to use MPF V1
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(true);
         when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContext.class))).thenReturn(true);
+        Vertx vertx = mock(Vertx.class);
+        mockStatic(RedisClientHolder.class);
+        RedisClient redisClient = PowerMockito.mock(RedisClient.class);
+        Mockito.when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
+        ActionFetchMessageTopicMessageTopicTypeDef topicTypeDef = new ActionFetchMessageTopicMessageTopicTypeDef();
+        List<PartitionGroup> pgs = new ArrayList<>();
+        PartitionGroup myPg = new PartitionGroup().withName("myPg");
+        pgs.add(myPg);
+        topicTypeDef.setPartitionGroups(pgs);
+        topicTypeDef.setNumberPartitions(10);
+        Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
+                .thenReturn(Single.just(Json.encode(topicTypeDef)));
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+
     }
 
     /**

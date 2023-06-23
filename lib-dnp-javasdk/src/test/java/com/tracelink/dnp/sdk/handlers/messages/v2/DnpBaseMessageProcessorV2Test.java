@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -39,6 +40,8 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
+import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import io.reactivex.Completable;
@@ -60,6 +63,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
@@ -217,15 +221,68 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         assertEquals(2.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
 
+    /**
+     * Loop a set of increasingly specific business context keys.  In each iteration of the loop, create a
+     * message processor configured with current and all previous business context keys.  Query for that processor's
+     * log config against a specified message service / type pair.  Each time the log config for the most specific
+     * key should be matched.  Verify the expected result by checking the name of the first logging rule.
+     */
+    @Test
+    public void testGetLogConfig() {
+        String[] businessContextKeys = new String[] {
+            "\"foo:message-type\":[{\"expression\":\"$.id\",\"name\":\"typeRule\"}]",
+            "\"foo:message-type:v1\":[{\"expression\":\"$.id\",\"name\":\"typeVersionRule\"}]",
+            "\"foo:message-service:v1:*\":[{\"expression\":\"$.id\",\"name\":\"serviceRule\"}]",
+            "\"foo:message-service:v1:foo:message-type\":[{\"expression\":\"$.id\",\"name\":\"serviceTypeRule\"}]",
+            "\"foo:message-service:v1:foo:message-type:v1\":[{\"expression\":\"$.id\",\"name\":\"serviceTypeVersionRule\"}]",
+        };
+
+        String[] expectedRuleNames = {
+            "typeRule",
+            "typeVersionRule",
+            "serviceRule",
+            "serviceTypeRule",
+            "serviceTypeVersionRule"
+        };
+
+        String messageType = "foo:message-type:v1"; // "foo:message-service:v1" from annotation will be prepended
+        StringBuilder businessContextKeysConcat = new StringBuilder();
+
+        for (int i=0; i < businessContextKeys.length; i++) {
+            // append to the business context json
+            if (businessContextKeysConcat.length() > 0) {
+                businessContextKeysConcat.append(", ");
+            }
+            businessContextKeysConcat.append(businessContextKeys[i]);
+            JsonObject businessContextJson = JsonObject.fromJson("{" + businessContextKeysConcat + "}").get();
+
+            // Construct the mpdule config with the given business context.
+            JsonObject moduleConfig = new JsonObject();
+            moduleConfig.put("logging", new JsonObject().put(BUSINESS_CONTEXT, businessContextJson));
+
+            // Constructor the processor.
+            TLNotificationMessageHandlerRxV2 messageHandler = new MessageHandlerV2();
+            DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                    .withMessageHandler(messageHandler)
+                    .withVertx(vertx)
+                    .withModuleConfig(moduleConfig)
+                    .withModuleContext(moduleContext)
+                    .withLicensePlate("lp")
+                    .withScanRecord(createScanRecord(messageHandler))
+                    .withPipelineManager(pipelineManager);
+            DnpNotificationProcessorRxV2 processor = new DnpNotificationProcessorRxV2(messageProcessorBuilder);
+
+            // Query for the log config
+            List<BusinessContextConfiguration.Rule> rules = processor.getLogConfig(messageType);
+
+            // Based on how we configured the business context rules, we should only get one rule back each time.
+            assertEquals(1, rules.size());
+            assertEquals(expectedRuleNames[i], rules.get(0).getName());
+        }
+    }
+
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
-        MessageHandler messageHandlerJs = new MessageHandler();
-        messageHandlerJs.setHandlerType("error");
-        messageHandlerJs.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
-        messageHandlerJs.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
-        messageHandlerJs.setHandlerStyle(HandlerStyle.RX);
-        messageHandlerJs.setHandlerVersion(2);
-        messageHandlerJs.setHandler("/js/handler.js");
-        messageHandlerJs.setDisableTranslation(false);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(messageHandler)

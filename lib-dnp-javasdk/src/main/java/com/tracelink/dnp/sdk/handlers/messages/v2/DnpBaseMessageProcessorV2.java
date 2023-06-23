@@ -161,30 +161,29 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     @Override
     protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
-        if (messageService != null) {
-            // Look for a configuration of form "messageService:messageType:version".
-            String topicName = messageService + ":" + messageType;
-            List<BusinessContextConfiguration.Rule> rulesForTopicName =
-                    businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
+
+        // Look for a configuration of form "messageService:messageType:version".
+        String topicName = messageService + ":" + messageType;
+        List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
+
+        // Look for a configuration of form "messageService:messageType".
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (! topicName.equals(nonVersionTopicName)) {
+            rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
             if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
                 return rulesForTopicName;
             }
+        }
 
-            // Look for a configuration of form "messageService:messageType".
-            String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-            if (! topicName.equals(nonVersionTopicName)) {
-                rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
-                if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-                    return rulesForTopicName;
-                }
-            }
-
-            // Look for a configuration of form "messageService:*".
-            String messageServiceOnlyTopicName = messageService + ":*";
-            rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
-            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-                return rulesForTopicName;
-            }
+        // Look for a configuration of form "messageService:*".
+        String messageServiceOnlyTopicName = messageService + ":*";
+        rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
         }
 
         // Fallback to the parent which only looks for configuration based on message type.
@@ -198,21 +197,21 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                S payload) {
         return Single.just(intermediateMessage)
                 .doOnSuccess(in -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageService = intermediateMessage.getMessage().getMessageService();
-                    String messageType = intermediateMessage.getContext().headers().message().messageType();
+                    ContextLogger logger = in.getContext().log();
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
 
                     logMessage(logger, messageService, messageType, payload);
                 })
                 .flatMap(in -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    ContextLogger logger = in.getContext().log();
+                    String messageProcessingId = in.getMessage().getMessageProcessingId();
                     logger.addBusinessContext("messageProcessingId", messageProcessingId);
 
                     long startTime = System.currentTimeMillis();
-                    String messageService = intermediateMessage.getMessage().getMessageService();
-                    String messageType = intermediateMessage.getContext().headers().message().messageType();
-                    return handleMessage(intermediateMessage, payload)
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
+                    return handleMessage(in, payload)
                             .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
                             .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });

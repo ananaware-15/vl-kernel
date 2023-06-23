@@ -90,8 +90,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.PARTITION_BY_PUBLISHED_DATE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_COPY_FAILED;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.PRESIGNED_URL_GENERATE_FAILED;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -887,8 +885,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
                         message, mpfs3Client, contextLogger)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
-                        presignedUrls.get(0), message.getPayloadSchemaName()));
+                .assertFailure(IllegalArgumentException.class);
     }
 
     @Test
@@ -906,8 +903,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
                         message, s3ClientRx, contextLogger)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
-                        presignedUrls.get(0), message.getPayloadSchemaName()));
+                .assertFailure(IllegalArgumentException.class);
     }
 
     @Test
@@ -951,8 +947,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
                         message, mpfs3Client, contextLogger)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
-                        fieldName, message.getPayloadSchemaName()));
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format("Pre-signed url field %s does not "
+                                + "contain a valid url for message with id %s.", fieldName, message.getMessageProcessingId()));
     }
 
     @Test
@@ -1008,8 +1004,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
                         message, mpfs3Client, contextLogger)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_COPY_FAILED,
-                        fieldPath, message.getPayloadSchemaName()));
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format("Pre-signed url field %s "
+                                + "does not contain a valid url for message with id %s.",
+                        fieldPath, message.getMessageProcessingId()));
     }
 
     @Test
@@ -1119,8 +1116,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message.getPayloadSchemaName(), mpfs3Client)
                 .doOnError(err -> System.out.println(err.getMessage()))
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_GENERATE_FAILED,
-                        presignedUrls.get(0), message.getPayloadSchemaName()));
+                .assertFailure(IllegalArgumentException.class);
     }
 
     //TODO TL-5705 This test doesn't really belong here and should be removed and put into MPFS3Client test

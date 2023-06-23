@@ -769,9 +769,8 @@ public class MPFS3Helper {
                     return copyUrlFileAndReplaceWithUri(fields, sourcePresignedUrlFieldPath, payload, -1, message,
                             logger, new S3ClientHolder(clientRx))
                             .doOnEvent((disp) -> sample.stop(s3GeneratePresignedUrlTimer));
-                }).onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
-                        PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
-                        err)));
+                }).doOnError(err -> logger.error(String.format(PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath,
+                                payloadSchemaName), err));
     }
 
     /**
@@ -795,9 +794,8 @@ public class MPFS3Helper {
                         .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR))).collect(Collectors.toList()))
                 .flatMapCompletable(fields -> copyUrlFileAndReplaceWithUri(fields, sourcePresignedUrlFieldPath, payload,
                         -1, message, logger, new S3ClientHolder(mpfS3Client)))
-                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
-                        PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath, payloadSchemaName),
-                        err)));
+                .doOnError(err -> logger.error(String.format(PRESIGNED_URL_COPY_FAILED, sourcePresignedUrlFieldPath,
+                                payloadSchemaName), err));
     }
 
     /**
@@ -1310,9 +1308,9 @@ public class MPFS3Helper {
                                                 .split(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR)))
                                         .collect(Collectors.toList()),
                                 payload, mpfS3Client, payloadSchemaName)
-                                .doOnEvent(resp -> sample.stop(s3GeneratePresignedUrlTimer))).onErrorResumeNext(err ->
-                        Completable.error(new MPFBadRequestException(String.format(PRESIGNED_URL_GENERATE_FAILED,
-                                sourcePresignedUrlFieldPath, payloadSchemaName), err)));
+                                .doOnEvent(resp -> sample.stop(s3GeneratePresignedUrlTimer)))
+                .doOnError(err -> contextLogger.error(String.format(PRESIGNED_URL_GENERATE_FAILED,
+                        sourcePresignedUrlFieldPath, payloadSchemaName), err));
     }
 
     /**

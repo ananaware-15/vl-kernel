@@ -129,9 +129,4 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public SchemaManager getSchemaManager() {
         return null;
     }
-
-    @Override
-    public Map<String, IndexDef> getIndexDef(com.tracelink.dnp.api.context.worldview.tldb.query.Query query) {
-        return null;
-    }
 }

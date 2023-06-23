@@ -260,18 +260,8 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
             JsonObject moduleConfig = new JsonObject();
             moduleConfig.put("logging", new JsonObject().put(BUSINESS_CONTEXT, businessContextJson));
 
-            // Constructor the processor.
-            TLNotificationMessageHandlerRxV2 messageHandler = new MessageHandlerV2();
-            DnpMessageProcessorV2Builder messageProcessorBuilder =
-                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
-                    .withMessageHandler(messageHandler)
-                    .withVertx(vertx)
-                    .withModuleConfig(moduleConfig)
-                    .withModuleContext(moduleContext)
-                    .withLicensePlate("lp")
-                    .withScanRecord(createScanRecord(messageHandler))
-                    .withPipelineManager(pipelineManager);
-            DnpNotificationProcessorRxV2 processor = new DnpNotificationProcessorRxV2(messageProcessorBuilder);
+            // Constructor the processor with the given module config.
+            DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2(), moduleConfig);
 
             // Query for the log config
             List<BusinessContextConfiguration.Rule> rules = processor.getLogConfig(messageType);
@@ -283,15 +273,19 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
+        return createProcessor(messageHandler, new JsonObject());
+    }
+
+    private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler, JsonObject moduleConfig) {
         DnpMessageProcessorV2Builder messageProcessorBuilder =
-                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
-                        .withMessageHandler(messageHandler)
-                        .withVertx(vertx)
-                        .withModuleConfig(new JsonObject())
-                        .withModuleContext(moduleContext)
-                        .withLicensePlate("lp")
-                        .withScanRecord(createScanRecord(messageHandler))
-                        .withPipelineManager(pipelineManager);
+            (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                .withMessageHandler(messageHandler)
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate("lp")
+                .withScanRecord(createScanRecord(messageHandler))
+                .withPipelineManager(pipelineManager);
 
         return new DnpNotificationProcessorRxV2(messageProcessorBuilder);
     }

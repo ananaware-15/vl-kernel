@@ -848,7 +848,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         "noOpsType", "noOpsId", 0, 0, 0, true);
             } else {
                 docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                        "noOpsType", "noOpsId", 0, 0, 0, opType == DocWriteRequest.OpType.CREATE);
+                        "noOpsType", "noOpsId", 0, 0, 0, true);
             }
             bulkItemResponses[0] = new BulkItemResponse(0, opType, docWriteResponse);
 

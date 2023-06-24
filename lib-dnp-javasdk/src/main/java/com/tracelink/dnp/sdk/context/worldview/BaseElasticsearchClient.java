@@ -100,23 +100,24 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @param doc       the doc to index
      * @return the IndexRequest
      */
-    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType) {
+    protected IndexRequest toIndexRequest(String indexName, Map<String, Object> doc, DocWriteRequest.OpType opType,
+                                          StringBuilder docId) {
         if (!doc.containsKey("id")
                 || (doc.containsKey("id") && StringUtils.isEmpty((String) doc.get(ID)))) {
             doc.put(ID, Guid.type1());
         }
-        var docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
+        docId.append(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString()));
         doc.put(TIEBREAKER_ID, docId);
         return new IndexRequest(indexName)
                 .source(doc)
-                .id(docId)
+                .id(docId.toString())
                 .opType(opType);
     }
 
-    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc) {
-        String docId = generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString());
+    protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc, StringBuilder docId) {
+        docId.append(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString()));
         doc.put(TIEBREAKER_ID, docId);
-        return new UpdateRequest(indexName, docId).doc(doc);
+        return new UpdateRequest(indexName, docId.toString()).doc(doc);
     }
 
     /**

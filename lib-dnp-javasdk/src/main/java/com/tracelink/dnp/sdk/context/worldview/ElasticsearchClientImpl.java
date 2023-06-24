@@ -155,14 +155,15 @@ public class ElasticsearchClientImpl extends BaseElasticsearchClient implements 
 
             successes.stream().map(s -> s.getResult().get().getMap())
                     .map(mitem -> {
+                        var docId = new StringBuilder();
                         DocWriteRequest<?> req =
                                 opType == DocWriteRequest.OpType.UPDATE
                                         ? toUpdateRequest(
                                                 getIndexAliasByTypeAndAction(indexType,
-                                                        ElasticsearchActionType.WRITE), mitem) :
+                                                        ElasticsearchActionType.WRITE), mitem, docId) :
                                         toIndexRequest(
                                                 getIndexAliasByTypeAndAction(indexType,
-                                                        ElasticsearchActionType.WRITE), mitem, opType);
+                                                        ElasticsearchActionType.WRITE), mitem, opType, docId);
                         return req;
                     })
                     .forEachOrdered(request::add);

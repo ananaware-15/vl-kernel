@@ -10,9 +10,9 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.Data;
-import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchManagerOpensearchBulkRequestV1;
-import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchPayload;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.Data;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchManagerOpensearchBulkRequestV2;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchPayload;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -37,10 +37,12 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
+import org.elasticsearch.action.delete.DeleteResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -218,10 +220,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .map(key -> {
                         var req = new DeleteRequest(idToContentMap.getOrDefault(key, defaultIndexName), key);
                         var docMap = new HashMap<String, Object>();
-                        docMap.put(DOC_ID, key);
                         OpensearchPayload opensearchPayload;
                         try {
                             opensearchPayload = new OpensearchPayload()
+                                    .withDocId(key)
                                     .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
                                     .withTargetIndex(idToContentMap.getOrDefault(key, defaultIndexName))
                                     .withOperationType(DocWriteRequest.OpType.DELETE.toString());
@@ -775,12 +777,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                             docMap.put(CREATED_BY_USER_ID, getUserId());
                         }
+                        var docId = new StringBuilder();
                         DocWriteRequest<?> req = (opType == DocWriteRequest.OpType.UPDATE)
-                                ? toUpdateRequest(targetIndex, docMap)
-                                : toIndexRequest(targetIndex, docMap, opType);
+                                ? toUpdateRequest(targetIndex, docMap, docId)
+                                : toIndexRequest(targetIndex, docMap, opType, docId);
 
                         try {
                             OpensearchPayload opensearchPayload = new OpensearchPayload()
+                                    .withDocId(docId.toString())
                                     .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
                                     .withTargetIndex(targetIndex)
                                     .withOperationType(opType.name());
@@ -828,8 +832,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                   List<OpensearchPayload> opensearchPayloads,
                                                   DocWriteRequest.OpType opType) {
         if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
-            OpensearchManagerOpensearchBulkRequestV1 opensearchBulkRequest =
-                    new OpensearchManagerOpensearchBulkRequestV1();
+            OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
+                    new OpensearchManagerOpensearchBulkRequestV2();
             opensearchBulkRequest.setId(Guid.type1());
 
             var data = new Data();
@@ -837,9 +841,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             opensearchBulkRequest.setData(data);
 
             var bulkItemResponses = new BulkItemResponse[1];
-            bulkItemResponses[0] = new BulkItemResponse(0, opType,
-                    new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                            "noOpsType", "noOpsId", 0, 0, 0, true));
+
+            DocWriteResponse docWriteResponse;
+            if (opType == DocWriteRequest.OpType.DELETE) {
+                docWriteResponse = new DeleteResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                        "noOpsType", "noOpsId", 0, 0, 0, true);
+            } else {
+                docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                        "noOpsType", "noOpsId", 0, 0, 0, opType == DocWriteRequest.OpType.CREATE);
+            }
+            bulkItemResponses[0] = new BulkItemResponse(0, opType, docWriteResponse);
 
             return dnpContextRx.transport().messages()
                     .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)

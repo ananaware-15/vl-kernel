@@ -231,9 +231,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         } catch (JsonProcessingException e) {
                             throw new InternalException("Invalid JSON format for ES Document in request", e);
                         }
-                    }).forEachOrdered(pair -> { 
+                    }).forEachOrdered(pair -> {
                         request.add(pair.getLeft());
-                        opensearchPayloads.add(pair.getRight()); 
+                        opensearchPayloads.add(pair.getRight());
                     });
             return Pair.of(request, opensearchPayloads);
         }).flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE));

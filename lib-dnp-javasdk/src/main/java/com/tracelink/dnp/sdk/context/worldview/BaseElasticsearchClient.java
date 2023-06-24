@@ -107,7 +107,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             doc.put(ID, Guid.type1());
         }
         docId.append(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString()));
-        doc.put(TIEBREAKER_ID, docId);
+        doc.put(TIEBREAKER_ID, docId.toString());
         return new IndexRequest(indexName)
                 .source(doc)
                 .id(docId.toString())
@@ -116,7 +116,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected UpdateRequest toUpdateRequest(String indexName, Map<String, Object> doc, StringBuilder docId) {
         docId.append(generateDocId(doc.get(SCHEMA_ID).toString(), doc.get(ID).toString()));
-        doc.put(TIEBREAKER_ID, docId);
+        doc.put(TIEBREAKER_ID, docId.toString());
         return new UpdateRequest(indexName, docId.toString()).doc(doc);
     }
 

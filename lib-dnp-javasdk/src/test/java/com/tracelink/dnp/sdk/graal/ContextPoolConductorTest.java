@@ -17,6 +17,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPool;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -58,6 +59,11 @@ public class ContextPoolConductorTest {
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         PowerMockito.when(DefaultMetricRegistry.instance(any(ModuleContext.class))).thenReturn(metricRegistry);
+    }
+
+    @After
+    public void afterEach() {
+        messenger.close();
     }
 
     @Test
@@ -106,6 +112,7 @@ public class ContextPoolConductorTest {
         // Simulate DebugController updating debugging config
         JsonObject.mapFrom(jsContextOptions)
                 .onSuccess(options -> messenger.publish(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, options));
+        messenger.waitForPublish();
 
         var standardPool = getPool(conductor, "standardPool");
         var debugPool = getPool(conductor, "debugPool");
@@ -127,6 +134,7 @@ public class ContextPoolConductorTest {
         // Enable
         HotReloadConfigMessage message = new HotReloadConfigMessage(true);
         messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+        messenger.waitForPublish();
 
         ContextBuildOptions buildOptions = conductor.getBuildOptions();
         assertThat(buildOptions, is(notNullValue()));
@@ -135,6 +143,7 @@ public class ContextPoolConductorTest {
         // Disable
         message = new HotReloadConfigMessage(false);
         messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
+        messenger.waitForPublish();
 
         buildOptions = conductor.getBuildOptions();
         assertThat(buildOptions, is(notNullValue()));

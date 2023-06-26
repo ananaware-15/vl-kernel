@@ -16,7 +16,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
@@ -514,7 +514,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         Map<String, Object> payload = new ObjectMapper().convertValue(originalPayload, new TypeReference<>() {});
         List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
-        message.withMessageClass(MessageType.MessageClass.DECIDER_RESPONSE);
+        message.withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_RESPONSE);
         spiedMpfs3Helper
                 .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
                         message, mpfs3Client,

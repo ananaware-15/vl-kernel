@@ -1,11 +1,10 @@
 package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -22,7 +21,6 @@ import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.elasticsearch.client.RequestOptions;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
 import software.amazon.awssdk.services.elasticsearch.model.DescribeElasticsearchDomainConfigRequest;
-import software.amazon.awssdk.services.elasticsearch.model.ESWarmPartitionInstanceType;
 import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchDomainConfig;
 
 import java.io.IOException;
@@ -36,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class ElasticsearchClientRxFactory extends ClientFactory implements ElasticsearchCoreClientFactory {
 
     private static AtomicBoolean bootstrapElasticsearchIndex = new AtomicBoolean(true);
+    private final DnpContextRx dnpContextRx;
 
     /**
      * Constructor
@@ -46,7 +45,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @param vertx            Vertx instance
      * @param wvAccessControls access control wrapper object
      * @param redisClient      redisClient instance
-     * @param solutionClient   solutionClient instance
+     * @param dnpContextRx     DnpContextRx
      */
     public ElasticsearchClientRxFactory(ContextLogger contextLogger,
                                         DnpHeaderData dnpHeaderData,
@@ -54,8 +53,10 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                                         Vertx vertx,
                                         WvAccessControls wvAccessControls,
                                         RedisClient redisClient,
-                                        SolutionClient solutionClient) {
-        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls, redisClient, solutionClient);
+                                        DnpContextRx dnpContextRx) {
+        super(contextLogger, dnpHeaderData, moduleContext, vertx, wvAccessControls, redisClient,
+                dnpContextRx.solution());
+        this.dnpContextRx = dnpContextRx;
     }
 
     /**
@@ -123,7 +124,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 restHighLevelClient,
                 worldviewMetricRegistry,
                 redisClient,
-                solutionClient,
+                dnpContextRx,
                 this);
     }
 

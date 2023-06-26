@@ -8,8 +8,10 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -69,6 +71,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -140,9 +143,51 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
+    protected void logMessage(ContextLogger logger, String messageService, String messageType, TLObject payload) {
         setBusinessContextLog(logger, messageType, payload);
-        logger.info("handleMessage enter [{}] blocking?={}", messageType, false);
+        logger.info("handleMessage enter [{}:{}] blocking?={}", messageService, messageType, false);
+    }
+
+    /**
+     * Override since messages can define log configuration at more levels than events can.  Configuration is
+     * searched for in the following order:
+     * <ol>
+     *     <li>messageService:messageType:version</li>
+     *     <li>messageService:messageType</li>
+     *     <li>messageService:*</li>
+     *     <li>messageType:version</li>
+     *     <li>messageType</li>
+     * </ol>
+     */
+    @Override
+    protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
+
+        // Look for a configuration of form "messageService:messageType:version".
+        String topicName = messageService + ":" + messageType;
+        List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
+
+        // Look for a configuration of form "messageService:messageType".
+        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+        if (! topicName.equals(nonVersionTopicName)) {
+            rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
+        }
+
+        // Look for a configuration of form "messageService:*".
+        String messageServiceOnlyTopicName = messageService + ":*";
+        rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
+        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+            return rulesForTopicName;
+        }
+
+        // Fallback to the parent which only looks for configuration based on message type.
+        return super.getLogConfig(messageType);
     }
 
     protected abstract <S extends TLObject> Single<T> handleMessage(MPFIntermediateMessageV2 intermediateMessage,
@@ -152,36 +197,35 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                S payload) {
         return Single.just(intermediateMessage)
                 .doOnSuccess(in -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageType = intermediateMessage.getContext().headers().message().messageType();
-                    logMessage(logger, messageType, payload);
+                    ContextLogger logger = in.getContext().log();
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
+
+                    logMessage(logger, messageService, messageType, payload);
                 })
                 .flatMap(in -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    ContextLogger logger = in.getContext().log();
+                    String messageProcessingId = in.getMessage().getMessageProcessingId();
                     logger.addBusinessContext("messageProcessingId", messageProcessingId);
 
                     long startTime = System.currentTimeMillis();
-                    return handleMessage(intermediateMessage, payload)
-                            .doOnSuccess(ign -> {
-                                String messageType = intermediateMessage.getContext().headers().message().messageType();
-                                logMessageResponse(logger, messageType, startTime);
-                            })
-                            .doOnError(ex -> {
-                                String messageType = intermediateMessage.getContext().headers().message().messageType();
-                                logMessageResponse(logger, messageType, startTime, ex);
-                            });
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
+                    return handleMessage(in, payload)
+                            .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
+                            .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
+    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.info("handleMessage exit [{}] success, took {} ms", messageType, diff);
+        logger.info("handleMessage exit [{}:{}] success, took {} ms", messageService, messageType, diff);
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
+    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime,
+                                      Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleMessage exit [" + messageType + "] error, took " + diff + " ms", ex);
+        logger.error("handleMessage exit [" + messageService + ":" + messageType + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 

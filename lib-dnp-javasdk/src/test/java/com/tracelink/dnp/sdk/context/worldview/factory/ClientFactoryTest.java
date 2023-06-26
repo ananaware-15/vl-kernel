@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.factory;
 
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.AwsHub;
@@ -71,15 +72,13 @@ public class ClientFactoryTest {
         EventHeaders eventHeaders = Mockito.mock(EventHeaders.class);
         WvAccessControls wvAccessControlsMock = Mockito.mock(WvAccessControls.class);
 
-        SolutionClient solutionClient = Mockito.mock(SolutionClient.class);
-        Mockito.when(solutionClient.id())
-                .thenReturn("defaultSolutionId");
+        DnpContextRx dnpContextRx = Mockito.mock(DnpContextRx.class);
 
         PowerMockito.when(moduleContext.getModuleName()).thenReturn("mockModuleName");
         PowerMockito.when(moduleContext.getAppName()).thenReturn("mockAppName");
         elasticsearchClientRxFactory = new ElasticsearchClientRxFactory(contextLogger,
                 DnpHeaderDataAdapter.from(eventHeaders), moduleContext, vertx, wvAccessControlsMock,
-                Mockito.mock(RedisClient.class), solutionClient);
+                Mockito.mock(RedisClient.class), dnpContextRx);
     }
 
     @Test

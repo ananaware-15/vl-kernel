@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -441,6 +442,51 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .awaitCount(1)
                 .assertValue(wrapper -> StringUtils.isBlank(wrapper.getTopicName()));
+    }
+
+    @Test
+    public void testInvalidPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName("Invalid")
+                .withFailOnInvalidPartitionGroup(true));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "PartitionGroup Invalid is invalid for topic myTopic");
+    }
+
+    @Test
+    public void testNullPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withFailOnInvalidPartitionGroup(true));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "PartitionGroup null is invalid for topic myTopic");
+    }
+
+    @Test
+    public void testEmptyPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName("")
+                .withFailOnInvalidPartitionGroup(true));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "PartitionGroup  is invalid for topic myTopic");
+    }
+
+    @Test
+    public void testIgnoreInvalidPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName("Invalid"));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .assertNoErrors();
     }
 
     @Test

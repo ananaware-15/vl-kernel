@@ -10,8 +10,8 @@ import com.tracelink.wv.client.result.WriteResult;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.schema.IndexDef;
+import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import io.reactivex.Single;
 

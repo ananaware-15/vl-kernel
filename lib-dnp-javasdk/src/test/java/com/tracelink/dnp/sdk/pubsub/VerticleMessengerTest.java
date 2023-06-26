@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.pubsub;
 
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -39,11 +39,14 @@ public class VerticleMessengerTest {
 
     @Before
     public void beforeEach() {
-        TestUtils.setupThreading();
-
         subCount.set(0);
         subData.set(null);
         messenger = new VerticleMessenger();
+    }
+
+    @After
+    public void afterEach() {
+        messenger.close();
     }
 
     @Test
@@ -53,12 +56,14 @@ public class VerticleMessengerTest {
         // Publish a message on the subscription topic, verify it was received
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
+        messenger.waitForPublish();
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
 
         // Publish a message on a different topic, verify it was not received
         JsonObject data2 = new JsonObject().put(getClass().getSimpleName(), "AllTheThings");
         messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE, data2);
+        messenger.waitForPublish();
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
     }
@@ -70,6 +75,7 @@ public class VerticleMessengerTest {
         // Publish a message on the subscription topic, verify it was received
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
+        messenger.waitForPublish();
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
 
@@ -79,6 +85,7 @@ public class VerticleMessengerTest {
 
         // Publish again, should not be received
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
+        messenger.waitForPublish();
         assertThat(subCount.get(), is(1));
 
         // Unsubscribe again should be false
@@ -101,6 +108,25 @@ public class VerticleMessengerTest {
         subs.forEach(sub -> executor.submit(() -> messenger.unsubscribe(sub)));
         executor.shutdown();
         assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @Test
+    public void testMultiPublish() {
+        // Create a bunch of subscriptions on the same topic
+        int count = 10;
+        IntStream.range(0, count)
+                .mapToObj(i -> messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::callback))
+                .collect(Collectors.toList());
+
+        // Publish one message
+        JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
+        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
+        messenger.waitForPublish();
+
+        // Make sure all subscriptions were called
+        assertThat(subCount.get(), is(count));
+        assertThat(subData.get(), is(data));
     }
 
     private String multiSubscribe(int idx) {

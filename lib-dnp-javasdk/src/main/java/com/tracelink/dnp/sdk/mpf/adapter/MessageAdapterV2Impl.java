@@ -10,7 +10,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -318,7 +318,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 deadLetterQueueName = MPFConfigRetriever.getInstance()
                         .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
-                        .map(AppMessageInfo::getDeadLetterQueue)
+                        .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue)
                         .switchIfEmpty(Single.defer(() -> {
                             messageLogger.warn("Unable to find app message info for environment manager");
                             return Single.error(new KeyNotFoundException(APP_MESSAGE_INFO_TABLE, ENV_MANAGER_APP_NAME));

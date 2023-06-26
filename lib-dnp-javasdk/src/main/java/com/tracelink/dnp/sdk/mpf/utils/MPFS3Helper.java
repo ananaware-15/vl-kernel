@@ -201,7 +201,9 @@ public class MPFS3Helper {
      * @param dnpHeaders  dnp headers object
      * @param mpfs3Client the mpf s3 client
      * @return json string of object retrieved from s3
+     * @deprecated This is for V1 use only and will be removed when v1 code is
      */
+    @Deprecated
     public Single<String> getMPFMessageFromS3(String s3ObjectId,
                                               DNPMessageHeaderInternal dnpHeaders,
                                               MPFS3Client mpfs3Client) {
@@ -1131,18 +1133,27 @@ public class MPFS3Helper {
     private Completable generatePreSignedUrlAndUpdatePayloadField(List<String> fieldNames, Map<String, Object> payload,
                                                                   String payloadSchemaName, String currentUrlFieldValue,
                                                                   MPFS3Client mpfS3Client) {
-        return Completable.fromAction(() -> {
-            if (isStaticMPFS3Location(currentUrlFieldValue) || isLegacyStaticMpfS3Location(currentUrlFieldValue)) {
-                contextLogger.debug(() -> "Generating pre-signed URL for field: ["
-                        + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
-                payload.put(fieldNames.get(0), mpfS3Client.generatePresignedUrl(currentUrlFieldValue));
-            } else if (isTransferMPFS3Location(currentUrlFieldValue)
-                    || isLegacyTransferMpfS3Location(currentUrlFieldValue)) {
-                contextLogger.debug(() -> "Generating pre-signed URL for field: ["
-                        + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
-                payload.put(fieldNames.get(0), mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue));
-            }
-        });
+        return Single.fromCallable(() -> isStaticMPFS3Location(currentUrlFieldValue)
+                        || isLegacyStaticMpfS3Location(currentUrlFieldValue))
+                .flatMap(isStaticMpfS3Location -> {
+                    if (isStaticMpfS3Location) {
+                        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+                                + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
+                        return mpfS3Client.generatePresignedUrl(currentUrlFieldValue);
+                    } else if (isTransferMPFS3Location(currentUrlFieldValue)
+                            || isLegacyTransferMpfS3Location(currentUrlFieldValue)) {
+                        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+                                + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
+                        return mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue);
+                    } else {
+                        return Single.error(new IllegalArgumentException(String.format("Invalid s3 bucket "
+                                + "referenced by URI for field. [%s] does not reference MPF's STATIC or TRANSFER bucket"
+                                + " locations. Something must have gone wrong", currentUrlFieldValue)));
+                    }
+                }).flatMapCompletable(presignedUrl -> {
+                    payload.put(fieldNames.get(0), presignedUrl);
+                    return Completable.complete();
+                });
     }
 
     /**

@@ -11,6 +11,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
@@ -43,6 +44,7 @@ import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -361,7 +363,6 @@ public class MPFS3Client {
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(staticBucketName)
                 .key(fullKey)
-                .contentLength(contentLength)
                 .contentEncoding(contentType);
 
         // if metadata is provided, add to request
@@ -447,7 +448,8 @@ public class MPFS3Client {
         CompletableFuture<CopyObjectResponse> completableFuture =
                 s3AsyncClient.copyObject(request);
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .onErrorResumeNext(err -> handleExceptionSingle(err, sourceS3Type, sourceKey, null));
     }
 
     /**
@@ -455,10 +457,10 @@ public class MPFS3Client {
      *
      * @param sourceS3Key S3 location to generate pre-signedurl for.
      * @return Generated pre-signed url.
-     * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrl(String sourceS3Key) throws URISyntaxException {
-        return generatePresignedUrlBucket(sourceS3Key, staticBucketName);
+    public Single<String> generatePresignedUrl(String sourceS3Key) {
+        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, staticBucketName))
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.STATIC, sourceS3Key, null));
     }
 
     /**
@@ -466,10 +468,10 @@ public class MPFS3Client {
      *
      * @param sourceS3Key S3 location to generate pre-signedurl for.
      * @return Generated pre-signed url.
-     * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
-        return generatePresignedUrlBucket(sourceS3Key, transferBucketName);
+    public Single<String> generatePresignedUrlTransfer(String sourceS3Key) {
+        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, transferBucketName))
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.TRANSFER, sourceS3Key, null));
     }
 
     /**
@@ -508,7 +510,9 @@ public class MPFS3Client {
      * @param keyRelative the key
      * @param dataspace   the dataspace
      * @return Single of GetObjectResponse
+     * @deprecated This is for V1 use only and will be removed when v1 code is
      */
+    @Deprecated
     public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String dataspace) {
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
@@ -574,7 +578,8 @@ public class MPFS3Client {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.STATIC, fullS3Key, versionId));
     }
 
     /**
@@ -595,6 +600,41 @@ public class MPFS3Client {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.TRANSFER, fullS3Key, null));
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex exception
+     * @return Single
+     */
+    protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId) {
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
+            getLogger().debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+                    + "Returning Single.error()", s3Type, keyRelative, ex);
+            return Single.error(new NotFoundException(String.format("keyRelative %s not found", keyRelative)));
+        }
+        if (ex.getMessage() != null && (ex.getMessage().contains("The specified version does not exist")
+                || ex.getMessage().contains("Invalid version id specified"))) {
+            getLogger().debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+                    + "Returning Single.error()", s3Type, keyRelative, ex);
+            return Single.error(new NotFoundException(String.format("versionId: %s not found for keyRelative: %s",
+                    versionId, keyRelative)));
+        }
+        getLogger().debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+                s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Single.error(ex);
+    }
+
+    /**
+     * Get the logger from the ipeline manager.
+     *
+     * @return ContextLogger
+     */
+    private ContextLogger getLogger() {
+        return pipelineManager.getContextLogger();
     }
 }

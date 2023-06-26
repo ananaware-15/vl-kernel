@@ -196,13 +196,13 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
         }
     }
 
-    private String getPartitionGroupLog(Map<String, PartitionGroup> groupMap, String topicFqn) {
-        String groupLog = String.format("Partition Groups for topic: %s", topicFqn);
+    protected String getPartitionGroupLog(Map<String, PartitionGroup> groupMap, String topicFqn) {
+        String groupLog = String.format("\nPartition Groups for topic: %s\n", topicFqn);
         for (Map.Entry entry : groupMap.entrySet()) {
             PartitionGroup group = ((PartitionGroup) entry.getValue());
-            groupLog += String.format("-Group Name: %s", group.getName());
+            groupLog += String.format("-Group Name: %s\n", group.getName());
             for (PartitionGroupRangeTypeDefinition range : group.getRanges()) {
-                groupLog += String.format("--StartIndex: %s--EndIndex: %s",
+                groupLog += String.format("--StartIndex: %s\n--EndIndex: %s\n",
                         range.getStartIndex(), range.getEndIndex());
             }
         }

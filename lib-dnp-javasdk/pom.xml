@@ -189,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.64.0-CUSTOM-CB-PR-141-STAGED-SNAPSHOT</version>
+            <version>1.64.0-CUSTOM-integration-TL-12516-NPE-bug-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>

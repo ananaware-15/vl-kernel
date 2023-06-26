@@ -82,6 +82,7 @@ public class ResourceCircuitBreakerRegistryTest {
     @After
     public void afterEach() {
         registry.unregisterMessenger(verticleMessenger);
+        verticleMessenger.close();
         breakersToRemove.forEach(TLCircuitBreaker::close);
         breakersToRemove.clear();
     }
@@ -146,6 +147,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         // Transition TLDB breaker to OPEN
         breakers.get(TLDBClientRx.class.getName()).transitionToOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
@@ -156,6 +158,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         // Transition S3 breaker to OPEN
         breakers.get(S3ClientRx.class.getName()).transitionToOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
@@ -166,6 +169,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         // Transition TLDB breaker to HALF_OPEN
         breakers.get(TLDBClientRx.class.getName()).transitionToHalfOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));

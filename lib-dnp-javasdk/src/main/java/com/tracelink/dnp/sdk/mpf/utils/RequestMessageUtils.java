@@ -19,8 +19,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -109,8 +109,10 @@ public class RequestMessageUtils {
         return validateEmptyRequestFields(messageType, messageService, payload)
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
                         .flatMap(existingMessageType -> (null != existingMessageType.getMessageClass()
-                                && (existingMessageType.getMessageClass() != MessageType.MessageClass.ACTIVITY_RESPONSE
-                        && existingMessageType.getMessageClass() != MessageType.MessageClass.MESSAGEFLOW_RESPONSE))
+                                && (existingMessageType.getMessageClass()
+                                    != ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_RESPONSE
+                        && existingMessageType.getMessageClass()
+                                    != ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.MESSAGEFLOW_RESPONSE))
                                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                                 + existingMessageType.getMessageTypeFqn() + " for activity handler response."))
                                 : mpfConfigRetriever.getConfigForMessageService(messageService))))
@@ -175,10 +177,13 @@ public class RequestMessageUtils {
      * @param existingMessageType Type to examine
      * @return true if not decider or messageFlow response class
      */
-    private static boolean checkInvalidDeciderResponseClass(MessageType existingMessageType) {
+    private static boolean checkInvalidDeciderResponseClass(
+            ActionFetchMessageTypeMessageTypeTypeDef existingMessageType) {
         return null != existingMessageType.getMessageClass()
-                && !(existingMessageType.getMessageClass() == MessageType.MessageClass.DECIDER_RESPONSE
-                || existingMessageType.getMessageClass() == MessageType.MessageClass.MESSAGEFLOW_RESPONSE);
+                && !(existingMessageType.getMessageClass()
+                    == ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_RESPONSE
+                || existingMessageType.getMessageClass()
+                    == ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.MESSAGEFLOW_RESPONSE);
     }
 
     /**
@@ -232,8 +237,8 @@ public class RequestMessageUtils {
      * @param errorString    Error message for if the service is invalid
      * @return Completable
      */
-    private static Completable validateRequestMessageService(MessageService messageService,
-                                                             String errorString) {
+    private static Completable validateRequestMessageService(
+            ActionFetchMessageServiceMessageServiceTypeDef messageService, String errorString) {
         String messageServiceType = messageService.getMessageServiceType();
         return !(MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType)
                 || MessageUtils.ACTIVITY_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
@@ -248,8 +253,8 @@ public class RequestMessageUtils {
      * @param errorString    Error message for if the service is invalid
      * @return Completable
      */
-    private static Completable validateResponseMessageService(MessageService messageService,
-                                                              String errorString) {
+    private static Completable validateResponseMessageService(
+            ActionFetchMessageServiceMessageServiceTypeDef messageService, String errorString) {
         String messageServiceType = messageService.getMessageServiceType();
         return !(MessageUtils.DECIDER_MESSAGE_SERVICE_TYPE.equalsIgnoreCase(messageServiceType))
                 ? Completable.error(new MPFBadRequestException(String.format(errorString, messageServiceType)))

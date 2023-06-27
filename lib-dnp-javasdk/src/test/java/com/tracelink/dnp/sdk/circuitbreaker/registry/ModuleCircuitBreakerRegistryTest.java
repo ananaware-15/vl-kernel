@@ -70,7 +70,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class ModuleCircuitBreakerRegistryTest {
 
     private static final String CFG_KEY = "circuitBreakers";
-    private static final long WAIT_OPEN_DURATION_MS = 200;
+    private static final long WAIT_OPEN_DURATION_MS = 500;
     private static final List<String> GAUGES = Arrays.asList(
             "state", "totalFailureRate", "totalSlowCallRate", "totalAverageDuration",
             "windowFailureRate", "windowSlowCallRate", "windowAverageDuration");
@@ -130,6 +130,7 @@ public class ModuleCircuitBreakerRegistryTest {
     @After
     public void afterEach() {
         ResourceCircuitBreakerRegistry.getInstance().unregisterMessenger(verticleMessenger);
+        verticleMessenger.close();
         ModuleCollection.removeAll(moduleContext);
         registry.close();
         BackendRegistries.getDefaultNow().clear();
@@ -197,6 +198,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Transition topic1 breaker to OPEN
         breakers.get(topic1).transitionToOpenState();
+        verticleMessenger.waitForPublish();
 
         List<String> failureReasons = breaker1.getFailureReasons();
         assertThat(failureReasons.size(), is(1));
@@ -211,6 +213,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Transition topic1 breaker to HALF_OPEN
         breakers.get(topic1).transitionToHalfOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
@@ -221,6 +224,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Transition topic1 breaker to CLOSED
         breakers.get(topic1).transitionToClosedState();
+        verticleMessenger.waitForPublish();
 
         // Verify all metrics were created for both topics
         assertAllGaugesForTopic(topic1);
@@ -248,11 +252,13 @@ public class ModuleCircuitBreakerRegistryTest {
         });
 
         // Setup topic subscription
+        AtomicReference<CircuitBreakerTransitionMessage> firstMessageData = new AtomicReference<>();
         AtomicReference<CircuitBreakerTransitionMessage> lastMessageData = new AtomicReference<>();
         verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
-            logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
+            logger.info("** Received change message " + data);
+            firstMessageData.compareAndSet(null, changeMessage);
             lastMessageData.set(changeMessage);
             return Completable.complete();
         });
@@ -271,11 +277,18 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Transition TLDB breaker to OPEN
         breakers.get(resourceBreakerName).transitionToOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
+        assertThat(firstMessageData.get(), is(notNullValue()));
         assertThat(lastMessageData.get(), is(notNullValue()));
-        CircuitBreakerTransitionMessage changeMessage = lastMessageData.getAndSet(null);
+        CircuitBreakerTransitionMessage changeMessage = firstMessageData.getAndSet(null);
         assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
+
+        changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(topic));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.CLOSED));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
 
@@ -288,19 +301,20 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Transition TLDB breaker to HALF_OPEN
         breakers.get(resourceBreakerName).transitionToHalfOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
+        assertThat(firstMessageData.get(), is(notNullValue()));
         assertThat(lastMessageData.get(), is(notNullValue()));
-        changeMessage = lastMessageData.getAndSet(null);
+        changeMessage = firstMessageData.getAndSet(null);
         assertThat(changeMessage.getCircuitBreakerName(), is(TLDBClientRx.class.getName()));
         assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
 
-        // Check handler breaker state, should still be open
-        assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.OPEN));
-
-        // Pause and let the circuit breaker time out
-        TestUtils.sleep(WAIT_OPEN_DURATION_MS + 50);
+        changeMessage = lastMessageData.getAndSet(null);
+        assertThat(changeMessage.getCircuitBreakerName(), is(topic));
+        assertThat(changeMessage.getPreviousState(), is(CircuitBreaker.State.OPEN));
+        assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.HALF_OPEN));
 
         // Check handler breaker state again
         assertThat(handlerBreaker.getState(), is(CircuitBreaker.State.HALF_OPEN));
@@ -308,7 +322,7 @@ public class ModuleCircuitBreakerRegistryTest {
         // Transition breakers to CLOSED
         breakers.get(resourceBreakerName).transitionToClosedState();
         breakers.get(topic).transitionToClosedState();
-        TestUtils.sleep(100);
+        verticleMessenger.waitForPublish();
 
         // Verify all metrics were created
         assertAllGaugesForTopic(topic);
@@ -439,6 +453,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         // Transition TLDB breaker to OPEN
         breakers.get(resourceBreakerName).transitionToOpenState();
+        verticleMessenger.waitForPublish();
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
@@ -501,6 +516,7 @@ public class ModuleCircuitBreakerRegistryTest {
 
         JsonObject configChangeData = JsonObject.of(configMap);
         verticleMessenger.publish(VerticleTopic.APP_CONFIG_CHANGE, configChangeData);
+        verticleMessenger.waitForPublish();
     }
 
     private String getMetricNameForTopic(String topic, String gauge) {

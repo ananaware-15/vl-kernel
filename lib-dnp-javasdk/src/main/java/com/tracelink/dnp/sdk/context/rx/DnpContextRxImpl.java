@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -69,7 +70,10 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -79,16 +83,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -632,6 +630,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     @Override
     public TranslateClient translate() {
         return translateClient;
+    }
+
+    @Override
+    public SynchronizationClient synchronization() {
+        return null;
     }
 
     public ModuleContext getModuleContext() {

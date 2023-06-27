@@ -32,7 +32,6 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
@@ -75,7 +74,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
     private final MPFController mpfController;
-    private boolean enabledMPFBatchProcessing;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
@@ -294,7 +292,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         getLogger().debug("MPF_BATCH: isBatchProcessing 1: {}", isBatchProcessing);
 
         // Check if MPF batch processing is enabled
-        enabledMPFBatchProcessing = EnvironmentUtils.getValue("MPF_BATCH_PROCESSING", false);
+        boolean enabledMPFBatchProcessing = EnvironmentUtils.getValue("MPF_BATCH_PROCESSING", false);
         getLogger().debug("MPF_BATCH: isBatchProcessing enabledMPFBatchProcessing: {}", enabledMPFBatchProcessing);
 
         // Enable MPF batch processing only if both FeatureFlag and ConfigMap have it set to true

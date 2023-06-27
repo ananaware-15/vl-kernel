@@ -468,6 +468,48 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
+     * This function was created for the specific use that system apps will need to read from NOS' S3 in order to get
+     *  the solution id. In general, one should use getUnmodeledObjectAsBytes instead
+     * @param s3TypeEnum       - s3TypeEnum
+     * @param keyRelative      - key relative
+     * @param application      - the target application to read S3 data from
+     * @return the unmodeled object as bytes for the target application
+     */
+    public Maybe<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                                       String keyRelative,
+                                                                       String application) {
+        contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        String versionId = null;
+        Maybe<byte[]> action = getObjectInternalForTargetApplication(s3TypeEnum, keyRelative, versionId, application)
+                .toMaybe()
+                .flatMap(getObjectResponse -> {
+                    // access control
+                    Map<String, String> metadata =
+                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
+                    return Maybe.just(getObjectResponse.asByteArray());
+                })
+                .onErrorResumeNext(ex -> {
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> getUnmodeledObjectAsBytesForTargetApplication(s3TypeEnum, keyRelative, application),
+                            () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
+                            Maybe.class);
+                });
+
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override

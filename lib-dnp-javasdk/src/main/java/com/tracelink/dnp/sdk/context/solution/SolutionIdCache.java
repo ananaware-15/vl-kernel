@@ -20,6 +20,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -519,12 +521,15 @@ public class SolutionIdCache {
     }
 
     protected static Single<String> getSolutionIdFromS3(TLContext tlContext, String key) {
+        String targetApp = "network-administration";
         if (tlContext instanceof DnpContextRx) {
-            return ((DnpContextRx)tlContext).worldview().s3().getUnmodeledObjectAsBytes(S3TypeEnum.EPHEMERAL, key)
+            S3ClientRxImpl s3Client = (S3ClientRxImpl) ((DnpContextRx)tlContext).worldview().s3();
+            return s3Client.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .toSingle();
         } else if (tlContext instanceof DnpContext) {
-            return ((DnpContext)tlContext).worldview().s3().getUnmodeledObjectAsBytes(S3TypeEnum.EPHEMERAL, key)
+            S3ClientImpl s3ClientRx = (S3ClientImpl) ((DnpContext)tlContext).worldview().s3();
+            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .toSingle();
         } else {

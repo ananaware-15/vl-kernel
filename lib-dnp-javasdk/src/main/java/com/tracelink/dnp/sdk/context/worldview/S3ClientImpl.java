@@ -272,6 +272,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
+        //here
         contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         return incrementCounterAndGetTimer(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES)
@@ -283,6 +284,50 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
 
                     String bucket = getBucketByType(s3TypeEnum);
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    GetObjectRequest request = GetObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fullKey)
+                            .build();
+
+                    ResponseBytes<GetObjectResponse> getObjectResponse =
+                            s3Client.getObject(request, ResponseTransformer.toBytes());
+
+                    // access control
+                    Map<String, String> metadata =
+                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    // return null if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return null;
+                    }
+
+                    return getObjectResponse.asByteArray();
+                })));
+    }
+
+    /**
+     * This function was created for the specific use that system apps will need to read from NOS' S3 in order to get
+     *  the solution id. In general, one should use getUnmodeledObjectAsBytes instead
+     * @param s3TypeEnum       - s3TypeEnum
+     * @param keyRelative      - key relative
+     * @param application      - the target application to read S3 data from
+     * @return the unmodeled object as bytes for the target application
+     */
+    public Try<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                                     String keyRelative,
+                                                                     String application) {
+        //here
+        contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+        return incrementCounterAndGetTimer(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES)
+                .flatMap(timer -> timer.record(() -> Try.of(() -> {
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        throw emptyKeyRelativeException();
+                    }
+
+                    String bucket = getBucketByType(s3TypeEnum);
+                    String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, false,
+                            application);
                     GetObjectRequest request = GetObjectRequest.builder()
                             .bucket(bucket)
                             .key(fullKey)

@@ -29,6 +29,8 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
@@ -132,8 +134,8 @@ public class SolutionIdCacheTest {
     private static SolutionIdUtils solutionIdUtils;
     private static WorldviewClientRx worldviewClientRx;
     private static WorldviewClient worldviewClient;
-    private S3ClientRx s3ClientRx;
-    private S3Client s3Client;
+    private S3ClientRxImpl s3ClientRx;
+    private S3ClientImpl s3Client;
 
 
     @BeforeClass
@@ -156,8 +158,8 @@ public class SolutionIdCacheTest {
         eventHeaders = Mockito.mock(EventHeaders.class);
         worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
         worldviewClient = Mockito.mock(WorldviewClient.class);
-        s3ClientRx = Mockito.mock(S3ClientRx.class);
-        s3Client = Mockito.mock(S3Client.class);
+        s3ClientRx = Mockito.mock(S3ClientRxImpl.class);
+        s3Client = Mockito.mock(S3ClientImpl.class);
 
         when(dnpContextRx.headers()).thenReturn(headers);
         when(dnpContext.headers()).thenReturn(headers);
@@ -170,7 +172,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(worldviewClient);
         when(worldviewClient.s3())
                 .thenReturn(s3Client);
-        when(s3Client.getUnmodeledObjectAsBytes(eq(S3TypeEnum.EPHEMERAL), eq("solutionId/" + APP_NAME_1)))
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Try.success(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
 
         when(dnpContextRx.log())
@@ -179,7 +182,8 @@ public class SolutionIdCacheTest {
                 .thenReturn(worldviewClientRx);
         when(worldviewClientRx.s3())
                 .thenReturn(s3ClientRx);
-        when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.EPHEMERAL), eq("solutionId/" + APP_NAME_1)))
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Maybe.just(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
 
 
@@ -297,7 +301,8 @@ public class SolutionIdCacheTest {
     public void redisErrorUseS3NonRxError() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        when(s3Client.getUnmodeledObjectAsBytes(eq(S3TypeEnum.EPHEMERAL), eq("solutionId/" + APP_NAME_1)))
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Try.failure(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
                 mockedEventClient, mockedContextLogger,  true)
@@ -315,7 +320,8 @@ public class SolutionIdCacheTest {
     public void redisErrorUseS3RxError() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.EPHEMERAL), eq("solutionId/" + APP_NAME_1)))
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Maybe.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         when(worldviewClientRx.s3())
                 .thenReturn(s3ClientRx);
@@ -337,7 +343,8 @@ public class SolutionIdCacheTest {
     public void redisErrorUseS3NonRxEmpty() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        when(s3Client.getUnmodeledObjectAsBytes(eq(S3TypeEnum.EPHEMERAL), eq("solutionId/" + APP_NAME_1)))
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Try.success(EMPTY.getBytes(StandardCharsets.UTF_8)));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
                 mockedEventClient, mockedContextLogger,  true)
@@ -355,7 +362,8 @@ public class SolutionIdCacheTest {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
 
-        when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.EPHEMERAL), eq("solutionId/" + APP_NAME_1)))
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Maybe.empty());
 
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,

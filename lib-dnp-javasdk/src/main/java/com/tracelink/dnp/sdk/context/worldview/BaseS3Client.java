@@ -195,36 +195,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
-        super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient);
-        this.vertx = vertx;
-        this.s3Configuration = clientConfig.getS3Configuration();
-        this.s3Client = s3Client;
-        this.s3AsyncClient = s3AsyncClient;
-        this.messageClient = messageClient;
-        this.messageClientRx = messageClientRx;
-        this.redisClient = redisClient;
-        this.moduleContext = moduleContext;
-
-        this.isLinkingOn = wvAccessControls.isLinkingOn();
-        this.linkingOffObjectTypes = wvAccessControls.getLinkingOffObjectTypes();
-        this.isAccessControlsDisabled = wvAccessControls.isAccessControlsDisabled();
-        this.wvFactGenerationConfig = wvFactGenerationConfig;
-        this.tokenClient = wvAccessControls.getTokenClient();
-
-        this.writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
-
-        this.presigner = S3Presigner.builder()
-                .credentialsProvider(clientConfig.getCredentialsProvider())
-                .region(clientConfig.getRegion())
-                .build();
-
-        Try.run(this::initialize)
-                .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
-                .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
-        enableS3BackwardCompatibility = MapUtils
-            .getBoolean(moduleContext.getConfigMap(), "enableS3BackwardCompatibility", true);
-        contextLogger.debug("EnableS3BackwardCompatibility: " + enableS3BackwardCompatibility);
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                worldviewMetricRegistry, messageClient, messageClientRx, redisClient, solutionClient,
+                wvFactGenerationConfig, wvAccessControls, moduleContext, null);
     }
 
     protected BaseS3Client(Vertx vertx,

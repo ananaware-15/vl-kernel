@@ -1159,8 +1159,7 @@ public class MPFS3Helper {
                 }).flatMapCompletable(presignedUrl -> {
                     payload.put(fieldNames.get(0), presignedUrl);
                     return Completable.complete();
-                }).doOnError(err ->
-                        System.out.println("error: " + err.getMessage()));
+                });
     }
 
     /**

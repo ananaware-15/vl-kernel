@@ -224,17 +224,19 @@ public class MPFS3Helper {
      * @param messageStackEntry Message stack entry describing message to retrieve
      * @param mpfs3Client       the mpf s3 client
      * @param headers           Updated headers from current message to use for ownerId/dataspace defaults
+     * @param logger            ContextLogger
      * @return Single of get object response containing json string of object retrieved from s3
      */
     public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(MessageStackEntry messageStackEntry,
                                                                         MPFS3Client mpfs3Client,
-                                                                        HeadersInternalRequestHeaderV2 headers) {
-        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfs3Client)
+                                                                        HeadersInternalRequestHeaderV2 headers,
+                                                                        ContextLogger logger) {
+        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfs3Client, logger)
                 .onErrorResumeNext(err -> getMPFMessageFromS3(generateLegacyS3KeyForV2Message(
                         messageStackEntry.getMessageProcessingId(),
                         messageStackEntry.getOwnerId(headers.getContext().getOwnerId()),
                         messageStackEntry.getMessageProcessingStartedTime(),
-                        messageStackEntry.getDataspace(headers.getDataspace())), mpfs3Client));
+                        messageStackEntry.getDataspace(headers.getDataspace())), mpfs3Client, logger));
     }
 
     /**
@@ -260,13 +262,14 @@ public class MPFS3Helper {
                 .flatMap(sample -> {
                     String fullKey = generateS3KeyForV2Message(s3ObjectId, ownerId, messageProcessingStartedTime,
                             dataspace, false);
-                    return mpfs3Client.readV2MessageFromS3(fullKey, s3VersionId)
+                    return mpfs3Client.readV2MessageFromS3(fullKey, s3VersionId, messageLogger)
                             .onErrorResumeNext(err -> {
                                 messageLogger.warn("Unable to find message version with key: [{}] and versionId: "
                                         + "[{}]. Will attempt a lookup using the legacy key format",
                                         fullKey, s3VersionId);
                                 return mpfs3Client.readV2MessageFromLegacyS3(s3ObjectId, ownerId,
-                                        getDateFromEpochTime(messageProcessingStartedTime), dataspace, s3VersionId);
+                                        getDateFromEpochTime(messageProcessingStartedTime),
+                                        dataspace, s3VersionId, messageLogger);
                             })
                             .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                             .map(responseBytes -> {
@@ -283,11 +286,13 @@ public class MPFS3Helper {
      *
      * @param s3MessageKey  full s3 key of object to get
      * @param mpfs3Client   the mpf s3 client
+     * @param logger        ContextLogger
      * @return Single of get object response containing json string of object retrieved from s3
      */
-    public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3MessageKey, MPFS3Client mpfs3Client) {
+    public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3MessageKey, MPFS3Client mpfs3Client,
+                                                                        ContextLogger logger) {
         return Single.fromCallable(Timer::start)
-                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, null)
+                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, null, logger)
                         .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)));
     }
 
@@ -305,7 +310,7 @@ public class MPFS3Helper {
                                               MPFS3Client mpfs3Client,
                                               ContextLogger messageLogger) {
         return Single.fromCallable(Timer::start)
-                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, s3VersionId)
+                .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, s3VersionId, messageLogger)
                         .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
@@ -378,7 +383,7 @@ public class MPFS3Helper {
     public static Single<String> getMPFMessageFromS3Transfer(String s3MessageKey,
                                                              MPFS3Client mpfs3Client,
                                                              ContextLogger messageLogger) {
-        return mpfs3Client.readV2MessageFromS3Transfer(s3MessageKey)
+        return mpfs3Client.readV2MessageFromS3Transfer(s3MessageKey, messageLogger)
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     messageLogger.debug(() -> "Response string from s3: " + MessageUtils
@@ -403,7 +408,8 @@ public class MPFS3Helper {
                                               ContextLogger messageLogger) {
         Single<Message> decodedMessage;
         if (getLatestVersion) {
-            decodedMessage = getMPFMessageFromS3(messageStackEntry, mpfS3Client, updatedMessageContextHeaders)
+            decodedMessage =
+                    getMPFMessageFromS3(messageStackEntry, mpfS3Client, updatedMessageContextHeaders, messageLogger)
                     .flatMap(responseBytes -> {
                         String responseString = new String(responseBytes.asByteArray());
                         String versionId = responseBytes.response().versionId();
@@ -460,7 +466,7 @@ public class MPFS3Helper {
      */
     public Single<Message> getAndDecodeS3File(String s3MessageKey, MPFS3Client mpfS3Client,
                                               ContextLogger messageLogger) {
-        return getMPFMessageFromS3(s3MessageKey, mpfS3Client)
+        return getMPFMessageFromS3(s3MessageKey, mpfS3Client, messageLogger)
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     String versionId = responseBytes.response().versionId();
@@ -1139,12 +1145,12 @@ public class MPFS3Helper {
                     if (isStaticMpfS3Location) {
                         contextLogger.debug(() -> "Generating pre-signed URL for field: ["
                                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
-                        return mpfS3Client.generatePresignedUrl(currentUrlFieldValue);
+                        return mpfS3Client.generatePresignedUrl(currentUrlFieldValue, contextLogger);
                     } else if (isTransferMPFS3Location(currentUrlFieldValue)
                             || isLegacyTransferMpfS3Location(currentUrlFieldValue)) {
                         contextLogger.debug(() -> "Generating pre-signed URL for field: ["
                                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
-                        return mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue);
+                        return mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue, contextLogger);
                     } else {
                         return Single.error(new IllegalArgumentException(String.format("Invalid s3 bucket "
                                 + "referenced by URI for field. [%s] does not reference MPF's STATIC or TRANSFER bucket"
@@ -1153,7 +1159,8 @@ public class MPFS3Helper {
                 }).flatMapCompletable(presignedUrl -> {
                     payload.put(fieldNames.get(0), presignedUrl);
                     return Completable.complete();
-                });
+                }).doOnError(err ->
+                        System.out.println("error: " + err.getMessage()));
     }
 
     /**

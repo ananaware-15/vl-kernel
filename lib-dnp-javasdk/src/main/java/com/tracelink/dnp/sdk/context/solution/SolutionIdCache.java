@@ -496,9 +496,10 @@ public class SolutionIdCache {
             // For now manually do this so I dont have to have lib-admin-utils pulled in
             String key = StringUtils.join("solutionId", "/", appName);
             return getSolutionIdFromS3(tlContext, key)
+                    .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: %s", solutionId))
                     .onErrorResumeNext(error -> {
                         tlContext.log().error(
-                                "Failed to obtain solution id from S3. Environment may be unstable.", error);
+                                "Failed to obtain solution id from S3", error);
                         return Single.just(EMPTY);
                     });
         } else if (err instanceof KeyNotFoundException) {

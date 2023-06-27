@@ -91,7 +91,7 @@ public abstract class BaseWorldviewClient {
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
-        this.tlCustomizationCache = new TLCustomizationCache(schemaValidator);
+        this.tlCustomizationCache = new TLCustomizationCache();
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }
@@ -116,7 +116,7 @@ public abstract class BaseWorldviewClient {
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
-        this.tlCustomizationCache = new TLCustomizationCache(schemaValidator, eventClientRx);
+        this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }

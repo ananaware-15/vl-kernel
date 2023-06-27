@@ -463,7 +463,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         SingleMessage<TLObject> processedMessage = argumentCaptor.getValue();
 
-        verify(mpfs3Client, never()).generatePresignedUrlTransfer(anyString(), logger);
+        verify(mpfs3Client, never()).generatePresignedUrlTransfer(anyString(), any(ContextLogger.class));
         assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
         assertEquals(forwardingMessage.getMessageProcessingId(),

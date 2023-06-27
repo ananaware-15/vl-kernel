@@ -614,8 +614,12 @@ public class MPFS3Client {
     /**
      * Internal method to handle S3 exceptions
      *
-     * @param ex exception
-     * @return Single
+     * @param ex          exception
+     * @param s3Type      S3 Bucket type
+     * @param keyRelative S3 Key
+     * @param versionId   Version ID
+     * @param logger      ContextLogger
+     * @return Single error
      */
     protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId,
                                            ContextLogger logger) {

@@ -517,7 +517,7 @@ public class SolutionIdCache {
         }
     }
 
-    private static Single<String> getSolutionIdFromS3(TLContext tlContext, String key) {
+    protected static Single<String> getSolutionIdFromS3(TLContext tlContext, String key) {
         if (tlContext instanceof DnpContextRx) {
             return ((DnpContextRx)tlContext).worldview().s3().getUnmodeledObjectAsBytes(S3TypeEnum.EPHEMERAL, key)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
@@ -530,8 +530,6 @@ public class SolutionIdCache {
             return Single.error(new SolutionIdLookupException("Invalid TLContext. Failed to get solution id from S3"));
         }
     }
-
-
 
     private static Single<String> handleGetPopulationStatusResponse(String response, ContextLogger logger) {
         // If there was a population in progress, error with try again later error

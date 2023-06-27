@@ -1880,7 +1880,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return map of attribute path to data-mesh value
      */
     private Map<String, Boolean> generateAttributeMap(JsonNode model) {
-        Map<String,Boolean> map = new HashMap<>();
+        Map<String, Boolean> map = new HashMap<>();
         contextLogger.debug("generateAttributeMap::model" + model);
         if (null != model) {
             JsonNode dataNode = model.get(JsonAttributes.DATA);
@@ -1891,7 +1891,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
                     String path = attribute.get(JsonAttributes.OBJECT_TYPE).asText();
                     contextLogger.info("Adding key to attribute map:" + path);
-                    map.put(path,isDatameshFact);
+                    map.put(path, isDatameshFact);
                 }
             }
             ArrayNode nestedAttributes = (ArrayNode) dataNode.get(JsonAttributes.OBJECT_TYPE_CONTAINS_OBJECT_TYPE);
@@ -1904,9 +1904,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 } else {
                     parentDataMeshFlag = true;
                 }
-                ArrayNode nesAttributes = (ArrayNode) attribute.get(JsonAttributes.ATTRIBUTES);
-                for (JsonNode nesAttribute : nesAttributes) {
-                    map = generateAttributeMapForNestedFields(nesAttribute, parent, map, parentDataMeshFlag);
+                if (attribute != null) {
+                    ArrayNode nesAttributes = (ArrayNode) attribute.get(JsonAttributes.ATTRIBUTES);
+                    if (nesAttributes != null) {
+                        for (JsonNode nesAttribute : nesAttributes) {
+                            if (nesAttribute != null) {
+                                map = generateAttributeMapForNestedFields(nesAttribute,
+                                        parent, map, parentDataMeshFlag);
+                            }
+                        }
+                    }
                 }
             }
         }

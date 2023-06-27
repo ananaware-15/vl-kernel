@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -74,7 +75,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
     private final MPFController mpfController;
-    private boolean enabledMPFBatchProcessing = false;
+    private boolean enabledMPFBatchProcessing;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
@@ -292,9 +293,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
         getLogger().debug("MPF_BATCH: isBatchProcessing 1: {}", isBatchProcessing);
 
-        // Check if MPF batch processing is enabled in configMap
-        enabledMPFBatchProcessing = MapUtils.getBoolean(pipelineManager.getModuleContext().getConfigMap(),
-                "enabledMPFBatchProcessing", false);
+        // Check if MPF batch processing is enabled
+        enabledMPFBatchProcessing = EnvironmentUtils.getValue("MPF_BATCH_PROCESSING", false);
         getLogger().debug("MPF_BATCH: isBatchProcessing enabledMPFBatchProcessing: {}", enabledMPFBatchProcessing);
 
         // Enable MPF batch processing only if both FeatureFlag and ConfigMap have it set to true

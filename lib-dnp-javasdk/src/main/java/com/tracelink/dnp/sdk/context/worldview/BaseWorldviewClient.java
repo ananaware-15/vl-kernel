@@ -80,20 +80,8 @@ public abstract class BaseWorldviewClient {
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
-        this.dnpHeaderData = dnpHeaderData;
-        this.ownerId = dnpHeaderData.getOwnerId();
-        this.dataspace = dnpHeaderData.getDataSpace();
-        this.processNetworkId = dnpHeaderData.getProcessNetworkId();
-        this.contextualOwner = dnpHeaderData.getContextualOwner();
-        this.application = dnpHeaderData.getAppName();
-        this.contextLogger = contextLogger;
-        this.schemaValidator = schemaValidator;
-        this.wvAccessControls = wvAccessControls;
-        this.worldviewMetricRegistry = worldviewMetricRegistry;
-        this.redisClient = redisClient;
-        this.tlCustomizationCache = new TLCustomizationCache();
-        this.solutionClient = solutionClient;
-        this.tokenClient = wvAccessControls.getTokenClient();
+        this(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, null);
     }
 
     protected BaseWorldviewClient(

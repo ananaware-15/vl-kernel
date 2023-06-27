@@ -10,7 +10,8 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
@@ -49,6 +50,7 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
 /**
@@ -267,8 +269,36 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }).flatMap(outgoingMessageAndIsForDLQ -> getTopicName(config, outgoingMessageAndIsForDLQ.getLeft(),
                 outgoingMessageAndIsForDLQ.getRight())
                 .flatMap(topic -> MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic(topic)
-                        .map(ign -> topic))
+                        .map(pgMap -> {
+                            validatePartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
+                            return topic;
+                        }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
+    }
+
+    /**
+     * Check if user provides PartitionGroupConfiguration with a partitionGroupName and
+     * failOnInvalidPartitionGroup is set to true that the partitionGroupName is valid for the topic. Throw
+     * IllegalArgumentException if it is not.
+     *
+     * @param message           Message with partitionGroupConfiguration
+     * @param partitionGroups   Map of partitionGroups for the topic
+     * @param topic             Topic message will be published to
+     */
+    private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
+                                            String topic) {
+        if (Objects.nonNull(message.getPartitionGroupConfiguration())
+                && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
+            if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
+                throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
+                        message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
+            } else {
+                messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
+                        message.getPartitionGroupConfiguration().getPartitionGroupName(),
+                        topic,
+                        DEFAULT_PARTITION_GROUP);
+            }
+        }
     }
 
     /**
@@ -288,7 +318,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 deadLetterQueueName = MPFConfigRetriever.getInstance()
                         .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
-                        .map(AppMessageInfo::getDeadLetterQueue)
+                        .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue)
                         .switchIfEmpty(Single.defer(() -> {
                             messageLogger.warn("Unable to find app message info for environment manager");
                             return Single.error(new KeyNotFoundException(APP_MESSAGE_INFO_TABLE, ENV_MANAGER_APP_NAME));
@@ -348,7 +378,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                        String topic) {
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
-                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay());
+                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
+                outgoingMessage.getPartitionGroupConfiguration());
     }
 
     /**

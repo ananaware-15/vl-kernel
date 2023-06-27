@@ -47,4 +47,7 @@ public class GlobalConstants {
     public static final String FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE =
             "forwarding:outbound-request-messageService";
     public static final String DEFAULT_PARTITION_GROUP = "DEFAULT_PARTITION_GROUP";
+    public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
+            "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
+    public static final String PARTITIONER_CLASS = "partitioner.class";
 }

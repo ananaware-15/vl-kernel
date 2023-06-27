@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  */
 public class TLMessagePipeline {
     private final TLMessagePipelineManager pipelineManager;
-    private final MessagePipeline config;
+    private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
@@ -63,7 +63,8 @@ public class TLMessagePipeline {
      * @param config                   MessagePipeline config
      * @param deadletterQueueTopicName the deadletter queue topic name
      */
-    public TLMessagePipeline(TLMessagePipelineManager pipelineManager, MessagePipeline config,
+    public TLMessagePipeline(TLMessagePipelineManager pipelineManager,
+                             ActionFetchAppMessageInfoMessagePipelineTypeDef config,
                              String deadletterQueueTopicName) {
         this.pipelineManager = pipelineManager;
         this.config = config;
@@ -85,7 +86,8 @@ public class TLMessagePipeline {
         activePauseTypes.put(PauseType.START, 1);
     }
 
-    private MPFKafkaConfig createMPFKafkaConfig(MessagePipeline config, String deadletterQueueTopicName) {
+    private MPFKafkaConfig createMPFKafkaConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef config,
+                                                String deadletterQueueTopicName) {
         Set<String> kafkaTopics = config
                 .getTopicsToPoll()
                 .stream()
@@ -326,7 +328,7 @@ public class TLMessagePipeline {
     }
 
 
-    public MessagePipeline getConfig() {
+    public ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
         return config;
     }
 

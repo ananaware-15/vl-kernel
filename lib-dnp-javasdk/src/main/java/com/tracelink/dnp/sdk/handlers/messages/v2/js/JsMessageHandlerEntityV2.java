@@ -13,7 +13,7 @@ import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
@@ -89,7 +89,7 @@ class JsMessageHandlerEntityV2<T> extends JsEntity {
     private long getExecuteTimeout() {
         int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
                 .map(TLMessagePipeline::getConfig)
-                .map(MessagePipeline::getMaxMessageProcessingTimeInMins)
+                .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElse(0);

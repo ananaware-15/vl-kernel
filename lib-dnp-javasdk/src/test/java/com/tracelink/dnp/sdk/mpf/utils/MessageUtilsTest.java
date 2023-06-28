@@ -583,7 +583,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MPFS3Client mpfs3Client = mock(MPFS3Client.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         MessageUtils.getPayloadToUpdateForForwardingMessage(payload,
@@ -609,7 +609,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MPFS3Client mpfs3Client = mock(MPFS3Client.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
@@ -641,7 +641,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MPFS3Client mpfs3Client = mock(MPFS3Client.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))

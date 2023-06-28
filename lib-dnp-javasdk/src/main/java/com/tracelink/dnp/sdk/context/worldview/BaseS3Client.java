@@ -817,7 +817,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        //TODO put back to debug
+        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
@@ -1224,6 +1225,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .bucket(bucket)
                 .key(fullKey);
 
+        //TODO remove log line
         contextLogger.info("FullKey: " + fullKey);
 
         if (StringUtils.isNotEmpty(versionId)) {

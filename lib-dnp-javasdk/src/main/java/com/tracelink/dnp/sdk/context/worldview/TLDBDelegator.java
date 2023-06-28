@@ -146,6 +146,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBDelegator.class, moduleContext);
     }
 
+    public Vertx getVertx() {
+        return this.vertx;
+    }
+
     public static Builder builder() {
         return new Builder();
     }

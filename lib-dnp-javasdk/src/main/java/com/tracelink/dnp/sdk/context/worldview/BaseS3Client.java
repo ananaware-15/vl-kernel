@@ -598,7 +598,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param processNetworkId processNetworkId
      * @return Maybe of PutObjectResponse
      */
-    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternalHelper(S3TypeEnum s3TypeEnum,
+    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
                                                                             String keyRelative,
                                                                             InputStream inputStream,
                                                                             long contentLength,
@@ -1103,7 +1103,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
                     // set the ownerId in the metadata
                     Map<String, String> metadata = new HashMap<>();
-                    return putObjectAsInputStreamInternalHelper(destinationS3Type,
+                    return putObjectAsInputStreamInternal(destinationS3Type,
                             destinationKeyRelative,
                             httpResponse.body(), contentLength,
                             convertMetadataKeysToSnakeCase(metadata),

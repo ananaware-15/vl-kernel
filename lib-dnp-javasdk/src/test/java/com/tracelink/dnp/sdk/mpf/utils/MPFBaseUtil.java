@@ -971,7 +971,7 @@ public class MPFBaseUtil {
     public static ForwardingOutboundMpfMessageV1 createMockOutboundPresignedFilePayload(Message multiRegionMessage,
                                                                                         MPFS3Client mpfs3Client) {
         String transferMessageUri = multiRegionMessage.createS3TransferMessageKeyForSelf();
-        when(mpfs3Client.readV2MessageFromS3Transfer(eq(transferMessageUri)))
+        when(mpfs3Client.readV2MessageFromS3Transfer(eq(transferMessageUri), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().versionId(VERSION_ID).build(),
                         Json.encode(multiRegionMessage).get().getBytes())));
         return new ForwardingOutboundMpfMessageV1()

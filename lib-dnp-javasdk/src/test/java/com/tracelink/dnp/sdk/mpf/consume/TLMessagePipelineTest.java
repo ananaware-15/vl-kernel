@@ -19,8 +19,8 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -254,7 +254,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         mockStatic(CircuitBreakerProxy.class);
         when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString())).thenReturn(mpfKafkaConsumer);
 
-        MessagePipeline messagePipelineConfig = getMockMessagePipeline();
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
         TLToggleCircuitBreaker breaker = Mockito.mock(TLToggleCircuitBreaker.class);

@@ -88,10 +88,9 @@ abstract class BaseCircuitBreakerRegistry {
     }
 
     private void handleStateTransition(TLCircuitBreaker breaker, CircuitBreakerOnStateTransitionEvent event) {
-        String breakerName = breaker.getName();
         CircuitBreaker.StateTransition transition = event.getStateTransition();
         CircuitBreakerTransitionMessage changeMessage =
-                new CircuitBreakerTransitionMessage(breakerName,
+                new CircuitBreakerTransitionMessage(breaker.getName(),
                         breaker.getType(),
                         transition.getFromState(),
                         transition.getToState());

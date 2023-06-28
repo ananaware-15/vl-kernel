@@ -135,7 +135,8 @@ public class MPFController {
                                                  OffsetTracker offsetTracker) {
         if (offsetTracker != null) {
             return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
-                    + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
+                    + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
+                            + MessageUtils.censorAuthZToken(consumerRecord.value())))
                     .andThen(Single.just(consumerRecord.value()))
                     .flatMap(this::decodeInputKafkaMessage)
                     .flatMap(MessageAdapter::captureKafkaThrottleMetric)
@@ -190,7 +191,8 @@ public class MPFController {
                     .observeOn(Schedulers.io());
         } else {
             return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
-                    + consumerRecord.topic() + " and is " + MessageUtils.censorAuthZToken(consumerRecord.value())))
+                    + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
+                            + MessageUtils.censorAuthZToken(consumerRecord.value())))
                     .andThen(Single.just(consumerRecord.value()))
                     .flatMap(this::decodeInputKafkaMessage)
                     .flatMap(MessageAdapter::captureKafkaThrottleMetric)

@@ -29,8 +29,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -124,7 +124,7 @@ public class MessageUtils {
      */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
-                .map(MessageType::getPayloadSchemaName);
+                .map(ActionFetchMessageTypeMessageTypeTypeDef::getPayloadSchemaName);
     }
 
     /**
@@ -133,7 +133,7 @@ public class MessageUtils {
      * @param messageType message type name
      * @return Message type
      */
-    public static Single<MessageType> getMessageType(String messageType) {
+    public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
     }
 
@@ -160,12 +160,12 @@ public class MessageUtils {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return MPFConfigRetriever.getInstance()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
-                    .map(MessageType::getDefaultTopicFqn)
+                    .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         } else {
             return MPFConfigRetriever.getInstance()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
-                    .map(MessageService::getDefaultTopicFqn)
+                    .map(ActionFetchMessageServiceMessageServiceTypeDef::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         }
     }
@@ -182,11 +182,11 @@ public class MessageUtils {
         return isFact
                 ? MPFConfigRetriever.getInstance()
                 .getConfigForMessageType(messageType)
-                .map(MessageType::getDefaultTopicFqn)
+                .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 : MPFConfigRetriever.getInstance()
                 .getConfigForMessageService(messageService)
-                .map(MessageService::getDefaultTopicFqn)
+                .map(ActionFetchMessageServiceMessageServiceTypeDef::getDefaultTopicFqn)
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
     }
 
@@ -756,7 +756,8 @@ public class MessageUtils {
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                        MessageType redisMessageType, String messageProcessingId,
+                                        ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                        String messageProcessingId,
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
@@ -807,7 +808,7 @@ public class MessageUtils {
     public static Single<Message> createTimerRequestMessage(ContextLogger logger, String messageType,
                                                             String messageService, TLObject payload,
                                                             HeadersInternalRequestHeaderV2 header,
-                                                            MessageType redisMessageType,
+                                                            ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                             String messageProcessingId,
                                                             Optional<TranslateClient> translateClient,
                                                             List<MessageStackEntry> stack,
@@ -873,7 +874,8 @@ public class MessageUtils {
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                MessageType redisMessageType, String messageProcessingId,
+                                                ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                                String messageProcessingId,
                                                 long messageProcessingStartedTime, String s3MessageKey,
                                                 String destinationTLRegion, String originatingTLRegion,
                                                 PartitionGroupConfiguration partitionGroupConfiguration,

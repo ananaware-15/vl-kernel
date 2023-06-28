@@ -494,6 +494,7 @@ public class SolutionIdCache {
                                                    TLRedisClient tlRedisClient) {
         tlContext.log().info("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
+        tlContext.log().info("Value of s3SolutionIdFallback: %s", s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
             //String key = solutionIdUtils.generateS3Key(appName);
             // For now manually do this so I dont have to have lib-admin-utils pulled in

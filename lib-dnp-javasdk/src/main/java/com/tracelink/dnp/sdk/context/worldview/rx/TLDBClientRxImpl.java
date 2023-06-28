@@ -95,7 +95,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
      * @return TLDBClientImpl
      */
     public TLDBClientRxImpl initProcessorChain() {
-        tlCustomizationCache = new TLCustomizationCache();
+        tlCustomizationCache = new TLCustomizationCache(dnpContext.transport().events());
         writeRequestProcessorChain = new WriteRequestProcessorChain(getContextLogger());
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBClientRxImpl.class, moduleContext);
         return this;
@@ -526,7 +526,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return redisClient
                 .init()
                 .flatMap(client -> tlCustomizationCache.getCustomizationFromRedisWithSubType(
-                        solutionId, schemaIds, client, contextLogger, null))
+                        solutionId, schemaIds, client, contextLogger))
                 .onErrorResumeNext(Single::error);
     }
 

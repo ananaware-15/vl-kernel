@@ -859,7 +859,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         AsyncRequestBody.fromBytes(modifiedDataBuffer.toByteArray()))
                         .thenApplyAsync((uploadPartResponse -> {
                             contextLogger
-                                    .debug("Upload response after inserting modified bugger : {}",
+                                    .debug("Upload response after inserting modified buffer : {}",
                                             uploadPartResponse.toString());
                             modifiedDataBuffer.reset();
                             completedParts.add(CompletedPart.builder()

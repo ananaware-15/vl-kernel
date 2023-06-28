@@ -1132,7 +1132,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testGeneratePresignedUrlsToMPFS3LocationFailure() throws Exception {
+    public void testGeneratePresignedUrlsToMPFS3LocationFailure() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(
                 "static/1234/mpf-system/12345678/mpfs3/location");
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload);
@@ -1327,7 +1327,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertValue(km -> km.equals(message.determineS3MessageKey()))
                 .assertValue(MPFS3Helper::isLegacyStaticMpfS3Location);
         verify(s3ClientRx, times(1)).putUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC),
-                ArgumentMatchers.contains(message.getMessageProcessingId()), any());
+                eq(MPFS3Helper.generateLegacyKeyForS3ClientRx(message.getMessageProcessingId(), OWNER_ID,
+                        MPFS3Helper.getDateFromEpochTime(message.getMessageProcessingStartedTime()))), any());
         assertEquals(expectedVersionId, message.getS3VersionId());
     }
 

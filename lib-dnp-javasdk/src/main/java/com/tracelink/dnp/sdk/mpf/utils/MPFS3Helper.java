@@ -175,7 +175,8 @@ public class MPFS3Helper {
      */
     private static String getS3ClientRxUriFromMPFS3Uri(String uri) {
         String mpfSystemPart = "/mpf-system/";
-        return isMPFS3Location(uri) ? uri.substring(uri.indexOf(mpfSystemPart) + mpfSystemPart.length()) : uri;
+        return isMPFS3Location(uri) || isLegacyKey(uri)
+                ? uri.substring(uri.indexOf(mpfSystemPart) + mpfSystemPart.length()) : uri;
     }
 
     /**

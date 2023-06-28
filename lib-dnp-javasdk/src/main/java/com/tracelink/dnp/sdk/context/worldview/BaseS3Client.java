@@ -1228,6 +1228,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .bucket(bucket)
                 .key(fullKey);
 
+        contextLogger.info("FullKey: " + fullKey);
+
         if (StringUtils.isNotEmpty(versionId)) {
             builder.versionId(versionId);
         }

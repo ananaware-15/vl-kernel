@@ -16,13 +16,19 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.worldview.S3Client;
+import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
+import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -494,13 +500,13 @@ public class SolutionIdCache {
                                                    TLRedisClient tlRedisClient) {
         tlContext.log().info("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-        tlContext.log().info("Value of s3SolutionIdFallback: %s", s3SolutionIdFallback.toString());
+        tlContext.log().info("Value of s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
             //String key = solutionIdUtils.generateS3Key(appName);
             // For now manually do this so I dont have to have lib-admin-utils pulled in
             String key = StringUtils.join("solutionId", "/", appName);
             return getSolutionIdFromS3(tlContext, key)
-                    .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: %s", solutionId))
+                    .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {
                         tlContext.log().error(
                                 "Failed to obtain solution id from S3", error);
@@ -526,8 +532,6 @@ public class SolutionIdCache {
         tlContext.log().info("Getting solutionId from S3");
         String targetApp = "network-administration";
         if (tlContext instanceof DnpContextRx) {
-            // We are getting a class cast exception here
-            //com.sun.proxy.$Proxy43 cannot be cast to class com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl
             DnpContextRx dnpContextRx = ((DnpContextRx) tlContext);
             if (dnpContextRx.worldview().s3() instanceof S3ClientRxImpl) {
                 S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) dnpContextRx.worldview().s3();

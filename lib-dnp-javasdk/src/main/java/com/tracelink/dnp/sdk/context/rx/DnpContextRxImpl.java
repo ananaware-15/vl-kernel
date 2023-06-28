@@ -228,6 +228,13 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.secretClient = smClient;
                     return this;
                 })
+                .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
+                        this.redisClient).toSingle())
+                .map(wv -> {
+                    this.worldviewClient = wv;
+                    return this;
+                })
                 .flatMapMaybe(ctx -> {
                     SolutionIdCache.setStartupContextRx(this);
                     return createSolutionClient(builder, metricRegistry, logger);
@@ -241,13 +248,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                                     this.headers.event().dataSpace(),
                                     solutionClient.isIgnoreSolutionIdLookupException(), transportClient.events(),
                                     tokenClient.getLocale(), tokenClient.getLanguage()));
-                    return this;
-                })
-                .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
-                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
-                        this.redisClient))
-                .map(wv -> {
-                    this.worldviewClient = wv;
                     return this;
                 })
                 .flatMap(this::validateFieldsMaybe)

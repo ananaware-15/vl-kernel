@@ -109,6 +109,27 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
     }
 
     /**
+     * Returns true if all requiredFields are non-null, else false.
+     *
+     * @return true if the builder has non-null references for all required fields
+     */
+    public Boolean isReadyBasic() {
+        String fname = null;
+        try {
+            for (String f : getRequiredFields()) {
+                fname = f;
+                Object object = FieldUtils.readField(this, f, true);
+                if (isNull(object)) {
+                    return false;
+                }
+            }
+        } catch (IllegalAccessException e) {
+            throw new RuntimeException("Unable to access field %s".format(fname));
+        }
+        return true;
+    }
+
+    /**
      * Adds 1 or more fields to the requiredField set.
      *
      * @param fieldNames list of field names to add to the required set.

@@ -205,6 +205,34 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
+     * Build an instance of S3ClientRx based on populated builder object.
+     *
+     * @param builder the S3ClientRxBuilder
+     * @return S3ClientRx
+     * @throws IllegalStateException if builder is not ready
+     */
+    public static S3ClientRx buildBasic(S3ClientRxBuilder builder) {
+        return new S3ClientRxImpl(builder.getVertx(),
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getWorldviewMetricRegistry(),
+                builder.getSchemaValidator(),
+                builder.getPolicyClientRx(),
+                builder.getSolutionClient(),
+                builder.getRedisClient(),
+                builder.getEventClientRx(),
+                builder.getMessageClientRx(),
+                builder.getWvFactGenerationConfig(),
+                builder.getWvAccessControls(),
+                builder.getContextLogger(),
+                builder.getModuleContext(),
+                builder.getCacheAdapter(),
+                builder.getDnpContextRx());
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override

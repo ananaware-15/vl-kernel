@@ -15,20 +15,15 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.S3Client;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderDataAdapter;
-import com.tracelink.dnp.sdk.context.worldview.factory.S3ClientRxFactory;
-import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -65,6 +60,9 @@ public class SolutionIdCache {
     private static final long TIME_TO_LIVE = 5;
     private static volatile DnpContextRx startupContextRx;
     private static volatile DnpContext startupContext;
+
+    private static volatile DnpContextBuilder dnpContextBuilder;
+
     private static final Object LOCK = new Object();
 
 
@@ -93,6 +91,10 @@ public class SolutionIdCache {
                 }
             }
         }
+    }
+
+    public static void setBuilder(DnpContextBuilder builder) {
+        dnpContextBuilder = builder;
     }
 
     public static DnpContextRx getStartupContextRx() {
@@ -531,17 +533,16 @@ public class SolutionIdCache {
     protected static Single<String> getSolutionIdFromS3(TLContext tlContext, String key) {
         tlContext.log().info("Getting solutionId from S3");
         String targetApp = "network-administration";
-        if (tlContext instanceof DnpContextRx) {
-            DnpContextRx dnpContextRx = ((DnpContextRx) tlContext);
-            if (dnpContextRx.worldview().s3() instanceof S3ClientRxImpl) {
-                S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) dnpContextRx.worldview().s3();
-                return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
-                        .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                        .toSingle();
-            } else {
-                dnpContextRx.log().error("S3 client is not impl");
-                return Single.just(EMPTY);
-            }
+
+        if (tlContext instanceof DnpContextRxImpl) {
+            DnpContextRxImpl dnpContextRx = ((DnpContextRxImpl) tlContext);
+            S3ClientRxImpl s3ClientRx = dnpContextRx.getS3Basic(dnpContextBuilder.getVertx(),
+                    dnpContextBuilder.getModuleContext(), dnpContextRx.getTokenClient(),
+                    dnpContextRx.getRedisClient(),
+                    null, dnpContextRx, dnpContextRx.isLinking());
+            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
+                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                    .toSingle();
         } else if (tlContext instanceof DnpContext) {
             DnpContext dnpContext = ((DnpContext) tlContext);
             if (dnpContext.worldview().s3() instanceof S3ClientImpl) {

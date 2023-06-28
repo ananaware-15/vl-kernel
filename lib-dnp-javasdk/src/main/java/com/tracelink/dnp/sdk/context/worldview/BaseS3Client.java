@@ -807,13 +807,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 List.of(s3TypeEnum.toString().toLowerCase(),
                         dataspace,
                         targetApplication));
-        //In case of cache key - OwnerId must be part of key.
-        //In case of s3 key, OwnerId should be added conditionally.
-        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
-            if (!targetApplication.equals(MPF_SYSTEM_NAME)) {
-                s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
-            }
-        }
+
+        s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
+
 
         if (StringUtils.isNotEmpty(keyRelative)) {
             s3PathComponents.add(keyRelative);

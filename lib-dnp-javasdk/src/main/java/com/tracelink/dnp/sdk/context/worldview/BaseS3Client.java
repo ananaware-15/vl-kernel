@@ -1037,34 +1037,35 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
                 }).flatMap(httpResponse -> {
 
-            contextLogger
-                    .info("usharma got httpResponse from copy-presigned-url with status "
-                            + httpResponse.statusCode());
+                    contextLogger
+                            .info("usharma got httpResponse from copy-presigned-url with status "
+                                    + httpResponse.statusCode());
 
-            int statusCode = httpResponse.statusCode();
-            if (statusCode != 200) {
-                String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
-                String message =
-                        String.format(
-                                "Got back status %s when attempted to read the pre-signed url object."
-                                        + " Message - %s", statusCode, body);
-                return Single.error(new BadRequestException(message));
-            }
+                    int statusCode = httpResponse.statusCode();
+                    if (statusCode != 200) {
+                        String body = IOUtils.toString(httpResponse.body(), StandardCharsets.UTF_8);
+                        String message =
+                                String.format(
+                                        "Got back status %s when attempted to read the pre-signed url object."
+                                                + " Message - %s", statusCode, body);
+                        return Single.error(new BadRequestException(message));
+                    }
 
-            // get the content length from the response header
-            Optional<String> contentLengthInStr = httpResponse.headers()
-                    .firstValue("Content-Length");
-            long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
+                    // get the content length from the response header
+                    Optional<String> contentLengthInStr = httpResponse.headers()
+                            .firstValue("Content-Length");
+                    long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
 
-            // set the ownerId in the metadata
-            Map<String, String> metadata = new HashMap<>();
-            return putObjectAsInputStreamInternalHelper(destinationS3Type, destinationKeyRelative,
-                    httpResponse.body(), contentLength,
-                    convertMetadataKeysToSnakeCase(metadata),
-                    isObjectModelled, sourcePresignedUrl, destinationS3Type,
-                    destinationKeyRelative).toSingle();
+                    // set the ownerId in the metadata
+                    Map<String, String> metadata = new HashMap<>();
+                    return putObjectAsInputStreamInternalHelper(destinationS3Type,
+                            destinationKeyRelative,
+                            httpResponse.body(), contentLength,
+                            convertMetadataKeysToSnakeCase(metadata),
+                            isObjectModelled, sourcePresignedUrl, destinationS3Type,
+                            destinationKeyRelative).toSingle();
 
-        });
+                });
     }
 
     /**

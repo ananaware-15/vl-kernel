@@ -1215,9 +1215,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param s3TypeEnum  s3TypeEnum
      * @param keyRelative keyRelative
      * @param versionId   versionId
+     * @param application targetApplication name
      * @return GetObjectResponse
      */
-    protected Single<ResponseBytes<GetObjectResponse>> getObjectInternalForTargetApplication(S3TypeEnum s3TypeEnum,
+    public Single<ResponseBytes<GetObjectResponse>> getObjectInternalForTargetApplication(S3TypeEnum s3TypeEnum,
                                                                                              String keyRelative,
                                                                                              String versionId,
                                                                                              String application) {

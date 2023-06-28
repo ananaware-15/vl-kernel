@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
@@ -491,7 +492,7 @@ public class SolutionIdCache {
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        tlContext.log().debug("Received Error From Redis");
+        tlContext.log().info("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
         if (s3SolutionIdFallback) {
             //String key = solutionIdUtils.generateS3Key(appName);
@@ -521,17 +522,32 @@ public class SolutionIdCache {
     }
 
     protected static Single<String> getSolutionIdFromS3(TLContext tlContext, String key) {
+        tlContext.log().info("Getting solutionId from S3");
         String targetApp = "network-administration";
         if (tlContext instanceof DnpContextRx) {
-            S3ClientRxImpl s3Client = (S3ClientRxImpl) ((DnpContextRx)tlContext).worldview().s3();
-            return s3Client.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
-                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                    .toSingle();
+            // We are getting a class cast exception here
+            //com.sun.proxy.$Proxy43 cannot be cast to class com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl
+            DnpContextRx dnpContextRx = ((DnpContextRx) tlContext);
+            if (dnpContextRx.worldview().s3() instanceof S3ClientRxImpl) {
+                S3ClientRxImpl s3ClientRx = (S3ClientRxImpl) dnpContextRx.worldview().s3();
+                return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
+                        .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                        .toSingle();
+            } else {
+                dnpContextRx.log().error("S3 client is not impl");
+                return Single.just(EMPTY);
+            }
         } else if (tlContext instanceof DnpContext) {
-            S3ClientImpl s3ClientRx = (S3ClientImpl) ((DnpContext)tlContext).worldview().s3();
-            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
-                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                    .toSingle();
+            DnpContext dnpContext = ((DnpContext) tlContext);
+            if (dnpContext.worldview().s3() instanceof S3ClientImpl) {
+                S3ClientImpl s3Client = (S3ClientImpl) dnpContext.worldview().s3();
+                return s3Client.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
+                        .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                        .toSingle();
+            } else {
+                dnpContext.log().error("S3 client is not impl");
+                return Single.just(EMPTY);
+            }
         } else {
             return Single.error(new SolutionIdLookupException("Invalid TLContext. Failed to get solution id from S3"));
         }

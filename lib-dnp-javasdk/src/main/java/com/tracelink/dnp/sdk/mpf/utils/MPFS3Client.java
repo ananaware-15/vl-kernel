@@ -625,13 +625,13 @@ public class MPFS3Client {
                                            ContextLogger logger) {
         if (ex instanceof NoSuchKeyException
                 || (ex.getMessage() != null && ex.getMessage().contains(NO_SUCH_KEY_EXCEPTION))) {
-            logger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+            logger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException. "
                     + "Returning Single.error()", s3Type, keyRelative, ex);
             return Single.error(new NotFoundException(String.format(KEY_RELATIVE_NOT_FOUND, keyRelative), ex));
         }
         if (ex.getMessage() != null && (ex.getMessage().contains(VERSION_DOES_NOT_EXIST)
                 || ex.getMessage().contains(INVALID_VERSION_ID_SPECIFIED))) {
-            logger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId."
+            logger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId. "
                     + "Returning Single.error()", s3Type, keyRelative, ex);
             return Single.error(new NotFoundException(String.format(VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE,
                     versionId, keyRelative), ex));

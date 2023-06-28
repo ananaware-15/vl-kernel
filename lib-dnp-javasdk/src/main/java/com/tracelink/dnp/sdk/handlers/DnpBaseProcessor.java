@@ -36,7 +36,7 @@ public class DnpBaseProcessor {
     protected final ModuleContext moduleContext;
     protected JsonObject moduleConfig;
     protected ContextLogger defaultLogger;
-    private BusinessContextConfiguration businessContextCfg;
+    protected BusinessContextConfiguration businessContextCfg;
 
     static {
         Configuration jpConfig = Configuration.builder()
@@ -112,7 +112,8 @@ public class DnpBaseProcessor {
                 });
     }
 
-    private List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+    protected List<BusinessContextConfiguration.Rule> getLogConfig(String topicName) {
+        // Look for a configuration of form topicName:version
         List<BusinessContextConfiguration.Rule> rulesForTopicName =
                 businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
 
@@ -120,6 +121,7 @@ public class DnpBaseProcessor {
             return rulesForTopicName;
         }
 
+        // Look for a configuration of form topicName
         String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
         if (topicName.equals(nonVersionTopicName)) {
             return rulesForTopicName;

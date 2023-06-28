@@ -49,6 +49,7 @@ import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -117,7 +118,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
-        NotificationMessageUtils.class, MessageUtils.class})
+        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class})
 public class ContextTestHelper {
 
     protected JsonObject defaultConfig;

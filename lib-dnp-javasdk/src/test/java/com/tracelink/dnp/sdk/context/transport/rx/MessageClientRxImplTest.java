@@ -110,6 +110,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PUBLISH_DATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMultiRegionResponseMessage;
@@ -435,7 +436,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                                         .withProcessNetworkId(pnwId))
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                         .withPartitionGroupName(PARTITION_GROUP_NAME)
-                                        .withFailOnInvalidPartitionGroup(true)))
+                                        .withFailOnInvalidPartitionGroup(true)
+                                        .withPartitionKey(PARTITION_KEY)))
                 .test()
                 .awaitCount(1)
                 .assertResult();
@@ -450,6 +452,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(pnwId, savedOutboundMessage.getContext().getHeaders().getProcessNetworkId());
         assertTrue(savedInnerMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARTITION_GROUP_NAME, savedInnerMessage.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, savedInnerMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertNull(savedOutboundMessage.getPartitionGroupConfiguration());
     }
 
@@ -513,6 +516,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
         assertFalse(outgoingMessage.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
+        assertNull(outgoingMessage.getPartitionGroupConfiguration().getPartitionKey());
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
     }
 
@@ -776,7 +780,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                         new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration().withMaxRetryCount(2).withParkBackOffInSeconds(10))
                                 .withHeadersOverride(new EventClientRx.HeadersOverride().withProcessNetworkId(pnwId))
                                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                        .withPartitionGroupName(PARTITION_GROUP_NAME)))
+                                        .withPartitionGroupName(PARTITION_GROUP_NAME)
+                                        .withPartitionKey(PARTITION_KEY)))
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
                 .doOnError(e -> System.out.println("Send Request error encountered: " + e))
                 .test()
@@ -790,6 +795,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(10, message.getRetrialConfiguration().getParkBackOffInSeconds());
         assertFalse(message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup());
         assertEquals(PARTITION_GROUP_NAME, message.getPartitionGroupConfiguration().getPartitionGroupName());
+        assertEquals(PARTITION_KEY, message.getPartitionGroupConfiguration().getPartitionKey());
         assertEquals(pnwId, message.getContext().getHeaders().getProcessNetworkId());
         verify(adapter, times(1)).uploadMessageToS3(any(Message.class),
                 any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));

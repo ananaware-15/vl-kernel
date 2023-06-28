@@ -31,12 +31,12 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -648,8 +648,6 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
     @Test
     public void testCircuitBreakerUnregisterRegister() {
-        TestUtils.setupThreading();
-
         JsonObject config = new JsonObject();
 
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), config);
@@ -674,12 +672,16 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 Try.of(() -> Whitebox.getInternalState(breaker, CircuitBreaker.class, TLCircuitBreaker.class));
         assertThat(circuitBreakerTry.isSuccess(), is(true));
 
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+
         CircuitBreaker circuitBreaker = circuitBreakerTry.get();
         circuitBreaker.transitionToOpenState();
+        messenger.waitForPublish();
         assertThat(messageConsumer.isRegistered(), is(false));
 
         // Simulate transition to HALF_OPEN
         circuitBreaker.transitionToHalfOpenState();
+        messenger.waitForPublish();
         assertThat(messageConsumer.isRegistered(), is(true));
     }
 }

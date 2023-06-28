@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.schedulers.Schedulers;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -71,6 +72,11 @@ public class ResourceCircuitBreakerMonitorTest {
         monitor.init();
     }
 
+    @After
+    public void afterEach() {
+        verticleMessenger.close();
+    }
+
     @Test
     public void testIsHealthy() {
         ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
@@ -81,6 +87,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Send a breaker open event
         CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.waitForPublish();
 
         // State should now be unhealthy
         assertFalse(monitor.isHealthy());
@@ -88,6 +95,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Transition the breaker to HALF_OPEN
         message = generateMessage(CircuitBreaker.State.HALF_OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.waitForPublish();
 
         // Should be healthy again
         assertTrue(monitor.isHealthy());
@@ -105,6 +113,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Send a breaker open event
         CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.waitForPublish();
 
         // List should contain breaker name
         unhealthy = monitor.getUnhealthy();
@@ -115,6 +124,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Transition the breaker to HALF_OPEN
         message = generateMessage(CircuitBreaker.State.HALF_OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        verticleMessenger.waitForPublish();
 
         // List should be emtpy again
         unhealthy = monitor.getUnhealthy();

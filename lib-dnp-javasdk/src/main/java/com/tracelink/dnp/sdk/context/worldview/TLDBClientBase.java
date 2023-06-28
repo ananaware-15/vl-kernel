@@ -442,15 +442,15 @@ public abstract class TLDBClientBase {
                                                 pipelineRequestContext.setObjectSchemaVersion(schemaVersion);
                                                 String subType = ProcessChainUtils.extractSubType(jsonNode);
                                                 pipelineRequestContext.setSubType(subType);
+                                            }
 
-                                                //Put the contextualOwnerId read from the store into the map
-                                                JsonNode contextualOwnerIdJsonNode =
-                                                        jsonNode.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID);
-                                                if (contextualOwnerIdJsonNode != null
-                                                        && !contextualOwnerIdJsonNode.isNull()) {
-                                                    primaryKeyContextualOwnerIdMap.put(primaryKey,
-                                                            contextualOwnerIdJsonNode.asText());
-                                                }
+                                            //Put the contextualOwnerId read from the store into the map
+                                            JsonNode contextualOwnerIdJsonNode =
+                                                    jsonNode.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID);
+                                            if (contextualOwnerIdJsonNode != null
+                                                    && !contextualOwnerIdJsonNode.isNull()) {
+                                                primaryKeyContextualOwnerIdMap.put(primaryKey,
+                                                        contextualOwnerIdJsonNode.asText());
                                             }
                                         }
                                     }

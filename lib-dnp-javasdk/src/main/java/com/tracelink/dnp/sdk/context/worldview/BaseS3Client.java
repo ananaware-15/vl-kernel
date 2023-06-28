@@ -72,9 +72,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
-
-import io.vertx.reactivex.ext.web.client.WebClient;
-import io.vertx.reactivex.ext.web.codec.BodyCodec;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
@@ -85,8 +82,8 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
-import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -98,6 +95,7 @@ import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
+import software.amazon.awssdk.services.s3.model.MetadataDirective;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -105,15 +103,12 @@ import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
-import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-import java.io.BufferedInputStream;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -135,8 +130,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -165,6 +158,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String defaultBucketName;
     public static final String LATEST_VERSION_GUID = "00000000-0000-0000-0000-000000000000";
     public static final String VERSION_DELIMITER = "#";
+    public static final int SIZE_5_MB = 1048576;
 
     protected final S3Presigner presigner;
     protected final S3Configuration s3Configuration;
@@ -583,148 +577,266 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                             String keyRelative,
                                                                             InputStream inputStream,
                                                                             long contentLength,
-                                                                            Map<String, String> metadata) {
-
-        editAndUploadToS3Async(inputStream, getBucketByType(s3TypeEnum),
-                generateKey(s3TypeEnum, keyRelative));
-        return Maybe.empty();
+                                                                            Map<String, String> metadata,
+                                                                            boolean isModeledObject,
+                                                                            String sourcePresignedUrl,
+                                                                            S3TypeEnum destinationS3Type,
+                                                                            String destinationKeyRelative) {
+        if (enableS3BackwardCompatibility) {
+            s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        }
+        Maybe<PutObjectResponse> result = null;
+        if (isModeledObject) {
+            return uploadModeledObjectAsInputStreamInternal(inputStream,
+                    getBucketByType(s3TypeEnum),
+                    generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
+                    destinationKeyRelative).toMaybe();
+        }
+        return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                inputStream, contentLength, metadata);
     }
 
-    public CompletableFuture<Void> editAndUploadToS3Async(InputStream inputStream,
-                                                          String bucketName,
-                                                          String objectKey) {
-        CompletableFuture<Void> future = new CompletableFuture<>();
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        executor.submit(() -> {
-            contextLogger.info("usharma executer service ran");
-            try {
-                // Create the JSON parser
-                var factory = new JsonFactory();
-                var jsonParser = factory.createParser(inputStream);
+    /**
+     * Sending Modelled object to S3 bucket
+     *
+     * @param inputStream            inputStream
+     * @param bucketName             bucketName
+     * @param objectKey              objectKey
+     * @param sourcePresignedUrl     sourcePresignedUrl
+     * @param destinationS3Type      destinationS3Type
+     * @param destinationKeyRelative destinationKeyRelative
+     * @return PutObjectResponse after inserting object in S3
+     */
+    public Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
+            InputStream inputStream,
+            String bucketName,
+            String objectKey,
+            String sourcePresignedUrl,
+            S3TypeEnum destinationS3Type,
+            String destinationKeyRelative) {
+        HashMap<String, String> metadata = new HashMap<>();
+        List<CompletedPart> completedParts = new ArrayList<>();
+        AtomicReference<String> uploadId = new AtomicReference<>("");
+        final int[] partNumber = {1};
+        var initiateRequest = CreateMultipartUploadRequest
+                .builder()
+                .bucket(bucketName)
+                .key(objectKey)
+                .build();
+        var completetableFuturePutObjectResponse = s3AsyncClient
+                .createMultipartUpload(initiateRequest);
+        return ScheduledRxUtils.singleFromFuture(completetableFuturePutObjectResponse)
+                .map((multipartUploadResponse) -> {
+                    ByteArrayOutputStream modifiedDataBuffer = null;
+                    try {
+                        uploadId.set(multipartUploadResponse.uploadId());
+                        var factory = new JsonFactory();
+                        var jsonParser = factory.createParser(inputStream);
+                        var nestingLevel = Long.valueOf(0);
+                        var isDataNodePresent = false;
+                        var prevFieldName = "";
+                        modifiedDataBuffer = new ByteArrayOutputStream();
+                        var jsonGenerator = factory.createGenerator(modifiedDataBuffer);
+                        iterateJsonParser(jsonParser, jsonGenerator, nestingLevel,
+                                isDataNodePresent, modifiedDataBuffer, prevFieldName,
+                                metadata, bucketName, objectKey, partNumber, completedParts,
+                                uploadId);
+                        if (!isDataNodePresent) {
+                            metadata.clear();
+                        }
+                        jsonGenerator.flush();
+                        jsonGenerator.close();
 
-                // Initialize S3 multipart upload
-                CreateMultipartUploadRequest initiateRequest = CreateMultipartUploadRequest
-                        .builder()
-                        .bucket(bucketName)
-                        .key(bucketName)
-                        .build();
-                contextLogger.info("usharma CreateMultipartUploadRequest is build");
-                CreateMultipartUploadResponse initResult = s3Client
-                        .createMultipartUpload(initiateRequest);
-                String uploadId = initResult.uploadId();
-                int CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
+                        jsonParser.close();
+                        inputStream.close();
 
-                // Buffer and part-related variables
-                byte[] buffer = new byte[CHUNK_SIZE];
-                List<CompletedPart> completedParts = new ArrayList<>();
-                int partNumber = 1;
-                int bytesRead;
-
-                // Create a temporary buffer for storing modified JSON data
-                ByteArrayOutputStream modifiedDataBuffer = new ByteArrayOutputStream();
-
-                // Create the JSON generator
-                JsonGenerator jsonGenerator = factory.createGenerator(modifiedDataBuffer);
-                contextLogger.info("usharma jsonGenerator created");
-                while (jsonParser.nextToken() != null) {
-                    // Perform JSON data editing
-                    if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME && "fieldToModify"
-                            .equals(jsonParser.getCurrentName())) {
-                        jsonParser.nextToken(); // Move to the value
-                        jsonGenerator.writeFieldName(jsonParser.getCurrentName());
-                        jsonGenerator.writeString("ModifiedValue");
-                    } else {
-                        jsonGenerator.copyCurrentEvent(jsonParser);
+                    } catch (IOException e) {
+                        throw new InternalException("This is un modelled object");
                     }
+                    return modifiedDataBuffer;
+                }).flatMap(modifiedDataBuffer -> {
 
-                    // Flush modified data buffer and upload to S3 when the buffer is full
-                    if (modifiedDataBuffer.size() >= CHUNK_SIZE) {
-                        ByteArrayInputStream modifiedDataInputStream = new ByteArrayInputStream(
-                                modifiedDataBuffer.toByteArray());
-
-                        UploadPartRequest uploadRequest = UploadPartRequest.builder()
-                                .bucket(bucketName)
-                                .key(objectKey)
-                                .uploadId(uploadId)
-                                .partNumber(partNumber)
-                                .build();
-                        contextLogger.info("usharma uploadRequest created");
-                        UploadPartResponse uploadFuture = s3Client
-                                .uploadPart(uploadRequest,
-                                        RequestBody
-                                                .fromBytes(modifiedDataBuffer.toByteArray()));
-                        contextLogger.info("usharma uploadFuture response");
-                        completedParts.add(CompletedPart.builder()
-                                .partNumber(partNumber)
-                                .eTag(uploadFuture.eTag())
-                                .build());
-
-                        partNumber++;
-
-                        // Reset the modified data buffer
-                        modifiedDataBuffer.reset();
-                    }
-                }
-
-                // Handle the remaining data in the modified data buffer
-                if (modifiedDataBuffer.size() > 0) {
-                    ByteArrayInputStream modifiedDataInputStream = new ByteArrayInputStream(
-                            modifiedDataBuffer.toByteArray());
-
-                    UploadPartRequest uploadRequest = UploadPartRequest.builder()
+                    var uploadRequest = UploadPartRequest.builder()
                             .bucket(bucketName)
                             .key(objectKey)
-                            .uploadId(uploadId)
-                            .partNumber(partNumber)
+                            .uploadId(uploadId.get())
+                            .partNumber(partNumber[0])
                             .build();
-                    contextLogger.info("usharma uploadRequest after while loop");
-                    UploadPartResponse uploadFuture = s3Client
-                            .uploadPart(uploadRequest,
-                                    RequestBody.fromBytes(modifiedDataBuffer.toByteArray()));
-                    contextLogger.info("usharma uploadFuture after while loop");
+
+                    var uploadPartResponse = s3AsyncClient.uploadPart(uploadRequest,
+                            AsyncRequestBody.fromString(modifiedDataBuffer.toString()));
+                    return ScheduledRxUtils.singleFromFuture(uploadPartResponse);
+                }).flatMap(uploadPartResponse -> {
+
                     completedParts.add(CompletedPart.builder()
-                            .partNumber(partNumber)
-                            .eTag(uploadFuture.eTag())
+                            .partNumber(partNumber[0])
+                            .eTag(uploadPartResponse.eTag())
                             .build());
+                    var completedMultipartUpload = CompletedMultipartUpload
+                            .builder()
+                            .parts(completedParts)
+                            .build();
+
+                    var completeMultipartUploadRequest = CompleteMultipartUploadRequest
+                            .builder()
+                            .bucket(bucketName)
+                            .key(objectKey)
+                            .uploadId(uploadId.get())
+                            .multipartUpload(completedMultipartUpload)
+                            .build();
+
+                    var completeMultipartUploadResponse = s3AsyncClient
+                            .completeMultipartUpload(completeMultipartUploadRequest);
+                    return ScheduledRxUtils.singleFromFuture(completeMultipartUploadResponse);
+                }).flatMap(completeMultipartUploadResponse -> {
+
+                    metadata.put(OWNER_ID, ownerId);
+
+                    var putObjectResponse = PutObjectResponse
+                            .builder()
+                            .eTag(completeMultipartUploadResponse.eTag())
+                            .serverSideEncryption(
+                                    completeMultipartUploadResponse
+                                            .serverSideEncryption())
+                            .versionId(completeMultipartUploadResponse
+                                    .versionId())
+                            .bucketKeyEnabled(
+                                    completeMultipartUploadResponse
+                                            .bucketKeyEnabled())
+                            .checksumCRC32(completeMultipartUploadResponse
+                                    .checksumCRC32())
+                            .checksumCRC32C(completeMultipartUploadResponse
+                                    .checksumCRC32C())
+                            .checksumSHA1(completeMultipartUploadResponse
+                                    .checksumSHA1())
+                            .checksumSHA256(completeMultipartUploadResponse
+                                    .checksumSHA256())
+                            .expiration(completeMultipartUploadResponse
+                                    .expiration())
+                            .requestCharged(completeMultipartUploadResponse
+                                    .requestCharged())
+                            .ssekmsKeyId(completeMultipartUploadResponse
+                                    .ssekmsKeyId())
+                            .build();
+
+                    var copyObjectRequest = CopyObjectRequest
+                            .builder()
+                            .copySource(bucketName + "/" + objectKey)
+                            .destinationBucket(bucketName)
+                            .destinationKey(objectKey)
+                            .metadata(metadata)
+                            .metadataDirective(MetadataDirective.REPLACE)
+                            .build();
+
+                    var putObjectResponseCompletableFuture = s3AsyncClient
+                            .copyObject(copyObjectRequest)
+                            .thenApply((response) -> putObjectResponse);
+                    return ScheduledRxUtils.singleFromFuture(putObjectResponseCompletableFuture);
+                }).onErrorResumeNext((error) -> copyPresignedUrlObjectInternal(sourcePresignedUrl,
+                        destinationS3Type, destinationKeyRelative, false));
+    }
+
+    /**
+     * This function iterated through jsonParser and gives value to jsonGenerator to insert inside S3.
+     *
+     * @param jsonParser         jsonparser that needs to be parsed
+     * @param jsonGenerator      jsongenrator that has the parsed value
+     * @param nestingLevel       level is json
+     * @param isDataNodePresent  presence of data node at first level
+     * @param modifiedDataBuffer target buffer of jsonGenerator
+     * @param prevFieldName      previous field name which was seen in json
+     * @param metadata           metadata of new S3 object
+     * @param bucketName         bucketname of s3 where data is stored
+     * @param objectKey          objectKey of s3 where data is stored
+     * @param partNumber         current part number out of completedparts
+     * @param completedParts     total parts it took for S3 object
+     * @param uploadId           uploadId of S3 object to identify s3
+     * @throws IOException throws IO exception if could not read value from S3
+     */
+    private void iterateJsonParser(JsonParser jsonParser, JsonGenerator jsonGenerator,
+                                   Long nestingLevel, Boolean isDataNodePresent,
+                                   ByteArrayOutputStream modifiedDataBuffer, String prevFieldName,
+                                   HashMap<String, String> metadata,
+                                   String bucketName, String objectKey, int[] partNumber,
+                                   List<CompletedPart> completedParts,
+                                   AtomicReference<String> uploadId)
+            throws IOException {
+
+        while (jsonParser != null && jsonParser.nextToken() != null) {
+
+            if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME && OWNER_ID
+                    .equals(jsonParser.getCurrentName())) {
+                jsonParser.nextToken(); // Move to the value
+                jsonGenerator.writeFieldName(OWNER_ID);
+                jsonGenerator.writeString(ownerId);
+            } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME && PROCESS_NETWORK_ID
+                    .equals(jsonParser.getCurrentName())) {
+                jsonParser.nextToken(); // Move to the value
+                jsonGenerator.writeFieldName(PROCESS_NETWORK_ID);
+                jsonGenerator.writeString(processNetworkId);
+            } else {
+                jsonGenerator.copyCurrentEvent(jsonParser);
+            }
+            jsonGenerator.flush();
+
+            var currentToken = jsonParser.currentToken();
+
+            if (currentToken == JsonToken.START_OBJECT) {
+                nestingLevel++;
+                continue;
+            } else if (currentToken == JsonToken.END_OBJECT) {
+                nestingLevel--;
+                continue;
+            }
+
+            if (nestingLevel == 1) {
+                var fieldName = jsonParser.getCurrentName();
+                if (DATA_NODE.equals(fieldName)) {
+                    isDataNodePresent = true;
+                } else if (currentToken == JsonToken.FIELD_NAME) {
+                    prevFieldName = fieldName;
+                } else {
+                    metadata.put(prevFieldName, jsonParser.getValueAsString());
                 }
+            }
 
-                // Complete the S3 multipart upload
-                CompletedMultipartUpload completedMultipartUpload = CompletedMultipartUpload
-                        .builder()
-                        .parts(completedParts)
-                        .build();
 
-                CompleteMultipartUploadRequest completeRequest = CompleteMultipartUploadRequest
-                        .builder()
+            if (modifiedDataBuffer.size() >= SIZE_5_MB) {
+
+                var uploadRequest = UploadPartRequest.builder()
                         .bucket(bucketName)
                         .key(objectKey)
-                        .uploadId(uploadId)
-                        .multipartUpload(completedMultipartUpload)
+                        .uploadId(uploadId.get())
+                        .partNumber(partNumber[0])
                         .build();
 
-//                PutObjectRequest putObjectRequest = PutObjectRequest.builder()
-//                        .bucket(bucketName)
-//                        .key(objectKey)
-//                        .metadata(new HashMap<String,String>())
-//                        .build();
-//
-//                s3Client.putObject(putObjectRequest,null);
+                var finalNestingLevel = nestingLevel;
+                var finalIsDataNodePresent = isDataNodePresent;
+                var finalPrevFieldName = prevFieldName;
+                s3AsyncClient.uploadPart(uploadRequest,
+                        AsyncRequestBody.fromBytes(modifiedDataBuffer.toByteArray()))
+                        .thenApplyAsync((uploadPartResponse -> {
+                            modifiedDataBuffer.reset();
+                            completedParts.add(CompletedPart.builder()
+                                    .partNumber(partNumber[0])
+                                    .eTag(uploadPartResponse.eTag())
+                                    .build());
+                            try {
+                                iterateJsonParser(jsonParser, jsonGenerator, finalNestingLevel,
+                                        finalIsDataNodePresent, modifiedDataBuffer,
+                                        finalPrevFieldName,
+                                        metadata, bucketName, objectKey, partNumber, completedParts,
+                                        uploadId);
+                            } catch (IOException e) {
+                                // catch exception
+                            }
+                            return Optional.empty();
+                        }));
 
-                s3Client.completeMultipartUpload(completeRequest);
-                contextLogger.info("usharma completeMultipartUpload after while loop");
-                // Close the JSON parser, generator, and input stream
-                jsonParser.close();
-                jsonGenerator.close();
-                inputStream.close();
-
-                future.complete(null); // Signal completion
-            } catch (Exception e) {
-                future.completeExceptionally(e); // Signal exception
+                return;
             }
-        });
 
-        executor.shutdown();
-        return future;
+        }
     }
 
 
@@ -915,15 +1027,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String sourcePresignedUrl,
             S3TypeEnum destinationS3Type,
             String destinationKeyRelative,
-            Vertx vertx) {
+            boolean isObjectModelled) {
 
-        return Single.fromCallable(() -> {
-            HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET()
-                    .build();
-            CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
-                    .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-            return response.get();
-        }).flatMap(httpResponse -> {
+        return Single.fromCallable(
+                () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
+                .flatMap((request) -> {
+                    var completableFutureResponse = HttpClient.newBuilder().build()
+                            .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
+
+                    return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
+                }).flatMap(httpResponse -> {
 
             contextLogger
                     .info("usharma got httpResponse from copy-presigned-url with status "
@@ -946,10 +1059,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
             // set the ownerId in the metadata
             Map<String, String> metadata = new HashMap<>();
-            return putObjectAsInputStreamInternalHelper(destinationS3Type,
-                    destinationKeyRelative,
+            return putObjectAsInputStreamInternalHelper(destinationS3Type, destinationKeyRelative,
                     httpResponse.body(), contentLength,
-                    convertMetadataKeysToSnakeCase(metadata)).toSingle();
+                    convertMetadataKeysToSnakeCase(metadata),
+                    isObjectModelled, sourcePresignedUrl, destinationS3Type,
+                    destinationKeyRelative).toSingle();
 
         });
     }

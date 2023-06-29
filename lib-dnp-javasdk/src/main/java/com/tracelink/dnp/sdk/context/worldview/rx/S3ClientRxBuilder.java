@@ -115,8 +115,8 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
      *
      * @return S3ClientRx
      */
-    public S3ClientRx buildBasic() {
-        return S3ClientRxImpl.buildBasic(this);
+    public S3ClientRx buildNoPolicyClient() {
+        return S3ClientRxImpl.buildNoPolicyClient(this);
     }
 
     @Override

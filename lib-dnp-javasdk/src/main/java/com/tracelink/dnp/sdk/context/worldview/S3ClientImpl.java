@@ -158,7 +158,11 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @param builder the S3ClientBuilder
      * @return S3Client
      */
-    public static S3Client buildBasic(S3ClientBuilder builder) {
+    public static S3Client buildNoPolicyClient(S3ClientBuilder builder) {
+        if (!builder.isReadyNoPolicyClient()) {
+            throw new IllegalStateException(
+                    "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
+        }
         return new S3ClientImpl(builder.getVertx(),
                 builder.getDnpHeaderData(),
                 builder.getAwsClientConfiguration(),
@@ -297,7 +301,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     @Override
     public Try<byte[]> getUnmodeledObjectAsBytes(S3TypeEnum s3TypeEnum, String keyRelative) {
-        //here
         contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         return incrementCounterAndGetTimer(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES)
@@ -340,7 +343,6 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     public Try<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
                                                                      String keyRelative,
                                                                      String application) {
-        //here
         contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
         return incrementCounterAndGetTimer(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES)

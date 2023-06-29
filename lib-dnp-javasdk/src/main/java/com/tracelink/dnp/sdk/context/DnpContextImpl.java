@@ -157,15 +157,9 @@ public class DnpContextImpl implements DnpContext {
                             builder.getMpfContext(), builder.getLogger());
                     return this;
                 })
-                .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
-                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
-                        this.redisClient).toSingle())
-                .map(wv -> {
-                    this.worldviewClient = wv;
-                    return this;
-                })
                 .flatMapMaybe(dnpContext -> {
                     SolutionIdCache.setStartupContext(this);
+                    SolutionIdCache.setBuilder(builder);
                     return EventUtils.createSolutionClient(builder, logger, false);
                 })
                 .map(solutionClient -> {
@@ -175,7 +169,15 @@ public class DnpContextImpl implements DnpContext {
                             this.headers.event().dataSpace(), solutionClient.isIgnoreSolutionIdLookupException(),
                             transportClient.events(), tokenClient.getLocale(), tokenClient.getLanguage());
                     return this;
-                }).flatMap(this::validateFieldsMaybe);
+                })
+                .flatMap(dnpContext -> createWorldviewClient(builder.getVertx(), this.headers,
+                        builder.getModuleContext(), this.tokenClient, builder.getMemcachedClientDelegateMap(),
+                        this.redisClient))
+                .map(wv -> {
+                    this.worldviewClient = wv;
+                    return this;
+                })
+                .flatMap(this::validateFieldsMaybe);
     }
 
     private Single<TLAuthzTokenClient> createTokenClient(DnpContextBuilder builder) {
@@ -368,14 +370,14 @@ public class DnpContextImpl implements DnpContext {
      * @param redisClient       -redisclient
      * @param dnpContext        -dnpContext
      * @param isLinking         -isLinking
-     * @return A basic S3 client
+     * @return An S3 client without a PolicyClient
      */
-    public S3ClientImpl getS3Basic(Vertx vertx,
-                                          ModuleContext moduleContext,
-                                          TLAuthzTokenClient tokenClient,
-                                          RedisClient redisClient,
-                                          DnpContext dnpContext,
-                                          boolean isLinking) {
+    public S3ClientImpl getS3NoPolicyClient(Vertx vertx,
+                                            ModuleContext moduleContext,
+                                            TLAuthzTokenClient tokenClient,
+                                            RedisClient redisClient,
+                                            DnpContext dnpContext,
+                                            boolean isLinking) {
         S3ClientBuilder bldr = new S3ClientBuilder();
         bldr.withVertx(vertx)
                 .withModuleContext(moduleContext)
@@ -391,7 +393,7 @@ public class DnpContextImpl implements DnpContext {
                         dnpContext.log(),
                         false));
 
-        return (S3ClientImpl) new S3ClientFactory(bldr).createClientBasic();
+        return (S3ClientImpl) new S3ClientFactory(bldr).createClientNoPolicyClient();
     }
 
     private static ElasticsearchClient getElasticsearch(

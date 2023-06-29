@@ -7,16 +7,13 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.api.context.worldview.WorldviewClient;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -43,7 +40,6 @@ import io.reactivex.Single;
 
 
 import org.apache.commons.collections4.MapUtils;
-import org.checkerframework.checker.units.qual.A;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -57,7 +53,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.services.kafka.model.S3;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -172,11 +167,11 @@ public class SolutionIdCacheTest {
 
         when(dnpContext.log())
                 .thenReturn(DnpLoggerFactory.builder().createLogger("SolutionIdCacheTest"));
-        when(dnpContext.getS3Basic(any(),any(),any(),any(),any(),anyBoolean()))
+        when(dnpContext.getS3NoPolicyClient(any(),any(),any(),any(),any(),anyBoolean()))
                 .thenReturn(s3Client);
         when(dnpContextRx.log())
                 .thenReturn(DnpLoggerFactory.builder().createLogger("SolutionIdCacheTest"));
-        when(dnpContextRx.getS3Basic(any(),any(),any(),any(),any(),anyBoolean()))
+        when(dnpContextRx.getS3NoPolicyClient(any(),any(),any(),any(),any(),anyBoolean()))
                 .thenReturn(s3ClientRx);
 
         mockedEventClientRx = Mockito.mock(EventClientRx.class);
@@ -310,8 +305,7 @@ public class SolutionIdCacheTest {
     public void redisErrorUseS3NonRxError() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
-                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
                 .thenReturn(Try.failure(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
                 mockedEventClient, mockedContextLogger,  true)
@@ -329,8 +323,7 @@ public class SolutionIdCacheTest {
     public void redisErrorUseS3RxError() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
-                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
                 .thenReturn(Maybe.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
         when(worldviewClientRx.s3())
                 .thenReturn(s3ClientRx);

@@ -120,7 +120,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
                 + '}';
     }
 
-    public S3Client buildBasic() {
-        return S3ClientImpl.buildBasic(this);
+    public S3Client buildNoPolicyClient() {
+        return S3ClientImpl.buildNoPolicyClient(this);
     }
 }

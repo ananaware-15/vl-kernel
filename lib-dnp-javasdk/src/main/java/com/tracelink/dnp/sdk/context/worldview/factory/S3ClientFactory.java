@@ -52,7 +52,7 @@ public class S3ClientFactory extends ClientFactory implements S3CoreClientFactor
      * Create the S3Client
      * @return S3Client
      */
-    public S3Client createClientBasic() {
+    public S3Client createClientNoPolicyClient() {
         // init s3 metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =
                 new WorldviewMetricRegistry(S3ClientRxImpl.class, s3ClientBuilder.getModuleContext());
@@ -67,6 +67,6 @@ public class S3ClientFactory extends ClientFactory implements S3CoreClientFactor
                 .withAwsClientConfiguration(this.awsClientConfiguration)
                 .withS3Client(awsS3Client)
                 .withS3AsyncClient(awsS3AsyncClient)
-                .buildBasic();
+                .buildNoPolicyClient();
     }
 }

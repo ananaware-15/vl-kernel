@@ -548,14 +548,14 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param redisClient       -redisclient
      * @param dnpContextRx      -dnpContextRx
      * @param isLinking         -isLinking
-     * @return A basic S3 client
+     * @return An S3 client with no policyClient
      */
-    public S3ClientRxImpl getS3Basic(Vertx vertx,
-                                            ModuleContext moduleContext,
-                                            TLAuthzTokenClient tokenClient,
-                                            RedisClient redisClient,
-                                            DnpContextRx dnpContextRx,
-                                            boolean isLinking) {
+    public S3ClientRxImpl getS3NoPolicyClient(Vertx vertx,
+                                              ModuleContext moduleContext,
+                                              TLAuthzTokenClient tokenClient,
+                                              RedisClient redisClient,
+                                              DnpContextRx dnpContextRx,
+                                              boolean isLinking) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
         bldr.withVertx(vertx)
                 .withDnpContextRx(dnpContextRx)
@@ -572,7 +572,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         dnpContextRx.log(),
                         false));
 
-        return (S3ClientRxImpl) new S3ClientRxFactory(bldr).createClientBasic();
+        return (S3ClientRxImpl) new S3ClientRxFactory(bldr).createClientNoPolicyClient();
     }
 
     private static ElasticsearchClientRx getElasticsearch(

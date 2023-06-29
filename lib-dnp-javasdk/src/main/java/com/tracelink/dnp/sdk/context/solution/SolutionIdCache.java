@@ -482,7 +482,7 @@ public class SolutionIdCache {
     // Util
     /**
      * Handles any Single.error() that the redisClients.getValueFromKey returned.
-     * If this app has s3SolutionIdFallback set to true, attempty to get solution id from S3
+     * If this app has s3SolutionIdFallback set to true, attempt to get solution id from S3
      * Else if this was a key not found exception return an empty String
      * Else return the error from redis (This is likely fatal for an app)
      *
@@ -512,8 +512,7 @@ public class SolutionIdCache {
             return getSolutionIdFromS3(tlContext, logger, key)
                     .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {
-                        tlContext.log().error(
-                                "Failed to obtain solution id from S3", error);
+                        tlContext.log().error("Failed to obtain solution id from S3", error);
                         return Single.just(EMPTY);
                     });
         } else if (err instanceof KeyNotFoundException) {
@@ -538,7 +537,7 @@ public class SolutionIdCache {
 
         if (tlContext instanceof DnpContextRxImpl) {
             DnpContextRxImpl dnpContextRx = ((DnpContextRxImpl) tlContext);
-            S3ClientRxImpl s3ClientRx = dnpContextRx.getS3Basic(dnpContextBuilder.getVertx(),
+            S3ClientRxImpl s3ClientRx = dnpContextRx.getS3NoPolicyClient(dnpContextBuilder.getVertx(),
                     dnpContextBuilder.getModuleContext(), dnpContextRx.getTokenClient(),
                     dnpContextRx.getRedisClient(), dnpContextRx, dnpContextRx.isLinking());
             return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
@@ -546,7 +545,7 @@ public class SolutionIdCache {
                     .toSingle();
         } else if (tlContext instanceof DnpContext) {
             DnpContextImpl dnpContext = ((DnpContextImpl) tlContext);
-            S3ClientImpl s3ClientRx = dnpContext.getS3Basic(dnpContextBuilder.getVertx(),
+            S3ClientImpl s3ClientRx = dnpContext.getS3NoPolicyClient(dnpContextBuilder.getVertx(),
                     dnpContextBuilder.getModuleContext(), dnpContext.getTokenClient(),
                     dnpContext.getRedisClient(), dnpContext, dnpContext.isLinking());
             return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)

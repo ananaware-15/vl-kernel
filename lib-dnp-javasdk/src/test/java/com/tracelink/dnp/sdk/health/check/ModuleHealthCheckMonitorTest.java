@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.schedulers.Schedulers;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -57,6 +58,11 @@ public class ModuleHealthCheckMonitorTest {
         monitor = new ModuleHealthCheckMonitor(messenger);
     }
 
+    @After
+    public void afterEach() {
+        messenger.close();
+    }
+
     @Test
     public void testIsHealthy() {
         // Health check should default to healthy
@@ -70,6 +76,7 @@ public class ModuleHealthCheckMonitorTest {
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should still be healthy
         assertThat(monitor.isHealthy(), is(true));
@@ -78,6 +85,7 @@ public class ModuleHealthCheckMonitorTest {
         message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -93,6 +101,7 @@ public class ModuleHealthCheckMonitorTest {
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.CLOSED, CircuitBreaker.State.OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -125,6 +134,7 @@ public class ModuleHealthCheckMonitorTest {
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(names.get(0),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -133,6 +143,7 @@ public class ModuleHealthCheckMonitorTest {
         message = new CircuitBreakerTransitionMessage(names.get(1),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should still be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -141,6 +152,7 @@ public class ModuleHealthCheckMonitorTest {
         message = new CircuitBreakerTransitionMessage(names.get(0),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should still be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -149,6 +161,7 @@ public class ModuleHealthCheckMonitorTest {
         message = new CircuitBreakerTransitionMessage(names.get(1),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
+        messenger.waitForPublish();
 
         // Should be back to healthy
         assertThat(monitor.isHealthy(), is(true));

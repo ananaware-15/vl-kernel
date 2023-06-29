@@ -15,10 +15,9 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.ActionFetchMessageTopicMessageTopicTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
@@ -140,7 +139,7 @@ public class MPFConfigRetriever implements TLCache {
      * @param messageTypeFQN message type fqn
      * @return message type config
      */
-    public Single<MessageType> getConfigForMessageType(String messageTypeFQN) {
+    public Single<ActionFetchMessageTypeMessageTypeTypeDef> getConfigForMessageType(String messageTypeFQN) {
         return getHashFromCache(MESSAGE_TYPE_CONFIG_TABLE, messageTypeFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
@@ -152,7 +151,7 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(messageType -> Json.decodeValue(messageType, MessageType.class)
+                .flatMap(messageType -> Json.decodeValue(messageType, ActionFetchMessageTypeMessageTypeTypeDef.class)
                         .toSingle());
     }
 
@@ -162,7 +161,7 @@ public class MPFConfigRetriever implements TLCache {
      * @param messageServiceFQN message service fqn
      * @return message service config
      */
-    public Single<MessageService> getConfigForMessageService(String messageServiceFQN) {
+    public Single<ActionFetchMessageServiceMessageServiceTypeDef> getConfigForMessageService(String messageServiceFQN) {
         return getHashFromCache(MESSAGE_SERVICE_CONFIG_TABLE, messageServiceFQN)
                 .onErrorResumeNext(err -> {
                     String errMsg;
@@ -175,30 +174,8 @@ public class MPFConfigRetriever implements TLCache {
                         return Single.error(new MPFInternalServerErrorException(errMsg));
                     }
                 })
-                .flatMap(messageService -> Json.decodeValue(messageService, MessageService.class)
-                        .toSingle());
-    }
-
-    /**
-     * Fetches the message topic configuration based on the FQN.
-     *
-     * @param messageTopicFQN message topic fqn
-     * @return message topic config
-     */
-    public Single<ActionFetchMessageTopicMessageTopicTypeDef> getConfigForMessageTopic(String messageTopicFQN) {
-        return getHashFromCache(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
-                .onErrorResumeNext(err -> {
-                    String errMsg;
-                    if (err instanceof KeyNotFoundException) {
-                        errMsg = String.format("The config for Message Topic: %s doesn't exist.", messageTopicFQN);
-                        return Single.error(new MPFBadRequestException(errMsg));
-                    } else {
-                        errMsg = String.format("Fail to get config for Message Topic: %s", messageTopicFQN);
-                        return Single.error(new MPFInternalServerErrorException(errMsg));
-                    }
-                })
-                .flatMap(messageTopic -> Json.decodeValue(messageTopic,
-                                ActionFetchMessageTopicMessageTopicTypeDef.class)
+                .flatMap(messageService -> Json.decodeValue(messageService,
+                                ActionFetchMessageServiceMessageServiceTypeDef.class)
                         .toSingle());
     }
 
@@ -208,7 +185,7 @@ public class MPFConfigRetriever implements TLCache {
      * @param appName             app name
      * @return app message info config
      */
-    public Maybe<AppMessageInfo> getConfigForAppMesssageInfo(String appName) {
+    public Maybe<ActionFetchAppMessageInfoAppMessageInfoTypeDef> getConfigForAppMesssageInfo(String appName) {
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
@@ -227,7 +204,8 @@ public class MPFConfigRetriever implements TLCache {
                     getAppMsgInfoFailuresCounter.increment();
                     return Maybe.empty();
                 })
-                .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo, AppMessageInfo.class)
+                .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo,
+                                ActionFetchAppMessageInfoAppMessageInfoTypeDef.class)
                         .toMaybe());
     }
 

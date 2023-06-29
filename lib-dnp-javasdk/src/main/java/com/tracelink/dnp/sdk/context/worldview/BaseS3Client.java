@@ -7,6 +7,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
+import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
 import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToGetRequest;
@@ -53,8 +54,8 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
-import com.tracelink.wv.utils.util.json.JsonAttributes;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -147,7 +148,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected final S3AsyncClient s3AsyncClient;
     protected final Vertx vertx;
     protected final ModuleContext moduleContext;
-
     protected final MessageClient messageClient;
     protected final MessageClientRx messageClientRx;
     protected final WriteRequestProcessorChain writeRequestProcessorChain;
@@ -195,8 +195,29 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            WvFactGenerationConfig wvFactGenerationConfig,
                            WvAccessControls wvAccessControls,
                            ModuleContext moduleContext) {
+        this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
+                worldviewMetricRegistry, messageClient, messageClientRx, redisClient, solutionClient,
+                wvFactGenerationConfig, wvAccessControls, moduleContext, null);
+    }
+
+    protected BaseS3Client(Vertx vertx,
+                           DnpHeaderData dnpHeaderData,
+                           S3Client s3Client,
+                           S3AsyncClient s3AsyncClient,
+                           AwsClientConfiguration clientConfig,
+                           ContextLogger contextLogger,
+                           SchemaValidator schemaValidator,
+                           WorldviewMetricRegistry worldviewMetricRegistry,
+                           MessageClient messageClient,
+                           MessageClientRx messageClientRx,
+                           RedisClient redisClient,
+                           SolutionClient solutionClient,
+                           WvFactGenerationConfig wvFactGenerationConfig,
+                           WvAccessControls wvAccessControls,
+                           ModuleContext moduleContext,
+                           EventClientRx eventClientRx) {
         super(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
-                solutionClient);
+                solutionClient, eventClientRx);
         this.vertx = vertx;
         this.s3Configuration = clientConfig.getS3Configuration();
         this.s3Client = s3Client;
@@ -223,7 +244,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onFailure(e -> contextLogger.error("Failed to initialize s3 instance", e))
                 .orElseThrow(e -> new RuntimeException("Failed to initialize S3", e));
         enableS3BackwardCompatibility = MapUtils
-            .getBoolean(moduleContext.getConfigMap(), "enableS3BackwardCompatibility", true);
+                .getBoolean(moduleContext.getConfigMap(), "enableS3BackwardCompatibility", true);
         contextLogger.debug("EnableS3BackwardCompatibility: " + enableS3BackwardCompatibility);
     }
 
@@ -243,10 +264,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                            SchemaValidator schemaValidator, WorldviewMetricRegistry worldviewMetricRegistry,
                            MessageClientRx messageClientRx, RedisClient redisClient, SolutionClient solutionClient,
                            WvFactGenerationConfig wvFactGenerationConfig, WvAccessControls wvAccessControls,
-                           ModuleContext moduleContext) {
+                           ModuleContext moduleContext, EventClientRx eventClientRx) {
         this(vertx, dnpHeaderData, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, null, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
-                wvAccessControls, moduleContext);
+                wvAccessControls, moduleContext, eventClientRx);
     }
 
     private void initialize() throws WvConfigException {
@@ -1811,6 +1832,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
+        contextLogger.debug("context: source: {}", context.getPayloadFromStore());
+        contextLogger.debug("context: dest: {} ", context.getObjectFromRequest());
+
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
                 .doOnSuccess(contextPack -> {
@@ -1829,20 +1853,80 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return map of attribute path to data-mesh value
      */
     private Map<String, Boolean> generateAttributeMap(JsonNode model) {
-        Map<String,Boolean> map = new HashMap<>();
+        Map<String, Boolean> map = new HashMap<>();
         contextLogger.debug("generateAttributeMap::model" + model);
         if (null != model) {
-            JsonNode dataNode = model.get("data");
-            ArrayNode attributes = (ArrayNode) dataNode.get("objectTypeContainsAttribute");
+            JsonNode dataNode = model.get(JsonAttributes.DATA);
+            ArrayNode attributes = (ArrayNode) dataNode.get(JsonAttributes.OBJECT_TYPE_CONTAINS_ATTRIBUTES);
             for (JsonNode attribute : attributes) {
-                if (attribute.get("dataMesh") != null) {
-                    boolean isDatameshFact = attribute.get("dataMesh").get("isDataMeshFact").booleanValue();
-                    String path = attribute.get("objectType").asText();
+                if (attribute.get(JsonAttributes.DATA_MESH) != null) {
+                    boolean isDatameshFact = attribute.get(JsonAttributes.DATA_MESH)
+                            .get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                    String path = attribute.get(JsonAttributes.OBJECT_TYPE).asText();
                     contextLogger.info("Adding key to attribute map:" + path);
-                    map.put(path,isDatameshFact);
+                    map.put(path, isDatameshFact);
+                }
+            }
+            ArrayNode nestedAttributes = (ArrayNode) dataNode.get(JsonAttributes.OBJECT_TYPE_CONTAINS_OBJECT_TYPE);
+            for (JsonNode attribute : nestedAttributes) {
+                String parent = attribute.get(JsonAttributes.OBJECT_TYPE).asText();
+                contextLogger.debug("Attribute: generateAttributeMap: " + attribute);
+                boolean parentDataMeshFlag;
+                if (attribute.has(JsonAttributes.IS_DATA_MESH_FACT)) {
+                    parentDataMeshFlag = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                } else {
+                    parentDataMeshFlag = true;
+                }
+                if (attribute != null) {
+                    ArrayNode nesAttributes = (ArrayNode) attribute.get(JsonAttributes.ATTRIBUTES);
+                    if (nesAttributes != null) {
+                        for (JsonNode nesAttribute : nesAttributes) {
+                            if (nesAttribute != null) {
+                                map = generateAttributeMapForNestedFields(nesAttribute,
+                                        parent, map, parentDataMeshFlag);
+                            }
+                        }
+                    }
                 }
             }
         }
+        return map;
+    }
+
+    /**
+     * Generates Attribute map of the model for nested fields
+     * @param attribute attribute
+     * @param parent parent
+     * @param map map
+     * @param parentDataMeshFlag parentDataMeshFlag
+     * @return map
+     */
+    public Map<String, Boolean> generateAttributeMapForNestedFields(JsonNode attribute,
+                                                                    String parent,
+                                                                    Map<String, Boolean> map,
+                                                                    boolean parentDataMeshFlag) {
+        if (attribute.has(JsonAttributes.TYPE_DEF)) {
+            JsonNode typedefNode =  attribute.get(JsonAttributes.TYPE_DEF);
+            ArrayNode nesAttribute = (ArrayNode) typedefNode.get(JsonAttributes.ATTRIBUTES);
+            parent = parent + "/" + attribute.get(JsonAttributes.NAME).asText();
+            for (JsonNode nesNesAttribute : nesAttribute) {
+                boolean nestedParentDataMeshFlag = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                generateAttributeMapForNestedFields(nesNesAttribute, parent, map, nestedParentDataMeshFlag);
+            }
+        } else {
+            boolean isDatameshFact = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+            String path = parent + "/" + attribute.get(JsonAttributes.NAME).asText();
+            contextLogger.debug("Adding key to attribute map:" + path);
+            if (!parentDataMeshFlag) {
+                map.put(path, false);
+                map.put(parent, false);
+            } else if (parentDataMeshFlag) {
+                map.put(path, isDatameshFact);
+            } else {
+                map.put(path, isDatameshFact);
+            }
+        }
+
         return map;
     }
 

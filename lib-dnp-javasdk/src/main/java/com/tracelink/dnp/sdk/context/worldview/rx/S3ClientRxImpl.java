@@ -155,7 +155,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             DnpContextRx dnpContextRx) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
-                wvAccessControls, moduleContext);
+                wvAccessControls, moduleContext, eventClientRx);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;
@@ -1337,8 +1337,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                     // fetch schemas, models and business rules from Redis
                     Timer.Sample customizationSample = Timer.start();
-                    Single<PutObjectResponse> putObjectResponseSingle = getLatestCustomizationFromRedis(getSolutionId(),
-                            schemaId)
+                    Single<PutObjectResponse> putObjectResponseSingle =
+                            getLatestCustomizationFromRedis(getSolutionId(),
+                            schemaId, this.eventClientRx)
                             .map(customizationFromRedis -> {
                                 customizationFromRedis.ifPresent(customization::set);
                                 return customization;
@@ -1708,7 +1709,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, eventClientRx)
                     .map(customizationFromRedis -> {
                         customizationFromRedis.ifPresent(customization::set);
                         return customization;
@@ -1871,7 +1872,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId)
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, eventClientRx)
                     .map(customizationFromRedis -> {
                         customizationFromRedis.ifPresent(customization::set);
                         return customization;

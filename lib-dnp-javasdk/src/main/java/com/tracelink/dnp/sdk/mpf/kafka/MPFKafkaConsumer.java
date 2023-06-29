@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -32,6 +31,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang.StringUtils;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
@@ -291,8 +291,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
         getLogger().debug("MPF_BATCH: isBatchProcessing 1: {}", isBatchProcessing);
 
-        // Check if MPF batch processing is enabled
-        boolean enabledMPFBatchProcessing = EnvironmentUtils.getValue("MPF_BATCH_PROCESSING", false);
+        // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
+        String appName = pipelineManager.getModuleContext().getAppName();
+        getLogger().debug("MPF_BATCH: isBatchProcessing appName: {}", appName);
+        boolean enabledMPFBatchProcessing = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
         getLogger().debug("MPF_BATCH: isBatchProcessing enabledMPFBatchProcessing: {}", enabledMPFBatchProcessing);
 
         // Enable MPF batch processing only if both FeatureFlag and ConfigMap have it set to true

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -53,6 +54,7 @@ public class OffsetTracker {
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
+    private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
 
@@ -92,11 +94,17 @@ public class OffsetTracker {
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
         }).map(rec -> {
-            contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {}", kafkaConsumer.isProcessing());
             pausePartitionsLock.lock();
+            contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {},"
+                            + " isBackPressurePaused : {}",
+                    kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
             try {
-                if (tracker.size() > TRACKER_PAUSE_SIZE && !kafkaConsumer.isProcessing()) {
+                if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePaused.get()) {
                     kafkaConsumer.pausePartitions();
+                    isBackPressurePaused.getAndSet(true);
+                    contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
+                                    + ", trackerSize : {}, isBackPressurePaused : {}", kafkaConsumer.isProcessing(),
+                            tracker.size(), isBackPressurePaused.get());
                 }
             } finally {
                 pausePartitionsLock.unlock();
@@ -175,6 +183,8 @@ public class OffsetTracker {
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
 
+        moveCommitPointerLock.lock();
+        contextLogger.debug("moveCommitPointerLock_test start postMessageProcessing");
         var currentMessageTracker = tracker.get(consumerRecord);
         var previousMessageTracker = tracker.previousKey(consumerRecord);
 
@@ -195,17 +205,18 @@ public class OffsetTracker {
                         previousMessageTracker.partition(),
                         previousMessageTracker.offset()
                 ));
+
         currentMessageTracker.setPendingHandlerCounter(0);
         currentMessageTracker.setReadyToCommit(true);
         currentMessageTracker.setSkipped(isSkipped);
 
-        moveCommitPointerLock.lock();
         try {
             if ((previousMessageTracker == null && commitPointer == null)
                     || (previousMessageTracker.equals(commitPointer))) {
                 moveCommitPointer(consumerRecord);
             }
         } finally {
+            contextLogger.debug("moveCommitPointerLock_test end postMessageProcessing");
             moveCommitPointerLock.unlock();
         }
 
@@ -226,6 +237,8 @@ public class OffsetTracker {
      */
     private Completable executePreCommitHookAndCommitRecords(String lockGuid, boolean isSizeBased) {
         if (tracker.size() == 0 || batchSizeCounter.get() == 0) {
+            contextLogger.debug("MPF_BATCH: acquiring preCommitHook return without processing.tracker : {}, "
+                    + "batchSizeCounter : {}", tracker.size(), batchSizeCounter.get());
             return Completable.complete();
         }
 
@@ -247,6 +260,7 @@ public class OffsetTracker {
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
+                contextLogger.debug("moveCommitPointerLock_test start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
                 try {
@@ -268,16 +282,23 @@ public class OffsetTracker {
                             tracker.remove(currentMessage);
                             commitPointer = null;
                             batchSizeCounter.decrementAndGet();
+                            contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer null tracker {},"
+                                            + " batchSizeCounter : {}, commitPointer",
+                                    tracker.size(), batchSizeCounter.get(), commitPointer);
                             break;
                         } else {
                             var prevMessage = currentMessage;
                             currentMessage = tracker.nextKey(currentMessage);
                             tracker.remove(prevMessage);
                             batchSizeCounter.decrementAndGet();
+                            contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer tracker {},"
+                                            + " batchSizeCounter : {}, commitPointer",
+                                    tracker.size(), batchSizeCounter.get(), commitPointer);
                         }
                         commitCounter++;
                     }
                 } finally {
+                    contextLogger.debug("moveCommitPointerLock_test end executePreCommitHookAndCommitRecords");
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());
@@ -333,13 +354,18 @@ public class OffsetTracker {
                         tracker.size(),
                         batchSizeCounter.get()))
                 .andThen(Completable.fromCallable(() -> {
-                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}",
-                            kafkaConsumer.isProcessing());
                     pausePartitionsLock.lock();
+                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}, isBackPressurePaused: {}",
+                            kafkaConsumer.isProcessing(), isBackPressurePaused.get());
                     try {
-                        if ((batchSizeCounter.get() <= TRACKER_RESUME_SIZE
-                                || tracker.size() <= TRACKER_RESUME_SIZE) && kafkaConsumer.isProcessing()) {
+                        if (isBackPressurePaused.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
+                                || tracker.size() == TRACKER_RESUME_SIZE)) {
                             kafkaConsumer.resumePartition();
+                            isBackPressurePaused.getAndSet(false);
+                            contextLogger.debug("MPF_BATCH:kafkaConsumer resumePartition. isProcessing : {} "
+                                            + ", trackerSize : {}, batchSizeCounter {}, isBackPressurePaused: {} ",
+                                    kafkaConsumer.isProcessing(),
+                                    tracker.size(), batchSizeCounter.get(), isBackPressurePaused.get());
                         }
                     } finally {
                         pausePartitionsLock.unlock();

@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
@@ -281,7 +282,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage))
                 .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
@@ -295,7 +296,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage))
                 .assertValue(val -> ((Message) val.getRight()).getS3VersionId().equals(VERSION_ID));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), eq(false), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -310,7 +311,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
         verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), isNull(), any(S3ClientRx.class));
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
@@ -325,7 +326,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
     }
 
@@ -444,6 +445,51 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testInvalidPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName("Invalid")
+                .withFailOnInvalidPartitionGroup(true));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "PartitionGroup Invalid is invalid for topic myTopic");
+    }
+
+    @Test
+    public void testNullPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withFailOnInvalidPartitionGroup(true));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "PartitionGroup null is invalid for topic myTopic");
+    }
+
+    @Test
+    public void testEmptyPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                        .withPartitionGroupName("")
+                .withFailOnInvalidPartitionGroup(true));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "PartitionGroup  is invalid for topic myTopic");
+    }
+
+    @Test
+    public void testIgnoreInvalidPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName("Invalid"));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testErrorV1Message() {
         spiedMessageAdapter.processMessage(createMockDeciderMessageInternal(contextLogger), dnpBaseDeciderProcessor)
                 .test()
@@ -461,7 +507,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), any(MPFS3Client.class));
     }
@@ -476,7 +522,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
     }
 
     @Test

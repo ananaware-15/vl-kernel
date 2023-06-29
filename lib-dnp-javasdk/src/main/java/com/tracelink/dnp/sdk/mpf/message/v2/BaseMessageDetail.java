@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import java.util.Map;
 
 /**
@@ -362,7 +362,7 @@ public abstract class BaseMessageDetail<M extends BaseMessageDetail<M>> {
      * @param messageClass the message class
      * @return the base message detail
      */
-    public M withMessageClass(MessageType.MessageClass messageClass) {
+    public M withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass messageClass) {
         this.messageClass = MPFMessageClass.valueOf(messageClass.name());
         return self();
     }

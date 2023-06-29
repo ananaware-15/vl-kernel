@@ -96,14 +96,14 @@ public class OffsetTracker {
         }).map(rec -> {
             pausePartitionsLock.lock();
             contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {},"
-                            + " isBackPressurePause : {}",
+                            + " isBackPressurePaused : {}",
                     kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
             try {
                 if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePaused.get()) {
                     kafkaConsumer.pausePartitions();
                     isBackPressurePaused.getAndSet(true);
                     contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
-                                    + ", trackerSize : {}, isBackPressurePause : {}", kafkaConsumer.isProcessing(),
+                                    + ", trackerSize : {}, isBackPressurePaused : {}", kafkaConsumer.isProcessing(),
                             tracker.size(), isBackPressurePaused.get());
                 }
             } finally {
@@ -355,7 +355,7 @@ public class OffsetTracker {
                         batchSizeCounter.get()))
                 .andThen(Completable.fromCallable(() -> {
                     pausePartitionsLock.lock();
-                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}, isBackPressurePause: {}",
+                    contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}, isBackPressurePaused: {}",
                             kafkaConsumer.isProcessing(), isBackPressurePaused.get());
                     try {
                         if (isBackPressurePaused.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
@@ -363,7 +363,7 @@ public class OffsetTracker {
                             kafkaConsumer.resumePartition();
                             isBackPressurePaused.getAndSet(false);
                             contextLogger.debug("MPF_BATCH:kafkaConsumer resumePartition. isProcessing : {} "
-                                            + ", trackerSize : {}, batchSizeCounter {}, isBackPressurePause: {} ",
+                                            + ", trackerSize : {}, batchSizeCounter {}, isBackPressurePaused: {} ",
                                     kafkaConsumer.isProcessing(),
                                     tracker.size(), batchSizeCounter.get(), isBackPressurePaused.get());
                         }

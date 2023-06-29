@@ -892,7 +892,8 @@ public class WorldviewWorkflowHelper {
      * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
      */
     private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_ROUTE_HASH, REDIS_REBUILD_FLAG)
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_ROUTE_HASH + ":"
+                        + context.headers().event().contextualOwner(), REDIS_REBUILD_FLAG)
             .flatMap(value -> {
                 switch (value) {
                     case "true":

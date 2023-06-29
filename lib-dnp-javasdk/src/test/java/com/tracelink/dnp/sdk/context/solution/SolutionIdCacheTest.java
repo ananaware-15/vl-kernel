@@ -28,7 +28,10 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -82,7 +85,8 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({SolutionIdUtils.class, SolutionIdCache.class, NetworkAdminClient.class,
-        MapUtils.class, TLRedisClientRegistry.class, FeatureToggleClient.class})
+        MapUtils.class, TLRedisClientRegistry.class, FeatureToggleClient.class,
+        S3ClientRxImpl.class, S3ClientImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class SolutionIdCacheTest {
     private static final String SOLUTION_ID_BY_SERVICE = "solutionId_service";
@@ -124,8 +128,8 @@ public class SolutionIdCacheTest {
         return testDocList;
     }
 
-    private static DnpContextRx dnpContextRx;
-    private static DnpContext dnpContext;
+    private static DnpContextRxImpl dnpContextRx;
+    private static DnpContextImpl dnpContext;
     private static ConfigurationClientImpl configurationClient;
     private static Headers headers;
     private static EventHeaders eventHeaders;
@@ -152,8 +156,8 @@ public class SolutionIdCacheTest {
     public void beforeTest() {
         SolutionIdCache.clear();
         before = SolutionIdCache.getStats();
-        dnpContextRx = Mockito.mock(DnpContextRx.class);
-        dnpContext = Mockito.mock(DnpContext.class);
+        dnpContextRx = Mockito.mock(DnpContextRxImpl.class);
+        dnpContext = Mockito.mock(DnpContextImpl.class);
         headers = Mockito.mock(Headers.class);
         eventHeaders = Mockito.mock(EventHeaders.class);
         worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
@@ -168,24 +172,12 @@ public class SolutionIdCacheTest {
 
         when(dnpContext.log())
                 .thenReturn(DnpLoggerFactory.builder().createLogger("SolutionIdCacheTest"));
-        when(dnpContext.worldview())
-                .thenReturn(worldviewClient);
-        when(worldviewClient.s3())
+        when(dnpContext.getS3Basic(any(),any(),any(),any(),any(),anyBoolean()))
                 .thenReturn(s3Client);
-        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
-                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
-                .thenReturn(Try.success(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
-
         when(dnpContextRx.log())
                 .thenReturn(DnpLoggerFactory.builder().createLogger("SolutionIdCacheTest"));
-        when(dnpContextRx.worldview())
-                .thenReturn(worldviewClientRx);
-        when(worldviewClientRx.s3())
+        when(dnpContextRx.getS3Basic(any(),any(),any(),any(),any(),anyBoolean()))
                 .thenReturn(s3ClientRx);
-        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
-                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
-                .thenReturn(Maybe.just(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
-
 
         mockedEventClientRx = Mockito.mock(EventClientRx.class);
         mockedEventClient = Mockito.mock(EventClient.class);
@@ -219,6 +211,8 @@ public class SolutionIdCacheTest {
 
         SolutionIdCache.setStartupContextRx(dnpContextRx);
         SolutionIdCache.setStartupContext(dnpContext);
+        DnpContextBuilder builder = mock(DnpContextBuilder.class);
+        SolutionIdCache.setBuilder(builder);
 
         // Mock Redis Client
 
@@ -247,6 +241,21 @@ public class SolutionIdCacheTest {
                 .thenReturn(Single.just(SOLUTION_ID_BY_APPNAME_OWNER));
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
+
+        try {
+            PowerMockito.whenNew(S3ClientRxImpl.class)
+                    .withAnyArguments()
+                    .thenReturn(s3ClientRx);
+            PowerMockito.whenNew(S3ClientImpl.class)
+                    .withAnyArguments()
+                    .thenReturn(s3Client);
+            when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
+                    .thenReturn(Maybe.just(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
+            when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
+                    .thenReturn(Try.success(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
 
 
     }

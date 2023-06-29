@@ -5,6 +5,7 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -14,7 +15,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.cache.js.InstanceCacheClientJS;
 import com.tracelink.dnp.sdk.context.configuration.js.ConfigurationClientJs;
 import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
-import com.tracelink.dnp.sdk.context.transport.js.HttpsClientJs;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
@@ -285,6 +285,11 @@ public class DnpContextJs implements TLContext {
     @HostAccess.Export
     public TranslateClient translate() {
         return translateClient;
+    }
+
+    @HostAccess.Export
+    public SynchronizationClient synchronization() {
+        return null;
     }
 
     public DnpContextRx contextRx() {

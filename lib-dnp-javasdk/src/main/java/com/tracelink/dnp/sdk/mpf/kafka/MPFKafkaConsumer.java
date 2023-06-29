@@ -287,7 +287,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     (DnpContextRx) pipelineManager.getTLContext());
             getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
-        // This should not be part of mainline.
         return isBatchProcessing;
     }
 

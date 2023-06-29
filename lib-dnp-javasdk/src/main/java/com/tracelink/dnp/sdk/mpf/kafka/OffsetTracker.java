@@ -54,7 +54,7 @@ public class OffsetTracker {
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
-    private AtomicBoolean isBackPressurePause = new AtomicBoolean(false);
+    private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
 
@@ -97,14 +97,14 @@ public class OffsetTracker {
             pausePartitionsLock.lock();
             contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {},"
                             + " isBackPressurePause : {}",
-                    kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePause.get());
+                    kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
             try {
-                if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePause.get()) {
+                if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePaused.get()) {
                     kafkaConsumer.pausePartitions();
-                    isBackPressurePause.getAndSet(true);
+                    isBackPressurePaused.getAndSet(true);
                     contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
                                     + ", trackerSize : {}, isBackPressurePause : {}", kafkaConsumer.isProcessing(),
-                            tracker.size(), isBackPressurePause.get());
+                            tracker.size(), isBackPressurePaused.get());
                 }
             } finally {
                 pausePartitionsLock.unlock();
@@ -356,16 +356,16 @@ public class OffsetTracker {
                 .andThen(Completable.fromCallable(() -> {
                     pausePartitionsLock.lock();
                     contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}, isBackPressurePause: {}",
-                            kafkaConsumer.isProcessing(), isBackPressurePause.get());
+                            kafkaConsumer.isProcessing(), isBackPressurePaused.get());
                     try {
-                        if (isBackPressurePause.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
+                        if (isBackPressurePaused.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
                                 || tracker.size() == TRACKER_RESUME_SIZE)) {
                             kafkaConsumer.resumePartition();
-                            isBackPressurePause.getAndSet(false);
+                            isBackPressurePaused.getAndSet(false);
                             contextLogger.debug("MPF_BATCH:kafkaConsumer resumePartition. isProcessing : {} "
                                             + ", trackerSize : {}, batchSizeCounter {}, isBackPressurePause: {} ",
                                     kafkaConsumer.isProcessing(),
-                                    tracker.size(), batchSizeCounter.get(), isBackPressurePause.get());
+                                    tracker.size(), batchSizeCounter.get(), isBackPressurePaused.get());
                         }
                     } finally {
                         pausePartitionsLock.unlock();

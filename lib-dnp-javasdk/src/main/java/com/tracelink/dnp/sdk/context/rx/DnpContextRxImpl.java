@@ -89,7 +89,6 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegate
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -372,49 +371,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .doOnEvent((ign, ex) -> sample.stop(wvClientInitTimer));
     }
 
-    private Maybe<WorldviewClientRx> createWorldviewClientBasic(
-            Vertx vertx,
-            Headers headers,
-            ModuleContext moduleContext,
-            TLAuthzTokenClient tokenClient,
-            Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
-            RedisClient redisClient) {
-
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer wvClientInitTimer = metricRegistry.timer(this.getClass(), "wvClientInit");
-
-        var sample = Timer.start();
-        return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
-                .map(memcachedClientRx ->
-                        Pair.of(WorldviewClientRxImpl.builder()
-                                        .withMemcached(memcachedClientRx)
-                                        .withS3(getS3Basic(vertx, moduleContext, tokenClient, redisClient,
-                                                getS3CacheAdapter(memcachedClientRx, moduleContext), this, isLinking))
-                                        .withElasticsearch(getElasticsearch(vertx,
-                                                headers.event(),
-                                                logger,
-                                                moduleContext,
-                                                tokenClient,
-                                                redisClient,
-                                                this,
-                                                isLinking)),
-                                memcachedClientRx))
-                .flatMapMaybe(pair -> {
-                    WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
-                    MemcachedClientRxImpl memcachedClientRx = pair.getRight();
-                    if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
-                        TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
-                        return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
-                                .doOnSuccess(builder::withTLDB)
-                                .map(tldb -> builder);
-                    } else {
-                        return Maybe.fromCallable(() -> builder);
-                    }
-                })
-                .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
-                .doOnEvent((ign, ex) -> sample.stop(wvClientInitTimer));
-    }
-
     private boolean excludeTldbForApp(Headers headers) {
         boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
         if (exclude) {
@@ -590,16 +546,14 @@ public class DnpContextRxImpl implements DnpContextRx {
      * @param moduleContext     -moduleContext
      * @param tokenClient       -tokenClient
      * @param redisClient       -redisclient
-     * @param cacheAdapter      -cacheAdapter
      * @param dnpContextRx      -dnpContextRx
      * @param isLinking         -isLinking
      * @return A basic S3 client
      */
-    public static S3ClientRxImpl getS3Basic(Vertx vertx,
+    public S3ClientRxImpl getS3Basic(Vertx vertx,
                                             ModuleContext moduleContext,
                                             TLAuthzTokenClient tokenClient,
                                             RedisClient redisClient,
-                                            S3ClientRxCacheAdapter cacheAdapter,
                                             DnpContextRx dnpContextRx,
                                             boolean isLinking) {
         S3ClientRxBuilder bldr = new S3ClientRxBuilder();
@@ -612,7 +566,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
-                .withCacheAdapter(cacheAdapter)
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),

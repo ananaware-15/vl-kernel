@@ -153,6 +153,31 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     }
 
     /**
+     * Build an instance of S3Client based on populated builder object.
+     *
+     * @param builder the S3ClientBuilder
+     * @return S3Client
+     */
+    public static S3Client buildBasic(S3ClientBuilder builder) {
+        return new S3ClientImpl(builder.getVertx(),
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getWorldviewMetricRegistry(),
+                builder.getSchemaValidator(),
+                builder.getPolicyClient(),
+                builder.getSolutionClient(),
+                builder.getEventClient(),
+                builder.getMessageClient(),
+                builder.getRedisClient(),
+                builder.getWvFactGenerationConfig(),
+                builder.getWvAccessControls(),
+                builder.getContextLogger(),
+                builder.getModuleContext());
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -326,8 +351,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     }
 
                     String bucket = getBucketByType(s3TypeEnum);
-                    String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, false,
-                            application);
+                    String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, application);
                     GetObjectRequest request = GetObjectRequest.builder()
                             .bucket(bucket)
                             .key(fullKey)

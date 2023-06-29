@@ -209,7 +209,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      *
      * @param builder the S3ClientRxBuilder
      * @return S3ClientRx
-     * @throws IllegalStateException if builder is not ready
      */
     public static S3ClientRx buildBasic(S3ClientRxBuilder builder) {
         return new S3ClientRxImpl(builder.getVertx(),
@@ -506,7 +505,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
                                                                        String keyRelative,
                                                                        String application) {
-        contextLogger.info("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
         // handle empty relativeKey

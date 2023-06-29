@@ -799,8 +799,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param keyRelative Suffix
      * @return String representation of S3 key path
      */
-    protected String generateKeyForTargetApplication(S3TypeEnum s3TypeEnum, String keyRelative,
-                                                     Boolean isCacheKey, String targetApplication) {
+    protected String generateKeyForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                     String keyRelative,
+                                                     String targetApplication) {
         // Here is where the dataspace, appName and ownerId come from.
         // When we save/ read from S3
         ArrayList<String> s3PathComponents = new ArrayList<>(
@@ -817,8 +818,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        //TODO put back to debug
-        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
@@ -1220,13 +1220,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                                              String versionId,
                                                                                              String application) {
         String bucket = getBucketByType(s3TypeEnum);
-        String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, false, application);
+        String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, application);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(fullKey);
-
-        //TODO remove log line
-        contextLogger.info("FullKey: " + fullKey);
 
         if (StringUtils.isNotEmpty(versionId)) {
             builder.versionId(versionId);

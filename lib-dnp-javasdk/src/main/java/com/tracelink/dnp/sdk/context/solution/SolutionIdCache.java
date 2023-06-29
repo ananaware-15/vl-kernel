@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
@@ -303,7 +304,7 @@ public class SolutionIdCache {
                                 getSolutionIdFromRedis(logger, dataspace, serviceId, resolvedPNID,
                                         appName, ownerId, tlRedisClient))
                         .onErrorResumeNext(ex ->
-                                handleRedisError(ex, dataspace, s3SolutionIdFallback,
+                                handleRedisError(ex, dataspace, s3SolutionIdFallback, logger,
                                         startupContextRx, appName, tlRedisClient))
                         .flatMap(solutionId -> validateSolutionId(logger, eventClientRx, appName, ownerId,
                                                         serviceId, solutionId, useRedisForSolutionIdLookup,
@@ -352,7 +353,7 @@ public class SolutionIdCache {
                                 getSolutionIdFromRedis(logger, dataspace, serviceId, resolvedPNID,
                                         appName, ownerId, tlRedisClient))
                         .onErrorResumeNext(ex ->
-                                handleRedisError(ex, dataspace, s3SolutionIdFallback,
+                                handleRedisError(ex, dataspace, s3SolutionIdFallback, logger,
                                         startupContext, appName, tlRedisClient))
                         .flatMap(solutionId -> validateSolutionId(logger, eventClient, appName, ownerId,
                                 serviceId, solutionId, useRedisForSolutionIdLookup,
@@ -497,17 +498,18 @@ public class SolutionIdCache {
     private static Single<String> handleRedisError(Throwable err,
                                                    String dataspace,
                                                    Boolean s3SolutionIdFallback,
+                                                   ContextLogger logger,
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        tlContext.log().info("Received Error From Redis");
+        logger.info("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-        tlContext.log().info("Value of s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
+        logger.info("Value of s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
             //String key = solutionIdUtils.generateS3Key(appName);
             // For now manually do this so I dont have to have lib-admin-utils pulled in
             String key = StringUtils.join("solutionId", "/", appName);
-            return getSolutionIdFromS3(tlContext, key)
+            return getSolutionIdFromS3(tlContext, logger, key)
                     .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {
                         tlContext.log().error(
@@ -530,30 +532,26 @@ public class SolutionIdCache {
         }
     }
 
-    protected static Single<String> getSolutionIdFromS3(TLContext tlContext, String key) {
-        tlContext.log().info("Getting solutionId from S3");
+    protected static Single<String> getSolutionIdFromS3(TLContext tlContext, ContextLogger logger, String key) {
+        logger.info("Getting solutionId from S3");
         String targetApp = "network-administration";
 
         if (tlContext instanceof DnpContextRxImpl) {
             DnpContextRxImpl dnpContextRx = ((DnpContextRxImpl) tlContext);
             S3ClientRxImpl s3ClientRx = dnpContextRx.getS3Basic(dnpContextBuilder.getVertx(),
                     dnpContextBuilder.getModuleContext(), dnpContextRx.getTokenClient(),
-                    dnpContextRx.getRedisClient(),
-                    null, dnpContextRx, dnpContextRx.isLinking());
+                    dnpContextRx.getRedisClient(), dnpContextRx, dnpContextRx.isLinking());
             return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .toSingle();
         } else if (tlContext instanceof DnpContext) {
-            DnpContext dnpContext = ((DnpContext) tlContext);
-            if (dnpContext.worldview().s3() instanceof S3ClientImpl) {
-                S3ClientImpl s3Client = (S3ClientImpl) dnpContext.worldview().s3();
-                return s3Client.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
-                        .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
-                        .toSingle();
-            } else {
-                dnpContext.log().error("S3 client is not impl");
-                return Single.just(EMPTY);
-            }
+            DnpContextImpl dnpContext = ((DnpContextImpl) tlContext);
+            S3ClientImpl s3ClientRx = dnpContext.getS3Basic(dnpContextBuilder.getVertx(),
+                    dnpContextBuilder.getModuleContext(), dnpContext.getTokenClient(),
+                    dnpContext.getRedisClient(), dnpContext, dnpContext.isLinking());
+            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
+                    .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
+                    .toSingle();
         } else {
             return Single.error(new SolutionIdLookupException("Invalid TLContext. Failed to get solution id from S3"));
         }

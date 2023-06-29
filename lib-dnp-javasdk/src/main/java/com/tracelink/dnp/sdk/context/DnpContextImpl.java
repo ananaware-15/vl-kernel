@@ -33,6 +33,7 @@ import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.MemcachedClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientBuilder;
+import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientImpl;
@@ -359,6 +360,40 @@ public class DnpContextImpl implements DnpContext {
         return new S3ClientFactory(bldr).createClient();
     }
 
+    /**
+     * This method is a workaround to allow for the solution client to have the S3 client
+     * @param vertx             -vertx
+     * @param moduleContext     -moduleContext
+     * @param tokenClient       -tokenClient
+     * @param redisClient       -redisclient
+     * @param dnpContext        -dnpContext
+     * @param isLinking         -isLinking
+     * @return A basic S3 client
+     */
+    public S3ClientImpl getS3Basic(Vertx vertx,
+                                          ModuleContext moduleContext,
+                                          TLAuthzTokenClient tokenClient,
+                                          RedisClient redisClient,
+                                          DnpContext dnpContext,
+                                          boolean isLinking) {
+        S3ClientBuilder bldr = new S3ClientBuilder();
+        bldr.withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContext.headers().event()))
+                .withContextLogger(dnpContext.log())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withRedisClient(redisClient)
+                .withMessageClient(dnpContext.transport().messages())
+                .withEventClient(dnpContext.transport().events())
+                .withWvAccessControls(WvAccessControls.create(tokenClient,
+                        isLinking,
+                        moduleContext.getLinkingOff(),
+                        dnpContext.log(),
+                        false));
+
+        return (S3ClientImpl) new S3ClientFactory(bldr).createClientBasic();
+    }
+
     private static ElasticsearchClient getElasticsearch(
             Vertx vertx,
             EventHeaders eventHeaders,
@@ -468,5 +503,17 @@ public class DnpContextImpl implements DnpContext {
         }
 
         return context;
+    }
+
+    public TLAuthzTokenClient getTokenClient() {
+        return tokenClient;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
+    }
+
+    public boolean isLinking() {
+        return isLinking;
     }
 }

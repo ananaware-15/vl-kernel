@@ -90,7 +90,7 @@ public class WorldviewWorkflowHelper {
     public static final String INVALID_TRANSITION = "Invalid transition";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
-    public static final String REDIS_WORKFLOW_ROUTE_HASH = "WORKFLOW_ROUTES_TABLE";
+    public static final String REDIS_WORKFLOW_ROUTE_HASH = "WORKFLOW_ROUTES_TABLE:";
     public static final String REDIS_WORKFLOW_DIRECTORY_HASH = "GLOBAL_WORKFLOW_DIRECTORY";
     public static final String REDIS_BASE_WORKFLOW_DATA_HASH = "GLOBAL_BASE_WORKFLOW_DATA";
     public static final String REDIS_SUB_WORKFLOW_DATA_HASH = "GLOBAL_SUB_WORKFLOW_DATA";
@@ -892,7 +892,7 @@ public class WorldviewWorkflowHelper {
      * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
      */
     private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_ROUTE_HASH + ":"
+        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_ROUTE_HASH
                         + context.headers().event().contextualOwner(), REDIS_REBUILD_FLAG)
             .flatMap(value -> {
                 switch (value) {

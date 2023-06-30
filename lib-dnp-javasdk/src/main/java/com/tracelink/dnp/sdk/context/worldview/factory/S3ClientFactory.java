@@ -67,6 +67,7 @@ public class S3ClientFactory extends ClientFactory implements S3CoreClientFactor
                 .withAwsClientConfiguration(this.awsClientConfiguration)
                 .withS3Client(awsS3Client)
                 .withS3AsyncClient(awsS3AsyncClient)
+                .withMessageClient(this.s3ClientBuilder.getMessageClient())
                 .buildNoPolicyClient();
     }
 }

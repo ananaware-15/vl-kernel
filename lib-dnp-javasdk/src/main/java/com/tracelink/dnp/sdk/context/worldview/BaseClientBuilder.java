@@ -119,7 +119,7 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
         try {
             for (String f : getRequiredFields()) {
                 fname = f;
-                if (f.equals("policyClient")) {
+                if (f.equals("policyClient") || f.equals("policyClientRx")) {
                     continue;
                 }
                 Object object = FieldUtils.readField(this, f, true);

@@ -570,7 +570,6 @@ public class DnpContextRxImpl implements DnpContextRx {
                         moduleContext.getLinkingOff(),
                         dnpContextRx.log(),
                         false));
-
         return (S3ClientRxImpl) new S3ClientRxFactory(bldr).createClientNoPolicyClient();
     }
 

@@ -510,7 +510,7 @@ public class SolutionIdCache {
             // For now manually do this so I dont have to have lib-admin-utils pulled in
             String key = StringUtils.join("solutionId", "/", appName);
             return getSolutionIdFromS3(tlContext, logger, key)
-                    .doOnSuccess(solutionId -> tlContext.log().debug("Received solution id from S3: " + solutionId))
+                    .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {
                         tlContext.log().error("Failed to obtain solution id from S3. "
                                 + "App will be use empty solution id", error);

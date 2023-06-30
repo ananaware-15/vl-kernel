@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.secret.SecretClient;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.timer.TimerClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.TransportClient;
@@ -485,6 +486,11 @@ public class DnpContextImpl implements DnpContext {
     @Override
     public SolutionClient solution() {
         return solutionClient;
+    }
+
+    @Override
+    public SynchronizationClient synchronization() {
+        return null;
     }
 
     private Maybe<DnpContext> validateFieldsMaybe(DnpContext context) {

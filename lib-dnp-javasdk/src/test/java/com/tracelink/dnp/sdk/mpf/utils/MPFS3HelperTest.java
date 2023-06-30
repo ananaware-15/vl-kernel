@@ -727,9 +727,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             .assertValue(updatedPayloadString -> {
                 compareUris(updatedPayloadString, false, message.getS3MessageKey(), message.getMessageProcessingId());
 
-                // Verify the s3Client gets called to do the URL copy.
-                // Since we are not legacy prefixes, the urls should contain the messageProcessingID.
-                // Verify this with a contains argument matcher.
+                // Verify the s3Client gets called to do the actual copy operation with the expected parameters.
+                // Since useNewS3Prefix() == false, the urls should contain the legacy messageProcessingID.
                 verify(s3ClientRx, times(37)).copyPresignedURLObject(
                     any(),
                     S3TypeEnum.STATIC,

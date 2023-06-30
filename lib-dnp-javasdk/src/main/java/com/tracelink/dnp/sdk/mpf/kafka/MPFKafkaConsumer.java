@@ -299,7 +299,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         boolean enabledMPFBatchProcessing = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
         getLogger().debug("MPF_BATCH: isBatchProcessing enabledMPFBatchProcessing: {}", enabledMPFBatchProcessing);
 
-        // Enable MPF batch processing only if both FeatureFlag and ConfigMap have it set to true
         isBatchProcessing = isBatchProcessing && enabledMPFBatchProcessing;
         getLogger().debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
 

@@ -502,17 +502,18 @@ public class SolutionIdCache {
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        logger.info("Received Error From Redis");
+        logger.debug("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-        logger.info("Value of s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
+        logger.trace("s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
             //String key = solutionIdUtils.generateS3Key(appName);
             // For now manually do this so I dont have to have lib-admin-utils pulled in
             String key = StringUtils.join("solutionId", "/", appName);
             return getSolutionIdFromS3(tlContext, logger, key)
-                    .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
+                    .doOnSuccess(solutionId -> tlContext.log().debug("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {
-                        tlContext.log().error("Failed to obtain solution id from S3", error);
+                        tlContext.log().error("Failed to obtain solution id from S3. "
+                                + "App will be use empty solution id", error);
                         return Single.just(EMPTY);
                     });
         } else if (err instanceof KeyNotFoundException) {
@@ -532,9 +533,8 @@ public class SolutionIdCache {
     }
 
     protected static Single<String> getSolutionIdFromS3(TLContext tlContext, ContextLogger logger, String key) {
-        logger.info("Getting solutionId from S3");
+        logger.debug("Getting solution id via S3 with relativeKey " + key);
         String targetApp = "network-administration";
-
         if (tlContext instanceof DnpContextRxImpl) {
             DnpContextRxImpl dnpContextRx = ((DnpContextRxImpl) tlContext);
             S3ClientRxImpl s3ClientRx = dnpContextRx.getS3NoPolicyClient(dnpContextBuilder.getVertx(),

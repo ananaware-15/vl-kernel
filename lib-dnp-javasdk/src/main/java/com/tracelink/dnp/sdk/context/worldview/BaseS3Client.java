@@ -784,7 +784,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        //TODO put back
+        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 

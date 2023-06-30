@@ -99,7 +99,7 @@ public class MPFS3Helper {
             Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern S3CLIENTLEGACYPATHPATTERN =
-        Pattern.compile("^\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("^\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern MPFLEGACYS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
@@ -1240,7 +1240,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Indicate if the URI is in the legacy s3 client format: "<date>/<owning company GUID>/<message processing ID>".
+     * Indicate if the URI is in the legacy s3 client format: "date/owning company GUID/message processing ID".
      *
      * @param uri URI to examine
      * @return True if the URI is in the legacy format, else false
@@ -1274,8 +1274,7 @@ public class MPFS3Helper {
             // legacy path format
             destinationKey = String.format("%s-%s%s", s3MessageKey, isResponse ? "response-" : "", presignedUrlFieldName
                     .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
-        }
-        else {
+        } else {
             // new path format
             String fileKey = StringUtils.stripEnd(s3MessageKey, message.getMessageProcessingId());
             destinationKey = String.format("%s%s%s", fileKey, isResponse ? "response-" : "", presignedUrlFieldName

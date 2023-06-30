@@ -2094,7 +2094,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
         if (ex instanceof NoSuchKeyException
                 || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
-            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+            contextLogger.warn("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }

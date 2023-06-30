@@ -509,7 +509,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     public Maybe<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
                                                                        String keyRelative,
                                                                        String application) {
-        contextLogger.info("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
         // handle empty relativeKey

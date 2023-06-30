@@ -1222,6 +1222,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                                              String application) {
         String bucket = getBucketByType(s3TypeEnum);
         String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, application);
+        contextLogger.info("FullKey: " + fullKey);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(bucket)
                 .key(fullKey);

@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -71,12 +70,13 @@ public class HotReloadControllerImplTest {
     @AfterClass
     public static void afterAll() {
         FileUtils.deleteQuietly(new File(TARGET_DIRECTORY));
+        MESSENGER.close();
     }
 
     @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() {
-        TestUtils.setupThreading();
+        //TestUtils.setupThreading();
         onChangeCount.set(0);
         noopCount.set(0);
         fileContentsChange.set(0);
@@ -265,6 +265,8 @@ public class HotReloadControllerImplTest {
     }
 
     private void verifyOnFileChange(Path target, boolean expectNoop) {
+        MESSENGER.waitForPublish();
+
         assertThat(fileContentsChange.get(), is(1));
         assertThat(fileContentsChangeName.get(), is(target.toString()));
 

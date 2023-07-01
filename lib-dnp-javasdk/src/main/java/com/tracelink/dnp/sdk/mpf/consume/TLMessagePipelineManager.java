@@ -9,10 +9,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -33,8 +31,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
  * The class for message pipeline manager, it is responsible for starting and stopping message pipelines,
@@ -174,7 +170,7 @@ public class TLMessagePipelineManager {
 
     }
 
-    private Maybe<List<MessagePipeline>> getMessagePipelineConfigs(String appName) {
+    private Maybe<List<ActionFetchAppMessageInfoMessagePipelineTypeDef>> getMessagePipelineConfigs(String appName) {
         return Try.ofNullable(appName)
                 .toSingle()
                 .doOnError(err -> contextLogger.error("App name is empty", err))
@@ -185,13 +181,14 @@ public class TLMessagePipelineManager {
                     deadletterQueueTopicName = appMessageInfo.getDeadLetterQueue();
                     return appMessageInfo;
                 })
-                .map(AppMessageInfo::getMessagePipelineList)
+                .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getMessagePipelineList)
                 .doOnSuccess(messagePipelineList ->
                         contextLogger.debug(() -> "messagePipelineList size is "
                                 + messagePipelineList.size()));
     }
 
-    private TLMessagePipeline createMessagePipeline(MessagePipeline messagePipeline, String deadletterQueueTopicName) {
+    private TLMessagePipeline createMessagePipeline(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName);
     }
 
@@ -313,8 +310,8 @@ public class TLMessagePipelineManager {
         return getMessagePipelineConfigs(appName)
                 .flatMapCompletable(messagePipeConfigs -> {
 
-                    Map<String, MessagePipeline> latestConfigs = new HashMap<>();
-                    for (MessagePipeline messagePipeline : messagePipeConfigs) {
+                    Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs = new HashMap<>();
+                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
                         latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
                     }
 
@@ -328,14 +325,15 @@ public class TLMessagePipelineManager {
                         }
                     }
                     // Check for create
-                    for (MessagePipeline newConfig : latestConfigs.values()) {
+                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
                         String pipelineName = newConfig.getMessagePipelineName();
                         if (!this.messagePipelines.containsKey(pipelineName)) {
                             TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
                                     deadletterQueueTopicName);
                             toBeCreate.add(messagePipelineToBeAdd);
                         } else {
-                            MessagePipeline oldConfig = messagePipelines.get(pipelineName).getConfig();
+                            ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
+                                    messagePipelines.get(pipelineName).getConfig();
                             if (!oldConfig.equals(newConfig)) {
                                 toBeUpdate.add(messagePipelines.get(pipelineName));
                             }

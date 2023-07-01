@@ -1,0 +1,407 @@
+/*
+ * Copyright (C) 2023. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.utils;
+
+import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.vertx.reactivex.core.Vertx;
+import org.junit.AfterClass;
+import org.junit.Before;
+import org.junit.BeforeClass;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.async.AsyncResponseTransformer;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3AsyncClient;
+import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
+import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
+import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
+
+import java.net.URL;
+import java.util.concurrent.CompletableFuture;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.INVALID_VERSION_ID_SPECIFIED;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.KEY_RELATIVE_NOT_FOUND;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_DOES_NOT_EXIST;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
+
+/**
+ * Test class for MPFS3Helper.
+ * <p>
+ * Create 10JUN2020
+ *
+ * @author jlaske
+ */
+@RunWith(PowerMockRunner.class)
+@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
+@PrepareForTest({MPFS3Helper.class, TLAuthzTokenFactory.class, VaultKeyLoader.class, DefaultMetricRegistry.class,
+        S3AsyncClient.class, JsonSchemaManager.class, VertxUtils.class, S3Presigner.class})
+public class MPFS3ClientTest extends MPFTestBaseHelper {
+
+    public static final String DATASPACE = "dataspace";
+    public static final String APP_NAME = "app-name";
+    public static final String OWNER_ID = "ownerId";
+    public static final String COPY_SRC_KEY = "/unknownS3Path/file";
+
+    private static MPFS3Client mpfs3Client;
+    private static S3AsyncClient s3AsyncClient;
+    private static S3Presigner s3Presigner;
+    private static PresignedGetObjectRequest presignedGetObjectRequest;
+    private static ContextLogger logger;
+    private static Vertx vertx;
+
+    @BeforeClass
+    public static void before() throws Exception {
+        System.out.println("*************************************************************");
+        System.out.println("**** Begin Test " + MPFS3ClientTest.class);
+        System.out.println("**** Any warning and errors after this point are expected");
+        System.out.println("*************************************************************");
+
+        vertx = Vertx.vertx();
+
+        s3AsyncClient = mock(S3AsyncClient.class);
+        S3AsyncClientBuilder s3ClientBuilder = mock(S3AsyncClientBuilder.class);
+        when(s3ClientBuilder.build()).thenReturn(s3AsyncClient);
+        when(s3ClientBuilder.credentialsProvider(any(AwsCredentialsProvider.class))).thenReturn(s3ClientBuilder);
+        when(s3ClientBuilder.httpClientBuilder(any())).thenReturn(s3ClientBuilder);
+        when(s3ClientBuilder.overrideConfiguration(any(ClientOverrideConfiguration.class))).thenReturn(s3ClientBuilder);
+        when(s3ClientBuilder.region(any(Region.class))).thenReturn(s3ClientBuilder);
+        mockStatic(S3AsyncClient.class);
+        when(S3AsyncClient.builder()).thenReturn(s3ClientBuilder);
+
+        s3Presigner = mock(S3Presigner.class);
+        S3Presigner.Builder preSignBuilder = mock(S3Presigner.Builder.class);
+        when(preSignBuilder.credentialsProvider(any(AwsCredentialsProvider.class))).thenReturn(preSignBuilder);
+        when(preSignBuilder.region(any(Region.class))).thenReturn(preSignBuilder);
+        when(preSignBuilder.build()).thenReturn(s3Presigner);
+        mockStatic(S3Presigner.class);
+        when(S3Presigner.builder()).thenReturn(preSignBuilder);
+
+        logger = UnitTestUtils.createUnitTestLogger(MPFS3ClientTest.class);
+
+        presignedGetObjectRequest = mock(PresignedGetObjectRequest.class);
+        URL url = new URL(MOCK_MPF_LEGACY_PRESIGNED_URL);
+        when(presignedGetObjectRequest.url()).thenReturn(url);
+    }
+
+    @AfterClass
+    public static void after() {
+        System.out.println("*************************************************************");
+        System.out.println("**** End Test " + MPFS3ClientTest.class);
+        System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() throws Exception {
+        reset(s3AsyncClient);
+        reset(s3Presigner);
+        init();
+
+        ClassLoader classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+
+        io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
+        moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
+
+        JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
+
+        JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
+        PowerMockito.mockStatic(JsonSchemaManager.class);
+        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(Completable.complete());
+
+        VertxUtils vertxUtils = mock(VertxUtils.class);
+        mockStatic(VertxUtils.class);
+        when(VertxUtils.getInstance()).thenReturn(vertxUtils);
+        when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
+
+        mpfs3Client = new MPFS3Client(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3Success() {
+        reset(s3AsyncClient);
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
+                        AbortableInputStream.createEmpty())));
+        mpfs3Client.readV2MessageFromS3(MPF_S3_URI, "s3VersionId", logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3ErrorEmptyKey() {
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
+                        AbortableInputStream.createEmpty())));
+        mpfs3Client.readV2MessageFromS3("", "s3VersionId", logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "fullS3Key cannot be empty");
+        verify(s3AsyncClient, never()).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3ErrorS3NotFound() {
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.failedFuture(NoSuchKeyException.builder().build()));
+        mpfs3Client.readV2MessageFromS3(MPF_S3_URI, "s3VersionId", logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(NotFoundException.class, String.format(KEY_RELATIVE_NOT_FOUND, MPF_S3_URI));
+        verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3SuccessNoVersion() {
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
+                        AbortableInputStream.createEmpty())));
+        mpfs3Client.readV2MessageFromS3(MPF_S3_URI, null, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3TransferSuccess() {
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
+                        AbortableInputStream.createEmpty())));
+        mpfs3Client.readV2MessageFromS3Transfer(MPF_S3_TRANSFER_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3TransferErrorEmptyKey() {
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
+                        AbortableInputStream.createEmpty())));
+        mpfs3Client.readV2MessageFromS3Transfer("", logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(IllegalArgumentException.class, "fullS3Key cannot be empty");
+        verify(s3AsyncClient, never()).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testReadV2MessageFromS3TransferErrorS3() {
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.failedFuture(S3Exception.builder().message("S3 Exception").build()));
+        mpfs3Client.readV2MessageFromS3Transfer(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(S3Exception.class, "S3 Exception");
+        verify(s3AsyncClient, times(1)).getObject(any(GetObjectRequest.class),
+                any(AsyncResponseTransformer.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriSuccess() {
+        when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(CopyObjectResponse.builder().build()));
+
+        mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, COPY_SRC_KEY, S3TypeEnum.STATIC, MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriS3Exception() {
+        reset(s3AsyncClient);
+        CompletableFuture<CopyObjectResponse> future = CompletableFuture.failedFuture(S3Exception.builder().message("Connection Timeout").build());
+        when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
+                .thenReturn(future);
+
+        mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, COPY_SRC_KEY, S3TypeEnum.STATIC, MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(S3Exception.class, "Connection Timeout");
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriNoSuchKeyException() {
+        NoSuchKeyException exception = NoSuchKeyException.builder().message(NO_SUCH_KEY_EXCEPTION).build();
+        when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(exception));
+
+        mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, COPY_SRC_KEY, S3TypeEnum.STATIC, MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(NotFoundException.class, String.format(KEY_RELATIVE_NOT_FOUND, COPY_SRC_KEY));
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriNoSuchKeyExceptionMsgOnly() {
+        AwsServiceException exception = S3Exception.builder().message(NO_SUCH_KEY_EXCEPTION).build();
+        when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(exception));
+
+        mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, COPY_SRC_KEY, S3TypeEnum.STATIC, MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(NotFoundException.class, String.format(KEY_RELATIVE_NOT_FOUND, COPY_SRC_KEY));
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriVersionNotFound() {
+        AwsServiceException exception = S3Exception.builder().message(VERSION_DOES_NOT_EXIST).build();
+        when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(exception));
+
+        mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, COPY_SRC_KEY, S3TypeEnum.STATIC, MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(NotFoundException.class, String.format(VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE, null, COPY_SRC_KEY));
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriInvalidVersion() {
+        AwsServiceException exception = S3Exception.builder().message(INVALID_VERSION_ID_SPECIFIED).build();
+        when(s3AsyncClient.copyObject(any(CopyObjectRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(exception));
+
+        mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, COPY_SRC_KEY, S3TypeEnum.STATIC, MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertFailureAndMessage(NotFoundException.class, String.format(VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE, null, COPY_SRC_KEY));
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlSuccess() {
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presignedGetObjectRequest);
+
+        mpfs3Client.generatePresignedUrl(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlError() {
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class)))
+                .thenThrow(new RuntimeException("Error creating pre-signed URL"));
+
+        mpfs3Client.generatePresignedUrl(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertError(RuntimeException.class);
+
+        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlTransferSuccess() {
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(presignedGetObjectRequest);
+
+        mpfs3Client.generatePresignedUrlTransfer(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    @Test
+    public void testGeneratePresignedUrlTransferError() {
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class)))
+                .thenThrow(new RuntimeException("Error creating pre-signed URL"));
+
+        mpfs3Client.generatePresignedUrlTransfer(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertError(RuntimeException.class);
+
+        verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"
+            + "static/default/mpf-system/20221130/00000000-0000-0000-0000-000000000000/mpf-test%3Asimple-decider-"
+            + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl?X-Amz-Security-Token"
+            + "=FwoGZXIvYXdzEHAaDNsTlrLb%2Beh7DV9pDCKGAYD%2BG81Iwr9uBU3kzAEePo1mgqRozJf%2FqWGzJxcuc%2BwUw9VlUAiZEovevBU"
+            + "Mv4fp%2BV0cfpJ0t9I92yGqi2WkJyFxdTRhHL2KQf9EcojEAOKmXjgKyZ3HdjdEbyWGZKYJeiNx32jrO7baGSauWIo%2FeNwMEl6OqsH"
+            + "EoiWkFtxb8zJmfSRV6gV8KObGnZwGMiiVB6QqBu9KRKNziiMhbQaIaolMNdXlu%2B9YbRRrHJ0lsto7L09NvBM2&X-Amz-Algorithm="
+            + "AWS4-HMAC-SHA256&X-Amz-Date=20221130T172042Z&X-Amz-SignedHeaders=host&X-Amz-Expires=60&X-Amz-Credential="
+            + "ASIA4PSPCSVGBNNVPGEE%2F20221130%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=6fd1e05ab99c5035a4b4eae8"
+            + "5b1947505a560a7e63a5d3f6f0a48b2cfbbc530d";
+    public static final String MPF_S3_URI = "/static/default/mpf-system/date=20230627/ownerId=00000000-0000-0000-0000-"
+            + "000000000000/mpf-test_lot-number-messageService-PROCESS-0f9fc6a9-1102-11ee-b8a0-05087ec38c06/"
+            + "data|myPresignedUrl";
+    public static final String MPF_S3_TRANSFER_URI = "/transfer/default/mpf-system/date=20230627/ownerId=00000000-0000-0000-0000-"
+            + "000000000000/mpf-test_lot-number-messageService-PROCESS-0f9fc6a9-1102-11ee-b8a0-05087ec38c06/"
+            + "data|myPresignedUrl";
+}
+

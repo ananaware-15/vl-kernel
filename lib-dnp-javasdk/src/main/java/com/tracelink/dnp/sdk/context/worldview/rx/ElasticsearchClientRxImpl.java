@@ -220,6 +220,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     .map(key -> {
                         var req = new DeleteRequest(idToContentMap.getOrDefault(key, defaultIndexName), key);
                         var docMap = new HashMap<String, Object>();
+                        docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                         OpensearchPayload opensearchPayload;
                         try {
                             opensearchPayload = new OpensearchPayload()

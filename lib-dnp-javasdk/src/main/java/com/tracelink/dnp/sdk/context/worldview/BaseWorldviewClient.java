@@ -78,6 +78,19 @@ public abstract class BaseWorldviewClient {
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
+        this(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, null);
+    }
+
+    protected BaseWorldviewClient(
+            ContextLogger contextLogger,
+            DnpHeaderData dnpHeaderData,
+            SchemaValidator schemaValidator,
+            WvAccessControls wvAccessControls,
+            WorldviewMetricRegistry worldviewMetricRegistry,
+            RedisClient redisClient,
+            SolutionClient solutionClient,
+            EventClientRx eventClientRx) {
         this.dnpHeaderData = dnpHeaderData;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -89,7 +102,7 @@ public abstract class BaseWorldviewClient {
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
-        this.tlCustomizationCache = new TLCustomizationCache(schemaValidator);
+        this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }
@@ -215,7 +228,7 @@ public abstract class BaseWorldviewClient {
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
-                        tlRedisClient, contextLogger, eventClientRx)
+                        tlRedisClient, contextLogger)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(

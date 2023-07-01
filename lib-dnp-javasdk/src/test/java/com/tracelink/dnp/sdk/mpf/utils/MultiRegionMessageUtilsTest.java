@@ -41,6 +41,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -143,7 +144,7 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> val.getS3MessageKey().equals(message.getS3MessageKey()))
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(val.getMessageType()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
-        verify(mpfS3Client, never()).readV2MessageFromS3Transfer(anyString());
+        verify(mpfS3Client, never()).readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -164,7 +165,8 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> DECIDER_MESSAGE_TYPE.equals(val.getMessageType()))
                 .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(val.getMessageService()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
-        verify(mpfS3Client, times(1)).readV2MessageFromS3Transfer(eq(message.createS3TransferMessageKeyForSelf()));
+        verify(mpfS3Client, times(1))
+                .readV2MessageFromS3Transfer(eq(message.createS3TransferMessageKeyForSelf()), any(ContextLogger.class));
     }
 
     @Test

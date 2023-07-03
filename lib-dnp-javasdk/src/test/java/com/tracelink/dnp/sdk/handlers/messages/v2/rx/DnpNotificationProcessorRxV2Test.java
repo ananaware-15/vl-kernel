@@ -383,8 +383,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
 
-        verify(mpfS3Client, never()).generatePresignedUrl(anyString());
-        verify(mpfS3Client, never()).generatePresignedUrlTransfer(anyString());
+        verify(mpfS3Client, never()).generatePresignedUrl(anyString(), any(ContextLogger.class));
+        verify(mpfS3Client, never()).generatePresignedUrlTransfer(anyString(), any(ContextLogger.class));
         assertNull(((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
         assertEquals(forwardingMessage.getMessageProcessingId(),
@@ -414,13 +414,14 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessageOutbound = new MPFIntermediateMessageV2(outboundMessage, contextReqs);
 
         String presignedS3MessageFile = "presignedS3MessageFile";
-        when(mpfS3Client.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        when(mpfS3Client.generatePresignedUrlTransfer(any(), any(ContextLogger.class)))
+                .thenReturn(Single.just(presignedS3MessageFile));
 
         when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));
         when(mpfS3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class))).thenReturn(Single.just(
                 PutObjectResponse.builder().build()));
-        when(mpfS3Client.readV2MessageFromS3Transfer(anyString()))
+        when(mpfS3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         Json.encode(message).getBytes())));
 
@@ -432,7 +433,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         SingleMessage<TLObject> processedMessage = singleMessageCaptor.getValue();
 
         verify(mpfS3Client, times(1)).generatePresignedUrlTransfer(
-                ArgumentMatchers.eq("S3MessageFile"));
+                ArgumentMatchers.eq("S3MessageFile"), any(ContextLogger.class));
         assertEquals(presignedS3MessageFile, ((ForwardingOutboundMpfMessageV1) processedMessage.getPayload())
                 .getData().getPresignedS3MessageFile());
     }

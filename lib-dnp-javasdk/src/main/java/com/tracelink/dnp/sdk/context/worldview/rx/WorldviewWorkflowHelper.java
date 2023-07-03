@@ -208,15 +208,17 @@ public class WorldviewWorkflowHelper {
             return bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                     .map(updatedHelper -> {
                         List<String> jsons = new ArrayList<>();
+                        //Create a copy of the list that uses a new reference. BatchWrite operations will update the
+                        // original reference of the list from these maps with values that break workflow processing.
                         if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null
                                 && updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
                             jsons = Stream.concat(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE).stream(),
                                             updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE).stream())
                                     .collect(Collectors.toList());
                         } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null) {
-                            jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE);
+                            jsons = new ArrayList<>(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE));
                         } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
-                            jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE);
+                            jsons = new ArrayList<>(updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE));
                         }
                         helper.setModifiedJsons(jsons);
                         return updatedHelper.getJsonMap();

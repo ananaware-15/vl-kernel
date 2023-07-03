@@ -10,9 +10,9 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.Data;
-import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchManagerOpensearchBulkRequestV1;
-import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv1.OpensearchPayload;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.Data;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchManagerOpensearchBulkRequestV2;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchPayload;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -37,10 +37,12 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
+import org.elasticsearch.action.delete.DeleteResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -65,6 +67,7 @@ import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -177,17 +180,18 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
         Single<MultiGetResponse> action = initialize().toSingle(() -> {
-            validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
-
-            var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
+            var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
+            // if any of the key is not found, use the first index of the alias as the default value for index
+            // param in MultiGetRequest
+            var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
             MultiGetRequest request = new MultiGetRequest();
             keys.stream()
-                    .flatMap(key -> indexNames.stream()
-                            .map(indexName -> new MultiGetRequest.Item(indexName, key)
+                    .map(key -> new MultiGetRequest.Item(
+                            idToContentMap.getOrDefault(key, idToContentMap.getOrDefault(key, defaultIndexName)), key)
                             .fetchSourceContext(new FetchSourceContext(
                                     true,
                                     new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID}))))
+                                    new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID})))
                     .forEach(request::add);
             return request;
         }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT))
@@ -206,16 +210,35 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
         Single<BulkResponse> action = initialize().toSingle(() -> {
-            validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
-
-            var indexNames = getIndexNamesForReadAlias(restHighLevelClient, indexType);
+            var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
+            // if any of the key is not found, use the first index of the alias as the default value for index
+            // param in BulkRequest
+            var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
             BulkRequest request = new BulkRequest();
+            var opensearchPayloads = new ArrayList<OpensearchPayload>();
             keys.stream()
-                    .flatMap(key -> indexNames.stream()
-                            .map(indexName -> new DeleteRequest(indexName, key)))
-                    .forEach(request::add);
-            return request;
-        }).flatMap(request -> restHighLevelClientRx.rxBulkAsync(request, RequestOptions.DEFAULT));
+                    .map(key -> {
+                        var req = new DeleteRequest(idToContentMap.getOrDefault(key, defaultIndexName), key);
+                        var docMap = new HashMap<String, Object>();
+                        docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                        OpensearchPayload opensearchPayload;
+                        try {
+                            opensearchPayload = new OpensearchPayload()
+                                    .withDocId(key)
+                                    .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
+                                    .withTargetIndex(idToContentMap.getOrDefault(key, defaultIndexName))
+                                    .withOperationType(DocWriteRequest.OpType.DELETE.toString());
+                            return Pair.of(req, opensearchPayload);
+                        } catch (JsonProcessingException e) {
+                            throw new InternalException("Invalid JSON format for ES Document in request", e);
+                        }
+                    }).forEachOrdered(pair -> {
+                        request.add(pair.getLeft());
+                        opensearchPayloads.add(pair.getRight());
+                    });
+            return Pair.of(request, opensearchPayloads);
+        }).flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE));
+
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE);
     }
 
@@ -708,7 +731,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 return validationLists;
                             }
                 )).map(validationLists  -> {
-                    List<OpensearchPayload> opensearchPayloads = new ArrayList<>();
+                    var opensearchPayloads = new ArrayList<OpensearchPayload>();
                     BulkRequest request = new BulkRequest();
                     var contentValidationFailures = validationLists.contentValidationResult.getOrDefault(Boolean.FALSE,
                             Collections.emptyList());
@@ -755,12 +778,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                             docMap.put(CREATED_BY_USER_ID, getUserId());
                         }
+                        var docId = new StringBuilder();
                         DocWriteRequest<?> req = (opType == DocWriteRequest.OpType.UPDATE)
-                                ? toUpdateRequest(targetIndex, docMap)
-                                : toIndexRequest(targetIndex, docMap, opType);
+                                ? toUpdateRequest(targetIndex, docMap, docId)
+                                : toIndexRequest(targetIndex, docMap, opType, docId);
 
                         try {
                             OpensearchPayload opensearchPayload = new OpensearchPayload()
+                                    .withDocId(docId.toString())
                                     .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
                                     .withTargetIndex(targetIndex)
                                     .withOperationType(opType.name());
@@ -773,30 +798,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         opensearchPayloads.add(pair.getRight());
                     });
                     return Pair.of(request, opensearchPayloads);
-                }).flatMap(pair -> {
-                    if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
-                        contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is true");
-                        OpensearchManagerOpensearchBulkRequestV1 opensearchBulkRequest =
-                                new OpensearchManagerOpensearchBulkRequestV1();
-                        opensearchBulkRequest.setId(Guid.type1());
-
-                        var data = new Data();
-                        data.setOpensearchPayload(pair.getRight());
-                        opensearchBulkRequest.setData(data);
-
-                        var bulkItemResponses = new BulkItemResponse[1];
-                        bulkItemResponses[0] = new BulkItemResponse(0, DocWriteRequest.OpType.INDEX,
-                                new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                                        "noOpsType", "noOpsId", 0, 0, 0, true));
-
-                        return dnpContextRx.transport().messages()
-                                .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)
-                                .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
-                    } else {
-                        contextLogger.debug("TL_4717_OPENSEARCH_BATCH_PROCESSING Feature flag is false");
-                        return restHighLevelClientRx.rxBulkAsync(pair.getLeft(), RequestOptions.DEFAULT);
-                    }
-                });
+                }).flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), opType));
     }
 
     private Map<String, Map<String, Object>> getDocMapWithLookupKey(
@@ -825,6 +827,38 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     restHighLevelClientRx = factory.getElasticsearchRxClient();
                 }
         );
+    }
+
+    private Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,
+                                                  List<OpensearchPayload> opensearchPayloads,
+                                                  DocWriteRequest.OpType opType) {
+        if (System.getenv("MPF_BATCH_PROCESSING").equals("true")) {
+            OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
+                    new OpensearchManagerOpensearchBulkRequestV2();
+            opensearchBulkRequest.setId(Guid.type1());
+
+            var data = new Data();
+            data.setOpensearchPayload(opensearchPayloads);
+            opensearchBulkRequest.setData(data);
+
+            var bulkItemResponses = new BulkItemResponse[1];
+
+            DocWriteResponse docWriteResponse;
+            if (opType == DocWriteRequest.OpType.DELETE) {
+                docWriteResponse = new DeleteResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                        "noOpsType", "noOpsId", 0, 0, 0, true);
+            } else {
+                docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                        "noOpsType", "noOpsId", 0, 0, 0, true);
+            }
+            bulkItemResponses[0] = new BulkItemResponse(0, opType, docWriteResponse);
+
+            return dnpContextRx.transport().messages()
+                    .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)
+                    .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
+        } else {
+            return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT);
+        }
     }
 
     /*

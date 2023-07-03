@@ -271,6 +271,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable poll() {
         if (isBatchProcessing()) {
             initializeOffsetTracker();
+            // In case of MPF Batch processing Polling and Processing are done simultaneously.
+            isProcessing.incrementAndGet();
             return pollWithBatchProcessing();
         } else {
             return pollWithoutBatchProcessing();
@@ -288,6 +290,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     (DnpContextRx) pipelineManager.getTLContext());
             getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
+        isBatchProcessing = Boolean.parseBoolean(System.getenv("MPF_BATCH_PROCESSING"));
         return isBatchProcessing;
     }
 
@@ -351,7 +354,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (isConsumerPaused.get()) {
             getLogger().warn("Message processing should be paused");
         }
-        isProcessing.incrementAndGet();
+        // In case of MPF Batch processing Polling and Processing are done simultaneously.
+        if (!isBatchProcessing()) {
+            isProcessing.incrementAndGet();
+        }
+
         getLogger().debug(() -> "Pausing consumption");
         kafkaConsumer.pause();
     }
@@ -363,7 +370,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (isProcessing.get() < 1) {
             getLogger().warn("Processing is not started to resume");
         }
-        isProcessing.decrementAndGet();
+        // In case of MPF Batch processing Polling and Processing are done simultaneously.
+        if (!isBatchProcessing()) {
+            isProcessing.decrementAndGet();
+        }
+
+        getLogger().debug("isConsumerPaused : {}", isConsumerPaused);
         if (!shuttingDown && !isConsumerPaused.get()) {
             getLogger().debug(() -> "Resuming consumption");
             kafkaConsumer.resume();

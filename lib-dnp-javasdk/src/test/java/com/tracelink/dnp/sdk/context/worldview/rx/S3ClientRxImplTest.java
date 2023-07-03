@@ -94,7 +94,7 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 @PrepareForTest({DefaultMetricRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
@@ -263,10 +263,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     err1[0] = throwable;
                 })
                 .test().awaitCount(1);
-//        Assert.assertNotNull(out1[0]);
-//        Assert.assertNotNull(out1[0].serverSideEncryption());
-//        Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
-//        Assert.assertNull(err1[0]);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNotNull(out1[0].serverSideEncryption());
+        Assert.assertEquals(ServerSideEncryption.AES256, out1[0].serverSideEncryption());
+        Assert.assertNull(err1[0]);
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
@@ -304,7 +304,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         addToBucket(S3TypeEnum.QUARANTINE);
     }
 
-    public static S3ClientRxImpl getS3ClientRxImpl(){
+    public static S3ClientRxImpl getS3ClientRxImpl() throws Exception {
        return s3ClientRxUnderTest;
     }
 

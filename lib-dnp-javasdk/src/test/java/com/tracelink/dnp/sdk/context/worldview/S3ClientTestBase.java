@@ -62,7 +62,7 @@ import static org.testcontainers.containers.localstack.LocalStackContainer.Servi
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*",
         "javax.management.*", "javax.net.ssl.*", "javax.crypto.*"})
 @PrepareForTest({Schedulers.class})
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 public class S3ClientTestBase extends WorldviewClientTestBase {
 
     //localstack docker image version is upgraded to 1.1.0 to support the S3 SSE related UTs

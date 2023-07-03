@@ -598,7 +598,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param processNetworkId processNetworkId
      * @return Maybe of PutObjectResponse
      */
-    protected Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
+    private Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
                                                                             String keyRelative,
                                                                             InputStream inputStream,
                                                                             long contentLength,
@@ -634,7 +634,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param processNetworkId processNetworkId as param
      * @return PutObjectResponse after inserting object in S3
      */
-    public Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
+    private Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
             InputStream inputStream,
             String bucketName,
             String objectKey,
@@ -806,13 +806,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         while (jsonParser != null && jsonParser.nextToken() != null) {
 
-            if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME && OWNER_ID
-                    .equals(jsonParser.getCurrentName())) {
+            if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
+                    && OWNER_ID.equals(jsonParser.getCurrentName())) {
                 jsonParser.nextToken(); // Move to the value
                 jsonGenerator.writeFieldName(OWNER_ID);
                 jsonGenerator.writeString(ownerId);
-            } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME && PROCESS_NETWORK_ID
-                    .equals(jsonParser.getCurrentName()) && processNetworkId != null) {
+            } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
+                    && PROCESS_NETWORK_ID.equals(jsonParser.getCurrentName()) && processNetworkId != null) {
                 jsonParser.nextToken(); // Move to the value
                 jsonGenerator.writeFieldName(PROCESS_NETWORK_ID);
                 jsonGenerator.writeString(processNetworkId);

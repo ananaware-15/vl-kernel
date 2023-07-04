@@ -161,7 +161,7 @@ public class TLDBProcessChainTest {
         doReturn(Single.just(customizationMap))
                 .when(tlCustomizationCache).getCustomizationFromRedisWithSubType(anyString(), anyList(),
                 any(TLRedisClient.class),
-                any(ContextLogger.class));
+                any(ContextLogger.class), true);
     }
 
     private void mockRedisClient() {

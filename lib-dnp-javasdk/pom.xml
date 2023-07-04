@@ -189,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.65.0-integration-TL-0000-skip-nested-model-for-tldb-SNAPSHOT</version>
+            <version>1.65.0-integration-TL-12917-skip-process-of-nested-objects-for-tldb-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>

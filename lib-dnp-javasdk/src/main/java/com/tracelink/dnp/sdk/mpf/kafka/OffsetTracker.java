@@ -85,7 +85,7 @@ public class OffsetTracker {
         this.mpfMetricRegistry = new MPFMetricRegistry(OffsetTracker.class, moduleContext);
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
-                        false),"preCommitHook"))
+                        false),"execute.precommithook"))
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
@@ -234,7 +234,7 @@ public class OffsetTracker {
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lock, true), "message.precommithook");
+            return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lock, true), "execute.precommithook");
         } else {
             return Completable.complete();
         }
@@ -387,7 +387,8 @@ public class OffsetTracker {
                     if (batchSizeCounter.get() >= batchMaxSize) {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                 Thread.currentThread().getName());
-                        return executePreCommitHookAndCommitRecords(lockGuid, isSizeBased).subscribe();
+                        return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
+                                "execute.precommithook").subscribe();
                     } else {
                         return Completable.complete();
                     }
@@ -473,10 +474,10 @@ public class OffsetTracker {
         // record success and failure metrics
         if (ex == null) {
             // success
-            mpfMetricRegistry.getSuccessCounter(metricEnum).increment(1);
+            mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
         } else {
             // failure
-            mpfMetricRegistry.getFailureCounter(metricEnum,ex).increment(1);
+            mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
         }
     }
 

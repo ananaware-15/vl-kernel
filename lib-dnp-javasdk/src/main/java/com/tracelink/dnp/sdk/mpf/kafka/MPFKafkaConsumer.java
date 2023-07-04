@@ -331,11 +331,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .concatMapSingle(record -> wrapInMetricsSingle1(offsetTracker.appendRecord(record),
+                        .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
                                 "append.record"))
-                        .flatMapSingle(record -> wrapInMetricsSingle1(
+                        .flatMapSingle(record -> wrapInMetricsSingle(
                                 mpfController.processConsumerRecord(record, offsetTracker),
-                                "message.process"))
+                                "message.process.consumer.record"))
                         .ignoreElements())
                 .onErrorResumeNext(th -> {
                     getLogger().warn("Error encountered while consuming messages", th);
@@ -685,7 +685,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         getLogger().debug(() -> "Kafka consumer resumed.");
     }
 
-    protected <T> Single<T> wrapInMetricsSingle1(Single<T> action, String metric) {
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, String metric) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
@@ -699,10 +699,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         // record success and failure metrics
         if (ex == null) {
             // success
-            mpfMetricRegistry.getSuccessCounter(metricEnum).increment(1);
+            mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
         } else {
             // failure
-            mpfMetricRegistry.getFailureCounter(metricEnum,ex).increment(1);
+            mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
         }
     }
 

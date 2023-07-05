@@ -695,12 +695,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        getLogger().debug("Inside recordCounterMetricData: {}", metricEnum);
         mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
         // record success and failure metrics
         if (ex == null) {
+            getLogger().debug("Inside recordCounterMetricData success counter: {}", metricEnum);
             // success
             mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
         } else {
+            getLogger().debug("Inside recordCounterMetricData failure counter: {}", metricEnum);
             // failure
             mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
         }

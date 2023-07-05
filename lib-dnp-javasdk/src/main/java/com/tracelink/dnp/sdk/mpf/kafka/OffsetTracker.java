@@ -470,12 +470,15 @@ public class OffsetTracker {
      * @param ex         exception
      */
     protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        contextLogger.debug("Inside recordCounterMetricData: {}", metricEnum);
         mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
         // record success and failure metrics
         if (ex == null) {
+            contextLogger.debug("Inside recordCounterMetricData success counter: {}", metricEnum);
             // success
             mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
         } else {
+            contextLogger.debug("Inside recordCounterMetricData failure counter: {}", metricEnum);
             // failure
             mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
         }

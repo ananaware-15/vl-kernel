@@ -168,8 +168,8 @@ public class MPFController {
                                                     messageAdapter.getS3ObjectId()));
                         } else {
                             messageAdapter.setConsumedTime();
-                            return wrapInMetricsSingle(processRecord(messageAdapter, consumerRecord,
-                                            offsetTracker),"message.process.record")
+                            return processRecord(messageAdapter, consumerRecord,
+                                            offsetTracker)
                                     .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                             .info("Successfully processed and committed message to kafka "
                                                     + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -188,7 +188,7 @@ public class MPFController {
                                 + "Committing message with exception.", err);
                         return offsetTracker.setHandlers(consumerRecord, Map.of())
                                 .flatMapCompletable(procAndPayload ->
-                                        offsetTracker.wrapInMetricsCompletable(offsetTracker
+                                        wrapInMetricsCompletable(offsetTracker
                                         .postMessageProcessing(consumerRecord, true),
                                         "message.post.process"))
                                 .andThen(Single.just(true));
@@ -219,8 +219,8 @@ public class MPFController {
                                             messageAdapter.getS3ObjectId()));
                         } else {
                             messageAdapter.setConsumedTime();
-                            return wrapInMetricsSingle(processRecord(messageAdapter, consumerRecord,
-                                            null),"message.process.record")
+                            return processRecord(messageAdapter, consumerRecord,
+                                            null)
                                     .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                             .info("Successfully processed and committed message to kafka "
                                                     + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -673,14 +673,13 @@ public class MPFController {
      *
      * @param action action
      * @param metric metric
-     * @param <T>    Generic type T
-     * @return Single T
+     * @return Completable
      */
-    public <T> Single<T> wrapInMetricsSingle(Single<T> action, String metric) {
+    public Completable wrapInMetricsCompletable(Completable action, String metric) {
         return Single.fromCallable(Timer::start)
-                .flatMap(sample ->
-                        action.doOnEvent((val, ex) -> {
-                            recordCounterMetricData(metric,ex);
+                .flatMapCompletable(sample ->
+                        action.doOnEvent(ex -> {
+                            recordCounterMetricData(metric, ex);
                             recordTimerMetricData(metric);
                         })).observeOn(Schedulers.io());
     }

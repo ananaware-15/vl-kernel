@@ -353,8 +353,10 @@ public class OffsetTracker {
                                 });
                     }
                     return Completable.complete();
-                }).doOnError(err -> contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}",
-                        err))
+                }).doOnError(err -> {
+                    contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
+                    mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",err).increment(1);
+                })
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
@@ -393,7 +395,10 @@ public class OffsetTracker {
                         return Completable.complete();
                     }
                 }))
-                ).doOnError(e -> contextLogger.error("Error while executePreCommitHookAndCommitRecords", e))
+                ).doOnError(e -> {
+                    contextLogger.error("Error while executePreCommitHookAndCommitRecords", e);
+                    mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",e).increment(1);
+                })
                 .doFinally(() -> {
                     boolean lockReleased = releaseLock(lockGuid);
                     contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
@@ -491,22 +496,5 @@ public class OffsetTracker {
      */
     protected void recordTimerMetricData(String metricEnum) {
         mpfMetricRegistry.getTimer(metricEnum + ".latency");
-    }
-
-    /**
-     * Wrapper to wrap the result of the APIs in their respective metrics
-     *
-     * @param action action
-     * @param metric metric
-     * @param <T>    Generic type T
-     * @return Single T
-     */
-    public <T> Single<T> wrapInMetricsSingle(Single<T> action, String metric) {
-        return Single.fromCallable(Timer::start)
-                .flatMap(sample ->
-                        action.doOnEvent((val, ex) -> {
-                            recordCounterMetricData(metric,ex);
-                            recordTimerMetricData(metric);
-                        })).observeOn(Schedulers.io());
     }
 }

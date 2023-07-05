@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -1029,8 +1030,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
-        Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
-                destinationS3Type, destinationKeyRelative, true, null);
+        Single<PutObjectResponse> action = copyPresignedURLObject(sourcePresignedUrl,
+                destinationS3Type, destinationKeyRelative, null);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }
@@ -1047,6 +1048,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 + " destinationKeyRelative:{}, processNetworkIdParam:{} ",
                         sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
                         processNetworkId);
+
+        if(processNetworkId!=null && !Utils.isValidGUID(processNetworkId)){
+            return Single.error(new BadRequestException("processNetworkId is incorrect GUID format"));
+        }
 
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
                 destinationS3Type, destinationKeyRelative, true, processNetworkId);

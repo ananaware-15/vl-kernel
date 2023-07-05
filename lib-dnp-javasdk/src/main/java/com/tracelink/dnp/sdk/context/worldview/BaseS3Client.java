@@ -1066,7 +1066,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param sourcePresignedUrl     sourcePresignedUrl
      * @param destinationS3Type      destinationS3Type
      * @param destinationKeyRelative destinationKeyRelative
-     * @param isObjectModelled tells whether object is modeled or unmodeled
+     * @param isObjectModeled tells whether object is modeled or unmodeled
      * @param processNetworkId processNetworkId
      * @return PutObjectResponse s3 response after insertion
      */
@@ -1074,7 +1074,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             String sourcePresignedUrl,
             S3TypeEnum destinationS3Type,
             String destinationKeyRelative,
-            boolean isObjectModelled,
+            boolean isObjectModeled,
             String processNetworkId) {
 
         return Single.fromCallable(
@@ -1107,7 +1107,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             destinationKeyRelative,
                             httpResponse.body(), contentLength,
                             convertMetadataKeysToSnakeCase(metadata),
-                            isObjectModelled, sourcePresignedUrl, destinationS3Type,
+                            isObjectModeled, sourcePresignedUrl, destinationS3Type,
                             destinationKeyRelative,
                             processNetworkId).toSingle();
 

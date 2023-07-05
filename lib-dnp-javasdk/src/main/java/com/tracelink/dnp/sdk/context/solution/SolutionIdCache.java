@@ -78,20 +78,12 @@ public class SolutionIdCache {
     }
 
     /**
-     * Singleton pattern to get a startup context
-     * This context will be the same as the one used when creating the FeatureFlagClient
-     * And it should only be called by the DnpContextRxImpl after first initializing the FeatureFlagClient
+     * Set the dnpContextRx
      *
      * @param context   DnpContextRx
      */
     public static void setStartupContextRx(DnpContextRx context) {
-        if (startupContextRx == null) {
-            synchronized (LOCK) {
-                if (startupContextRx == null) {
-                    startupContextRx = context;
-                }
-            }
-        }
+        startupContextRx = context;
     }
 
     public static void setBuilder(DnpContextBuilder builder) {
@@ -107,20 +99,11 @@ public class SolutionIdCache {
     }
 
     /**
-     * Singleton pattern to get a startup context
-     * This context will be the same as the one used when creating the FeatureFlagClient
-     * And it should only be called by the DnpContextImpl after first initializing the FeatureFlagClient
-     *
+     * Set the startupContext
      * @param context   DnpContext
      */
     public static void setStartupContext(DnpContext context) {
-        if (startupContext == null) {
-            synchronized (LOCK) {
-                if (startupContext == null) {
-                    startupContext = context;
-                }
-            }
-        }
+        startupContext = context;
     }
 
     /**
@@ -543,7 +526,7 @@ public class SolutionIdCache {
             return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .toSingle();
-        } else if (tlContext instanceof DnpContext) {
+        } else if (tlContext instanceof DnpContextImpl) {
             DnpContextImpl dnpContext = ((DnpContextImpl) tlContext);
             S3ClientImpl s3ClientRx = dnpContext.getS3NoPolicyClient(dnpContextBuilder.getVertx(),
                     dnpContextBuilder.getModuleContext(), dnpContext.getTokenClient(),

@@ -43,7 +43,6 @@ import org.apache.commons.collections4.MapUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -301,7 +300,6 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    @Ignore // Passes when run individually but for some reason fails when run whole suite
     public void redisErrorUseS3NonRxError() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
@@ -319,7 +317,6 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    @Ignore // Passes when run individually but for some reason fails when run whole suite
     public void redisErrorUseS3RxError() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
@@ -341,7 +338,6 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    @Ignore // Passes when run individually but for some reason fails when run whole suite
     public void redisErrorUseS3NonRxEmpty() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
@@ -359,7 +355,6 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    @Ignore // Passes when run individually but for some reason fails when run whole suite
     public void redisErrorUseS3RxEmpty() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));

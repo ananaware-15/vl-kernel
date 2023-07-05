@@ -1502,6 +1502,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Query getModifiedQuery(Query query,List<String> emptyAllowedIndexes) {
+        if (emptyAllowedIndexes.isEmpty()) {
+            return query;
+        }
         List<Predicate> predicates = query.getPredicates();
         for (int i = 0; i < predicates.size(); i++) {
             var predicate = predicates.get(i);

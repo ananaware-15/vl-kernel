@@ -97,6 +97,10 @@ public class MPFS3Helper {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern MPFLEGACYS3PATHPATTERN =
             Pattern.compile("^(static/|transfer/).+/mpf-system/\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern S3CLIENTLEGACYPATHPATTERN =
+            Pattern.compile("^\\d{8}/.+/.+", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern MPFLEGACYS3TRANSFERPATTERN = Pattern.compile("^(transfer/).+/mpf-system/\\d{8}/.+/.+",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern MPFLEGACYS3STATICPATHPATTERN = Pattern.compile("^(static/).+/mpf-system/\\d{8}/.+/.+",
@@ -1235,6 +1239,16 @@ public class MPFS3Helper {
         return MPFLEGACYS3PATHPATTERN.matcher(uri).find();
     }
 
+    /**
+     * Indicate if the URI is in the legacy s3 client format: "date/owning company GUID/message processing ID".
+     *
+     * @param uri URI to examine
+     * @return True if the URI is in the legacy format, else false
+     */
+    public static Boolean isS3ClientLegacyPath(String uri) {
+        return S3CLIENTLEGACYPATHPATTERN.matcher(uri).find();
+    }
+
     public static Boolean isLegacyTransferMpfS3Location(String uri) {
         return MPFLEGACYS3TRANSFERPATTERN.matcher(uri).find();
     }
@@ -1256,13 +1270,15 @@ public class MPFS3Helper {
                                                                  Message message) {
         boolean isResponse = DeciderMessageUtils.isResponseOrErrorMessageClass(message.getMessageClass());
         String destinationKey;
-        if (!MPFS3Helper.isLegacyKey(s3MessageKey)) {
-            String fileKey = StringUtils.stripEnd(s3MessageKey, message.getMessageProcessingId());
-            destinationKey = String.format("%s%s%s", fileKey, isResponse ? "response-" : "", presignedUrlFieldName
-                    .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
-        } else {
+        if (MPFS3Helper.isLegacyKey(s3MessageKey) || MPFS3Helper.isS3ClientLegacyPath(s3MessageKey)) {
+            // legacy path format
             destinationKey = String.format("%s-%s%s", s3MessageKey, isResponse ? "response-" : "", presignedUrlFieldName
                     .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
+        } else {
+            // new path format
+            String fileKey = StringUtils.stripEnd(s3MessageKey, message.getMessageProcessingId());
+            destinationKey = String.format("%s%s%s", fileKey, isResponse ? "response-" : "", presignedUrlFieldName
+                .replaceAll(Pattern.quote(MPFPayloadScanner.CLASS_SEPARATOR), S3_CLASS_SEPARATOR));
         }
 
         return destinationKey;

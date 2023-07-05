@@ -278,8 +278,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     public void testLogMessage() {
         DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
 
-        // Note:  we are validating the precise log message but are validating the parameters passed to info()
-
         // non-null message service from message -- should log using passed message service
         ContextLogger contextLogger = mock(ContextLogger.class);
         processor.logMessage(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", null);
@@ -295,8 +293,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     public void testLogMessageResponse() {
         DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
 
-        // Note:  we are validating the precise log message but are validating the parameters passed to info()
-
         // non-null message service from message -- should log using passed message service
         ContextLogger contextLogger = mock(ContextLogger.class);
         processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L);
@@ -311,9 +307,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     @Test
     public void testLogMessageResponse2WithThrowable() {
         DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
-
-        // Note:  we are validating the precise log message but are validating the parameters passed to error()
-        // and looking for expected log context.
 
         // non-null message service from message -- should log using passed message service
         ContextLogger contextLogger = mock(ContextLogger.class);

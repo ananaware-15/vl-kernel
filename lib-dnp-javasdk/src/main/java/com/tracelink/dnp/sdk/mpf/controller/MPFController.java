@@ -159,8 +159,9 @@ public class MPFController {
                                     + messageAdapter.getS3ObjectId());
 
                             return offsetTracker.setHandlers(consumerRecord, Map.of())
-                                    .flatMapCompletable(procAndPayload -> offsetTracker
-                                            .postMessageProcessing(consumerRecord, true))
+                                    .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
+                                            .postMessageProcessing(consumerRecord, true),
+                                            "message.post.process"))
                                     .andThen(Single.just(true))
                                     .doOnSuccess(ign ->
                                             messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
@@ -178,7 +179,8 @@ public class MPFController {
                                                 + " Something went wrong, committing the message with exception", err);
                                         // TODO For notification handlers, only retry those failed ones
                                         return Single.just(true);
-                                    }).flatMap(bool -> offsetTracker.postMessageProcessing(consumerRecord)
+                                    }).flatMap(bool -> wrapInMetricsCompletable(offsetTracker
+                                            .postMessageProcessing(consumerRecord),"message.post.process")
                                             .andThen(Single.just(bool)));
 
                         }

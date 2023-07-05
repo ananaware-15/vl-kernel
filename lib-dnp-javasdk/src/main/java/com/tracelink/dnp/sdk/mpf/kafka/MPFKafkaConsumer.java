@@ -291,15 +291,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     (DnpContextRx) tlContext);
             getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
-        getLogger().debug("MPF_BATCH: isBatchProcessing 1: {}", isBatchProcessing);
 
         // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
         String appName = pipelineManager.getModuleContext().getAppName();
-        getLogger().debug("MPF_BATCH: isBatchProcessing appName: {}", appName);
-        boolean enabledMPFBatchProcessing = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
-        getLogger().debug("MPF_BATCH: isBatchProcessing enabledMPFBatchProcessing: {}", enabledMPFBatchProcessing);
+        boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
+        getLogger().debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
+                appName, isMPFBatchEnabledForApp);
 
-        isBatchProcessing = isBatchProcessing && enabledMPFBatchProcessing;
+        isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
         getLogger().debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
 
         return isBatchProcessing;

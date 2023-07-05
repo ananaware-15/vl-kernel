@@ -684,6 +684,10 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
     }
 
+    /**
+     * Verify that when the NewS3Prefix feature flag is enabled, the copying of pre-signed URLs works as expected
+     * with the Worldview S3 client.
+     */
     @Test
     public void testCopyPresignedUrlsToMPFS3Location_wvS3Client() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
@@ -715,7 +719,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     }
 
     /**
-     * Verify that when the NewS3Prefix feature flag is disabled, the copying of pre-signed URLs works as expected.
+     * Verify that when the NewS3Prefix feature flag is disabled, the copying of pre-signed URLs works as expected
+     * with the Worldview S3 client.
      */
     @Test
     public void testCopyPresignedUrlsToMPFS3Location_wvS3Client_legacyS3Prefix() {

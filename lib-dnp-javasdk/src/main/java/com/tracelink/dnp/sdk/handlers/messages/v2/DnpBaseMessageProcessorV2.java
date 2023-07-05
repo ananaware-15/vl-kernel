@@ -142,9 +142,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    protected void logMessage(ContextLogger logger, String messageService, String messageType, TLObject payload) {
-        setBusinessContextLog(logger, messageType, payload);
-        logger.info("handleMessage enter [{}:{}] blocking?={}", messageService, messageType, false);
+    protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
+                              String messageTypeFromMessage, TLObject payload) {
+        setBusinessContextLog(logger, messageTypeFromMessage, payload);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage enter [{}] blocking?={}", logContext, false);
     }
 
     /**
@@ -221,16 +224,17 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
                                       String messageTypeFromMessage, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.info("handleMessage exit [{}:{}] success, took {} ms",
-                Objects.requireNonNullElse(messageServiceFromMessage, messageService), messageTypeFromMessage, diff);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage exit [{}] success, took {} ms", logContext, diff);
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
                                       String messageTypeFromMessage, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleMessage exit ["
-                + Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":" + messageTypeFromMessage
-                + "] error, took " + diff + " ms", ex);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.error("handleMessage exit [" + logContext + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 

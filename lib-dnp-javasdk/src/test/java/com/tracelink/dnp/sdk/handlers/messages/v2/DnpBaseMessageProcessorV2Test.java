@@ -75,8 +75,10 @@ import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
@@ -94,7 +96,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private ModuleContext moduleContext;
     private TLMessagePipelineManager pipelineManager;
     private DnpNotificationProcessorRxV2 processor;
-    private final DnpContextRx context = Mockito.mock(DnpContextRx.class);
+    private final DnpContextRx context = mock(DnpContextRx.class);
     private static TranslateClient translate;
 
     @Before
@@ -270,6 +272,59 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
             assertEquals(1, rules.size());
             assertEquals(expectedRuleNames[i], rules.get(0).getName());
         }
+    }
+
+    @Test
+    public void testLogMessage() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+
+        // Note:  we are validating the precise log message but are validating the parameters passed to info()
+
+        // non-null message service from message -- should log using passed message service
+        ContextLogger contextLogger = mock(ContextLogger.class);
+        processor.logMessage(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", null);
+        verify(contextLogger).info(anyString(), eq("messageServiceFromMessage:messageTypeFromMessage"), eq(false));
+
+        // null message service from message -- should log the message service from processor annotation
+        contextLogger = mock(ContextLogger.class);
+        processor.logMessage(contextLogger, null, "messageTypeFromMessage", null);
+        verify(contextLogger).info(anyString(), eq("foo:message-service:v1:messageTypeFromMessage"), eq(false));
+    }
+
+    @Test
+    public void testLogMessageResponse() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+
+        // Note:  we are validating the precise log message but are validating the parameters passed to info()
+
+        // non-null message service from message -- should log using passed message service
+        ContextLogger contextLogger = mock(ContextLogger.class);
+        processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L);
+        verify(contextLogger).info(anyString(), eq("messageServiceFromMessage:messageTypeFromMessage"), anyLong());
+
+        // null message service from message -- should log the message service from processor annotation
+        contextLogger = mock(ContextLogger.class);
+        processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L);
+        verify(contextLogger).info(anyString(), eq("foo:message-service:v1:messageTypeFromMessage"), anyLong());
+    }
+
+    @Test
+    public void testLogMessageResponse2WithThrowable() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+
+        // Note:  we are validating the precise log message but are validating the parameters passed to error()
+        // and looking for expected log context.
+
+        // non-null message service from message -- should log using passed message service
+        ContextLogger contextLogger = mock(ContextLogger.class);
+        Throwable throwable = mock(Throwable.class);
+        processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L, throwable);
+        verify(contextLogger).error(contains("messageServiceFromMessage:messageTypeFromMessage"), eq(throwable));
+
+        // null message service from message -- should log the message service from processor annotation
+        contextLogger = mock(ContextLogger.class);
+        processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L, throwable);
+        verify(contextLogger).error(contains("foo:message-service:v1:messageTypeFromMessage"), eq(throwable));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

@@ -76,6 +76,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +97,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -697,7 +699,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(updatedPayloadString -> {
+                    // Compare URIs on the payload
                     compareUris(updatedPayloadString, false, message.getS3MessageKey(), message.getMessageProcessingId());
+
+                    // Verify the WV S3Client gets called to do the actual copy operation with the expected parameters.
+                    verify(s3ClientRx, times(37)).copyPresignedURLObject(any(), any(), any());
+                    Arrays.stream(EXPECTED_PRESIGNED_URL_SUFFIXES).forEach(
+                        suffix -> verify(s3ClientRx).copyPresignedURLObject(anyString(), eq(S3TypeEnum.STATIC), endsWith(suffix)));
 
                     PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                             PresignedUrlTestClass.class).get();
@@ -711,6 +719,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
      */
     @Test
     public void testCopyPresignedUrlsToMPFS3Location_wvS3Client_legacyS3Prefix() {
+        // Simulate the feature flag being disabled so that old S3 prefixes are used.
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(false);
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
@@ -725,14 +734,13 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             .test()
             .assertNoErrors()
             .assertValue(updatedPayloadString -> {
+                // Compare URIs on the payload
                 compareUris(updatedPayloadString, false, message.getS3MessageKey(), message.getMessageProcessingId());
 
-                // Verify the s3Client gets called to do the actual copy operation with the expected parameters.
-                // Since useNewS3Prefix() == false, the urls should contain the legacy messageProcessingID.
-                verify(s3ClientRx, times(37)).copyPresignedURLObject(
-                    any(),
-                    S3TypeEnum.STATIC,
-                    contains(message.getMessageProcessingId()));
+                // Verify the WV S3Client gets called to do the actual copy operation with the expected parameters.
+                verify(s3ClientRx, times(37)).copyPresignedURLObject(any(), any(), any());
+                Arrays.stream(EXPECTED_PRESIGNED_URL_SUFFIXES).forEach(
+                    suffix -> verify(s3ClientRx).copyPresignedURLObject(anyString(), eq(S3TypeEnum.STATIC), endsWith(suffix)));
 
                 PresignedUrlTestClass updatedPayload = Json.decodeValue(updatedPayloadString,
                     PresignedUrlTestClass.class).get();
@@ -916,6 +924,46 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[1]"));
         assertTrue(updatedPayloadString.contains(filePrefix + response + "data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[1]"));
     }
+
+    private static final String[] EXPECTED_PRESIGNED_URL_SUFFIXES = {
+        "mypresignedurl",
+        "wfpresignedUrl",
+        "dmPresignedURL",
+        "data-testPRESIGNEDURL",
+        "data-yourPresignedURL",
+        "data-nestedField-testPresignedUrl",
+        "data-nestedField-anotherPresignedUrl",
+        "data-nestedField-macpresignedUrl",
+        "data-nestedField-us_presignedurl",
+        "data-nestedField2-testPresignedUrl",
+        "data-nestedField2-anotherPresignedUrl",
+        "data-nestedField2-macpresignedUrl",
+        "data-nestedField2-us_presignedurl",
+        "data-nestedFieldArray-testPresignedUrl[0]",
+        "data-nestedFieldArray-testPresignedUrl[1]",
+        "data-nestedFieldArray-anotherPresignedUrl[0]",
+        "data-nestedFieldArray-anotherPresignedUrl[1]",
+        "data-nestedFieldArray-macpresignedUrl[0]",
+        "data-nestedFieldArray-macpresignedUrl[1]",
+        "data-nestedFieldArray-us_presignedurl[0]",
+        "data-nestedFieldArray-us_presignedurl[1]",
+        "data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[0]",
+        "data-doubleNestedFieldArray-nestedFields[0]-testPresignedUrl[1]",
+        "data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[0]",
+        "data-doubleNestedFieldArray-nestedFields[1]-testPresignedUrl[1]",
+        "data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[0]",
+        "data-doubleNestedFieldArray-nestedFields[0]-anotherPresignedUrl[1]",
+        "data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[0]",
+        "data-doubleNestedFieldArray-nestedFields[1]-anotherPresignedUrl[1]",
+        "data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[0]",
+        "data-doubleNestedFieldArray-nestedFields[0]-macpresignedUrl[1]",
+        "data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[0]",
+        "data-doubleNestedFieldArray-nestedFields[1]-macpresignedUrl[1]",
+        "data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[0]",
+        "data-doubleNestedFieldArray-nestedFields[0]-us_presignedurl[1]",
+        "data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[0]",
+        "data-doubleNestedFieldArray-nestedFields[1]-us_presignedurl[1]"
+    };
 
     @Test
     public void testCopyPresignedUrlsToMPFS3TransferLocation_wvS3Client() {

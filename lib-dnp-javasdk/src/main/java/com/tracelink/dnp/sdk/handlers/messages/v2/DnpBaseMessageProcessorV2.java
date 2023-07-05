@@ -161,7 +161,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     @Override
     protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
 
-        if (messageService != null) {
+        if (StringUtils.isNotBlank(messageService)) {
             // Look for a configuration of form "messageService:messageType:version".
             String topicName = messageService + ":" + messageType;
             List<BusinessContextConfiguration.Rule> rulesForTopicName =

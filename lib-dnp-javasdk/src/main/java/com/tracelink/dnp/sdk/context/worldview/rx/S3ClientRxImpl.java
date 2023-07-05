@@ -211,10 +211,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @return S3ClientRx
      */
     public static S3ClientRx buildNoPolicyClient(S3ClientRxBuilder builder) {
-//        if (!builder.isReadyNoPolicyClient()) {
-//            throw new IllegalStateException(
-//                    "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
-//        }
+        if (!builder.isReadyNoPolicyClient()) {
+            throw new IllegalStateException(
+                    "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
+        }
         return new S3ClientRxImpl(builder.getVertx(),
                 builder.getDnpHeaderData(),
                 builder.getAwsClientConfiguration(),

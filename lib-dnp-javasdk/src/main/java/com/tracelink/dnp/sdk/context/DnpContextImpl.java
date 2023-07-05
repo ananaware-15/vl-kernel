@@ -364,14 +364,20 @@ public class DnpContextImpl implements DnpContext {
     }
 
     /**
-     * This method is a workaround to allow for the solution client to have the S3 client
+     * This method is a workaround to allow for the solution client to have the S3 client. In general one should use
+     * getS3 and not getS3NoPolicyClient. The only reason to do this is during the initialization of the
+     * DnpContextRxImpl because when the WVClient (and therefore the S3 client) is created it is after the
+     * SolutionClient is created. But the solution client needs to access the S3 client. So this is a limited scope
+     * S3Client that should only be used for the purposes of using getUnmodeledObjectAsBytesForTargetApplication()
+     * No other S3Client(Rx)Impl functions are tested and any involving the SolutionClient or PolicyClient
+     * may be unstable.
      * @param vertx             -vertx
      * @param moduleContext     -moduleContext
      * @param tokenClient       -tokenClient
      * @param redisClient       -redisclient
      * @param dnpContext        -dnpContext
      * @param isLinking         -isLinking
-     * @return An S3 client without a PolicyClient
+     * @return An S3 client with no policyClient
      */
     public S3ClientImpl getS3NoPolicyClient(Vertx vertx,
                                             ModuleContext moduleContext,
@@ -388,11 +394,12 @@ public class DnpContextImpl implements DnpContext {
                 .withRedisClient(redisClient)
                 .withMessageClient(dnpContext.transport().messages())
                 .withEventClient(dnpContext.transport().events())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),
                         dnpContext.log(),
-                        false));
+                        true));
 
         return (S3ClientImpl) new S3ClientFactory(bldr).createClientNoPolicyClient();
     }

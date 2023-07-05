@@ -159,10 +159,10 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      * @return S3Client
      */
     public static S3Client buildNoPolicyClient(S3ClientBuilder builder) {
-//        if (!builder.isReadyNoPolicyClient()) {
-//            throw new IllegalStateException(
-//                    "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
-//        }
+        if (!builder.isReadyNoPolicyClient()) {
+            throw new IllegalStateException(
+                    "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
+        }
         return new S3ClientImpl(builder.getVertx(),
                 builder.getDnpHeaderData(),
                 builder.getAwsClientConfiguration(),

@@ -540,7 +540,13 @@ public class DnpContextRxImpl implements DnpContextRx {
     }
 
     /**
-     * This method is a workaround to allow for the solution client to have the S3 client
+     * This method is a workaround to allow for the solution client to have the S3 client. In general one should use
+     * getS3 and not getS3NoPolicyClient. The only reason to do this is during the initialization of the
+     * DnpContextRxImpl because when the WVClient (and therefore the S3 client) is created it is after the
+     * SolutionClient is created. But the solution client needs to access the S3 client. So this is a limited scope
+     * S3Client that should only be used for the purposes of using getUnmodeledObjectAsBytesForTargetApplication()
+     * No other S3Client(Rx)Impl functions are tested and any involving the SolutionClient or PolicyClient
+     * may be unstable.
      * @param vertx             -vertx
      * @param moduleContext     -moduleContext
      * @param tokenClient       -tokenClient
@@ -565,6 +571,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withRedisClient(redisClient)
                 .withEventClientRx(dnpContextRx.transport().events())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
                 .withWvAccessControls(WvAccessControls.create(tokenClient,
                         isLinking,
                         moduleContext.getLinkingOff(),

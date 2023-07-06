@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
@@ -86,6 +87,9 @@ public abstract class TLDBClientBase {
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
         String solutionId = getSolutionId();
+        if (StringUtils.isEmpty(solutionId) && EnvironmentUtils.getValue("OPA_ENABLE", false)) {
+            throw new RuntimeException("(TLDBClientBase#packContext): failed to get solutionId.");
+        }
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())

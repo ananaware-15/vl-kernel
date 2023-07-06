@@ -86,9 +86,6 @@ public abstract class TLDBClientBase {
 
     protected TLDBDelegator.WriteContextPack packContext(WriteContext writeContext) {
         String solutionId = getSolutionId();
-        if (StringUtils.isEmpty(solutionId)) {
-            throw new RuntimeException("(TLDBClientBase#packContext): failed to get solutionId.");
-        }
         return new TLDBDelegator.WriteContextPack()
                 .setWriteContext(writeContext)
                 .setContextLogger(getContextLogger())

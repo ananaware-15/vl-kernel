@@ -47,6 +47,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     static final String REDIS_HOME_REGION_ROUTING_HASH = "HOME_REGION_ROUTING";
     static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     static final String EVENT_ROUTING_HASH = "EVENT_ROUTING_TABLE:";
+    private static final String NEW_REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE:";
     private static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
     private static final String OLYMPUS_ENV_PREFIX = "olym";
     private static final String REGION_CONFIG_KEY = "region";
@@ -548,8 +549,14 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
      */
     private Single<Map<String, String>> getWorkflowRoutes(
             List<String> oldKeys, String newKey, String owner, ContextLogger logger) {
-        return redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH + ":" + owner,
+        return redisClient.rxGetMultiHashFieldValue(NEW_REDIS_WORKFLOW_ROUTING_HASH + owner,
                         List.of(newKey), logger)
+                .flatMap(workflowRoutes -> redisClient.rxGetMultiHashFieldValue(NEW_REDIS_WORKFLOW_ROUTING_HASH
+                                + PROMETHEUS_OWNER_ID, List.of(newKey), logger)
+                        .map(promRoutes -> {
+                            workflowRoutes.putAll(promRoutes);
+                            return workflowRoutes;
+                        }))
                 .flatMap(workflowRoutes -> workflowRoutes.isEmpty()
                         ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, oldKeys, logger)
                         : Single.just(workflowRoutes));

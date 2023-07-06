@@ -95,6 +95,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -1585,16 +1586,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private static String handleEmptyFtsValues(String input, List<String> emptyAllowedIndexes) {
-        String regex = "\\w+(?:-\\w+)*:\\s*(\\[.+?\\]|\".*?\"|[^\"\\s])+";
-        // regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(input);
-        System.out.println("input" + input);
-        while (matcher.find()) {
-            var oldValue = matcher.group();
-            System.out.println("oldValue:" + oldValue);
-            var newValue = modifyFtsValue(oldValue, emptyAllowedIndexes, false);
-            input = input.replaceAll(oldValue,newValue);
+        String finalInput = input;
+        boolean proceedWithModification = emptyAllowedIndexes.stream().anyMatch(index -> finalInput.contains(index));
+        if (proceedWithModification) {
+            String regex = "\\w+(?:-\\w+)*:\\s*(\\[.+?\\]|\".*?\"|[^\"\\s])+";
+            // regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
+            Pattern pattern = Pattern.compile(regex);
+            Matcher matcher = pattern.matcher(input);
+            System.out.println("akarande-input:" + input);
+            while (matcher.find()) {
+                var oldValue = matcher.group();
+                System.out.println("akarande-oldValue:" + oldValue);
+                var newValue = modifyFtsValue(oldValue, emptyAllowedIndexes, false);
+                input = input.replaceAll(oldValue,newValue);
+            }
         }
         return input;
     }

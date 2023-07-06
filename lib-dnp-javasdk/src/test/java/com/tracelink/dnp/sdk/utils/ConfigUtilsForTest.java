@@ -11,7 +11,6 @@ package com.tracelink.dnp.sdk.utils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
-import org.jetbrains.annotations.NotNull;
 
 import java.util.HashMap;
 import java.util.Map;

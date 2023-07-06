@@ -51,7 +51,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.jetbrains.annotations.NotNull;
+
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -296,7 +296,7 @@ public class WorldviewWorkflowHelper {
      * @param typeAndVersion Workflow type and version
      * @return boolean
      */
-    public static boolean isWorkflowObject(@NotNull Pair<String, String> typeAndVersion) {
+    public static boolean isWorkflowObject(Pair<String, String> typeAndVersion) {
         return !StringUtils.contains(typeAndVersion.getLeft(), WORKFLOW_DIRECTORY_NONE)
                 && !StringUtils.isEmpty(typeAndVersion.getRight());
 
@@ -1271,7 +1271,7 @@ public class WorldviewWorkflowHelper {
                 });
     }
 
-    @NotNull
+
     protected static String getPrimaryKey(JsonObject newObject) {
         return newObject.getString(SCHEMA_ID)
                 + SCHEMA_CONNECTOR + newObject

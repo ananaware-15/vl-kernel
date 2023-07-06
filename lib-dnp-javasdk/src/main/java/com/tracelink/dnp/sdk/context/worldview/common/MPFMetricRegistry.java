@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.ErrorHandlingUtils;
-import com.tracelink.wv.client.exception.WvClientException;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import org.apache.commons.lang3.tuple.Pair;
@@ -24,10 +23,6 @@ public class MPFMetricRegistry {
     }
 
     public Counter getSuccessCounter(String metricEnum) {
-        return metricRegistry.counter(cls, metricEnum);
-    }
-
-    public Counter getFailureCounter(String metricEnum) {
         return metricRegistry.counter(cls, metricEnum);
     }
 

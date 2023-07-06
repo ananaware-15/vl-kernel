@@ -1585,11 +1585,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private static String handleEmptyFtsValues(String input, List<String> emptyAllowedIndexes) {
-        String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])*\"|[^\"\\s])+";
+        String regex = "\\w+(?:-\\w+)*:\\s*(\\[.+?\\]|\".*?\"|[^\"\\s])+";
+        // regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(input);
+        System.out.println("input" + input);
         while (matcher.find()) {
             var oldValue = matcher.group();
+            System.out.println("oldValue:" + oldValue);
             var newValue = modifyFtsValue(oldValue, emptyAllowedIndexes, false);
             input = input.replaceAll(oldValue,newValue);
         }

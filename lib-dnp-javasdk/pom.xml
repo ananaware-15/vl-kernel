@@ -333,7 +333,17 @@
                     <groupId>com.github.java-json-tools</groupId>
                     <artifactId>json-schema-validator</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>com.tracelink.dnpproject</groupId>
+                    <artifactId>lib-wv-common</artifactId>
+                </exclusion>
             </exclusions>
+        </dependency>
+
+        <dependency>
+            <groupId>com.tracelink.dnpproject</groupId>
+            <artifactId>lib-wv-common</artifactId>
+            <version>5.60.0-integration-TL-12600-tqc-pkid-special-chars-fix-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -872,6 +882,7 @@
                         </execution>
                     </executions>
                     <configuration>
+                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

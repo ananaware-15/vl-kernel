@@ -343,7 +343,7 @@
         <dependency>
             <groupId>com.tracelink.dnpproject</groupId>
             <artifactId>lib-wv-common</artifactId>
-            <version>5.60.0-integration-TL-12600-tqc-pkid-special-chars-fix-SNAPSHOT</version>
+            <version>5.60.0-CB-PR-323-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

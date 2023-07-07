@@ -323,7 +323,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.34.0</version>
+            <version>5.35.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -333,19 +333,8 @@
                     <groupId>com.github.java-json-tools</groupId>
                     <artifactId>json-schema-validator</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>com.tracelink.dnpproject</groupId>
-                    <artifactId>lib-wv-common</artifactId>
-                </exclusion>
             </exclusions>
         </dependency>
-
-        <dependency>
-            <groupId>com.tracelink.dnpproject</groupId>
-            <artifactId>lib-wv-common</artifactId>
-            <version>5.60.0-CB-PR-323-STAGED-SNAPSHOT</version>
-        </dependency>
-
         <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>

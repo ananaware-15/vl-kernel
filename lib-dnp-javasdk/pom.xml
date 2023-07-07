@@ -144,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.89.0</version>
+            <version>1.90.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -182,13 +182,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>3.0.0</version>
+            <version>3.1.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.63.0</version>
+            <version>1.65.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>

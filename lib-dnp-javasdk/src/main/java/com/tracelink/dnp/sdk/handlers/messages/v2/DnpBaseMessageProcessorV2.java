@@ -78,7 +78,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
-import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -143,9 +142,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    protected void logMessage(ContextLogger logger, String messageService, String messageType, TLObject payload) {
-        setBusinessContextLog(logger, messageType, payload);
-        logger.info("handleMessage enter [{}:{}] blocking?={}", messageService, messageType, false);
+    protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
+                              String messageTypeFromMessage, TLObject payload) {
+        setBusinessContextLog(logger, messageTypeFromMessage, payload);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage enter [{}] blocking?={}", logContext, false);
     }
 
     /**
@@ -162,28 +164,30 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     @Override
     protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
 
-        // Look for a configuration of form "messageService:messageType:version".
-        String topicName = messageService + ":" + messageType;
-        List<BusinessContextConfiguration.Rule> rulesForTopicName =
-                businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
-        }
-
-        // Look for a configuration of form "messageService:messageType".
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (! topicName.equals(nonVersionTopicName)) {
-            rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        if (StringUtils.isNotBlank(messageService)) {
+            // Look for a configuration of form "messageService:messageType:version".
+            String topicName = messageService + ":" + messageType;
+            List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                    businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
             if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
                 return rulesForTopicName;
             }
-        }
 
-        // Look for a configuration of form "messageService:*".
-        String messageServiceOnlyTopicName = messageService + ":*";
-        rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
+            // Look for a configuration of form "messageService:messageType".
+            String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+            if (! topicName.equals(nonVersionTopicName)) {
+                rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+                if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                    return rulesForTopicName;
+                }
+            }
+
+            // Look for a configuration of form "messageService:*".
+            String messageServiceOnlyTopicName = messageService + ":*";
+            rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
         }
 
         // Fallback to the parent which only looks for configuration based on message type.
@@ -217,15 +221,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 });
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime) {
+    protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
+                                      String messageTypeFromMessage, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.info("handleMessage exit [{}:{}] success, took {} ms", messageService, messageType, diff);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage exit [{}] success, took {} ms", logContext, diff);
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime,
-                                      Throwable ex) {
+    protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
+                                      String messageTypeFromMessage, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleMessage exit [" + messageService + ":" + messageType + "] error, took " + diff + " ms", ex);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.error("handleMessage exit [" + logContext + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 
@@ -378,30 +387,26 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * S3 message file in it, update it from its URI to presigned url.
      *
      * @param imMessage message that is being validated
-     * @return message with updated presignedS3MessageFile if present.
-     * @throws URISyntaxException if present presignedS3MessageFile URI is invalid.
+     * @return Single of message with updated presignedS3MessageFile if present.
      */
-    protected MPFIntermediateMessageV2 validateAndUpdatePresignedS3MessageFile(
-            MPFIntermediateMessageV2 imMessage) throws URISyntaxException {
-        boolean isOutboundMessageWithPresignedS3 =
-                imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
-                        && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
-                                .getData().getPresignedS3MessageFile() != null;
-        if (isOutboundMessageWithPresignedS3) {
-            ForwardingOutboundMpfMessageV1 outboundMessagePayload =
-                    (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
-            return imMessage.withDecodedPayload(
-                    outboundMessagePayload.withData(
-                            outboundMessagePayload.getData().withPresignedS3MessageFile(
-                                    mpfS3Client.generatePresignedUrlTransfer(
-                                            outboundMessagePayload.getData().getPresignedS3MessageFile()
-                                    )
-                            )
-                    )
-            );
-        } else {
-            return imMessage;
-        }
+    protected Single<MPFIntermediateMessageV2> validateAndUpdatePresignedS3MessageFile(
+            MPFIntermediateMessageV2 imMessage) {
+        return Single.fromCallable(() -> imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
+                        && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload()).getData()
+                        .getPresignedS3MessageFile() != null)
+                .flatMap(isOutboundMessageWithPresignedS3 -> {
+                    if (isOutboundMessageWithPresignedS3) {
+                        ForwardingOutboundMpfMessageV1 outboundMessagePayload =
+                                (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
+                        return mpfS3Client.generatePresignedUrlTransfer(outboundMessagePayload.getData()
+                                        .getPresignedS3MessageFile(), imMessage.getContextLogger())
+                                .map(presignedUrl -> imMessage.withDecodedPayload(outboundMessagePayload
+                                        .withData(outboundMessagePayload.getData()
+                                                .withPresignedS3MessageFile(presignedUrl))));
+                    } else {
+                        return Single.just(imMessage);
+                    }
+                });
     }
 
     /**

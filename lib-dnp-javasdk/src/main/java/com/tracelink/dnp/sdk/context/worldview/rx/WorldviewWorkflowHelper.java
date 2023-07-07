@@ -90,7 +90,7 @@ public class WorldviewWorkflowHelper {
     public static final String INVALID_TRANSITION = "Invalid transition";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
-    public static final String REDIS_WORKFLOW_ROUTE_HASH = "WORKFLOW_ROUTES_TABLE";
+    public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
     public static final String REDIS_WORKFLOW_DIRECTORY_HASH = "GLOBAL_WORKFLOW_DIRECTORY";
     public static final String REDIS_BASE_WORKFLOW_DATA_HASH = "GLOBAL_BASE_WORKFLOW_DATA";
     public static final String REDIS_SUB_WORKFLOW_DATA_HASH = "GLOBAL_SUB_WORKFLOW_DATA";
@@ -208,15 +208,17 @@ public class WorldviewWorkflowHelper {
             return bulkProcessWorkflow(context, helper).andThen(Single.just(helper))
                     .map(updatedHelper -> {
                         List<String> jsons = new ArrayList<>();
+                        //Create a copy of the list that uses a new reference. BatchWrite operations will update the
+                        // original reference of the list from these maps with values that break workflow processing.
                         if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null
                                 && updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
                             jsons = Stream.concat(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE).stream(),
                                             updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE).stream())
                                     .collect(Collectors.toList());
                         } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE) != null) {
-                            jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE);
+                            jsons = new ArrayList<>(updatedHelper.getJsonMap().get(FactGenerator.Action.CREATE));
                         } else if (updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE) != null) {
-                            jsons = updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE);
+                            jsons = new ArrayList<>(updatedHelper.getJsonMap().get(FactGenerator.Action.UPDATE));
                         }
                         helper.setModifiedJsons(jsons);
                         return updatedHelper.getJsonMap();
@@ -892,7 +894,8 @@ public class WorldviewWorkflowHelper {
      * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
      */
     private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(REDIS_WORKFLOW_ROUTE_HASH, REDIS_REBUILD_FLAG)
+        return redisClient.rxGetHashFieldValue(WORKFLOW_ROUTING_HASH
+                        + context.headers().event().contextualOwner(), REDIS_REBUILD_FLAG)
             .flatMap(value -> {
                 switch (value) {
                     case "true":

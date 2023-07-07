@@ -31,6 +31,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.lang.StringUtils;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
@@ -268,6 +269,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable poll() {
         if (isBatchProcessing()) {
             initializeOffsetTracker();
+            // In case of MPF Batch processing Polling and Processing are done simultaneously.
+            isProcessing.incrementAndGet();
             return pollWithBatchProcessing();
         } else {
             return pollWithoutBatchProcessing();
@@ -276,15 +279,28 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private boolean isBatchProcessing() {
         boolean isBatchProcessing = false;
-        if (pipelineManager.getTLContext() instanceof DnpContext) {
+        Object tlContext = pipelineManager.getTLContext();
+
+        // Check if TL context is an instance of DnpContext or DnpContextRx
+        if (tlContext instanceof DnpContext) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContext) pipelineManager.getTLContext());
+                    (DnpContext) tlContext);
             getLogger().debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
-        } else if (pipelineManager.getTLContext() instanceof DnpContextRx) {
+        } else if (tlContext instanceof DnpContextRx) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContextRx) pipelineManager.getTLContext());
+                    (DnpContextRx) tlContext);
             getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
+
+        // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
+        String appName = pipelineManager.getModuleContext().getAppName();
+        boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
+        getLogger().debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
+                appName, isMPFBatchEnabledForApp);
+
+        isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
+        getLogger().debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
+
         return isBatchProcessing;
     }
 
@@ -347,7 +363,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (isConsumerPaused.get()) {
             getLogger().warn("Message processing should be paused");
         }
-        isProcessing.incrementAndGet();
+        // In case of MPF Batch processing Polling and Processing are done simultaneously.
+        if (!isBatchProcessing()) {
+            isProcessing.incrementAndGet();
+        }
+
         getLogger().debug(() -> "Pausing consumption");
         kafkaConsumer.pause();
     }
@@ -359,7 +379,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (isProcessing.get() < 1) {
             getLogger().warn("Processing is not started to resume");
         }
-        isProcessing.decrementAndGet();
+        // In case of MPF Batch processing Polling and Processing are done simultaneously.
+        if (!isBatchProcessing()) {
+            isProcessing.decrementAndGet();
+        }
+
+        getLogger().debug("isConsumerPaused : {}", isConsumerPaused);
         if (!shuttingDown && !isConsumerPaused.get()) {
             getLogger().debug(() -> "Resuming consumption");
             kafkaConsumer.resume();

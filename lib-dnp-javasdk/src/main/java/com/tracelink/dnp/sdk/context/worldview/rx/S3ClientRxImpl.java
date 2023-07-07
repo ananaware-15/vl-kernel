@@ -155,7 +155,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             DnpContextRx dnpContextRx) {
         super(vertx, headers, s3Client, s3AsyncClient, clientConfig, contextLogger, schemaValidator,
                 worldviewMetricRegistry, messageClientRx, redisClient, solutionClient, wvFactGenerationConfig,
-                wvAccessControls, moduleContext);
+                wvAccessControls, moduleContext, eventClientRx);
         this.policyClientRx = policyClientRx;
         this.solutionClient = solutionClient;
         this.eventClientRx = eventClientRx;

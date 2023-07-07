@@ -67,6 +67,7 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -161,7 +162,7 @@ public class TLDBProcessChainTest {
         doReturn(Single.just(customizationMap))
                 .when(tlCustomizationCache).getCustomizationFromRedisWithSubType(anyString(), anyList(),
                 any(TLRedisClient.class),
-                any(ContextLogger.class), any());
+                any(ContextLogger.class), anyBoolean());
     }
 
     private void mockRedisClient() {

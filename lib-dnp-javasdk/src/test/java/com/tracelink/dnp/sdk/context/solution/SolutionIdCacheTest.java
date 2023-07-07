@@ -7,13 +7,15 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.context.worldview.WorldviewClient;
+import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SolutionIdLookupException;
@@ -23,10 +25,17 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkresponsev1.NetworkAdministrationResolveProcessNetworkResponseV1;
 import com.tracelink.dnp.pojos.networkadministration.resolveprocessnetworkv1.NetworkAdministrationResolveProcessNetworkV1;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.DnpContextImpl;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
+import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
 
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 
 
@@ -44,6 +53,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -69,12 +79,14 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({SolutionIdUtils.class, SolutionIdCache.class, NetworkAdminClient.class,
-        MapUtils.class, TLRedisClientRegistry.class, FeatureToggleClient.class})
+        MapUtils.class, TLRedisClientRegistry.class, FeatureToggleClient.class,
+        S3ClientRxImpl.class, S3ClientImpl.class})
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class SolutionIdCacheTest {
     private static final String SOLUTION_ID_BY_SERVICE = "solutionId_service";
     private static final String SOLUTION_ID_BY_PROCESS_NETWORK = "solutionId_processNetwork";
     private static final String SOLUTION_ID_BY_APPNAME_OWNER = "solutionId_appName_Owner";
+    private static final String SOLUTION_ID_FROM_S3 = "solutionId_s3";
     private static final String SERVICE_ID = "09ea9ce4-bd7d-4e95-8e1b-c98eabb7c2f2";
     private static final String APP_NAME_1 = "pim";
     private static final String OWNER_ID = "prometheus";
@@ -110,20 +122,23 @@ public class SolutionIdCacheTest {
         return testDocList;
     }
 
-    private DnpContextRx dnpContextRx;
-    private DnpContext dnpContext;
-    private ConfigurationClientImpl configurationClient;
-    private Headers headers;
-    private EventHeaders eventHeaders;
-    private EventClientRx mockedEventClientRx;
-    private EventClient mockedEventClient;
-    private SolutionIdUtils solutionIdUtils;
+    private static DnpContextRxImpl dnpContextRx;
+    private static DnpContextImpl dnpContext;
+    private static ConfigurationClientImpl configurationClient;
+    private static Headers headers;
+    private static EventHeaders eventHeaders;
+    private static EventClientRx mockedEventClientRx;
+    private static EventClient mockedEventClient;
+    private static SolutionIdUtils solutionIdUtils;
+    private static WorldviewClientRx worldviewClientRx;
+    private static WorldviewClient worldviewClient;
+    private S3ClientRxImpl s3ClientRx;
+    private S3ClientImpl s3Client;
 
 
     @BeforeClass
     public static void before() {
         System.setProperty("local", "false"); // cache is not utilized when running locally
-        SolutionIdCache.clear();
     }
 
     @AfterClass
@@ -135,14 +150,28 @@ public class SolutionIdCacheTest {
     public void beforeTest() {
         SolutionIdCache.clear();
         before = SolutionIdCache.getStats();
-        dnpContextRx = Mockito.mock(DnpContextRx.class);
-        dnpContext = Mockito.mock(DnpContext.class);
+        dnpContextRx = Mockito.mock(DnpContextRxImpl.class);
+        dnpContext = Mockito.mock(DnpContextImpl.class);
         headers = Mockito.mock(Headers.class);
         eventHeaders = Mockito.mock(EventHeaders.class);
+        worldviewClientRx = Mockito.mock(WorldviewClientRx.class);
+        worldviewClient = Mockito.mock(WorldviewClient.class);
+        s3ClientRx = Mockito.mock(S3ClientRxImpl.class);
+        s3Client = Mockito.mock(S3ClientImpl.class);
+
         when(dnpContextRx.headers()).thenReturn(headers);
         when(dnpContext.headers()).thenReturn(headers);
         when(headers.event()).thenReturn(eventHeaders);
         when(eventHeaders.dataSpace()).thenReturn(DATASPACE);
+
+        when(dnpContext.log())
+                .thenReturn(DnpLoggerFactory.builder().createLogger("SolutionIdCacheTest"));
+        when(dnpContext.getS3NoPolicyClient(any(),any(),any(),any(),any(),anyBoolean()))
+                .thenReturn(s3Client);
+        when(dnpContextRx.log())
+                .thenReturn(DnpLoggerFactory.builder().createLogger("SolutionIdCacheTest"));
+        when(dnpContextRx.getS3NoPolicyClient(any(),any(),any(),any(),any(),anyBoolean()))
+                .thenReturn(s3ClientRx);
 
         mockedEventClientRx = Mockito.mock(EventClientRx.class);
         mockedEventClient = Mockito.mock(EventClient.class);
@@ -176,6 +205,8 @@ public class SolutionIdCacheTest {
 
         SolutionIdCache.setStartupContextRx(dnpContextRx);
         SolutionIdCache.setStartupContext(dnpContext);
+        DnpContextBuilder builder = mock(DnpContextBuilder.class);
+        SolutionIdCache.setBuilder(builder);
 
         // Mock Redis Client
 
@@ -205,6 +236,21 @@ public class SolutionIdCacheTest {
         when(solutionIdUtils.getPopulationStatus(any(), anyString()))
                 .thenReturn(Single.just(COMPLETED.value()));
 
+        try {
+            PowerMockito.whenNew(S3ClientRxImpl.class)
+                    .withAnyArguments()
+                    .thenReturn(s3ClientRx);
+            PowerMockito.whenNew(S3ClientImpl.class)
+                    .withAnyArguments()
+                    .thenReturn(s3Client);
+            when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
+                    .thenReturn(Maybe.just(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
+            when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
+                    .thenReturn(Try.success(SOLUTION_ID_FROM_S3.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+
 
     }
 
@@ -224,12 +270,102 @@ public class SolutionIdCacheTest {
     }
 
     @Test
-    public void nonKeyNotFoundErrorFromRedisNonRxIgnoreTrue() {
+    public void redisErrorUseS3NonRx() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+
         getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
                 mockedEventClient, mockedContextLogger,  true)
                 .toSingle()
+                .doOnSuccess(id ->
+                    assertThat(id, is(SOLUTION_ID_FROM_S3)))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void redisErrorUseS3Rx() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
+                mockedEventClient, mockedContextLogger,  true)
+                .toSingle()
+                .doOnSuccess(id ->
+                    assertThat(id, is(SOLUTION_ID_FROM_S3)))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void redisErrorUseS3NonRxError() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
+                .thenReturn(Try.failure(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
+                mockedEventClient, mockedContextLogger,  true)
+                .toSingle()
+                .doOnSuccess(id -> { // retrieved item not yet in cache
+                    assertThat(id, is(EMPTY));
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void redisErrorUseS3RxError() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(any(), anyString(), anyString()))
+                .thenReturn(Maybe.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+        when(worldviewClientRx.s3())
+                .thenReturn(s3ClientRx);
+        when(dnpContextRx.worldview())
+                .thenReturn(worldviewClientRx);
+
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
+                mockedEventClientRx, mockedContextLogger,  true)
+                .doOnSuccess(id -> { // retrieved item not yet in cache
+                    assertThat(id, is(EMPTY));
+                })
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
+    public void redisErrorUseS3NonRxEmpty() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
+                .thenReturn(Try.success(EMPTY.getBytes(StandardCharsets.UTF_8)));
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
+                mockedEventClient, mockedContextLogger,  true)
+                .toSingle()
+                .doOnSuccess(id -> { // retrieved item not yet in cache
+                    assertThat(id, is(EMPTY));
+                })
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void redisErrorUseS3RxEmpty() {
+        when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
+                .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
+
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+                eq("solutionId/" + APP_NAME_1), eq("network-administration")))
+                .thenReturn(Maybe.empty());
+
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE,
+                mockedEventClientRx, mockedContextLogger,  true)
+                .doOnSuccess(id -> assertThat(id, is(EMPTY)))
                 .test()
                 .assertNoErrors();
     }
@@ -873,7 +1009,7 @@ public class SolutionIdCacheTest {
         PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(useRedis);
 
-        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(false)))
+        when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(true)))
                 .thenReturn(useRedis);
     }
 

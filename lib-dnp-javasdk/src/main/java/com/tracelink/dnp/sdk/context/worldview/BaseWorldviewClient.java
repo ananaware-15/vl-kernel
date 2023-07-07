@@ -230,7 +230,7 @@ public abstract class BaseWorldviewClient {
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
-                        tlRedisClient, contextLogger)
+                        tlRedisClient, contextLogger, false)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(

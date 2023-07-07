@@ -2087,6 +2087,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
         //create map with pathToAttribute:isDatameshfact value
         Map<String,Boolean> attributeMap = generateAttributeMap(model);
+        contextLogger.debug("Attribute Map: {}", attributeMap);
         if (contextLogger.isDebugEnabled()) {
             contextLogger.debug("Attribute map for model {}", modelInString);
             attributeMap.forEach((key, val) -> contextLogger.debug("Key: {}, value: {}", key, val));

@@ -662,7 +662,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         var factory = new JsonFactory();
                         var jsonParser = factory.createParser(inputStream);
                         var nestingLevel = Long.valueOf(0);
-                        Boolean isDataNodePresent = false;
+                        boolean[] isDataNodePresent = new boolean[]{false};
                         var prevFieldName = "";
                         modifiedDataBuffer = new ByteArrayOutputStream();
                         var jsonGenerator = factory.createGenerator(modifiedDataBuffer);
@@ -670,7 +670,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                 isDataNodePresent, modifiedDataBuffer, prevFieldName,
                                 metadata, bucketName, objectKey, partNumber, completedParts,
                                 uploadId, processNetworkId);
-                        if (!isDataNodePresent) {
+                        if (!isDataNodePresent[0]) {
                             metadata.clear();
                         }
                         jsonGenerator.flush();
@@ -795,7 +795,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @throws IOException throws IO exception if could not read value from S3
      */
     private void iterateJsonParser(JsonParser jsonParser, JsonGenerator jsonGenerator,
-                                   Long nestingLevel, Boolean isDataNodePresent,
+                                   Long nestingLevel, boolean[] isDataNodePresent,
                                    ByteArrayOutputStream modifiedDataBuffer, String prevFieldName,
                                    HashMap<String, String> metadata,
                                    String bucketName, String objectKey, int[] partNumber,
@@ -834,7 +834,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (nestingLevel == 1) {
                 var fieldName = jsonParser.getCurrentName();
                 if (DATA_NODE.equals(fieldName)) {
-                    isDataNodePresent = true;
+                    isDataNodePresent[0] = true;
                 } else if (currentToken == JsonToken.FIELD_NAME) {
                     prevFieldName = fieldName;
                 } else {

@@ -214,7 +214,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
      *      message type will be used to check for an error message.
      */
-    @NotNull
     @Override
     public Single<List<KafkaOutboundMessageWrapper>> createKafkaMessages(Map<String, MPFPayloadBase> mpfMessages,
                                                                          MPFKafkaConfig config) {
@@ -233,7 +232,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return list of kafka wrapper object containing topic names and kafka json messages and message type.
      *      message type will be used to check for an error message.
      */
-
+    @NotNull
     @Override
     public Single<KafkaOutboundMessageWrapper> createKafkaMessage(String s3ObjectId, MPFPayloadBase message,
                                                                   MPFKafkaConfig config) {

@@ -1271,7 +1271,6 @@ public class WorldviewWorkflowHelper {
                 });
     }
 
-
     @NotNull
     protected static String getPrimaryKey(JsonObject newObject) {
         return newObject.getString(SCHEMA_ID)

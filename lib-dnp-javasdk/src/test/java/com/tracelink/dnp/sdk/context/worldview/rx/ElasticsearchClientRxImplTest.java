@@ -2599,7 +2599,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         DocWriteRequest<?> req = new IndexRequest(targetIndex).source(docMap, XContentType.JSON)
                 .id("dummyDocId")
-                .opType(opType);;
+                .opType(opType);
 
         OpensearchPayload opensearchPayload;
         try {

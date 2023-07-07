@@ -662,7 +662,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         var factory = new JsonFactory();
                         var jsonParser = factory.createParser(inputStream);
                         var nestingLevel = Long.valueOf(0);
-                        var isDataNodePresent = false;
+                        Boolean isDataNodePresent = false;
                         var prevFieldName = "";
                         modifiedDataBuffer = new ByteArrayOutputStream();
                         var jsonGenerator = factory.createGenerator(modifiedDataBuffer);

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Sets;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
+import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.Query;
@@ -22,6 +24,8 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchManagerOpensearchBulkRequestV2;
+import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchPayload;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
@@ -44,6 +48,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -69,14 +74,18 @@ import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
+import org.elasticsearch.action.index.IndexRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.Request;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.Response;
 import org.elasticsearch.client.RestClient;
+import org.elasticsearch.client.RestHighLevelClient;
 import org.elasticsearch.client.indices.GetIndexRequest;
+import org.elasticsearch.common.xcontent.XContentType;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.aggregations.bucket.terms.Terms;
@@ -110,6 +119,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -123,10 +133,13 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyObject;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -2536,6 +2549,77 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         SearchResponse nestedQueryResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObjectWithNestedQueryObject)
                 .blockingGet();
         assertEquals(1, nestedQueryResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testDeleteWithMPF() throws Exception {
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
+        PowerMockito.doReturn(Map.of("dummyPayload1", "index1", "dummyPayload2", "index2"))
+                .when((BaseElasticsearchClient) defaultElasticsearchClientRx, "validateKeysAndAccessControl",
+                any(RestHighLevelClient.class), any(ESIndexTypeEnum.class), anyList());
+        var transportClientRxMock = mock(TransportClientRx.class);
+        when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+        var messageClientRxMock =  mock(MessageClientRx.class);
+        when(transportClientRxMock.messages()).thenReturn(messageClientRxMock);
+        when(messageClientRxMock.publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class))).thenReturn(Completable.complete());
+
+        defaultElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of("dummyPayload1", "dummyPayload2"))
+                .test()
+                .awaitDone(2, TimeUnit.SECONDS)
+                .assertValue(response -> !response.hasFailures())
+                .assertValue(response -> response.getItems().length == 1)
+                .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.DELETE);
+
+        verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
+    }
+
+    @Test
+    public void testSendBulkRequest() {
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
+
+        var transportClientRxMock = mock(TransportClientRx.class);
+        when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
+        var messageClientRxMock =  mock(MessageClientRx.class);
+        when(transportClientRxMock.messages()).thenReturn(messageClientRxMock);
+        when(messageClientRxMock.publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class))).thenReturn(Completable.complete());
+
+        var opType = DocWriteRequest.OpType.INDEX;
+
+        var opensearchPayloads = new ArrayList<OpensearchPayload>();
+        BulkRequest request = new BulkRequest();
+
+        var docMap = new HashMap<>();
+        docMap.put(BaseWorldviewClient.APP_NAME, "testAppName");
+        docMap.put(BaseWorldviewClient.TIEBREAKER_ID, "dummyDocId");
+        String targetIndex = "dummyIndex";
+
+        DocWriteRequest<?> req = new IndexRequest(targetIndex).source(docMap, XContentType.JSON)
+                .id("dummyDocId")
+                .opType(opType);
+
+        OpensearchPayload opensearchPayload;
+        try {
+            opensearchPayload = new OpensearchPayload()
+                    .withDocId("dummyDocId")
+                    .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
+                    .withTargetIndex(targetIndex)
+                    .withOperationType(opType.name());
+
+        } catch (JsonProcessingException e) {
+            throw new InternalException("Invalid JSON format for ES Document in request", e);
+        }
+        request.add(req);
+        opensearchPayloads.add(opensearchPayload);
+        defaultElasticsearchClientRx.sendBulkRequests(request, opensearchPayloads, opType)
+                .test()
+                .assertValue(response -> !response.hasFailures())
+                .assertValue(response -> response.getItems().length == 1)
+                .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.INDEX);
+        verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
     }
 
     private BulkResponse deleteData(ElasticsearchClientRx elasticsearchClientRx, List<String> keys) {

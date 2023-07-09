@@ -142,9 +142,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    protected void logMessage(ContextLogger logger, String messageService, String messageType, TLObject payload) {
-        setBusinessContextLog(logger, messageType, payload);
-        logger.info("handleMessage enter [{}:{}] blocking?={}", messageService, messageType, false);
+    protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
+                              String messageTypeFromMessage, TLObject payload) {
+        setBusinessContextLog(logger, messageTypeFromMessage, payload);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage enter [{}] blocking?={}", logContext, false);
     }
 
     /**
@@ -161,28 +164,30 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     @Override
     protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
 
-        // Look for a configuration of form "messageService:messageType:version".
-        String topicName = messageService + ":" + messageType;
-        List<BusinessContextConfiguration.Rule> rulesForTopicName =
-                businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
-        }
-
-        // Look for a configuration of form "messageService:messageType".
-        String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
-        if (! topicName.equals(nonVersionTopicName)) {
-            rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+        if (StringUtils.isNotBlank(messageService)) {
+            // Look for a configuration of form "messageService:messageType:version".
+            String topicName = messageService + ":" + messageType;
+            List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                    businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
             if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
                 return rulesForTopicName;
             }
-        }
 
-        // Look for a configuration of form "messageService:*".
-        String messageServiceOnlyTopicName = messageService + ":*";
-        rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
-        if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
-            return rulesForTopicName;
+            // Look for a configuration of form "messageService:messageType".
+            String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+            if (! topicName.equals(nonVersionTopicName)) {
+                rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+                if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                    return rulesForTopicName;
+                }
+            }
+
+            // Look for a configuration of form "messageService:*".
+            String messageServiceOnlyTopicName = messageService + ":*";
+            rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
         }
 
         // Fallback to the parent which only looks for configuration based on message type.
@@ -216,15 +221,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 });
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime) {
+    protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
+                                      String messageTypeFromMessage, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.info("handleMessage exit [{}:{}] success, took {} ms", messageService, messageType, diff);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage exit [{}] success, took {} ms", logContext, diff);
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageService, String messageType, long startTime,
-                                      Throwable ex) {
+    protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
+                                      String messageTypeFromMessage, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleMessage exit [" + messageService + ":" + messageType + "] error, took " + diff + " ms", ex);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.error("handleMessage exit [" + logContext + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 

@@ -829,10 +829,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
     }
 
-    private Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,
-                                                  List<OpensearchPayload> opensearchPayloads,
-                                                  DocWriteRequest.OpType opType) {
-        if (System.getenv("MPF_BATCH_PROCESSING").equals("true")) {
+    protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,
+                                                    List<OpensearchPayload> opensearchPayloads,
+                                                    DocWriteRequest.OpType opType) {
+        if (FeatureToggleClient.check(TL_4717_OPENSEARCH_BATCH_PROCESSING, false, dnpContextRx)) {
             OpensearchManagerOpensearchBulkRequestV2 opensearchBulkRequest =
                     new OpensearchManagerOpensearchBulkRequestV2();
             opensearchBulkRequest.setId(Guid.type1());

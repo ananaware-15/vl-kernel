@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
@@ -302,10 +303,12 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
+        //Don't do the intelliJ suggestion, we want the word 'null' instead of a literal null for the metric.
+        String subState = Optional.ofNullable(mfStatus.getCurrentSubState()).orElse("null");
         context.metric().counter(MessageFlowRuntimeTransitionHandlerV1.class, "PausedMessageFlowCounter",
                 List.of(Pair.of("objectTypeFqn", mfStatus.getWorkflowObjectType()),
                         Pair.of("currentBaseState", mfStatus.getCurrentBaseState()),
-                        Pair.of("currentSubState", mfStatus.getCurrentSubState()),
+                        Pair.of("currentSubState", subState),
                         Pair.of("nextPossibleStates", possibleNextStates.toString()),
                         Pair.of("pauseFact", pauseType))).increment();
         return Single.error(new MessageFlowProcessingException(pauseType));

@@ -280,10 +280,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Log error for pause and return the pause fact info in the error message. Use error to terminate MF processing.
      *
-     * @param context DNP Context
-     * @param mfStatus Current state information
+     * @param context                DNP Context
+     * @param mfStatus               Current state information
      * @param workflowNextStatesPair Has pause fact type
-     * @param conditions Next state info for log
+     * @param conditions             Next state info for log
      * @return Error to terminate MF
      */
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> pauseMessageFlow(
@@ -292,22 +292,27 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             List<CommonConditionV1> conditions) {
         List<Pair<String, String>> possibleNextStates = conditions.stream().map(condition -> Pair.of(
                 condition.getData().getToState().getBaseState(), condition.getData().getToState().getSubState()))
-                        .collect(Collectors.toList());
+                .collect(Collectors.toList());
         String pauseType = workflowNextStatesPair.getLeft().getPauseMessageFlowTypeFqn();
         if (StringUtils.isEmpty(pauseType)) {
             pauseType = MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
         }
         mfStatus.setPaused(true);
         context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions "
-                + "evaluated true for {}. Publishing fact {}.",
+                        + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
+        context.metric().counter(MessageFlowRuntimeTransitionHandlerV1.class, "PausedMessageFlowCounter",
+                List.of(Pair.of("objectTypeFqn", mfStatus.getWorkflowObjectType()),
+                        Pair.of("currentBaseState", mfStatus.getCurrentBaseState()),
+                        Pair.of("currentSubState", mfStatus.getCurrentSubState()),
+                        Pair.of("nextPossibleStates", possibleNextStates.toString()),
+                        Pair.of("pauseFact", pauseType))).increment();
         return Single.error(new MessageFlowProcessingException(pauseType));
     }
 
     /**
      * Take the transition that was made for the object and find the whole transition object in the workflow.
-     *
      *
      * @param context   context
      * @param condition From and To state

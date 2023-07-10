@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -49,6 +50,8 @@ import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus
 import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationStatus.IN_PROGRESS;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static org.apache.commons.lang3.StringUtils.EMPTY;
+import static org.apache.commons.lang3.StringUtils.contains;
+import static org.apache.commons.lang3.StringUtils.endsWithIgnoreCase;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
@@ -269,23 +272,17 @@ public class SolutionIdCache {
 
         final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
                 true, getStartupContextRx());
-
         if (useRedisForSolutionIdLookup) {
                 // Create SolutionIdUtils instance
             return getTLRedisClient(logger).flatMap(tlRedisClient -> {
-                var resolveProcessNetwork = (s3SolutionIdFallback) ? Single.just(EMPTY)
-                        : NetworkAdminClient.resolveProcessNetwork(logger, eventClientRx, appName,
-                        ownerId, processNetworkId);
+
+                String resolvedProcessNetwork
+                        = validateProcessNetwork(processNetworkId, appName, ownerId, s3SolutionIdFallback);
 
                 // If there is a processNetwork first resolve it
                 // This call will eventually be replaced by going to redis to get this information
-                return resolveProcessNetwork
-                        .onErrorResumeNext(err -> Single.error(
-                                new SolutionIdLookupException("Failed to resolve processNetwork", err)))
-                        // With the resolve processNetworkId now get the solution id from redis
-                        .flatMap(resolvedPNID ->
-                                getSolutionIdFromRedis(logger, dataspace, serviceId, resolvedPNID,
-                                        appName, ownerId, tlRedisClient))
+                return getSolutionIdFromRedis(logger, dataspace, serviceId, resolvedProcessNetwork,
+                                        appName, ownerId, tlRedisClient)
                         .onErrorResumeNext(ex ->
                                 handleRedisError(ex, dataspace, s3SolutionIdFallback, logger,
                                         startupContextRx, appName, tlRedisClient))
@@ -322,25 +319,17 @@ public class SolutionIdCache {
         if (useRedisForSolutionIdLookup) {
             // Create SolutionIdUtils instance
             return getTLRedisClient(logger).flatMap(tlRedisClient -> {
-                var resolveProcessNetwork = (s3SolutionIdFallback) ? Try.success(EMPTY)
-                        : NetworkAdminClient.resolveProcessNetwork(logger, eventClient, appName,
-                        ownerId, processNetworkId);
-
+                String resolvedProcessNetworkId
+                        = validateProcessNetwork(processNetworkId, appName, ownerId, s3SolutionIdFallback);
                 // If there is a processNetwork first resolve it
                 // This call will eventually be replaced by going to redis to get this information
-                return resolveProcessNetwork.toSingle()
-                        .onErrorResumeNext(err -> Single.error(
-                                new SolutionIdLookupException("Failed to resolve processNetwork", err)))
-                        // With the resolve processNetworkId now get the solution id from redis
-                        .flatMap(resolvedPNID ->
-                                getSolutionIdFromRedis(logger, dataspace, serviceId, resolvedPNID,
-                                        appName, ownerId, tlRedisClient))
+                return getSolutionIdFromRedis(logger, dataspace, serviceId, resolvedProcessNetworkId,
+                        appName, ownerId, tlRedisClient)
                         .onErrorResumeNext(ex ->
                                 handleRedisError(ex, dataspace, s3SolutionIdFallback, logger,
                                         startupContext, appName, tlRedisClient))
                         .flatMap(solutionId -> validateSolutionId(logger, eventClient, appName, ownerId,
-                                serviceId, solutionId, useRedisForSolutionIdLookup,
-                                s3SolutionIdFallback));
+                                serviceId, solutionId, useRedisForSolutionIdLookup, s3SolutionIdFallback));
             });
         }
 
@@ -446,19 +435,62 @@ public class SolutionIdCache {
                 + ", dataspace: " + dataspace);
         // Create SolutionIdUtils instance
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-        if (StringUtils.isNotEmpty(processNetworkId)) {
-            // Look in redis for the solution id using the processNetwork id
-            return solutionIdUtils.getSolutionIdFromProcessNetworkId(logger, processNetworkId, dataspace);
+        if (StringUtils.isNoneEmpty(processNetworkId, appName, ownerId)) {
+            // Look in redis for the solution id using the processNetwork id, appName and OwnerId
+            return solutionIdUtils
+                    .getSolutionIdFromProcessNetworkId(logger, processNetworkId, appName, ownerId, dataspace)
+                    .onErrorResumeNext(err -> {
+                        // If there isnt a solutionId found in redis for this pnId|appName|ownerId key
+                        // Try and use the appName and ownerId key
+                        if (err instanceof KeyNotFoundException) {
+                            return solutionIdUtils
+                                    .getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
+                        } else {
+                            logger.error("Failed to get solutionId by processNetworkId");
+                            return Single.error(
+                                    new SolutionIdLookupException("Failed to get solutionId by processNetworkId", err));
+                        }
+                    });
         } else if (StringUtils.isNotEmpty(serviceId)) {
             // Look in redis for the solution id using the serviceId
             return solutionIdUtils.getSolutionIdFromServiceId(logger, serviceId, dataspace);
-        } else if (StringUtils.isNotEmpty(appName) && StringUtils.isNotEmpty(ownerId)) {
+        } else if (StringUtils.isNoneEmpty(appName,ownerId)) {
             // Look in redis for the solution id using the appName + owner id
             return solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
         } else {
             return Single.error(
                     new SolutionIdLookupException("No appName, ownerId, serviceId or processNetworkId given"));
         }
+    }
+
+    /**
+     * Helper function that returns the processNetworkId given as input ONLY if
+     * 1. The processNetworkId, appName and OwnerId are all non-empty
+     * 2. The processNetworkId is not a virtual processNetworkId (starts with a V)
+     * Otherwise return an empty String. The empty string signifies the processNetworkId wont be used as part of the
+     * solutionId lookup in redis
+     * @param processNetworkId      - processNetworkId to resolve
+     * @param appName               - appName
+     * @param ownerId               - ownerId
+     * @param s3SolutionIdFallback  - s3SolutionIdFallback
+     * @return Single of String where the String is either the given processNetworkId or Empty String
+     */
+    public static String validateProcessNetwork(
+            String processNetworkId, String appName, String ownerId, boolean s3SolutionIdFallback) {
+
+        // If this is a base app (s3SolutionIdFallback is true) OR
+        // If any of the processNetworkId, appName or OwnerId are empty OR
+        // this is a virtual processNetworkId
+        // Just return an empty string, no need to resolve this processNetworkId
+        // This means we will use the APP_OWNER_SOLUTION_ASSOCIATION table
+        if (s3SolutionIdFallback
+                || StringUtils.isAnyEmpty(processNetworkId, appName, ownerId)
+                || StringUtils.startsWith(processNetworkId, "V")) {
+            return EMPTY;
+        }
+        // Otherwise we have a potential valid processNetworkId
+        // We will use the PROCESSNETWORK_SOLUTION_ASSOCIATION table for the redis look
+        return processNetworkId;
     }
 
 
@@ -489,9 +521,7 @@ public class SolutionIdCache {
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
         logger.trace("s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
-            //String key = solutionIdUtils.generateS3Key(appName);
-            // For now manually do this so I dont have to have lib-admin-utils pulled in
-            String key = StringUtils.join("solutionId", "/", appName);
+            String key = solutionIdUtils.generateS3Key(appName);
             return getSolutionIdFromS3(tlContext, logger, key)
                     .doOnSuccess(solutionId -> tlContext.log().info("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {

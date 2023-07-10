@@ -207,11 +207,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
             boolean useLegacyKey = MPFS3Helper.isLegacyKey(s3MessageKey);
-            s3MessageKey = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                    requestMessage.getOwnerId(mpfIntermediateMessage.getUpdatedHeader().getContextualOwner()),
-                    messageProcessingStartedTime,
-                    requestMessage.getDataspace(mpfIntermediateMessage.getUpdatedHeader().getDataspace()),
-                    useLegacyKey);
+            s3MessageKey = requestMessage.determineS3MessageKey(useLegacyKey);
             s3VersionId = requestMessage.getS3VersionId();
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {

@@ -551,8 +551,10 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
             List<String> oldKeys, String newKey, String owner, ContextLogger logger) {
         return redisClient.rxGetMultiHashFieldValue(WORKFLOW_ROUTING_HASH + owner,
                         List.of(newKey), logger)
+                .map(workflowRoutes -> setPrefixWithOwner(workflowRoutes, owner))
                 .flatMap(workflowRoutes -> redisClient.rxGetMultiHashFieldValue(WORKFLOW_ROUTING_HASH
                                 + PROMETHEUS_OWNER_ID, List.of(newKey), logger)
+                        .map(promRoutes -> setPrefixWithOwner(promRoutes, PROMETHEUS_OWNER_ID))
                         .map(promRoutes -> {
                             workflowRoutes.putAll(promRoutes);
                             return workflowRoutes;

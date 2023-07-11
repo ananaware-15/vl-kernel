@@ -9,6 +9,9 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
+/**
+ * Class needed for registering the metric
+ */
 public class MPFMetricRegistry {
     private final Class<?> cls;
     private final DefaultMetricRegistry metricRegistry;
@@ -18,10 +21,20 @@ public class MPFMetricRegistry {
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
+    /**
+     * Gets the counter
+     * @param metricEnum metricEnum
+     * @return Counter
+     */
     public Counter getCounter(String metricEnum) {
         return metricRegistry.counter(cls, metricEnum);
     }
 
+    /**
+     * Gets success counter
+     * @param metricEnum metricEnum
+     * @return Counter
+     */
     public Counter getSuccessCounter(String metricEnum) {
         return metricRegistry.counter(cls, metricEnum);
     }
@@ -38,6 +51,11 @@ public class MPFMetricRegistry {
         );
     }
 
+    /**
+     * Gets the timer
+     * @param metricEnum metricEnum
+     * @return Timer
+     */
     public Timer getTimer(String metricEnum) {
         return metricRegistry.timer(cls, metricEnum);
     }

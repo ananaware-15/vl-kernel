@@ -125,6 +125,7 @@ public class OffsetTrackerTest {
                 .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
                         Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
                 .test();
+        subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
@@ -135,6 +136,7 @@ public class OffsetTrackerTest {
                 .flatMapCompletable(record -> executeBatch(recordTriple1.getLeft(), handlerMap,
                         Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight())))
                 .test();
+        subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(recordTriple1.getLeft(), offsetTracker.getCommitPointer());
@@ -147,6 +149,7 @@ public class OffsetTrackerTest {
                 .flatMap(record -> offsetTracker.appendRecord(recordTriple3.getLeft()))
                 .flatMapCompletable(rec -> executeBatch(recordTriple3.getLeft(), handlerMap, Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight())))
                 .test();
+        subscriber.awaitTerminalEvent();
         // commit pointer still at recordTriple1 since recordTriple2 is yet processed
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -156,6 +159,7 @@ public class OffsetTrackerTest {
         // commit pointer will be moved to recordTriple3 when recordTriple2 is processed since recordTriple3 has been processed before
         subscriber = executeBatch(recordTriple2.getLeft(), handlerMap, Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()))
                 .test();
+        subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(recordTriple3.getLeft(), offsetTracker.getCommitPointer());

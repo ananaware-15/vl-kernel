@@ -113,6 +113,8 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
         when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
+        summary = mock(DistributionSummary.class);
+        when(context.metric().summary(any(), any(), anyList())).thenReturn(summary);
 
         PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
         when(WorldviewWorkflowHelper.getWorkflowTypeAndVersion(any(), anyString(), any(), anyBoolean()))
@@ -126,12 +128,6 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
-
-        metrics = mock(MetricClient.class);
-        when(context.metric()).thenReturn(metrics);
-        summary = mock(DistributionSummary.class);
-        when(context.metric().summary(any(), any(), anyList())).thenReturn(summary);
-
 
         Message message = new Message()
                 .withMessageProcessingId("mockProcessingId")

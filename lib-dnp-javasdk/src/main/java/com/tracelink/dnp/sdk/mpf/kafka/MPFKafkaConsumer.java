@@ -720,6 +720,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
-        mpfMetricRegistry.getTimer(metricEnum + ".latency");
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
     }
 }

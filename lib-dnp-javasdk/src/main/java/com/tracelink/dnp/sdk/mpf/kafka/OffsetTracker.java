@@ -461,7 +461,7 @@ public class OffsetTracker {
                 .flatMapCompletable(sample ->
                         action.doOnEvent(ex -> {
                             recordCounterMetricData(metric, ex);
-                            recordTimerMetricData(metric);
+                            recordTimerMetricData(metric,sample, ex);
                         })).observeOn(Schedulers.io());
     }
 
@@ -487,8 +487,18 @@ public class OffsetTracker {
      * method to record timer metrics data
      *
      * @param metricEnum metricEnum
+     * @param ex ex
      */
-    protected void recordTimerMetricData(String metricEnum) {
-        mpfMetricRegistry.getTimer(metricEnum + ".latency");
+    protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
     }
 }

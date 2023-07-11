@@ -46,8 +46,8 @@ public class MPFMetricRegistry {
      */
     public Counter getFailureCounter(String metricEnum, Throwable ex)  {
         return metricRegistry.counter(cls, metricEnum ,
-                List.of(Pair.of("ERROR_CODE", ErrorHandlingUtils.getErrorCode(ex)),
-                        Pair.of("ERROR_CLASS", ex.getClass().getSimpleName()))
+                List.of(Pair.of("errorCode", ErrorHandlingUtils.getErrorCode(ex)),
+                        Pair.of("errorClass", ex.getClass().getSimpleName()))
         );
     }
 
@@ -58,5 +58,25 @@ public class MPFMetricRegistry {
      */
     public Timer getTimer(String metricEnum) {
         return metricRegistry.timer(cls, metricEnum);
+    }
+
+    /**
+     * @param metricEnum metric enum for which success timer is needed
+     * @return an instance of {@link Counter}
+     */
+    public Timer getSuccessTimer(String metricEnum) {
+        return metricRegistry.timer(cls, metricEnum + "_success_latency");
+    }
+
+    /**
+     * @param metricEnum metric enum for which failure timer is needed
+     * @param ex ex
+     * @return an instance of {@link Counter}
+     */
+    public Timer getFailureTimer(String metricEnum, Throwable ex) {
+        return metricRegistry.timer(cls, metricEnum + "_failure_latency",
+                List.of(Pair.of("errorCode", ErrorHandlingUtils.getErrorCode(ex)),
+                        Pair.of("errorClass", ex.getClass().getSimpleName()))
+        );
     }
 }

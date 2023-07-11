@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -666,8 +667,17 @@ public class MPFController {
      *
      * @param metricEnum metricEnum
      */
-    protected void recordTimerMetricData(String metricEnum) {
-        mpfMetricRegistry.getTimer(metricEnum + ".latency");
+    protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
     }
 
     /**
@@ -682,7 +692,7 @@ public class MPFController {
                 .flatMapCompletable(sample ->
                         action.doOnEvent(ex -> {
                             recordCounterMetricData(metric, ex);
-                            recordTimerMetricData(metric);
+                            recordTimerMetricData(metric, sample, ex);
                         })).observeOn(Schedulers.io());
     }
 }

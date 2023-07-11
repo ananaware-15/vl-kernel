@@ -35,7 +35,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -1096,7 +1096,7 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .toSingle()
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
@@ -1149,7 +1149,7 @@ public class MessageUtils {
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .flatMap(timerPayload -> {
                     timerPayload.getData().setPayload(updatedInnerPayload);
                     return Json.encode(timerPayload);

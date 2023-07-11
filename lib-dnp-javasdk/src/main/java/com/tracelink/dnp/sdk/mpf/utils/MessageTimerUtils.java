@@ -16,8 +16,8 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageFlowStatusTypeDefinition;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageFlowStatusTypeDefinition;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -235,8 +235,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
                         MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV2()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.Data()
+                        new MessageServiceManagerTimerMessagePayloadV3()
+                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Data()
                                         .withTimerName(timerMessage.getTimerName())
                                         .withMessageType(timerMessage.getMessageType())
                                         .withMessageService(timerMessage.getMessageService())
@@ -408,7 +408,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return Decoded message stack
      */
     public static List<MessageStackEntry> decodeMessageStack(
-            MessageServiceManagerTimerMessagePayloadV2 timerMessagePayload) {
+            MessageServiceManagerTimerMessagePayloadV3 timerMessagePayload) {
         return new Gson().fromJson(timerMessagePayload.getData().getStack(),
                 new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
     }

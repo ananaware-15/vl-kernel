@@ -480,6 +480,7 @@ public class MessageClientBase {
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty(),
                                 // TODO TL-3727 Add partitionGroupConfiguration for timer published fact
+                                // ...but where do we get it from ??
                                 new AdminMessageOptions()
                                         .withDestinationRegion(factHolder.getDestinationRegion()), false)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,

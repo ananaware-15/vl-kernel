@@ -351,7 +351,7 @@ public class SolutionIdCacheTest {
     public void redisErrorUseS3NonRxEmpty() {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
-        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+        when(s3Client.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.DYNAMIC),
                 eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Try.success(EMPTY.getBytes(StandardCharsets.UTF_8)));
         getSolutionId(APP_NAME_1, OWNER_ID, EMPTY, DATASPACE,
@@ -371,7 +371,7 @@ public class SolutionIdCacheTest {
         when(solutionIdUtils.getSolutionIdFromAppNameAndOwnerId(any(), eq(APP_NAME_1), eq(OWNER_ID), eq(DATASPACE)))
                 .thenReturn(Single.error(new InternalServerErrorException("ErrorMessage doesn't matter!")));
 
-        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.EPHEMERAL),
+        when(s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(eq(S3TypeEnum.DYNAMIC),
                 eq("solutionId/" + APP_NAME_1), eq("network-administration")))
                 .thenReturn(Maybe.empty());
 

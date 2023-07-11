@@ -553,7 +553,7 @@ public class SolutionIdCache {
             S3ClientRxImpl s3ClientRx = dnpContextRx.getS3NoPolicyClient(dnpContextBuilder.getVertx(),
                     dnpContextBuilder.getModuleContext(), dnpContextRx.getTokenClient(),
                     dnpContextRx.getRedisClient(), dnpContextRx, dnpContextRx.isLinking());
-            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
+            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.DYNAMIC, key, targetApp)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .toSingle();
         } else if (tlContext instanceof DnpContextImpl) {
@@ -561,7 +561,7 @@ public class SolutionIdCache {
             S3ClientImpl s3ClientRx = dnpContext.getS3NoPolicyClient(dnpContextBuilder.getVertx(),
                     dnpContextBuilder.getModuleContext(), dnpContext.getTokenClient(),
                     dnpContext.getRedisClient(), dnpContext, dnpContext.isLinking());
-            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.EPHEMERAL, key, targetApp)
+            return s3ClientRx.getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum.DYNAMIC, key, targetApp)
                     .map(bytes -> new String(bytes, StandardCharsets.UTF_8))
                     .toSingle();
         } else {

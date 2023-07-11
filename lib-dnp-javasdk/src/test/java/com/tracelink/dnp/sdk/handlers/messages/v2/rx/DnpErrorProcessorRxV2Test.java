@@ -46,7 +46,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MessageStackEntryArgumentMatcher;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -403,8 +402,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentMessage.getS3MessageKey()), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(
                         Json.encode(parentMessage.withContextVariables(contextVars)), VERSION_ID)));
-        when(mpfs3Helper.getAndDecodeS3File(argThat(new MessageStackEntryArgumentMatcher(parentMessage.determineS3MessageKey())
-                        .withVersionId(expectedVersionId)), any(MPFS3Client.class),
+        when(mpfs3Helper.getAndDecodeS3File(argThat(messageStackEntry ->
+                        messageStackEntry.determineS3MessageKey(false).equals(parentMessage.determineS3MessageKey())
+                                && messageStackEntry.getS3VersionId().equals(expectedVersionId)), any(MPFS3Client.class),
                 any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage.clone()
                         .withContextVariables(contextVars)
@@ -421,8 +421,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(singleMessageCaptor.getValue().getContextVariables(), contextVars);
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(
-                argThat(new MessageStackEntryArgumentMatcher(parentMessage.determineS3MessageKey())),
+        verify(mpfs3Helper, times(1)).getAndDecodeS3File(argThat(messageStackEntry ->
+                        messageStackEntry.determineS3MessageKey(false).equals(parentMessage.determineS3MessageKey())),
                 any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(2)).getMPFMessageFromS3(eq(parentMessage.getS3MessageKey()),
                 any(MPFS3Client.class), any(ContextLogger.class));

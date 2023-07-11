@@ -51,7 +51,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.MessageStackEntryArgumentMatcher;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
@@ -238,8 +237,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(responseMessage));
 
-        when(mpfs3Helper.getMPFMessageFromS3(
-                argThat(new MessageStackEntryArgumentMatcher(parentDeciderMessage.determineS3MessageKey())),
+        when(mpfs3Helper.getMPFMessageFromS3(argThat(messageStackEntry ->
+                        messageStackEntry.determineS3MessageKey(false).equals(parentDeciderMessage.determineS3MessageKey())),
                 any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
         when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.getS3MessageKey()), any(MPFS3Client.class), any(ContextLogger.class)))
@@ -847,8 +846,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
                 eq(expectedRequestVersionId), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(originalRequestMessage));
-        when(mpfs3Helper.getAndDecodeS3File(argThat(new MessageStackEntryArgumentMatcher(parentDeciderMessage.determineS3MessageKey())
-                        .withVersionId(expectedRequestVersionId)),
+        when(mpfs3Helper.getAndDecodeS3File(argThat(messageStackEntry ->
+                        messageStackEntry.determineS3MessageKey(false).equals(parentDeciderMessage.determineS3MessageKey())
+                                && messageStackEntry.getS3VersionId().equals(expectedRequestVersionId)),
                 any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(originalRequestMessage));
 
@@ -877,9 +877,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(requestMessageStackEntry),
                 any(HeadersInternalRequestHeaderV2.class), eq(true), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(argThat(
-                new MessageStackEntryArgumentMatcher(parentDeciderMessage.determineS3MessageKey())
-                        .withVersionId(expectedRequestVersionId)),
+        verify(mpfs3Helper, times(1)).getAndDecodeS3File(argThat(messageStackEntry ->
+                messageStackEntry.determineS3MessageKey(false).equals(parentDeciderMessage.determineS3MessageKey())
+                && messageStackEntry.getS3VersionId().equals(expectedRequestVersionId)),
                 any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class));
     }
 
@@ -902,9 +902,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         // versioned message, and fallback to latest version if versioned read fails
         parentDeciderMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
 
-        when(mpfs3Helper.getAndDecodeS3File(argThat(
-                new MessageStackEntryArgumentMatcher(parentDeciderMessage.determineS3MessageKey())
-                        .withVersionId(expectedRequestVersionId)),
+        when(mpfs3Helper.getAndDecodeS3File(argThat(messageStackEntry ->
+                        messageStackEntry.determineS3MessageKey(false).equals(parentDeciderMessage.determineS3MessageKey())
+                                && messageStackEntry.getS3VersionId().equals(expectedRequestVersionId)),
                 any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage.withS3VersionId(expectedRequestVersionId)));
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), eq(expectedRequestVersionId),
@@ -975,9 +975,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         String expectedRequestVersionId = "deciderResponseSendRequestReprocessedMessageTest-requestVersionId";
         MessageUtils.getLatestMessageStackEntry(responseMessage).setS3VersionId(expectedRequestVersionId);
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
-        when(mpfs3Helper.getAndDecodeS3File(argThat(
-                new MessageStackEntryArgumentMatcher(parentDeciderMessage.determineS3MessageKey())
-                        .withVersionId(expectedRequestVersionId)),
+        when(mpfs3Helper.getAndDecodeS3File(argThat(messageStackEntry ->
+                        messageStackEntry.determineS3MessageKey(false).equals(parentDeciderMessage.determineS3MessageKey())
+                                && messageStackEntry.getS3VersionId().equals(expectedRequestVersionId)),
                 any(MPFS3Client.class), any(HeadersInternalRequestHeaderV2.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage.withContextVariables(testContextVars)));
 

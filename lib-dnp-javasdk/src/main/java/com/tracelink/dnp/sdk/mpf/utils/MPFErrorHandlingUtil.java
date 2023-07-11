@@ -587,7 +587,8 @@ public class MPFErrorHandlingUtil {
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
                         .withInitiatingPayload(message.getPayload())
-                        .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration().getPartitionGroupName())
+                        .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
+                                ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
                         .withErrorMessage(messageError.getErrorMessage())
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
@@ -752,7 +753,9 @@ public class MPFErrorHandlingUtil {
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                            new PartitionGroupConfiguration(), translateClient,
+                                            /** Error response messages use the default partition group **/
+                                            new PartitionGroupConfiguration(),
+                                            translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getMessageFlow())

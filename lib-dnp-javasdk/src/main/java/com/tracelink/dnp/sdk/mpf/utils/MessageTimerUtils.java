@@ -259,6 +259,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withMaxRetryCount(maxRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                        .withPartitionGroupName(timerMessage.getMessageOptions() != null
+                                                && timerMessage.getMessageOptions().getPartitionGroupConfiguration()
+                                                    != null
+                                                ? timerMessage.getMessageOptions().getPartitionGroupConfiguration()
+                                                    .getPartitionGroupName()
+                                                : null) // TODO:  are thee 2 null checks needed?
                                         .withMessageFlowStatus(Json.convertValue(messageFlowState,
                                                         MessageFlowStatusTypeDefinition.class)
                                                 .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))

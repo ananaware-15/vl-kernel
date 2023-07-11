@@ -355,7 +355,9 @@ public class WorldviewWorkflowHelper {
                     .doOnEvent(potentialError -> {
                         if (Objects.nonNull(potentialError)) {
                             incrementWorkflowProcessCounter(context,
-                                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), false);
+                                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject),
+                                    false, potentialError,
+                                    GlobalConstants.WorkflowType.INTERACTIVE.toString());
                         }
                         Timer workflowProcessTimer = context.metric().timer(
                                 WorldviewWorkflowHelper.class, "workflowProcessingUpdateTimer");
@@ -552,7 +554,8 @@ public class WorldviewWorkflowHelper {
             return Single.just(false);
         } else {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
-            return startTransition(condition, context, redisClient, subWorkflowObjectType);
+            return startTransition(condition, context, redisClient, subWorkflowObjectType,
+                    GlobalConstants.WorkflowType.INTERACTIVE.toString());
         }
     }
 
@@ -630,21 +633,23 @@ public class WorldviewWorkflowHelper {
     /**
      * Publishes the transition message and then invokes the transition handler
      *
-     * @param condition             Condition request to be populated
-     * @param context               write context
-     * @param redisClient           redis client
-     * @param subWorkflowObjectType Base object type if there is no sub object type
+     * @param condition              Condition request to be populated
+     * @param context                write context
+     * @param redisClient            redis client
+     * @param subWorkflowObjectType  Base object type if there is no sub object type
+     * @param workflowProcessingType workflow processing type (Interactive or message flow)
      * @return Status of the transition and write result
      */
     public static Single<Boolean> startTransition(
-            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType) {
+            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
+            String workflowProcessingType) {
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
-                            Objects.isNull(potentialError));
+                            Objects.isNull(potentialError), potentialError, workflowProcessingType);
                     Timer workflowProcessTimer = context.metric().timer(
                             WorldviewWorkflowHelper.class, "workflowTransitionTimer");
                     timerMeasure.stop(workflowProcessTimer);
@@ -815,7 +820,9 @@ public class WorldviewWorkflowHelper {
                             .doOnEvent((response, potentialError) -> {
                                 if (Objects.nonNull(potentialError)) {
                                     incrementWorkflowProcessCounter(context,
-                                            WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), false);
+                                            WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject),
+                                            false, potentialError,
+                                            GlobalConstants.WorkflowType.INTERACTIVE.toString());
                                 }
                                 Timer workflowProcessTimer = context.metric().timer(
                                         WorldviewWorkflowHelper.class, "workflowProcessingCreateTimer");
@@ -1510,15 +1517,28 @@ public class WorldviewWorkflowHelper {
     /**
      * Increments the custom metric for number of workflows processed.
      *
-     * @param context    DNP context
-     * @param objectType Object type for the workflow
-     * @param succeeded  If the workflow processed successfully or not.
+     * @param context                DNP context
+     * @param objectType             Object type for the workflow
+     * @param succeeded              If the workflow processed successfully or not.
+     * @param error                  potential error
+     * @param workflowProcessingType workflow processing type (Interactive or message flow)
      */
-    private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded) {
-        context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
-                List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
-                        Pair.of("workflowUser", context.headers().event().userEmail()),
-                        Pair.of("workflowObjectType", objectType))).increment();
+    private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded,
+                                                        Throwable error, String workflowProcessingType) {
+        if (succeeded) {
+            context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
+                    List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
+                            Pair.of("workflowUser", context.headers().event().userEmail()),
+                            Pair.of("workflowObjectType", objectType),
+                            Pair.of("workflowType", workflowProcessingType))).increment();
+        } else {
+            context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
+                    List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
+                            Pair.of("workflowUser", context.headers().event().userEmail()),
+                            Pair.of("workflowObjectType", objectType),
+                            Pair.of("workflowType", workflowProcessingType),
+                            Pair.of("error", error.getMessage()))).increment();
+        }
     }
 
     /**

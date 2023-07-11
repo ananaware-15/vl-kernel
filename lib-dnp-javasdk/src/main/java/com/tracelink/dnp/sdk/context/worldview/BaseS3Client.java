@@ -814,6 +814,36 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return this.generateKey(s3TypeEnum, keyRelative, false);
     }
 
+    /**
+     * Generates Full S3 Path/Key
+     *
+     * @param s3TypeEnum  Bucket Compartment Type
+     * @param keyRelative Suffix
+     * @return String representation of S3 key path
+     */
+    protected String generateKeyForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                     String keyRelative,
+                                                     String targetApplication) {
+        // Here is where the dataspace, appName and ownerId come from.
+        // When we save/ read from S3
+        ArrayList<String> s3PathComponents = new ArrayList<>(
+                List.of(s3TypeEnum.toString().toLowerCase(),
+                        dataspace,
+                        targetApplication));
+
+        s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
+
+
+        if (StringUtils.isNotEmpty(keyRelative)) {
+            s3PathComponents.add(keyRelative);
+        }
+
+        String delimiter = "/";
+        String s3Path = String.join(delimiter, s3PathComponents);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        return s3Path;
+    }
+
     protected Single<String> getPresignedUrlInternal(
             S3TypeEnum s3TypeEnum,
             String keyRelative,
@@ -1196,6 +1226,36 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getObjectInternal(s3TypeEnum, keyRelative, null);
+    }
+
+    /**
+     * internal implementation to get object as bytes
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param application targetApplication name
+     * @return GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> getObjectInternalForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                                                             String keyRelative,
+                                                                                             String versionId,
+                                                                                             String application) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, application);
+        contextLogger.debug("FullKey: " + fullKey);
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey);
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     /**
@@ -2063,7 +2123,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
         if (ex instanceof NoSuchKeyException
                 || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
-            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+            contextLogger.warn("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }

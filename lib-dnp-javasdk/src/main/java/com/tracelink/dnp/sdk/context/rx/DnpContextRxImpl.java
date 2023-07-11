@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -50,6 +51,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -69,7 +71,10 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -79,16 +84,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -230,6 +229,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 })
                 .flatMapMaybe(ctx -> {
                     SolutionIdCache.setStartupContextRx(this);
+                    SolutionIdCache.setBuilder(builder);
                     return createSolutionClient(builder, metricRegistry, logger);
                 })
                 .map(solutionClient -> {
@@ -239,7 +239,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     translateClientInitTimer.record(() ->
                             this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
                                     this.headers.event().dataSpace(),
-                                    solutionClient.isIgnoreSolutionIdLookupException(), transportClient.events(),
+                                    solutionClient.isS3SolutionIdFallback(), transportClient.events(),
                                     tokenClient.getLocale(), tokenClient.getLanguage()));
                     return this;
                 })
@@ -301,6 +301,10 @@ public class DnpContextRxImpl implements DnpContextRx {
         var sample = Timer.start();
         return TLAuthzTokenFactory.getInstance().getTokenClient(builder)
                 .doOnEvent((ign, ex) -> sample.stop(tokenClientInitTimer));
+    }
+
+    public TLAuthzTokenClient getTokenClient() {
+        return tokenClient;
     }
 
     private Single<SecretClientRx> getSecretClient(DnpContextBuilder builder,
@@ -535,6 +539,47 @@ public class DnpContextRxImpl implements DnpContextRx {
         return new S3ClientRxFactory(bldr).createClient();
     }
 
+    /**
+     * This method is a workaround to allow for the solution client to have the S3 client. In general one should use
+     * getS3 and not getS3NoPolicyClient. The only reason to do this is during the initialization of the
+     * DnpContextRxImpl because when the WVClient (and therefore the S3 client) is created it is after the
+     * SolutionClient is created. But the solution client needs to access the S3 client. So this is a limited scope
+     * S3Client that should only be used for the purposes of using getUnmodeledObjectAsBytesForTargetApplication()
+     * No other S3Client(Rx)Impl functions are tested and any involving the SolutionClient or PolicyClient
+     * may be unstable.
+     * @param vertx             -vertx
+     * @param moduleContext     -moduleContext
+     * @param tokenClient       -tokenClient
+     * @param redisClient       -redisclient
+     * @param dnpContextRx      -dnpContextRx
+     * @param isLinking         -isLinking
+     * @return An S3 client with no policyClient
+     */
+    public S3ClientRxImpl getS3NoPolicyClient(Vertx vertx,
+                                              ModuleContext moduleContext,
+                                              TLAuthzTokenClient tokenClient,
+                                              RedisClient redisClient,
+                                              DnpContextRx dnpContextRx,
+                                              boolean isLinking) {
+        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
+        bldr.withVertx(vertx)
+                .withDnpContextRx(dnpContextRx)
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
+                .withContextLogger(dnpContextRx.log())
+                .withMessageClientRx(dnpContextRx.transport().messages())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withRedisClient(redisClient)
+                .withEventClientRx(dnpContextRx.transport().events())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withWvAccessControls(WvAccessControls.create(tokenClient,
+                        isLinking,
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        false));
+        return (S3ClientRxImpl) new S3ClientRxFactory(bldr).createClientNoPolicyClient();
+    }
+
     private static ElasticsearchClientRx getElasticsearch(
             Vertx vertx,
             EventHeaders eventHeaders,
@@ -634,8 +679,22 @@ public class DnpContextRxImpl implements DnpContextRx {
         return translateClient;
     }
 
+    @Override
+    public SynchronizationClient synchronization() {
+        return null;
+    }
+
     public ModuleContext getModuleContext() {
         return moduleContext;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
+    }
+
+
+    public boolean isLinking() {
+        return isLinking;
     }
 
     private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {

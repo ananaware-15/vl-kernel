@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
@@ -107,6 +108,10 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(context.headers().event()).thenReturn(eventHeaders);
         when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        MetricClient metric = spy(MetricClient.class);
+        when(context.metric()).thenReturn(metric);
+        Counter counter = mock(Counter.class);
+        when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
 
         PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
         when(WorldviewWorkflowHelper.getWorkflowTypeAndVersion(any(), anyString(), any(), anyBoolean()))

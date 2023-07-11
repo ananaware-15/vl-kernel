@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.headers.HeadersImpl;
 import com.tracelink.dnp.sdk.context.policy.DnpPolicyClientImpl;
 import com.tracelink.dnp.sdk.context.secret.SecretClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.synchronize.SynchronizationClientImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerClientImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.TransportClientImpl;
@@ -93,6 +94,7 @@ public class DnpContextImpl implements DnpContext {
     private WorldviewClient worldviewClient;
     private final MetricClient metricClient;
     private SolutionClient solutionClient;
+    private final SynchronizationClient synchronizationClient;
     private final RedisClient redisClient;
     private final boolean isLinking;
 
@@ -107,6 +109,7 @@ public class DnpContextImpl implements DnpContext {
         this.transportClient = new TransportClientImpl(builder);
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         this.secretClient = new SecretClientImpl();
+        this.synchronizationClient = new SynchronizationClientImpl(builder.getModuleContext());
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
         this.tokenClient = null;
         this.redisClient = builder.getRedisClient();
@@ -127,6 +130,7 @@ public class DnpContextImpl implements DnpContext {
         this.tokenClient = context.tokenClient;
         this.timerClient = context.timerClient;
         this.secretClient = context.secretClient;
+        this.synchronizationClient = context.synchronizationClient;
         this.transportClient = new TransportClientImpl(context.transportClient, this.headers, logger);
         this.instanceCacheClient = context.instanceCacheClient;
         this.worldviewClient = context.worldviewClient;
@@ -497,7 +501,7 @@ public class DnpContextImpl implements DnpContext {
 
     @Override
     public SynchronizationClient synchronization() {
-        return null;
+        return synchronizationClient;
     }
 
     private Maybe<DnpContext> validateFieldsMaybe(DnpContext context) {

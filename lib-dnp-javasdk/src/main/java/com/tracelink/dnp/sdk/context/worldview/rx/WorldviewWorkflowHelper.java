@@ -1531,10 +1531,10 @@ public class WorldviewWorkflowHelper {
                         Pair.of("workflowObjectType", objectType),
                         Pair.of("workflowType", workflowProcessingType))).increment();
         if (Objects.nonNull(error)) {
-            context.metric().summary(CommonTransitionV1.class, "transitionError",
+            context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                     List.of(Pair.of("workflowType", workflowProcessingType),
-                            Pair.of("workflowObjectType", objectType),
-                            Pair.of("error", error.getMessage())));
+                            Pair.of("workflowObjectType", workflowProcessingType),
+                            Pair.of("error", error.getMessage()))).increment();
         }
     }
 

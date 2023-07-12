@@ -56,8 +56,8 @@ public class GlobalConstants {
     public static final String PARTITIONER_CLASS = "partitioner.class";
 
     public enum WorkflowType {
-        INTERACTIVE("interactive"),
-        MESSAGE_FLOW("messageFlow");
+        INTERACTIVE("interactive workflow"),
+        MESSAGE_FLOW("message flow");
 
         private static Map<String, WorkflowType> CONSTANTS = new HashMap<String, WorkflowType>();
         private final String value;

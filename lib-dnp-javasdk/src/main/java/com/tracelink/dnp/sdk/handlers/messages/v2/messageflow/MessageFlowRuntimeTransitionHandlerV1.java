@@ -258,10 +258,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         context)
                 .andThen(Single.just(true))
                 .onErrorResumeNext(error -> {
-                    context.metric().summary(CommonTransitionV1.class, "transitionError",
-                            List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.toString()),
+                    context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
+                            List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
                                     Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
-                                    Pair.of("error", error.getMessage())));
+                                    Pair.of("error", error.getMessage()))).increment();
                     return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                             ? Single.just(false) : Single.error(error);
                 });
@@ -516,11 +516,11 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
                         .andThen(Single.just(true))
                         .onErrorResumeNext(error -> {
-                            context.metric().summary(CommonTransitionV1.class, "transitionError",
+                            context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                                     List.of(Pair.of("workflowType",
-                                                    GlobalConstants.WorkflowType.MESSAGE_FLOW.toString()),
+                                                    GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
                                             Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
-                                            Pair.of("error", error.getMessage())));
+                                            Pair.of("error", error.getMessage()))).increment();
                             return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                                     ? Single.just(false) : Single.error(error);
                         }));

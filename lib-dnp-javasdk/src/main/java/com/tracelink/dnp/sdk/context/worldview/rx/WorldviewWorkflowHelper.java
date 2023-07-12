@@ -1533,7 +1533,7 @@ public class WorldviewWorkflowHelper {
         if (Objects.nonNull(error)) {
             context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                     List.of(Pair.of("workflowType", workflowProcessingType),
-                            Pair.of("workflowObjectType", workflowProcessingType),
+                            Pair.of("workflowObjectType", objectType),
                             Pair.of("error", error.getMessage()))).increment();
         }
     }

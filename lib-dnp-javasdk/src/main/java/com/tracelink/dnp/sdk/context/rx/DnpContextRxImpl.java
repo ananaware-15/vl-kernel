@@ -35,6 +35,7 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.synchronize.SynchronizationClientImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
@@ -106,6 +107,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final MetricClient metricClient;
     private JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
+    private final SynchronizationClient synchronizationClient;
     private final RedisClient redisClient;
     private final ModuleContext moduleContext;
     private final boolean isLinking;
@@ -141,6 +143,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         clientSample = Timer.start();
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
         clientSample.stop(instanceCacheClientTimer);
+        this.synchronizationClient = new SynchronizationClientImpl(builder.getModuleContext());
         // Redis Client
         this.redisClient = builder.getRedisClient();
         // is Linking
@@ -176,6 +179,7 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
         this.translateClient = context.translateClient;
+        this.synchronizationClient = context.synchronizationClient;
         this.isLinking = context.isLinking;
         // Grouped Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
@@ -681,7 +685,7 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
     public SynchronizationClient synchronization() {
-        return null;
+        return synchronizationClient;
     }
 
     public ModuleContext getModuleContext() {

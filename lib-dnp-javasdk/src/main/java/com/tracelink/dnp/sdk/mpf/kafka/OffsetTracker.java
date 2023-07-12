@@ -11,7 +11,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
@@ -61,7 +61,7 @@ public class OffsetTracker {
     private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
-    private MPFMetricRegistry mpfMetricRegistry;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Constructor for OffsetTracker
@@ -79,7 +79,7 @@ public class OffsetTracker {
         this.batchMaxSize = batchMaxSize;
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
-        this.mpfMetricRegistry = new MPFMetricRegistry(OffsetTracker.class, moduleContext);
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class, moduleContext);
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
                         false),"execute.precommithook"))

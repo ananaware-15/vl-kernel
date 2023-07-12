@@ -7,7 +7,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestBase;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -65,7 +65,7 @@ public class OffsetTrackerTest {
     private OffsetTracker offsetTracker;
     private KafkaConsumerRecord<String, String> kafkaConsumerRecord;
     private Pair<String, String> messageProcessingIdTypePair;
-    private MPFMetricRegistry mpfMetricRegistry;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
     private static Map<String, Double> counterValue;
     private static Map<String, Counter> counters;
     @Before
@@ -79,7 +79,7 @@ public class OffsetTrackerTest {
 
         TestUtils.setupMicrometerMetrics();
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        mpfMetricRegistry = PowerMockito.spy(new MPFMetricRegistry(OffsetTrackerTest.class, moduleContext));
+        mpfMetricRegistry = PowerMockito.spy(new MPFBatchMetricRegistry(OffsetTrackerTest.class, moduleContext));
 
         // mock counters
         PowerMockito.doAnswer(inv ->

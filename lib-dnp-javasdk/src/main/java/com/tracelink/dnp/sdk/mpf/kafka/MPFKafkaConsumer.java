@@ -13,7 +13,7 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -78,7 +78,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
-    private MPFMetricRegistry mpfMetricRegistry;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -106,7 +106,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.pipelineManager = pipelineManager;
         this.config = config;
         this.mpfController = mpfController;
-        this.mpfMetricRegistry = new MPFMetricRegistry(MPFKafkaConsumer.class,pipelineManager.getModuleContext());
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,pipelineManager.getModuleContext());
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");

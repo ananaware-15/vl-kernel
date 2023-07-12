@@ -12,7 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
@@ -80,7 +80,7 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
 
-    private MPFMetricRegistry mpfMetricRegistry;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Private constructor for creating MPF Controller.
@@ -92,7 +92,7 @@ public class MPFController {
      */
     public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config,
                          MPFS3Client mpfs3Client) {
-        this.mpfMetricRegistry = new MPFMetricRegistry(MPFController.class, pipelineManager.getModuleContext());
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFController.class, pipelineManager.getModuleContext());
         this.pipelineManager = pipelineManager;
         this.appName = pipelineManager.getModuleContext().getAppName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();

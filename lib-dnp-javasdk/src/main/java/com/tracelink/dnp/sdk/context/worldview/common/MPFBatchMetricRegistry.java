@@ -10,13 +10,13 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.util.List;
 
 /**
- * Class needed for registering the metric
+ * This class is to register the metrics related to MPF Batch
  */
-public class MPFMetricRegistry {
+public class MPFBatchMetricRegistry {
     private final Class<?> cls;
     private final DefaultMetricRegistry metricRegistry;
 
-    public MPFMetricRegistry(Class<?> cls, ModuleContext moduleContext) {
+    public MPFBatchMetricRegistry(Class<?> cls, ModuleContext moduleContext) {
         this.cls = cls;
         this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }

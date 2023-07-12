@@ -1529,8 +1529,11 @@ public class WorldviewWorkflowHelper {
                 List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
                         Pair.of("workflowUser", context.headers().event().userEmail()),
                         Pair.of("workflowObjectType", objectType),
-                        Pair.of("workflowType", workflowProcessingType),
-                        Pair.of("error", error.getMessage()))).increment();
+                        Pair.of("workflowType", workflowProcessingType))).increment();
+        context.metric().summary(CommonTransitionV1.class, "transitionError",
+                List.of(Pair.of("workflowType", workflowProcessingType),
+                        Pair.of("workflowObjectType", objectType),
+                        Pair.of("error", error.getMessage())));
     }
 
     /**

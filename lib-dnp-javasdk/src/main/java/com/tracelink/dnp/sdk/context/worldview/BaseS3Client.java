@@ -752,6 +752,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     .ssekmsKeyId())
                             .build();
 
+                    metadata.keySet().forEach((key) -> {
+                        if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
+                            String value = metadata.get(key);
+                            metadata.remove(key);
+                            // add to metadata if it is not supposed to be populated internally
+                            // prefix with "schema-" to differentiate from system-defined metadata
+                            metadata.put(SCHEMA_PREFIX + key, value);
+                        }
+                    });
+
                     var copyObjectRequest = CopyObjectRequest
                             .builder()
                             .copySource(bucketName + "/" + objectKey)
@@ -774,6 +784,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     return copyPresignedUrlObjectInternal(sourcePresignedUrl,
                             destinationS3Type, destinationKeyRelative, false, processNetworkId);
                 });
+    }
+
+    private void iterateJsonParserHelperToSetMetaData(String key, String value,
+                                                      JsonParser jsonParser,
+                                                      JsonGenerator jsonGenerator,
+                                                      HashMap<String, String> metadata)
+            throws IOException {
+        jsonParser.nextToken();
+        jsonGenerator.writeFieldName(key);
+        jsonGenerator.writeString(value);
+        metadata.put(key, value);
     }
 
     /**
@@ -808,14 +829,18 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
             if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
                     && OWNER_ID.equals(jsonParser.getCurrentName())) {
-                jsonParser.nextToken(); // Move to the value
-                jsonGenerator.writeFieldName(OWNER_ID);
-                jsonGenerator.writeString(ownerId);
+                iterateJsonParserHelperToSetMetaData(OWNER_ID, ownerId, jsonParser, jsonGenerator,
+                        metadata);
             } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
-                    && PROCESS_NETWORK_ID.equals(jsonParser.getCurrentName()) && processNetworkId != null) {
-                jsonParser.nextToken(); // Move to the value
-                jsonGenerator.writeFieldName(PROCESS_NETWORK_ID);
-                jsonGenerator.writeString(processNetworkId);
+                    && PROCESS_NETWORK_ID.equals(jsonParser.getCurrentName())
+                    && processNetworkId != null) {
+                iterateJsonParserHelperToSetMetaData(PROCESS_NETWORK_ID, processNetworkId,
+                        jsonParser, jsonGenerator, metadata);
+            } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
+                    && CREATION_DATE_TIME.equals(jsonParser.getCurrentName())) {
+                String creationTime = String.valueOf(DnpUtils.utcNow());
+                iterateJsonParserHelperToSetMetaData(CREATION_DATE_TIME, creationTime, jsonParser,
+                        jsonGenerator, metadata);
             } else {
                 jsonGenerator.copyCurrentEvent(jsonParser);
             }
@@ -838,6 +863,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 } else if (currentToken == JsonToken.FIELD_NAME) {
                     prevFieldName = fieldName;
                 } else {
+                    metadata.put(prevFieldName, jsonParser.getValueAsString());
+                }
+            }
+
+            if (nestingLevel == 2) {
+                var fieldName = jsonParser.getCurrentName();
+
+                if (currentToken == JsonToken.FIELD_NAME) {
+                    prevFieldName = fieldName;
+                } else if (PARTNER_NETWORK_NODE_ID.equals(prevFieldName)) {
                     metadata.put(prevFieldName, jsonParser.getValueAsString());
                 }
             }

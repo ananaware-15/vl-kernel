@@ -1525,20 +1525,12 @@ public class WorldviewWorkflowHelper {
      */
     private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded,
                                                         Throwable error, String workflowProcessingType) {
-        if (succeeded) {
-            context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
-                    List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
-                            Pair.of("workflowUser", context.headers().event().userEmail()),
-                            Pair.of("workflowObjectType", objectType),
-                            Pair.of("workflowType", workflowProcessingType))).increment();
-        } else {
-            context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
-                    List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
-                            Pair.of("workflowUser", context.headers().event().userEmail()),
-                            Pair.of("workflowObjectType", objectType),
-                            Pair.of("workflowType", workflowProcessingType),
-                            Pair.of("error", error.getMessage()))).increment();
-        }
+        context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
+                List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
+                        Pair.of("workflowUser", context.headers().event().userEmail()),
+                        Pair.of("workflowObjectType", objectType),
+                        Pair.of("workflowType", workflowProcessingType),
+                        Pair.of("error", error.getMessage()))).increment();
     }
 
     /**

@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.leader.LeaderElectRegistry;
 import org.apache.commons.lang3.StringUtils;
@@ -52,7 +53,8 @@ public class SynchronizationClientImpl implements SynchronizationClient {
             nameParts.add(moduleContext.getManifestId());
         }
 
-        return LeaderElectRegistry.getProvider().getClient(String.join(".", nameParts));
+        nameParts.add(leaderName);
+        return getClient(String.join(".", nameParts));
     }
 
     /**
@@ -93,6 +95,13 @@ public class SynchronizationClientImpl implements SynchronizationClient {
         }
 
         return leader(leaderName, uniqueness);
+    }
+
+    private LeaderElectClient getClient(String name) {
+        LeaderElectClient client = LeaderElectRegistry.getProvider().getClient(name);
+        LeaderElectCollection collection = ModuleCollection.getItem(moduleContext, LeaderElectCollection.class);
+        collection.add(client);
+        return client;
     }
 
     @JsEnum(displayName = "LeaderUniqueness",

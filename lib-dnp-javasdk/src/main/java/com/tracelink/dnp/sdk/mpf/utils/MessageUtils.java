@@ -848,6 +848,8 @@ public class MessageUtils {
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
                         .populateS3MessageKeyForSelf());
     }
 

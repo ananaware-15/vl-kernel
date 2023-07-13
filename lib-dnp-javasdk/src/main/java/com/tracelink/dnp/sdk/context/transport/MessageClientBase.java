@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -482,7 +483,12 @@ public class MessageClientBase {
                                 // TODO TL-3727 Add partitionGroupConfiguration for timer published fact
                                 // ...but where do we get it from ??
                                 new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion()), false)
+                                        .withDestinationRegion(factHolder.getDestinationRegion())
+                                        .withPartitionGroupConfiguration(
+                                                new PartitionGroupConfiguration()
+                                                        .withPartitionGroupName(factHolder.getPartitionGroup())
+                                        ),
+                                false)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }

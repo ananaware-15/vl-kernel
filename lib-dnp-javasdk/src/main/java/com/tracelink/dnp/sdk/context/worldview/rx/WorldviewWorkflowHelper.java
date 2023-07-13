@@ -88,9 +88,6 @@ public class WorldviewWorkflowHelper {
     private static final String GET_CONDITION_JS = "workflow-manager:get-transition-conditions:v2";
     private static final String GET_TRANSITION_JS = "workflow-manager:get-transition-actions:v1";
     public static final String INVALID_TRANSITION = "Invalid transition";
-    public static final String TRANSITION_HANDLER_ERROR = "The event saved changes to your object and transitioned, "
-            + "but post-transition events failed.";
-    public static final String ERROR_OTHER = "An unexpected error occurred. ";
     private static final int GUID_SIZE = 36;
     public static final String REDIS_WORKFLOW_VERSION_HASH = "GLOBAL_WORKFLOW_VERSION";
     public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
@@ -1549,11 +1546,11 @@ public class WorldviewWorkflowHelper {
      */
     public static String getErrorType(Throwable error) {
         if (error.getMessage().equals(INVALID_TRANSITION)) {
-            return INVALID_TRANSITION;
+            return "INVALID_TRANSITION";
         } else if (error.getMessage().startsWith("The event saved changes to")) {
-            return TRANSITION_HANDLER_ERROR;
+            return "TRANSITION_HANDLER_ERROR";
         } else {
-            return ERROR_OTHER;
+            return "ERROR_OTHER";
         }
     }
 

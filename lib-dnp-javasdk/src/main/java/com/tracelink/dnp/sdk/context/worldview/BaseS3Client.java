@@ -752,13 +752,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     .ssekmsKeyId())
                             .build();
 
+                    HashMap<String,String> metadataWithSchemaPrefix = new HashMap<String,String>();
                     metadata.keySet().forEach((key) -> {
                         if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
-                            String value = metadata.get(key);
-                            metadata.remove(key);
-                            // add to metadata if it is not supposed to be populated internally
-                            // prefix with "schema-" to differentiate from system-defined metadata
-                            metadata.put(SCHEMA_PREFIX + key, value);
+                            metadataWithSchemaPrefix.put(SCHEMA_PREFIX + key,metadata.get(key));
                         }
                     });
 
@@ -767,7 +764,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .copySource(bucketName + "/" + objectKey)
                             .destinationBucket(bucketName)
                             .destinationKey(objectKey)
-                            .metadata(convertMetadataKeysToSnakeCase(metadata))
+                            .metadata(convertMetadataKeysToSnakeCase(metadataWithSchemaPrefix))
                             .metadataDirective(MetadataDirective.REPLACE)
                             .build();
 

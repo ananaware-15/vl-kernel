@@ -755,7 +755,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     HashMap<String,String> metadataWithSchemaPrefix = new HashMap<String,String>();
                     metadata.keySet().forEach((key) -> {
                         if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
-                            metadataWithSchemaPrefix.put(SCHEMA_PREFIX + key,metadata.get(key));
+                            metadataWithSchemaPrefix.put(SCHEMA_PREFIX + key, metadata.get(key));
+                        } else {
+                            metadataWithSchemaPrefix.put(key, metadata.get(key));
                         }
                     });
 

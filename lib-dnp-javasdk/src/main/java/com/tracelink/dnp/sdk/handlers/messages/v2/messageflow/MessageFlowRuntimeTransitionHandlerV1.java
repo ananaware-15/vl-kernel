@@ -261,7 +261,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                     context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                             List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
                                     Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
-                                    Pair.of("error", error.getMessage()))).increment();
+                                    Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
                     return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                             ? Single.just(false) : Single.error(error);
                 });
@@ -520,7 +520,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                     List.of(Pair.of("workflowType",
                                                     GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
                                             Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
-                                            Pair.of("error", error.getMessage()))).increment();
+                                            Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
                             return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                                     ? Single.just(false) : Single.error(error);
                         }));

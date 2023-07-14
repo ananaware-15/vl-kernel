@@ -145,10 +145,11 @@ public class EmMpfMetadataInitializer {
      */
     private Completable createRedisMetadata(String redisTable, String redisKey, String redisValue) {
         RedisClient redisClient = RedisClientHolder.getInstance(vertx);
+        contextLogger.info("REDISMPF creating redis metadata");
         return redisClient.rxSetHashWithKeyValueIfNotExist(redisTable, redisKey,
                         redisValue)
                 .ignoreElement()
-                .doOnComplete(() -> contextLogger.debug("Table: [" + redisTable + "] Key: [" + redisKey
+                .doOnComplete(() -> contextLogger.info("Table: [" + redisTable + "] Key: [" + redisKey
                         + "] exists in Redis."))
                 // Skip if redis returns error
                 .onErrorResumeNext(err ->

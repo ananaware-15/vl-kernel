@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.redisclient.leader.LeaderElectRegistry;
@@ -42,15 +43,15 @@ public class SynchronizationClientImpl implements SynchronizationClient {
     @Override
     public LeaderElectClient leader(String leaderName, EnumSet<LeaderUniqueness> leaderUniqueness) {
         leaderUniqueness = Optional.ofNullable(leaderUniqueness).orElse(EnumSet.allOf(LeaderUniqueness.class));
-        List<String> nameParts = Lists.newArrayList(moduleContext.getAppName());
+        List<String> nameParts = Lists.newArrayList();
+        if (leaderUniqueness.contains(LeaderUniqueness.MANIFEST)) {
+            nameParts.add(moduleContext.getManifestId());
+        }
         if (leaderUniqueness.contains(LeaderUniqueness.MODULE)) {
             nameParts.add(moduleContext.getModuleName());
         }
         if (leaderUniqueness.contains(LeaderUniqueness.VERSION)) {
             nameParts.add(moduleContext.getBuildName());
-        }
-        if (leaderUniqueness.contains(LeaderUniqueness.MANIFEST)) {
-            nameParts.add(moduleContext.getManifestId());
         }
 
         nameParts.add(leaderName);
@@ -98,9 +99,14 @@ public class SynchronizationClientImpl implements SynchronizationClient {
     }
 
     private LeaderElectClient getClient(String name) {
-        LeaderElectClient client = LeaderElectRegistry.getProvider().getClient(name);
+        LeaderElectClient client = LeaderElectRegistry.getProvider()
+                .getClient(moduleContext.getAppName() + "." + name);
+
         LeaderElectCollection collection = ModuleCollection.getItem(moduleContext, LeaderElectCollection.class);
         collection.add(client);
+
+        MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
+        metricRegistry.gauge("leader." + name + ".state", client, cl -> cl.isLeader() ? 1 : 0);
         return client;
     }
 

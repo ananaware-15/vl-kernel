@@ -1,15 +1,23 @@
 package com.tracelink.dnp.sdk.context.synchronize;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
 import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.synchronize.SynchronizationClient.LeaderUniqueness;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import io.micrometer.core.instrument.Measurement;
+import io.micrometer.core.instrument.Meter;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 
 import java.util.EnumSet;
+import java.util.List;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -26,11 +34,17 @@ public class SynchronizationClientImplTest {
     private ModuleContext moduleContext;
     private SynchronizationClient synchronizationClient;
 
+    @BeforeClass
+    public static void beforeAll() {
+        TestUtils.setupMicrometerMetrics();
+    }
+
     @Before
     public void beforeEach() {
         collection = new LeaderElectCollection();
         moduleContext = genModuleContext();
-        ModuleCollection.addItems(moduleContext, collection);
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, collection, metricRegistry);
 
         synchronizationClient = new SynchronizationClientImpl(moduleContext);
     }
@@ -38,6 +52,7 @@ public class SynchronizationClientImplTest {
     @After
     public void afterEach() {
         ModuleCollection.removeAll(moduleContext);
+        BackendRegistries.getDefaultNow().clear();
     }
 
     @Test
@@ -48,7 +63,7 @@ public class SynchronizationClientImplTest {
         assertThat(collection.clients().size(), is(1));
 
         LeaderElectTestClient testClient = (LeaderElectTestClient) client;
-        assertThat(testClient.getName(), is(String.join(".", APP_NAME, MODULE_NAME, VERSION, MANIFEST, name)));
+        assertThat(testClient.getName(), is(String.join(".", APP_NAME, MANIFEST, MODULE_NAME, VERSION, name)));
     }
 
     @Test
@@ -60,7 +75,37 @@ public class SynchronizationClientImplTest {
         assertThat(collection.clients().size(), is(1));
 
         LeaderElectTestClient testClient = (LeaderElectTestClient) client;
-        assertThat(testClient.getName(), is(String.join(".", APP_NAME, MODULE_NAME, MANIFEST, name)));
+        assertThat(testClient.getName(), is(String.join(".", APP_NAME, MANIFEST, MODULE_NAME, name)));
+    }
+
+    @Test
+    public void testMetrics() {
+        // Create leader elect client
+        String name = "testMetrics";
+        LeaderElectClient client = synchronizationClient.leader(name);
+        assertThat(client, is(notNullValue()));
+
+        // Get metrics list
+        List<Meter> meters = BackendRegistries.getDefaultNow().getMeters();
+        assertThat(meters.size(), is(1));
+
+        Meter meter = meters.get(0);
+        assertThat(meter.getId().getName(), is(String.join(".",
+                APP_NAME, MODULE_NAME, "leader", MANIFEST, MODULE_NAME, VERSION, name, "state")));
+
+        // Measure the metric; not currently the leader so value should be 0
+        List<Measurement> measurements = Lists.newArrayList(meter.measure().iterator());
+        assertThat(measurements.size(), is(1));
+        assertThat(measurements.get(0).getValue(), is(0.0));
+
+        // Become the leader
+        LeaderElectTestClient testClient = (LeaderElectTestClient) client;
+        testClient.setLeader(true);
+
+        // Measure again, metric value should now be 1
+        measurements = Lists.newArrayList(meter.measure().iterator());
+        assertThat(measurements.size(), is(1));
+        assertThat(measurements.get(0).getValue(), is(1.0));
     }
 
     private ModuleContext genModuleContext() {

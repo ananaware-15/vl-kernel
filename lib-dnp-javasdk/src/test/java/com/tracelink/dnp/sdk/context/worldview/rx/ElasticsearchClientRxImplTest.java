@@ -2569,7 +2569,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .test()
                 .awaitDone(2, TimeUnit.SECONDS)
                 .assertValue(response -> !response.hasFailures())
-                .assertValue(response -> response.getItems().length == 1)
+                .assertValue(response -> response.getItems().length == 2)
+                .assertValue(response -> response.getItems()[0].getId().equals("dummyPayload1"))
                 .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.DELETE);
 
         verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
@@ -2618,6 +2619,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .test()
                 .assertValue(response -> !response.hasFailures())
                 .assertValue(response -> response.getItems().length == 1)
+                .assertValue(response -> response.getItems()[0].getId().equals("dummyDocId"))
                 .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.INDEX);
         verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
     }

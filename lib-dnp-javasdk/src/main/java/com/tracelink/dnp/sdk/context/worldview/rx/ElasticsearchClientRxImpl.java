@@ -76,6 +76,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_4717_OPENSEARCH_BATCH_PROCESSING;
@@ -841,17 +842,22 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             data.setOpensearchPayload(opensearchPayloads);
             opensearchBulkRequest.setData(data);
 
-            var bulkItemResponses = new BulkItemResponse[1];
-
-            DocWriteResponse docWriteResponse;
+            var bulkItemResponses = new BulkItemResponse[opensearchPayloads.size()];
             if (opType == DocWriteRequest.OpType.DELETE) {
-                docWriteResponse = new DeleteResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                        "noOpsType", "noOpsId", 0, 0, 0, true);
+                IntStream.range(0, opensearchPayloads.size())
+                        .forEach(idx -> {
+                            var docWriteResponse = new DeleteResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
+                            bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
+                        });
             } else {
-                docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                        "noOpsType", "noOpsId", 0, 0, 0, true);
+                IntStream.range(0, opensearchPayloads.size())
+                        .forEach(idx -> {
+                            var docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
+                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
+                            bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
+                        });
             }
-            bulkItemResponses[0] = new BulkItemResponse(0, opType, docWriteResponse);
 
             return dnpContextRx.transport().messages()
                     .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)

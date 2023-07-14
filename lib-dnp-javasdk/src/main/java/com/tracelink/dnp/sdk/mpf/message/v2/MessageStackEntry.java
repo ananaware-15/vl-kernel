@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import org.apache.commons.lang.StringUtils;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.generateS3KeyForV2Message;
@@ -303,11 +302,13 @@ public class MessageStackEntry {
     /**
      * Gets s3 message key. If s3 message key is blank, one will be created based on the state of this MessageStackEntry
      *
+     * @param useLegacyKey Boolean to indicate whether a regular key or a legacy key should be generated if key is blank
      * @return the s3 message key
      */
-    public String determineS3MessageKey() {
+    public String determineS3MessageKey(boolean useLegacyKey) {
         return StringUtils.isBlank(s3MessageKey)
-                ? generateS3KeyForV2Message(messageProcessingId, ownerId, messageProcessingStartedTime, dataspace)
+                ? generateS3KeyForV2Message(messageProcessingId, ownerId, messageProcessingStartedTime, dataspace,
+                useLegacyKey)
                 : s3MessageKey;
     }
 

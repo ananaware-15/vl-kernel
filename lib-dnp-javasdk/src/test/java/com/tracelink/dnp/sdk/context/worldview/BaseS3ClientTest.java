@@ -27,7 +27,9 @@ import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -69,15 +71,27 @@ public class BaseS3ClientTest extends S3ClientRxImplTest{
         List<CompletedPart> completedParts = new ArrayList<>();
         AtomicReference<String> uploadId = new AtomicReference<>("");
         String processNetworkId = "dummy-processNetworkId";
+        Set<String> validMetadataFields = new HashSet<String>(
+                List.of(OWNER_ID,
+                        BaseWorldviewClient.CONTEXTUAL_OWNER_ID,
+                        BaseWorldviewClient.PARTNER_NETWORK_NODE_ID,
+                        BaseWorldviewClient.PROCESS_NETWORK_ID,
+                        BaseWorldviewClient.SCHEMA_ID,
+                        BaseWorldviewClient.SCHEMA_VERSION,
+                        LAST_UPDATED_BY_USER_ID,
+                        LAST_UPDATED_DATE_TIME,
+                        CREATION_DATE_TIME,
+                        CREATED_BY_USER_ID,
+                        BaseWorldviewClient.OBJECT_TYPE));
         // Invoke the private method and capture its result
         PowerMockito.method(BaseS3Client.class, "iterateJsonParser", JsonParser.class,
                 JsonGenerator.class,
                 Long.class, Boolean.class, ByteArrayOutputStream.class, String.class, HashMap.class,
                 String.class, String.class, int[].class, List.class, AtomicReference.class,
-                String.class
+                String.class, Set.class
         ).invoke(baseS3ClientSpy, jsonParser, jsonGenerator, nestingLevel, isDataNodePresent,
                 modifiedDataBuffer, prevFieldName, metedata, bucketName, objectKey, partNumber,
-                completedParts, uploadId, processNetworkId);
+                completedParts, uploadId, processNetworkId, validMetadataFields);
         String expected =
                 "{\"schemaId\":\"s3qa-test:s3ClientTest\",\"schemaVersion\":3,\"id\":\"xyz\","
                         + "\"createdByUserId\":\"ujjvalkharma\",\"creationDateTime\":123,\"data\":{\"tlqeS3testOrderName\""
@@ -105,15 +119,27 @@ public class BaseS3ClientTest extends S3ClientRxImplTest{
         List<CompletedPart> completedParts = new ArrayList<>();
         AtomicReference<String> uploadId = new AtomicReference<>("");
         String processNetworkId = "dummy-processNetworkId";
+        Set<String> validMetadataFields = new HashSet<String>(
+                List.of(OWNER_ID,
+                        BaseWorldviewClient.CONTEXTUAL_OWNER_ID,
+                        BaseWorldviewClient.PARTNER_NETWORK_NODE_ID,
+                        BaseWorldviewClient.PROCESS_NETWORK_ID,
+                        BaseWorldviewClient.SCHEMA_ID,
+                        BaseWorldviewClient.SCHEMA_VERSION,
+                        LAST_UPDATED_BY_USER_ID,
+                        LAST_UPDATED_DATE_TIME,
+                        CREATION_DATE_TIME,
+                        CREATED_BY_USER_ID,
+                        BaseWorldviewClient.OBJECT_TYPE));
         // Invoke the private method and capture its result
         PowerMockito.method(BaseS3Client.class, "iterateJsonParser", JsonParser.class,
                 JsonGenerator.class,
                 Long.class, Boolean.class, ByteArrayOutputStream.class, String.class, HashMap.class,
                 String.class, String.class, int[].class, List.class, AtomicReference.class,
-                String.class
+                String.class, Set.class
         ).invoke(baseS3ClientSpy, jsonParser, jsonGenerator, nestingLevel, isDataNodePresent,
                 modifiedDataBuffer, prevFieldName, metedata, bucketName, objectKey, partNumber,
-                completedParts, uploadId, processNetworkId);
+                completedParts, uploadId, processNetworkId, validMetadataFields);
         String expectedModifiedBuffer =
                 "{\"schemaId\":\"s3qa-test:s3ClientTest\",\"schemaVersion\":3,\"id\":\"xyz\","
                         + "\"createdByUserId\":\"ujjvalkharma\",\"creationDateTime\":123,\"data\":{\"tlqeS3testOrderName\":"

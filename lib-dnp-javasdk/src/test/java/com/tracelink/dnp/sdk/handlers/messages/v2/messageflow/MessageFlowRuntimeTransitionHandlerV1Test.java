@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 
+import io.micrometer.core.instrument.DistributionSummary;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -74,6 +75,8 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
+    private static MetricClient metrics;
+    private static DistributionSummary summary;
 
     @BeforeClass
     public static void before() {
@@ -110,6 +113,8 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
         when(context.metric().counter(any(), any(), anyList())).thenReturn(counter);
+        summary = mock(DistributionSummary.class);
+        when(context.metric().summary(any(), any(), anyList())).thenReturn(summary);
 
         PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
         when(WorldviewWorkflowHelper.getWorkflowTypeAndVersion(any(), anyString(), any(), anyBoolean()))
@@ -119,11 +124,10 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .thenReturn(Single.just(List.of(nextState)));
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(mockWorkflowBlob(false, false));
-        when(WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString())).thenReturn(Single.just(true));
+        when(WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString())).thenReturn(Single.just(true));
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any())).thenReturn(Completable.complete());
         when(WorldviewWorkflowHelper.executeConditionJavaScript(anyString(), any(), any(),
                 any(), any())).thenReturn(Completable.complete());
-
 
         Message message = new Message()
                 .withMessageProcessingId("mockProcessingId")
@@ -216,7 +220,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -286,7 +290,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test
@@ -311,7 +315,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
-        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString());
+        WorldviewWorkflowHelper.startTransition(any(), any(), any(), anyString(), anyString());
     }
 
     @Test

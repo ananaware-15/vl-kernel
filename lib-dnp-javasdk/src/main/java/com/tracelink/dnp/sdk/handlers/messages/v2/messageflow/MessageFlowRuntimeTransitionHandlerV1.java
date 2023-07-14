@@ -15,14 +15,17 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.WorkflowManagerPausedMessageFlowV2;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 
+import io.micrometer.core.instrument.DistributionSummary;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -254,8 +257,14 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         condition,
                         context)
                 .andThen(Single.just(true))
-                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
-                        ? Single.just(false) : Single.error(error));
+                .onErrorResumeNext(error -> {
+                    context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
+                            List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
+                                    Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
+                                    Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
+                    return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                            ? Single.just(false) : Single.error(error);
+                });
     }
 
     /**
@@ -445,7 +454,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
         mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
         return WorldviewWorkflowHelper
-                .startTransition(condition, context, redisClient, condition.getData().getObjectType());
+                .startTransition(condition, context, redisClient, condition.getData().getObjectType(),
+                        GlobalConstants.WorkflowType.MESSAGE_FLOW.name());
     }
 
     /**
@@ -504,9 +514,16 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                 //The code needs to execute this far to populate the condition object for the transition handling.
                 .flatMap(ign -> StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState()) ? Single.just(true)
                         : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
-                                .andThen(Single.just(true))
-                                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
-                                        ? Single.just(false) : Single.error(error)));
+                        .andThen(Single.just(true))
+                        .onErrorResumeNext(error -> {
+                            context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
+                                    List.of(Pair.of("workflowType",
+                                                    GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
+                                            Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
+                                            Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
+                            return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                                    ? Single.just(false) : Single.error(error);
+                        }));
     }
 
     /**

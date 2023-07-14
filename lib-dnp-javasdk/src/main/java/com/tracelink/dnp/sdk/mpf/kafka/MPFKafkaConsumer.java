@@ -13,6 +13,7 @@ import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -77,6 +78,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -104,7 +106,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.pipelineManager = pipelineManager;
         this.config = config;
         this.mpfController = mpfController;
-
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,pipelineManager.getModuleContext());
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
@@ -113,7 +115,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private void initializeOffsetTracker() {
         getLogger().debug("MPF_BATCH: Initializing OffsetTracker");
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs());
+                config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs(),
+                pipelineManager.getModuleContext());
     }
 
     private ContextLogger getLogger() {
@@ -341,10 +344,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .concatMapSingle(offsetTracker::appendRecord)
-                        .flatMapSingle(record -> wrapMetricInSingle(
+                        .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
+                                "append.record"))
+                        .flatMapSingle(record -> wrapInMetricsSingle(
                                 mpfController.processConsumerRecord(record, offsetTracker),
-                                messageProcessingTimer))
+                                "message.process.consumer.record"))
                         .ignoreElements())
                 .onErrorResumeNext(th -> {
                     getLogger().warn("Error encountered while consuming messages", th);
@@ -692,5 +696,39 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private void resumeKafkaConsumer() {
         kafkaConsumer.resume();
         getLogger().debug(() -> "Kafka consumer resumed.");
+    }
+
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric,ex);
+                            recordTimerMetricData(metric, sample, ex);
+                        })).observeOn(Schedulers.io());
+    }
+
+    protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
+        }
+    }
+
+    protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
     }
 }

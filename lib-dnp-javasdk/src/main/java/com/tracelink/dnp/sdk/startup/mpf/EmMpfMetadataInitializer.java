@@ -43,13 +43,13 @@ public class EmMpfMetadataInitializer {
     static final String MODULE_MESSAGING_CLUSTER_ADMIN = "module-messaging-cluster-admin";
 
     // EM startup MPF data to initialize in Redis
-    static final String STARTUP_MESSAGE_2_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v2";
+    static final String STARTUP_MESSAGE_2_TYPE_KEY = "environment-manager:msg-runtime-startup-complete:v3";
     static final String STARTUP_MESSAGE_2_TYPE_VALUE = new JsonObject()
-            .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v2")
+            .put("messageTypeFqn", "environment-manager:msg-runtime-startup-complete:v3")
             .put("applicationName", "environment-manager")
-            .put("messageTypeVersion", 2)
+            .put("messageTypeVersion", 3)
             .put("objectTypeId", "5b88ac88-b8d7-4edb-a21a-18d35baa7ea4")
-            .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v1.json")
+            .put("payloadSchemaName", "environment-manager:runtimeDeploymentDefinition:v2.json")
             .put("defaultTopicFqn", "environment-manager:runtime-startup-complete")
             .put("messageClass", "FACT")
             .put("readAccess", "public")

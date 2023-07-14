@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
@@ -39,6 +40,7 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -53,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -77,6 +80,8 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
 
+    private MPFBatchMetricRegistry mpfMetricRegistry;
+
     /**
      * Private constructor for creating MPF Controller.
      * Should be retrieved using getInstance() after calling init() to initialize.
@@ -87,6 +92,7 @@ public class MPFController {
      */
     public MPFController(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config,
                          MPFS3Client mpfs3Client) {
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFController.class, pipelineManager.getModuleContext());
         this.pipelineManager = pipelineManager;
         this.appName = pipelineManager.getModuleContext().getAppName();
         this.prefixLookupManager = pipelineManager.getContextReqs().getPrefixLookupManager();
@@ -154,8 +160,9 @@ public class MPFController {
                                     + messageAdapter.getS3ObjectId());
 
                             return offsetTracker.setHandlers(consumerRecord, Map.of())
-                                    .flatMapCompletable(procAndPayload -> offsetTracker
-                                            .postMessageProcessing(consumerRecord, true))
+                                    .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
+                                            .postMessageProcessing(consumerRecord, true),
+                                            "message.post.process"))
                                     .andThen(Single.just(true))
                                     .doOnSuccess(ign ->
                                             messageAdapter.getMessageLogger().debug("Skipping message. Successfully "
@@ -163,7 +170,8 @@ public class MPFController {
                                                     messageAdapter.getS3ObjectId()));
                         } else {
                             messageAdapter.setConsumedTime();
-                            return processRecord(messageAdapter, consumerRecord, offsetTracker)
+                            return processRecord(messageAdapter, consumerRecord,
+                                            offsetTracker)
                                     .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                             .info("Successfully processed and committed message to kafka "
                                                     + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -172,7 +180,8 @@ public class MPFController {
                                                 + " Something went wrong, committing the message with exception", err);
                                         // TODO For notification handlers, only retry those failed ones
                                         return Single.just(true);
-                                    }).flatMap(bool -> offsetTracker.postMessageProcessing(consumerRecord)
+                                    }).flatMap(bool -> wrapInMetricsCompletable(offsetTracker
+                                            .postMessageProcessing(consumerRecord),"message.post.process")
                                             .andThen(Single.just(bool)));
 
                         }
@@ -181,8 +190,10 @@ public class MPFController {
                         getLogger().error("Error occurred while processing message. "
                                 + "Committing message with exception.", err);
                         return offsetTracker.setHandlers(consumerRecord, Map.of())
-                                .flatMapCompletable(procAndPayload -> offsetTracker
-                                        .postMessageProcessing(consumerRecord, true))
+                                .flatMapCompletable(procAndPayload ->
+                                        wrapInMetricsCompletable(offsetTracker
+                                        .postMessageProcessing(consumerRecord, true),
+                                        "message.post.process"))
                                 .andThen(Single.just(true));
                     })
                     .observeOn(Schedulers.io());
@@ -211,7 +222,8 @@ public class MPFController {
                                             messageAdapter.getS3ObjectId()));
                         } else {
                             messageAdapter.setConsumedTime();
-                            return processRecord(messageAdapter, consumerRecord, null)
+                            return processRecord(messageAdapter, consumerRecord,
+                                            null)
                                     .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                             .info("Successfully processed and committed message to kafka "
                                                     + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -630,5 +642,57 @@ public class MPFController {
                     }
                     return Single.just("");
                 });
+    }
+
+    /**
+     * method to record counter metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param ex         exception
+     */
+    protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
+        }
+    }
+
+    /**
+     * method to record timer metrics data
+     *
+     * @param metricEnum metricEnum
+     */
+    protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @return Completable
+     */
+    public Completable wrapInMetricsCompletable(Completable action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample ->
+                        action.doOnEvent(ex -> {
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric, sample, ex);
+                        })).observeOn(Schedulers.io());
     }
 }

@@ -951,9 +951,13 @@ public class MessageUtils {
     /**
      * Populate the retry configuration with default values if none are specified.
      *
-     * @param messageOptions message options object to set defaults on
+     * @param messageOptions message options object to set defaults on, allowed to be null.
+     * @return the original messageOptions object or a newly instantiated one if input was null.
      */
-    public static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+    public static MessageOptions populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (messageOptions == null) {
+            messageOptions = new MessageOptions();
+        }
         if (null == messageOptions.getRetrialConfiguration()) {
             messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
         }
@@ -965,6 +969,7 @@ public class MessageUtils {
             messageOptions.getRetrialConfiguration()
                     .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         }
+        return messageOptions;
     }
 
     /**
@@ -1087,6 +1092,20 @@ public class MessageUtils {
                 throw new IllegalArgumentException(String.format(INVALID_DESTINATION_REGION, destinationRegion.get()));
             }
         }
+    }
+
+    /**
+     * Validate the messageOptions object is not null and does not have an invalid destination region.  The available
+     * regions are derived from the logger.
+     *
+     * @param messageOptions Config options for message
+     * @param logger         Context Logger
+     * @return Completable
+     */
+    public static Completable validateMessageOptions(MessageOptions messageOptions, ContextLogger logger) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .flatMapCompletable(regions -> Completable.fromAction(() ->
+                        validateMessageOptions(messageOptions, regions, logger)));
     }
 
     /**

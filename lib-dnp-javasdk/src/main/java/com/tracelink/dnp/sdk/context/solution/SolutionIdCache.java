@@ -270,9 +270,15 @@ public class SolutionIdCache {
                                                        String ownerId,
                                                        Boolean s3SolutionIdFallback) {
 
+        // TODO see if we can somehow wait for this boolean... maybe this will work?
         final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
                 true, getStartupContextRx());
-        if (useRedisForSolutionIdLookup) {
+
+        // Since we are calling FeatureToggleClient.check above before the FeatureToggleClient has been created
+        // the very first time this flow occurs the FeatureToggleClient will need to initialize.
+        // This call is not a single and just subscribes. But this often doesnt initalize in time
+        // This blocking get shouldn't add anytime as it was a boolean before
+        if (Single.just(useRedisForSolutionIdLookup).blockingGet()) {
                 // Create SolutionIdUtils instance
             return getTLRedisClient(logger).flatMap(tlRedisClient -> {
 
@@ -443,6 +449,7 @@ public class SolutionIdCache {
                         // If there isnt a solutionId found in redis for this pnId|appName|ownerId key
                         // Try and use the appName and ownerId key
                         if (err instanceof KeyNotFoundException) {
+                            logger.warn("No redis entry exists for processNetworkId in headers. Using appOwner table");
                             return solutionIdUtils
                                     .getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
                         } else {

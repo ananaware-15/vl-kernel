@@ -666,24 +666,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         boolean[] isDataNodePresent = new boolean[]{false};
                         var prevFieldName = "";
                         modifiedDataBuffer = new ByteArrayOutputStream();
-
                         var jsonGenerator = factory.createGenerator(modifiedDataBuffer);
-                        Set<String> validMetadataFields = new HashSet<String>(
-                                List.of(OWNER_ID,
-                                        CONTEXTUAL_OWNER_ID,
-                                        PARTNER_NETWORK_NODE_ID,
-                                        PROCESS_NETWORK_ID,
-                                        SCHEMA_ID,
-                                        SCHEMA_VERSION,
-                                        LAST_UPDATED_BY_USER_ID,
-                                        LAST_UPDATED_DATE_TIME,
-                                        CREATION_DATE_TIME,
-                                        CREATED_BY_USER_ID,
-                                        OBJECT_TYPE));
                         iterateJsonParser(jsonParser, jsonGenerator, nestingLevel,
                                 isDataNodePresent, modifiedDataBuffer, prevFieldName,
                                 metadata, bucketName, objectKey, partNumber, completedParts,
-                                uploadId, processNetworkId, validMetadataFields);
+                                uploadId, processNetworkId);
                         if (!isDataNodePresent[0]) {
                             metadata.clear();
                         }
@@ -766,12 +753,31 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                     .ssekmsKeyId())
                             .build();
 
-                    HashMap<String,String> metadataWithSchemaPrefix = new HashMap<String,String>();
-                    metadata.keySet().forEach((key) -> {
+                    Set<String> validMetadataFields = new HashSet<String>(
+                            List.of(OWNER_ID,
+                                    CONTEXTUAL_OWNER_ID,
+                                    PARTNER_NETWORK_NODE_ID,
+                                    PROCESS_NETWORK_ID,
+                                    SCHEMA_ID,
+                                    SCHEMA_VERSION,
+                                    LAST_UPDATED_BY_USER_ID,
+                                    LAST_UPDATED_DATE_TIME,
+                                    CREATION_DATE_TIME,
+                                    CREATED_BY_USER_ID,
+                                    OBJECT_TYPE));
+
+                    Map<String, String> filteredMetadata = metadata.entrySet()
+                            .stream().filter(x -> validMetadataFields.contains(x.getKey()))
+                            .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+
+                    HashMap<String, String> metadataWithSchemaPrefix = new HashMap<String, String>();
+
+                    filteredMetadata.keySet().forEach((key) -> {
                         if (!INTERNALLY_POPULATED_METADATA_FIELDS.contains(key)) {
-                            metadataWithSchemaPrefix.put(SCHEMA_PREFIX + key, metadata.get(key));
+                            metadataWithSchemaPrefix
+                                    .put(SCHEMA_PREFIX + key, filteredMetadata.get(key));
                         } else {
-                            metadataWithSchemaPrefix.put(key, metadata.get(key));
+                            metadataWithSchemaPrefix.put(key, filteredMetadata.get(key));
                         }
                     });
 
@@ -804,6 +810,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                       JsonGenerator jsonGenerator,
                                                       HashMap<String, String> metadata)
             throws IOException {
+        jsonParser.nextToken();
         jsonGenerator.writeFieldName(key);
         jsonGenerator.writeString(value);
         metadata.put(key, value);
@@ -834,7 +841,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                    String bucketName, String objectKey, int[] partNumber,
                                    List<CompletedPart> completedParts,
                                    AtomicReference<String> uploadId,
-                                   String processNetworkId, Set<String> validMetadataFields)
+                                   String processNetworkId)
             throws IOException {
 
         while (jsonParser != null && jsonParser.nextToken() != null) {
@@ -846,7 +853,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
                     && PROCESS_NETWORK_ID.equals(jsonParser.getCurrentName())
                     && processNetworkId != null) {
-
                 iterateJsonParserHelperToSetMetaData(PROCESS_NETWORK_ID, processNetworkId,
                         jsonParser, jsonGenerator, metadata);
             } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
@@ -875,7 +881,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     isDataNodePresent[0] = true;
                 } else if (currentToken == JsonToken.FIELD_NAME) {
                     prevFieldName = fieldName;
-                } else if (validMetadataFields.contains(prevFieldName)) {
+                } else {
                     metadata.put(prevFieldName, jsonParser.getValueAsString());
                 }
             }
@@ -885,8 +891,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
                 if (currentToken == JsonToken.FIELD_NAME) {
                     prevFieldName = fieldName;
-                } else if (PARTNER_NETWORK_NODE_ID.equals(prevFieldName) && validMetadataFields
-                        .contains(prevFieldName)) {
+                } else if (PARTNER_NETWORK_NODE_ID.equals(prevFieldName)) {
                     metadata.put(prevFieldName, jsonParser.getValueAsString());
                 }
             }
@@ -920,7 +925,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                         finalIsDataNodePresent, modifiedDataBuffer,
                                         finalPrevFieldName,
                                         metadata, bucketName, objectKey, partNumber, completedParts,
-                                        uploadId, processNetworkId, validMetadataFields);
+                                        uploadId, processNetworkId);
                             } catch (IOException e) {
                                 contextLogger.error("CopyPresignedUrl: Couldn't parser json for modeled object");
                                 throw new InternalException("Json from S3 couldn't be parsed", e);

@@ -137,15 +137,8 @@ public class AwsHub implements SchemaRepoObserver {
                             clientFromCache2.hashCode());
                     return clientFromCache2;
                 } else {
-                    contextLogger.debug("getRxClient getClient createCoreClient");
-                    T genericClient = coreClientFactory.createCoreClient(clientClass, vertx,
-                            awsClientConfiguration);
-                    clientsCache.putClient(clientConfig.getRegion(), dataspace,
-                            clientClass, genericClient);
-                    contextLogger.debug("getRxClient getClient {} genericClient : {}",
-                            genericClient.getClass().getName(),
-                            genericClient.hashCode());
-                    return genericClient;
+                    return createClient(dataspace, coreClientFactory, clientClass,
+                            contextLogger, awsClientConfiguration);
                 }
             }
         }
@@ -180,6 +173,34 @@ public class AwsHub implements SchemaRepoObserver {
             }
         }
         return null;
+    }
+
+    /**
+     * Returns new Rx ClientRx
+     *
+     * @param dataspace     dataspace
+     * @param coreClientFactory Factory class that has details on how to build the client
+     * @param clientClass   clientClass
+     * @param <T>           generic type for client
+     * @param contextLogger context logger {@link ContextLogger}
+     * @param awsClientConfiguration AWS Client configuration object
+     * @return Client client
+     */
+    public <T> T createClient(String dataspace,
+                              CoreClientFactory coreClientFactory,
+                              Class<T> clientClass,
+                              ContextLogger contextLogger,
+                              AwsClientConfiguration awsClientConfiguration) {
+
+        contextLogger.debug("getRxClient getClient createCoreClient");
+        T genericClient = coreClientFactory.createCoreClient(clientClass, vertx,
+                awsClientConfiguration);
+        clientsCache.putClient(clientConfig.getRegion(), dataspace,
+                clientClass, genericClient);
+        contextLogger.debug("getRxClient getClient {} genericClient : {}",
+                genericClient.getClass().getName(),
+                genericClient.hashCode());
+        return genericClient;
     }
 
     @Override

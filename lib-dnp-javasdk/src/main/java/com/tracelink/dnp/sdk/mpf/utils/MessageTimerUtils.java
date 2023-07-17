@@ -376,8 +376,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param timerName      Name of the message timer
      * @param payload        Payload
      * @param msUntilExecute Time in milliseconds until timer executes
-     * @param messageOptions Object containing message configuration options
-     * @param logger         Context Logger
      * @return Completable
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,

@@ -1,5 +1,9 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,4 +54,33 @@ public class GlobalConstants {
     public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
             "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
+
+    public enum WorkflowType {
+        INTERACTIVE("interactive workflow"),
+        MESSAGE_FLOW("message flow");
+
+        private static Map<String, WorkflowType> CONSTANTS = new HashMap<String, WorkflowType>();
+        private final String value;
+
+
+        static {
+            for (WorkflowType c: values()) {
+                CONSTANTS.put(c.value, c);
+            }
+        }
+
+        WorkflowType(String value) {
+            this.value = value;
+        }
+
+        @Override
+        public String toString() {
+            return this.value;
+        }
+
+        @JsonValue
+        public String value() {
+            return this.value;
+        }
+    }
 }

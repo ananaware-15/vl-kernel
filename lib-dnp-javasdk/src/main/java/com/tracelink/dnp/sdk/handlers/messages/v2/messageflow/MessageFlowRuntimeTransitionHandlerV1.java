@@ -15,14 +15,17 @@ import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
+import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.pausedmessageflowv2.WorkflowManagerPausedMessageFlowV2;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 
+import io.micrometer.core.instrument.DistributionSummary;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -31,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import io.reactivex.Completable;
@@ -253,8 +257,14 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         condition,
                         context)
                 .andThen(Single.just(true))
-                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
-                        ? Single.just(false) : Single.error(error));
+                .onErrorResumeNext(error -> {
+                    context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
+                            List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
+                                    Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
+                                    Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
+                    return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                            ? Single.just(false) : Single.error(error);
+                });
     }
 
     /**
@@ -280,10 +290,10 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Log error for pause and return the pause fact info in the error message. Use error to terminate MF processing.
      *
-     * @param context DNP Context
-     * @param mfStatus Current state information
+     * @param context                DNP Context
+     * @param mfStatus               Current state information
      * @param workflowNextStatesPair Has pause fact type
-     * @param conditions Next state info for log
+     * @param conditions             Next state info for log
      * @return Error to terminate MF
      */
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> pauseMessageFlow(
@@ -292,22 +302,29 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
             List<CommonConditionV1> conditions) {
         List<Pair<String, String>> possibleNextStates = conditions.stream().map(condition -> Pair.of(
                 condition.getData().getToState().getBaseState(), condition.getData().getToState().getSubState()))
-                        .collect(Collectors.toList());
+                .collect(Collectors.toList());
         String pauseType = workflowNextStatesPair.getLeft().getPauseMessageFlowTypeFqn();
         if (StringUtils.isEmpty(pauseType)) {
             pauseType = MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
         }
         mfStatus.setPaused(true);
         context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions "
-                + "evaluated true for {}. Publishing fact {}.",
+                        + "evaluated true for {}. Publishing fact {}.",
                 mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
                 possibleNextStates, pauseType);
+        //Don't do the intelliJ suggestion, we want the word 'null' instead of a literal null for the metric.
+        String subState = Optional.ofNullable(mfStatus.getCurrentSubState()).orElse("null");
+        context.metric().counter(MessageFlowRuntimeTransitionHandlerV1.class, "PausedMessageFlowCounter",
+                List.of(Pair.of("objectTypeFqn", mfStatus.getWorkflowObjectType()),
+                        Pair.of("currentBaseState", mfStatus.getCurrentBaseState()),
+                        Pair.of("currentSubState", subState),
+                        Pair.of("nextPossibleStates", possibleNextStates.toString()),
+                        Pair.of("pauseFact", pauseType))).increment();
         return Single.error(new MessageFlowProcessingException(pauseType));
     }
 
     /**
      * Take the transition that was made for the object and find the whole transition object in the workflow.
-     *
      *
      * @param context   context
      * @param condition From and To state
@@ -437,7 +454,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
         mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
         return WorldviewWorkflowHelper
-                .startTransition(condition, context, redisClient, condition.getData().getObjectType());
+                .startTransition(condition, context, redisClient, condition.getData().getObjectType(),
+                        GlobalConstants.WorkflowType.MESSAGE_FLOW.name());
     }
 
     /**
@@ -496,9 +514,16 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                 //The code needs to execute this far to populate the condition object for the transition handling.
                 .flatMap(ign -> StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState()) ? Single.just(true)
                         : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
-                                .andThen(Single.just(true))
-                                .onErrorResumeNext(error -> StringUtils.equals(INVALID_TRANSITION, error.getMessage())
-                                        ? Single.just(false) : Single.error(error)));
+                        .andThen(Single.just(true))
+                        .onErrorResumeNext(error -> {
+                            context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
+                                    List.of(Pair.of("workflowType",
+                                                    GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
+                                            Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
+                                            Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
+                            return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
+                                    ? Single.just(false) : Single.error(error);
+                        }));
     }
 
     /**

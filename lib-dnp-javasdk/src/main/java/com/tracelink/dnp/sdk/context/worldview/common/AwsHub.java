@@ -132,8 +132,9 @@ public class AwsHub implements SchemaRepoObserver {
                                 contextLogger);
 
                 if (clientClass.isInstance(clientFromCache2)) {
-                    contextLogger.warn("getRxClient getClient 2, {} isInstanceOf {} ", clientClass.getName(),
-                            clientFromCache2.getClass().getName());
+                    contextLogger.warn("getRxClient getClient 2, {} {} ",
+                            clientFromCache2.getClass().getName(),
+                            clientFromCache2.hashCode());
                     return clientFromCache2;
                 } else {
                     contextLogger.warn("getRxClient getClient createCoreClient");

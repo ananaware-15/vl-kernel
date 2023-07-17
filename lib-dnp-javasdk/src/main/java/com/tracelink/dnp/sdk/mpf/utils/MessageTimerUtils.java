@@ -54,6 +54,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestina
 public class MessageTimerUtils extends NotificationMessageUtils {
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE =
             "message-service-manager:submit-message-timer:v3";
+
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE =
+            "message-service-manager:submit-message-timer:v4";
+
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
@@ -232,7 +236,11 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String destinationRegion) {
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
+                        // Use a v3 or v4 message type depending on whether partition group is on the timerMessage.
+                        // This is for temporary backwards compatibility issues.
+                        StringUtils.isNotBlank(timerMessage.getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName())
+                                ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
+                                : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV3()
                                 .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Data()
                                         .withTimerName(timerMessage.getTimerName())

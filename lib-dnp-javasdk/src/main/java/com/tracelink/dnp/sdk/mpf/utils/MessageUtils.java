@@ -815,7 +815,6 @@ public class MessageUtils {
                                                             TimerRequestHolder timerHolder,
                                                             TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-        // TODO: TL-3727 Add partitionGroupConfiguration to message published from timer
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -848,6 +847,7 @@ public class MessageUtils {
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                        // TL-3727 Add partitionGroupConfiguration to message published from timer
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                 .withPartitionGroupName(timerHolder.getPartitionGroup()))
                         .populateS3MessageKeyForSelf());

@@ -20,10 +20,9 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -582,11 +581,11 @@ public class MPFErrorHandlingUtil {
      */
     private static EnvironmentManagerMpfErrorPayloadV2 getMPFErrorPayload(Message message, MessageError messageError,
                                                                           int currentRetryCount) {
-        // TODO TL-3727 TL-10164 Add initiatingPartitionGroupName to error payload
         return new EnvironmentManagerMpfErrorPayloadV2()
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
                         .withInitiatingPayload(message.getPayload())
+                        // TL-3727 TL-10164 Add initiatingPartitionGroupName to error payload
                         .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
                                 ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
                         .withErrorMessage(messageError.getErrorMessage())

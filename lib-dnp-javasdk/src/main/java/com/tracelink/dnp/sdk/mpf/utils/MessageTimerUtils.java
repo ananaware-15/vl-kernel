@@ -238,7 +238,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
                         // Use a v3 or v4 message type depending on whether partition group is on the timerMessage.
                         // This is for temporary backwards compatibility issues.
-                        StringUtils.isNotBlank(timerMessage.getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName())
+                        StringUtils.isNotBlank(timerMessage.getMessageOptions().getPartitionGroupConfiguration()
+                                .getPartitionGroupName())
                                 ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
                                 : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV3()
@@ -265,12 +266,12 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withMaxRetryCount(maxRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
-                                        .withPartitionGroupName(timerMessage.getMessageOptions() != null
-                                                && timerMessage.getMessageOptions().getPartitionGroupConfiguration()
-                                                    != null
-                                                ? timerMessage.getMessageOptions().getPartitionGroupConfiguration()
-                                                    .getPartitionGroupName()
-                                                : null) // TODO:  are thee 2 null checks needed?
+                                        .withPartitionGroupName(
+                                                timerMessage.getMessageOptions().getPartitionGroupConfiguration()
+                                                        != null
+                                                        ? timerMessage.getMessageOptions()
+                                                        .getPartitionGroupConfiguration().getPartitionGroupName()
+                                                        : null)
                                         .withMessageFlowStatus(Json.convertValue(messageFlowState,
                                                         MessageFlowStatusTypeDefinition.class)
                                                 .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))

@@ -234,12 +234,10 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, TLMessageFlowState messageFlowState,
             String destinationRegion) {
+
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        // Use a v3 or v4 message type depending on whether partition group is on the timerMessage.
-                        // This is for temporary backwards compatibility issues.
-                        StringUtils.isNotBlank(timerMessage.getMessageOptions().getPartitionGroupConfiguration()
-                                .getPartitionGroupName())
+                        (hasPartitionGroupName(timerMessage))
                                 ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
                                 : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV3()
@@ -267,8 +265,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withMaxRetryCount(maxRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
                                         .withPartitionGroupName(
-                                                timerMessage.getMessageOptions().getPartitionGroupConfiguration()
-                                                        != null
+                                                hasPartitionGroupName(timerMessage)
                                                         ? timerMessage.getMessageOptions()
                                                         .getPartitionGroupConfiguration().getPartitionGroupName()
                                                         : null)
@@ -279,6 +276,19 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient), false));
 
+    }
+
+    /**
+     * Return true if the timerMessage has message options with partition group configuration with non blank name.
+     *
+     * @param timerMessage the timer message to look at
+     * @return true if a valid partition group name is present
+     */
+    private static boolean hasPartitionGroupName(TLTimerMessageV2 timerMessage) {
+        return timerMessage.getMessageOptions() != null
+                && timerMessage.getMessageOptions().getPartitionGroupConfiguration() != null
+                && StringUtils.isNotBlank(timerMessage.getMessageOptions()
+                .getPartitionGroupConfiguration().getPartitionGroupName());
     }
 
     /**

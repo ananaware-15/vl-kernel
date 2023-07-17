@@ -851,11 +851,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     && processNetworkId != null) {
                 iterateJsonParserHelperToSetMetaData(PROCESS_NETWORK_ID, processNetworkId,
                         jsonParser, jsonGenerator, metadata);
-            } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
-                    && CREATION_DATE_TIME.equals(jsonParser.getCurrentName())) {
-                String creationTime = String.valueOf(DnpUtils.utcNow());
-                iterateJsonParserHelperToSetMetaData(CREATION_DATE_TIME, creationTime, jsonParser,
-                        jsonGenerator, metadata);
             } else {
                 jsonGenerator.copyCurrentEvent(jsonParser);
                 jsonGenerator.flush();

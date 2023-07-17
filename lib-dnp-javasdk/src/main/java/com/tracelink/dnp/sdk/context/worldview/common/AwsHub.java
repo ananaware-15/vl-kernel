@@ -116,6 +116,8 @@ public class AwsHub implements SchemaRepoObserver {
                 contextLogger);
 
         if (clientClass.isInstance(clientFromCache)) {
+            contextLogger.warn("getRxClient getClient {} {} ", clientFromCache.getClass().getName(),
+                    clientFromCache.hashCode());
             return clientFromCache;
         } else {
             // if not found in cache, or not an instance of S3Client create a new one and add it to cache
@@ -130,12 +132,18 @@ public class AwsHub implements SchemaRepoObserver {
                                 contextLogger);
 
                 if (clientClass.isInstance(clientFromCache2)) {
+                    contextLogger.warn("getRxClient getClient 2, {} isInstanceOf {} ", clientClass.getName(),
+                            clientFromCache2.getClass().getName());
                     return clientFromCache2;
                 } else {
+                    contextLogger.warn("getRxClient getClient createCoreClient");
                     T genericClient = coreClientFactory.createCoreClient(clientClass, vertx,
                             awsClientConfiguration);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
                             clientClass, genericClient);
+                    contextLogger.warn("getRxClient getClient {} genericClient : {}",
+                            genericClient.getClass().getName(),
+                            genericClient.hashCode());
                     return genericClient;
                 }
             }

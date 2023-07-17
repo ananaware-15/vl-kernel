@@ -116,7 +116,7 @@ public class AwsHub implements SchemaRepoObserver {
                 contextLogger);
 
         if (clientClass.isInstance(clientFromCache)) {
-            contextLogger.warn("getRxClient getClient {} {} ", clientFromCache.getClass().getName(),
+            contextLogger.debug("getRxClient getClient {} {} ", clientFromCache.getClass().getName(),
                     clientFromCache.hashCode());
             return clientFromCache;
         } else {
@@ -132,17 +132,17 @@ public class AwsHub implements SchemaRepoObserver {
                                 contextLogger);
 
                 if (clientClass.isInstance(clientFromCache2)) {
-                    contextLogger.warn("getRxClient getClient 2, {} {} ",
+                    contextLogger.debug("getRxClient getClient 2, {} {} ",
                             clientFromCache2.getClass().getName(),
                             clientFromCache2.hashCode());
                     return clientFromCache2;
                 } else {
-                    contextLogger.warn("getRxClient getClient createCoreClient");
+                    contextLogger.debug("getRxClient getClient createCoreClient");
                     T genericClient = coreClientFactory.createCoreClient(clientClass, vertx,
                             awsClientConfiguration);
                     clientsCache.putClient(clientConfig.getRegion(), dataspace,
                             clientClass, genericClient);
-                    contextLogger.warn("getRxClient getClient {} genericClient : {}",
+                    contextLogger.debug("getRxClient getClient {} genericClient : {}",
                             genericClient.getClass().getName(),
                             genericClient.hashCode());
                     return genericClient;

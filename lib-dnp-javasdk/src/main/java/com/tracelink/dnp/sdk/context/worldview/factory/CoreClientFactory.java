@@ -30,7 +30,7 @@ public interface CoreClientFactory {
                                                    String dataspace,
                                                    AwsClientConfiguration awsClientConfiguration,
                                                    List<Class<?>> clientClasses) {
-        contextLogger.warn("getRxClient loadClients:{} ", clientClasses);
+        contextLogger.debug("getRxClient loadClients:{} ", clientClasses);
         return clientClasses.stream()
                 .collect(Collectors.toMap(
                         clientClass -> clientClass,

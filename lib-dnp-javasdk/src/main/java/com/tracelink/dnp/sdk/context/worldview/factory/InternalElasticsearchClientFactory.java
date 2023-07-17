@@ -53,14 +53,14 @@ public class InternalElasticsearchClientFactory implements ElasticsearchCoreClie
      * @return RestHighLevelClient
      */
     public RestHighLevelClient getRxClient() {
-        contextLogger.warn("getRxClient request is being processed");
+        contextLogger.debug("getRxClient request is being processed");
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 DEFAULT_DATASPACE,
                 awsClientConfiguration,
                 Collections.singletonList(RestHighLevelClient.class));
-        contextLogger.warn("getRxClient client:{} ", coreClients.get(RestHighLevelClient.class).hashCode());
+        contextLogger.debug("getRxClient client:{} ", coreClients.get(RestHighLevelClient.class).hashCode());
 
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
     }

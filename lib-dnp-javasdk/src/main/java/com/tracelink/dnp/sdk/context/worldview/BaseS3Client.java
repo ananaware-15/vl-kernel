@@ -866,6 +866,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     continue;
                 }
                 var fieldName = jsonParser.getCurrentName();
+                if (DATA_NODE.equals(fieldName)) {
+                    isDataNodePresent[0] = true;
+                }
                 jsonParser.nextToken();
                 jsonGenerator.copyCurrentEvent(jsonParser);
                 var value = jsonParser.getValueAsString();

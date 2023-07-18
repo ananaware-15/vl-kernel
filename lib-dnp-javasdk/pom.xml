@@ -323,7 +323,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.36.0</version>
+            <version>5.37.0-integration-TL-13655-NPE-when-querying-invalid-schemaid-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

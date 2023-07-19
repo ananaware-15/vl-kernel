@@ -42,6 +42,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -112,6 +113,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .withCurrentRetryCount(3)
                 .withInitiatingMessageService(initMsgSrv)
                 .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
@@ -138,6 +140,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         payloadV2.getData().getCurrentRetryCount() * 1000)
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()
                         .get(0).getPayload()).get("key").equals("value"))
+                .assertValue(val -> (val.getTimerList()
+                        .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
                 .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
     }
 

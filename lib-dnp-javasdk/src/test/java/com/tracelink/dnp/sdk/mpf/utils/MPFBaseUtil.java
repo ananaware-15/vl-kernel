@@ -672,7 +672,7 @@ public class MPFBaseUtil {
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new MessageOptions(), null, false).blockingGet()
+                        new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration().withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null, false).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
     }

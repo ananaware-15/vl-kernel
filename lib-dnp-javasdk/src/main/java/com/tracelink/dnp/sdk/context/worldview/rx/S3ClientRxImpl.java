@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -1029,8 +1030,32 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
+        Single<PutObjectResponse> action = copyPresignedURLObject(sourcePresignedUrl,
+                destinationS3Type, destinationKeyRelative, processNetworkId);
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<PutObjectResponse> copyPresignedURLObject(String sourcePresignedUrl,
+                                                            S3TypeEnum destinationS3Type,
+                                                            String destinationKeyRelative,
+                                                            String processNetworkId) {
+        contextLogger
+                .debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
+                                + " destinationKeyRelative:{}, processNetworkIdParam:{} ",
+                        sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
+                        processNetworkId);
+
+        if (processNetworkId != null && !Utils.isValidGUID(processNetworkId)) {
+            return Single
+                    .error(new BadRequestException("processNetworkId is incorrect GUID format"));
+        }
+
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
-                destinationS3Type, destinationKeyRelative);
+                destinationS3Type, destinationKeyRelative, true, processNetworkId);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }
@@ -1369,47 +1394,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                                 return validateJsonObject(jsonObject).get();
                             }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> {
-                                // put ownerId
-                                metadata.put(OWNER_ID, ownerId);
-                                // put contextualOwnerId
-                                if (StringUtils.isNotEmpty(contextualOwner)) {
-                                    metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
-                                }
-                                // put processNetworkId in metadata and also overwrite it in jsonObject
-                                if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-                                    metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-                                    JsonObject dataNodeWithProcessNetworkId = jsonObject
-                                            .getJsonObject(JsonAttributes.DATA);
-                                    dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-                                    jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-                                }
-
-                                // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-                                if (update) {
-                                    metadata.put(CREATED_BY_USER_ID, objectFromStore
-                                            .getString(CREATED_BY_USER_ID, ""));
-                                    metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
-                                    if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                                        metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME)
-                                                .toString());
-                                    }
-                                    metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                                } else {
-                                    metadata.put(CREATED_BY_USER_ID, getUserId());
-                                    metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                                }
-
-                                if (!hasAccess(keyRelative, metadata, update)) {
-                                    throw accessDeniedException();
-                                }
-                                return convertMetadataKeysToSnakeCase(metadata);
-                            })
+                            .map(metadata -> transformMetadata(metadata,
+                                    processNetworkIdExistsInSchema, jsonObject, objectFromStore,
+                                    update, keyRelative))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
-                                byte[] bytes = jsonObject.getJsonObject(JsonAttributes.DATA) != null
-                                        ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
-                                        : new JsonObject().toBytes().get();
+                                byte[] bytes = jsonObject.toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;

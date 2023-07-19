@@ -228,7 +228,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(Optional.of(customization));
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString(), any());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -302,6 +302,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         //add an object to the "quarantine" bucket
         addToBucket(S3TypeEnum.QUARANTINE);
+    }
+
+    public static S3ClientRxImpl getS3ClientRxImpl() throws Exception {
+       return s3ClientRxUnderTest;
     }
 
     private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {

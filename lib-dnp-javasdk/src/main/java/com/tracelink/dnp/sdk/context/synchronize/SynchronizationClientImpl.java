@@ -101,11 +101,10 @@ public class SynchronizationClientImpl implements SynchronizationClient {
     }
 
     private LeaderElectClient getClient(String name) {
-        LeaderElectClient client = LeaderElectRegistry.getProvider()
-                .getClient(moduleContext.getAppName() + "." + name);
+        String fullName = moduleContext.getAppName() + "." + name;
 
         LeaderElectCollection collection = ModuleCollection.getItem(moduleContext, LeaderElectCollection.class);
-        collection.add(client);
+        LeaderElectClient client = collection.computeIfAbsent(fullName, LeaderElectRegistry.getProvider()::getClient);
 
         MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         metricRegistry.gauge("leader." + name + ".state", client, cl -> cl.isLeader() ? 1 : 0);

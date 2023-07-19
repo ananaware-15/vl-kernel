@@ -1,23 +1,27 @@
 package com.tracelink.dnp.sdk.context.synchronize;
 
-import com.google.common.collect.Sets;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
 import io.vavr.control.Try;
 
 import java.io.Closeable;
-import java.util.Set;
+import java.util.Collection;
+import java.util.Map;
+import java.util.function.Function;
 
 public class LeaderElectCollection implements Closeable {
 
-    private final Set<LeaderElectClient> clients = Sets.newConcurrentHashSet();
+    private final Map<String, LeaderElectClient> clients = Maps.newConcurrentMap();
 
     /**
-     * Add a leader elect client to the colletion.
+     * Get the LeaderElectClient, creating it if it does not exist.
      *
-     * @param client - Client to add
+     * @param name           - Client name
+     * @param clientSupplier - Client factory
+     * @return LeaderElectClient
      */
-    public void add(LeaderElectClient client) {
-        clients.add(client);
+    public LeaderElectClient computeIfAbsent(String name, Function<String, LeaderElectClient> clientSupplier) {
+        return clients.computeIfAbsent(name, clientSupplier);
     }
 
     /**
@@ -25,7 +29,7 @@ public class LeaderElectCollection implements Closeable {
      */
     @Override
     public void close() {
-        clients.forEach(client -> Try.run(client::close));
+        clients.values().forEach(client -> Try.run(client::close));
         clients.clear();
     }
 
@@ -34,7 +38,7 @@ public class LeaderElectCollection implements Closeable {
      *
      * @return Clients
      */
-    Set<LeaderElectClient> clients() {
-        return clients;
+    Collection<LeaderElectClient> clients() {
+        return clients.values();
     }
 }

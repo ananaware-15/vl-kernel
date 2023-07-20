@@ -18,8 +18,8 @@ public class LeaderElectCollectionTest {
         LeaderElectCollection collection = new LeaderElectCollection();
 
         List<LeaderElectClient> clients = IntStream.range(0, 3)
-                .mapToObj(i -> Mockito.spy(Mockito.mock(LeaderElectClient.class)))
-                .peek(collection::add)
+                .mapToObj(i -> collection.computeIfAbsent(String.valueOf(i),
+                        (name -> Mockito.spy(Mockito.mock(LeaderElectClient.class)))))
                 .collect(Collectors.toList());
 
         collection.close();

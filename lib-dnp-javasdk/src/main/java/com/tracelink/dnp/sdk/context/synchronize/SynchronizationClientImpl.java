@@ -10,6 +10,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.synchronize.js.LeaderElectClientJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
@@ -75,7 +76,7 @@ public class SynchronizationClientImpl implements SynchronizationClient {
                             name = "leaderUniqueness",
                             description = "Leader uniqueness")
             },
-            returnType = @JsReturnType(type = LeaderElectClient.class,
+            returnType = @JsReturnType(type = LeaderElectClientJs.class,
                     description = "Leader Election client"))
     @HostAccess.Export
     public LeaderElectClient leader(String leaderName, String... leaderUniqueness) {
@@ -95,15 +96,15 @@ public class SynchronizationClientImpl implements SynchronizationClient {
             uniqueness = EnumSet.copyOf(uniquenessSet);
         }
 
-        return leader(leaderName, uniqueness);
+        LeaderElectClient client = leader(leaderName, uniqueness);
+        return new LeaderElectClientJs(client);
     }
 
     private LeaderElectClient getClient(String name) {
-        LeaderElectClient client = LeaderElectRegistry.getProvider()
-                .getClient(moduleContext.getAppName() + "." + name);
+        String fullName = moduleContext.getAppName() + "." + name;
 
         LeaderElectCollection collection = ModuleCollection.getItem(moduleContext, LeaderElectCollection.class);
-        collection.add(client);
+        LeaderElectClient client = collection.computeIfAbsent(fullName, LeaderElectRegistry.getProvider()::getClient);
 
         MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         metricRegistry.gauge("leader." + name + ".state", client, cl -> cl.isLeader() ? 1 : 0);

@@ -67,14 +67,15 @@ public class InternalElasticsearchClientFactory implements ElasticsearchCoreClie
 
     @Override
     public RestHighLevelClient getRxClient(boolean createNewClient) {
-        contextLogger.debug("getRxClient with createNewClient request is being processed");
+        contextLogger.debug("getRxClient with createNewClient request is being processed. "
+                + "createNewClient : {}", createNewClient);
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 DEFAULT_DATASPACE,
                 awsClientConfiguration,
                 Collections.singletonList(RestHighLevelClient.class),
-                true);
+                createNewClient);
         contextLogger.debug("getRxClient client:{} ", coreClients.get(RestHighLevelClient.class).hashCode());
 
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);

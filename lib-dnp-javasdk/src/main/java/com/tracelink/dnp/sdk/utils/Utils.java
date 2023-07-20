@@ -11,6 +11,7 @@ import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -18,6 +19,13 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_EVENTNAME;
 
 public class Utils {
+
+    /**
+     * Pattern matching for GUID
+     */
+    private static final Pattern GUID_PATTERN = Pattern.compile(
+            "^\\{?\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}\\}?$"
+    );
 
     /**
      * Create context logger.
@@ -213,4 +221,14 @@ public class Utils {
 
         return logBuilder;
     }
+
+    /**
+     * Returns whether GUID is valid or not
+     * @param guid guid in form string
+     * @return true if guid is valid else false
+     */
+    public static boolean isValidGUID(String guid) {
+        return GUID_PATTERN.matcher(guid).matches();
+    }
+
 }

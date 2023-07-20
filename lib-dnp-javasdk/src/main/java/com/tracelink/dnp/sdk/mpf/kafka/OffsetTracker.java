@@ -10,15 +10,19 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.wv.common.util.Guid;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.map.LinkedMap;
 import org.apache.commons.lang3.tuple.Pair;
@@ -57,6 +61,7 @@ public class OffsetTracker {
     private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Constructor for OffsetTracker
@@ -66,15 +71,18 @@ public class OffsetTracker {
      * @param batchMaxIntervalMs interval for processing batch of messages in milliseconds
      * @param contextLogger      ContextLogger
      * @param contextReqs        MPFContextReqsCarrier
+     * @param moduleContext      moduleContext
      */
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer, int batchMaxSize, int batchMaxIntervalMs,
-                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
+                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs, ModuleContext moduleContext) {
         this.kafkaConsumer = kafkaConsumer;
         this.batchMaxSize = batchMaxSize;
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class, moduleContext);
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
-                .flatMapCompletable(item -> executePreCommitHookAndCommitRecords(Guid.type1(), false))
+                .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
+                        false),"execute.precommithook"))
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
@@ -168,7 +176,7 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
-        return postMessageProcessing(consumerRecord, false);
+        return wrapInMetricsCompletable(postMessageProcessing(consumerRecord, false),"post.message.process");
     }
 
     /**
@@ -184,7 +192,7 @@ public class OffsetTracker {
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
 
         moveCommitPointerLock.lock();
-        contextLogger.debug("moveCommitPointerLock_test start postMessageProcessing");
+        contextLogger.debug("moveCommitPointerLock start postMessageProcessing");
         var currentMessageTracker = tracker.get(consumerRecord);
         var previousMessageTracker = tracker.previousKey(consumerRecord);
 
@@ -216,14 +224,14 @@ public class OffsetTracker {
                 moveCommitPointer(consumerRecord);
             }
         } finally {
-            contextLogger.debug("moveCommitPointerLock_test end postMessageProcessing");
+            contextLogger.debug("moveCommitPointerLock end postMessageProcessing");
             moveCommitPointerLock.unlock();
         }
 
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return executePreCommitHookAndCommitRecords(lock, true);
+            return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lock, true), "execute.precommithook");
         } else {
             return Completable.complete();
         }
@@ -260,7 +268,7 @@ public class OffsetTracker {
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
-                contextLogger.debug("moveCommitPointerLock_test start executePreCommitHookAndCommitRecords");
+                contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
                 try {
@@ -298,7 +306,7 @@ public class OffsetTracker {
                         commitCounter++;
                     }
                 } finally {
-                    contextLogger.debug("moveCommitPointerLock_test end executePreCommitHookAndCommitRecords");
+                    contextLogger.debug("moveCommitPointerLock end executePreCommitHookAndCommitRecords");
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());
@@ -323,8 +331,8 @@ public class OffsetTracker {
                                         contextLogger.debug("MPF_BATCH: About to call preCommitHook on messages: {}",
                                                 messageIdTypePairs.toString());
                                         var dnpContextRx = (DnpContextRx) context;
-                                        return handler.preCommitHook(dnpContextRx,
-                                                messageIdTypePairs)
+                                        return wrapInMetricsCompletable(handler.preCommitHook(dnpContextRx,
+                                                messageIdTypePairs),"preCommitHook")
                                                 .retryWhen(errors -> {
                                                     var backoff = ExponentialRetryRx.builder().withExponentialDelay(
                                                             EnvironmentUtils.getMessageBackoffMs(), 1.5)
@@ -342,8 +350,10 @@ public class OffsetTracker {
                                 });
                     }
                     return Completable.complete();
-                }).doOnError(err -> contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}",
-                        err))
+                }).doOnError(err -> {
+                    contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
+                    mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",err).increment(1);
+                })
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
@@ -376,12 +386,16 @@ public class OffsetTracker {
                     if (batchSizeCounter.get() >= batchMaxSize) {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                 Thread.currentThread().getName());
-                        return executePreCommitHookAndCommitRecords(lockGuid, isSizeBased).subscribe();
+                        return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
+                                "execute.precommithook").subscribe();
                     } else {
                         return Completable.complete();
                     }
                 }))
-                ).doOnError(e -> contextLogger.error("Error while executePreCommitHookAndCommitRecords", e))
+                ).doOnError(e -> {
+                    contextLogger.error("Error while executePreCommitHookAndCommitRecords", e);
+                    mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",e).increment(1);
+                })
                 .doFinally(() -> {
                     boolean lockReleased = releaseLock(lockGuid);
                     contextLogger.debug("MPF_BATCH: releasing preCommitHook lock {} by Thread {}: {}",
@@ -433,5 +447,58 @@ public class OffsetTracker {
 
     private boolean releaseLock(String lockGuid) {
         return PRE_COMMIT_HOOK_LOCK.remove(lockGuid);
+    }
+
+    /**
+     * Wrapper to wrap the result of the APIs in their respective metrics
+     *
+     * @param action action
+     * @param metric metric
+     * @return Completable
+     */
+    public Completable wrapInMetricsCompletable(Completable action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample ->
+                        action.doOnEvent(ex -> {
+                            recordCounterMetricData(metric, ex);
+                            recordTimerMetricData(metric,sample, ex);
+                        })).observeOn(Schedulers.io());
+    }
+
+    /**
+     * method to record counter metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param ex         exception
+     */
+    protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
+        }
+    }
+
+    /**
+     * method to record timer metrics data
+     *
+     * @param metricEnum metricEnum
+     * @param ex ex
+     */
+    protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
     }
 }

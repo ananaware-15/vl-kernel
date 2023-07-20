@@ -252,17 +252,18 @@ public class MPFS3Client {
     /**
      * Generates a s3 key for a v2 message.
      *
-     * @param keyRelative   Message processing ID
-     * @param ownerId       the ownerId of the message
-     * @param publishedDate date message was published
-     * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
+     * @param keyRelative    Message processing ID
+     * @param ownerId        the ownerId of the message
+     * @param publishedDate  date message was published
+     * @param dataspace      data space
+     * @param s3TypeEnum     s3 bucket type where message is saved.
+     * @param useNewS3Prefix flag for whether to use new (true) or legacy (false) s3 prefix for message files.
      * @return String key
      */
     protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace, S3TypeEnum s3TypeEnum) {
+                                          String dataspace, S3TypeEnum s3TypeEnum, boolean useNewS3Prefix) {
         String key;
-        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+        if (useNewS3Prefix) {
             String delimiter = "/";
             key = String.join(delimiter,
                     s3TypeEnum.toString().toLowerCase(),
@@ -277,6 +278,22 @@ public class MPFS3Client {
             key = generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum);
         }
         return key;
+    }
+
+    /**
+     * Generates a s3 key for a v2 message.
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @param s3TypeEnum    s3 bucket type where message is saved.
+     * @return String key
+     */
+    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                          String dataspace, S3TypeEnum s3TypeEnum) {
+        return generateKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum,
+                MPFConfigRetriever.getInstance().useNewS3Prefix());
     }
 
     /**
@@ -528,35 +545,6 @@ public class MPFS3Client {
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
         return ScheduledRxUtils.singleFromFuture(completableFuture);
-    }
-
-    /**
-     * Reads a v2 message file from the legacy S3 format
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @param versionId             the version id of the message object in s3 to read
-     * @param logger                ContextLogger
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromLegacyS3(String keyRelative, String ownerId,
-                                                                              String processingStartedDate,
-                                                                              String dataspace, String versionId,
-                                                                              ContextLogger logger) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
-        }
-        String fullKey = generateLegacyKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
-        return readV2MessageFromS3(fullKey, versionId, logger);
     }
 
     /**

@@ -75,7 +75,7 @@ public class InternalElasticsearchClientFactory implements ElasticsearchCoreClie
                 DEFAULT_DATASPACE,
                 awsClientConfiguration,
                 Collections.singletonList(RestHighLevelClient.class),
-                true);
+                createNewClient);
         contextLogger.debug("getRxClient client:{} ", coreClients.get(RestHighLevelClient.class).hashCode());
 
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);

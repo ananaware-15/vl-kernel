@@ -1094,8 +1094,7 @@ public class MessageUtils {
     }
 
     /**
-     * Validate the messageOptions object is not null and does not have an invalid destination region.  The available
-     * regions are derived from the logger.
+     * Validate the messageOptions object is not null and does not have an invalid destination region.
      *
      * @param messageOptions Config options for message
      * @param logger         Context Logger

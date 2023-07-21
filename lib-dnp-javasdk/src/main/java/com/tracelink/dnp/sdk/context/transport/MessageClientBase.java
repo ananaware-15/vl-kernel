@@ -480,7 +480,6 @@ public class MessageClientBase {
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty(),
-                                // TL-3727 Add partitionGroupConfiguration for timer published fact
                                 new AdminMessageOptions()
                                         .withDestinationRegion(factHolder.getDestinationRegion())
                                         .withPartitionGroupConfiguration(

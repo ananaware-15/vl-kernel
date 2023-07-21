@@ -847,7 +847,6 @@ public class MessageUtils {
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                        // TL-3727 Add partitionGroupConfiguration to message published from timer
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                 .withPartitionGroupName(timerHolder.getPartitionGroup()))
                         .populateS3MessageKeyForSelf());

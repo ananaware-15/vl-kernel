@@ -585,7 +585,6 @@ public class MPFErrorHandlingUtil {
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
                         .withInitiatingPayload(message.getPayload())
-                        // TL-3727 TL-10164 Add initiatingPartitionGroupName to error payload
                         .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
                                 ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
                         .withErrorMessage(messageError.getErrorMessage())

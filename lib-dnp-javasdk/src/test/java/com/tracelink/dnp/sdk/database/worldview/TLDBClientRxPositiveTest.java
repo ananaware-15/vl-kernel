@@ -72,6 +72,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -176,6 +177,8 @@ public class TLDBClientRxPositiveTest {
     private static Timer timer;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);
+    private static DistributionSummary summary;
+
 
     EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
 
@@ -266,6 +269,8 @@ public class TLDBClientRxPositiveTest {
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
         counter = mock(Counter.class);
         when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
+        summary = mock(DistributionSummary.class);
+        when(dnpContext.metric().summary(any(), any(), anyList())).thenReturn(summary);
     }
 
     @After

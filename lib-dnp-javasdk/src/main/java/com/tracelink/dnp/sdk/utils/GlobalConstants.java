@@ -1,5 +1,9 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.fasterxml.jackson.annotation.JsonValue;
+
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -20,7 +24,7 @@ public class GlobalConstants {
     public static final String LOGGER_OWNER_ID = "prometheus";
     public static final String COLON_DELIMITER = ":";
     public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
-    public static final String IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION = "ignoreSolutionIdLookupException";
+    public static final String S3_SOLUTION_ID_FALLBACK = "s3SolutionIdFallback";
     public static final String SOLUTION_ID_KEY = "solutionId";
     public static final String INITIAL_LP = null;
     public static final String DNP_RUNTIME_APP_NAME = "opus";
@@ -50,4 +54,33 @@ public class GlobalConstants {
     public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
             "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
+
+    public enum WorkflowType {
+        INTERACTIVE("interactive workflow"),
+        MESSAGE_FLOW("message flow");
+
+        private static Map<String, WorkflowType> CONSTANTS = new HashMap<String, WorkflowType>();
+        private final String value;
+
+
+        static {
+            for (WorkflowType c: values()) {
+                CONSTANTS.put(c.value, c);
+            }
+        }
+
+        WorkflowType(String value) {
+            this.value = value;
+        }
+
+        @Override
+        public String toString() {
+            return this.value;
+        }
+
+        @JsonValue
+        public String value() {
+            return this.value;
+        }
+    }
 }

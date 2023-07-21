@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 public class TLApplicationModuleHelper {
 
@@ -53,7 +53,7 @@ public class TLApplicationModuleHelper {
      * @param contextCreator - Callback to create the TL Context
      * @return Completable
      */
-    public Completable start(Supplier<Maybe<TLContext>> contextCreator) {
+    public Completable start(Function<String, Maybe<TLContext>> contextCreator) {
         return Completable.defer(() -> startModule(contextCreator))
                 .andThen(Completable.defer(() -> startHealthCheck(contextCreator)));
     }
@@ -64,7 +64,7 @@ public class TLApplicationModuleHelper {
      * @param contextCreator - Callback to create the TL Context
      * @return Completable
      */
-    public Completable stop(Supplier<Maybe<TLContext>> contextCreator) {
+    public Completable stop(Function<String, Maybe<TLContext>> contextCreator) {
         return Completable.defer(this::stopHealthCheck)
                 .andThen(Completable.defer(() -> stopModule(contextCreator)));
     }
@@ -74,13 +74,13 @@ public class TLApplicationModuleHelper {
         return moduleHolder.toString();
     }
 
-    private Completable startModule(Supplier<Maybe<TLContext>> contextCreator) {
-        return contextCreator.get()
+    private Completable startModule(Function<String, Maybe<TLContext>> contextCreator) {
+        return contextCreator.apply("start")
                 .flatMapCompletable(moduleHolder::onStart)
                 .doOnError(ex -> logger.error("Failed to start " + moduleHolder, ex));
     }
 
-    private Completable startHealthCheck(Supplier<Maybe<TLContext>> contextCreator) {
+    private Completable startHealthCheck(Function<String, Maybe<TLContext>> contextCreator) {
         return Completable.fromAction(() -> moduleHealthCheck.start(contextCreator, moduleHolder))
                 .doOnComplete(() -> logger.info("Successfully started health check for " + moduleHolder))
                 .doOnError(ex -> logger.error("Failed to start health check for " + moduleHolder, ex));
@@ -90,8 +90,8 @@ public class TLApplicationModuleHelper {
         return Completable.fromAction(moduleHealthCheck::stop);
     }
 
-    private Completable stopModule(Supplier<Maybe<TLContext>> contextCreator) {
-        return contextCreator.get()
+    private Completable stopModule(Function<String, Maybe<TLContext>> contextCreator) {
+        return contextCreator.apply("finish")
                 .flatMapCompletable(moduleHolder::onFinish)
                 .doOnError(ex -> logger.error("Failed to stop " + moduleHolder, ex))
                 .onErrorComplete();

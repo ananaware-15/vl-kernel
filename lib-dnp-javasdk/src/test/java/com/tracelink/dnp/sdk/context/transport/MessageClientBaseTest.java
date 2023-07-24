@@ -105,7 +105,6 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -201,7 +200,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
 
         Producer<Object, String> producer = mock(Producer.class);
@@ -939,7 +938,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class))).thenReturn(Single.just(encodedPresignedUrlPayload));
+                anyString(), any(MPFS3Client.class), anyBoolean())).thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
                         anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(mpfS3Payload));

@@ -1318,8 +1318,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
-                        outgoingMessage.getContext().getHeaders().getDataspace()));
+                        requestHolder.getOwnerId(), outgoingMessage.getContext().getHeaders().getDataspace()));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
@@ -1350,8 +1349,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
-                        outgoingMessage.getContext().getHeaders().getDataspace()));
+                        requestHolder.getOwnerId(), outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(DECIDER_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
@@ -1381,8 +1379,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
-                        outgoingMessage.getContext().getHeaders().getDataspace()));
+                        requestHolder.getOwnerId(), outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());

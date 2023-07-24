@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -1155,20 +1156,23 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return String representation of S3 key path
      */
     protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative, Boolean isCacheKey) {
-        ArrayList<String> s3PathComponents = new ArrayList<>(
-                List.of(s3TypeEnum.toString().toLowerCase(),
-                        dataspace,
-                        application));
-        //In case of cache key - OwnerId must be part of key.
-        //In case of s3 key, OwnerId should be added conditionally.
-        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
-            if (!application.equals(MPF_SYSTEM_NAME)) {
+        List<String> s3PathComponents;
+        if (!application.equals(MPF_SYSTEM_NAME)) {
+            s3PathComponents = new ArrayList<>(
+                    List.of(s3TypeEnum.toString().toLowerCase(),
+                            dataspace,
+                            application));
+            //In case of cache key - OwnerId must be part of key.
+            //In case of s3 key, OwnerId should be added conditionally.
+            if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
                 s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
             }
-        }
 
-        if (StringUtils.isNotEmpty(keyRelative)) {
-            s3PathComponents.add(keyRelative);
+            if (StringUtils.isNotEmpty(keyRelative)) {
+                s3PathComponents.add(keyRelative);
+            }
+        } else {
+            s3PathComponents = generateMpfKey(keyRelative);
         }
 
         String delimiter = "/";
@@ -1179,6 +1183,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
         return this.generateKey(s3TypeEnum, keyRelative, false);
+    }
+
+    private List<String> generateMpfKey(String keyRelative) {
+        return List.of(application, MessageUtils.getGuidFirstCharsFromId(keyRelative), "dataspace=" + dataspace,
+                PARTITION_BY_OWNER_ID + ownerId, keyRelative);
     }
 
     /**

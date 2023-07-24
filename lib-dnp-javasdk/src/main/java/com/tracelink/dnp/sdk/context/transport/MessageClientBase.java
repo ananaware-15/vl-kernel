@@ -226,7 +226,7 @@ public class MessageClientBase {
                                         .flatMapCompletable(this::sendKafkaMessage);
                             } else {
                                 response = NotificationMessageUtils.createFactMessage(logger, messageType,
-                                                payload, header, Optional.empty(), false)
+                                                payload, header, Optional.empty())
                                         .flatMapCompletable(this::sendKafkaMessage);
                             }
                             return response;
@@ -287,7 +287,7 @@ public class MessageClientBase {
                                 new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                        header, Optional.empty(), messageOptions, false);
+                                        header, Optional.empty(), messageOptions);
                     }
                 });
     }
@@ -380,7 +380,7 @@ public class MessageClientBase {
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty(), messageOptions, false)
+                                Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -481,7 +481,7 @@ public class MessageClientBase {
                                 Optional.empty(),
                                 // TODO TL-3727 Add partitionGroupConfiguration for timer published fact
                                 new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion()), false)
+                                        .withDestinationRegion(factHolder.getDestinationRegion()))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }
@@ -992,9 +992,9 @@ public class MessageClientBase {
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty(), false)
+                                message.getContext().getHeaders(), logger, Optional.empty())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
-                                outboundMessagePayload, logger, Optional.empty(), false))
+                                outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));
     }
 }

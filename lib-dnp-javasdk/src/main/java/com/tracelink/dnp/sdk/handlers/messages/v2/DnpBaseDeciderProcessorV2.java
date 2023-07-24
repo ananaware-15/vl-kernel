@@ -34,7 +34,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildResp
 import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
@@ -206,8 +205,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
             MessageStackEntry requestMessage = stack.get(stack.size() - 1);
             messageProcessingId = requestMessage.getMessageProcessingId();
             messageProcessingStartedTime = requestMessage.getMessageProcessingStartedTime();
-            boolean useLegacyKey = MPFS3Helper.isLegacyKey(s3MessageKey);
-            s3MessageKey = requestMessage.determineS3MessageKey(useLegacyKey);
+            s3MessageKey = requestMessage.determineS3MessageKey();
             s3VersionId = requestMessage.getS3VersionId();
             // Only remove the stack entry if also sending a response message at this time.
             if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE) {
@@ -268,7 +266,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions(), MPFS3Helper.isLegacyKey(s3MessageKey)
+                                        tlFactMessage.getMessageOptions()
                                 ))).toList());
     }
 
@@ -330,7 +328,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                             tlRequestMessage,
                             translateClient,
-                            updatedStack, MPFS3Helper.isLegacyKey(s3MessageKey)))
+                            updatedStack))
                     .flatMap(requestMessage ->
                             RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
                                     .toSingleDefault(requestMessage));
@@ -494,14 +492,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param tlRequestMessage       Request Message
      * @param translateClient        Translate client
      * @param stack                  Stack
-     * @param useLegacyKey           Indicate whether the legacy s3 key format should be used
      * @return Single of Message
      */
     private Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLRequestMessageV2 tlRequestMessage,
                                                       TranslateClient translateClient,
-                                                      List<MessageStackEntry> stack,
-                                                      boolean useLegacyKey) {
+                                                      List<MessageStackEntry> stack) {
         int currentRetryCount = mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
                 ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0;
         return RequestMessageUtils.createRequestMessage(mpfIntermediateMessage.getContextLogger(),
@@ -513,7 +509,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 : Optional.of(translateClient),
                         stack,
                         tlRequestMessage.getMessageOptions(),
-                        mpfIntermediateMessage.getMessage().getMessageFlow(), useLegacyKey)
+                        mpfIntermediateMessage.getMessage().getMessageFlow())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

@@ -780,7 +780,7 @@ public class MPFErrorHandlingUtil {
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
-                        messageInError.getContext().getHeaders(), translateClient, false)
+                        messageInError.getContext().getHeaders(), translateClient)
                 .map(message -> message.withMessageError(messageError)
                         .withStepName(messageInError.getStepName())
                         .withDestinationTLRegion(messageInError.getDestinationTLRegion())

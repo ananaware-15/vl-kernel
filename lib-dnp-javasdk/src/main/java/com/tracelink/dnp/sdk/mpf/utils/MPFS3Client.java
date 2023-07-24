@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -79,7 +78,7 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
-    public static final String PARTITION_BY_PUBLISHED_DATE = "date=";
+    public static final String PARTITION_BY_DATASPACE = "dataspace=";
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
@@ -236,7 +235,7 @@ public class MPFS3Client {
      * @param keyRelative Key relative
      * @param dataspace   Data space
      * @return String key
-     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String, S3TypeEnum)}
+     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String)}
      */
     @Deprecated
     protected String generateKeyV1(String keyRelative, String dataspace) {
@@ -254,67 +253,16 @@ public class MPFS3Client {
      *
      * @param keyRelative    Message processing ID
      * @param ownerId        the ownerId of the message
-     * @param publishedDate  date message was published
      * @param dataspace      data space
-     * @param s3TypeEnum     s3 bucket type where message is saved.
-     * @param useNewS3Prefix flag for whether to use new (true) or legacy (false) s3 prefix for message files.
      * @return String key
      */
-    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace, S3TypeEnum s3TypeEnum, boolean useNewS3Prefix) {
-        String key;
-        if (useNewS3Prefix) {
-            String delimiter = "/";
-            key = String.join(delimiter,
-                    s3TypeEnum.toString().toLowerCase(),
-                    dataspace,
-                    GlobalConstants.MPF_SYSTEM_NAME,
-                    PARTITION_BY_PUBLISHED_DATE + publishedDate,
-                    PARTITION_BY_OWNER_ID + ownerId,
-                    keyRelative,
-                    keyRelative
-            );
-        } else {
-            key = generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum);
-        }
-        return key;
-    }
-
-    /**
-     * Generates a s3 key for a v2 message.
-     *
-     * @param keyRelative   Message processing ID
-     * @param ownerId       the ownerId of the message
-     * @param publishedDate date message was published
-     * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
-     * @return String key
-     */
-    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace, S3TypeEnum s3TypeEnum) {
-        return generateKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum,
-                MPFConfigRetriever.getInstance().useNewS3Prefix());
-    }
-
-    /**
-     * Generates a s3 key for a v2 message in the old style (no messageProcessingId prefix)
-     *
-     * @param keyRelative   Message processing ID
-     * @param ownerId       the ownerId of the message
-     * @param publishedDate date message was published
-     * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
-     * @return String key
-     */
-    protected static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                                String dataspace, S3TypeEnum s3TypeEnum) {
+    protected static String generateKeyV2(String keyRelative, String ownerId, String dataspace) {
         String delimiter = "/";
         return String.join(delimiter,
-                s3TypeEnum.toString().toLowerCase(),
-                dataspace,
                 GlobalConstants.MPF_SYSTEM_NAME,
-                publishedDate,
-                ownerId,
+                MessageUtils.getGuidFirstCharsFromId(keyRelative),
+                PARTITION_BY_DATASPACE + dataspace,
+                PARTITION_BY_OWNER_ID + ownerId,
                 keyRelative
         );
     }
@@ -333,7 +281,6 @@ public class MPFS3Client {
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(dynamicBucketName)
                 .key(fullKey)
-                .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
 
         // build and execute the request
@@ -356,7 +303,6 @@ public class MPFS3Client {
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
-                .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
         // build and execute the request
         PutObjectRequest request = builderRequest.build();

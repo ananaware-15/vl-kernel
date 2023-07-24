@@ -45,7 +45,6 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.CaseUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -53,6 +52,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -62,7 +62,6 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -557,6 +556,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.remove(keyRelative);
         }
+
+        contextLogger.info("putObjectAsInputStreamInternal() destKey is {}", generateKey(s3TypeEnum, keyRelative));
+        contextLogger.info("putObjectAsInputStreamInternal() s3Type is {}", s3TypeEnum.toString());
         // build the put object request
         PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
@@ -1177,7 +1179,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
@@ -1186,8 +1188,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     }
 
     private List<String> generateMpfKey(String keyRelative) {
-        return List.of(application, MessageUtils.getGuidFirstCharsFromId(keyRelative), "dataspace=" + dataspace,
-                PARTITION_BY_OWNER_ID + ownerId, keyRelative);
+        contextLogger.info("generateMpfKey() from key relative {}", keyRelative);
+        return List.of(application, keyRelative);
     }
 
     /**

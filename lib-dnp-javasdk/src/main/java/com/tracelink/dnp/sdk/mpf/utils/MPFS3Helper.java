@@ -1052,8 +1052,8 @@ public class MPFS3Helper {
                                                                   String payloadSchemaName, String currentUrlFieldValue,
                                                                   MPFS3Client mpfS3Client, boolean isMultiRegion) {
         return (isMultiRegion
-                ? generatePresignedUrl(payloadSchemaName, currentUrlFieldValue, mpfS3Client)
-                : generatePresignedUrlTransfer(payloadSchemaName, currentUrlFieldValue, mpfS3Client))
+                ? generatePresignedUrlTransfer(payloadSchemaName, currentUrlFieldValue, mpfS3Client)
+                : generatePresignedUrl(payloadSchemaName, currentUrlFieldValue, mpfS3Client))
                 .flatMapCompletable(presignedUrl -> {
                     payload.put(fieldNames.get(0), presignedUrl);
                     return Completable.complete();
@@ -1070,7 +1070,7 @@ public class MPFS3Helper {
      */
     private Single<String> generatePresignedUrlTransfer(String payloadSchemaName, String currentUrlFieldValue,
                                                         MPFS3Client mpfS3Client) {
-        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+        contextLogger.info(() -> "Generating pre-signed URL for field: ["
                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
         return mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue, contextLogger);
     }
@@ -1085,7 +1085,7 @@ public class MPFS3Helper {
      */
     private Single<String> generatePresignedUrl(String payloadSchemaName, String currentUrlFieldValue,
                                              MPFS3Client mpfS3Client) {
-        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+        contextLogger.info(() -> "Generating pre-signed URL for field: ["
                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
         return mpfS3Client.generatePresignedUrl(currentUrlFieldValue, contextLogger);
     }
@@ -1413,7 +1413,7 @@ public class MPFS3Helper {
             String finalKeyForPayload = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
                     message.createS3TransferMessageKeyForSelf(), message)
                     : generateDestinationS3KeyForPresignedUrl(fileName, message.determineS3MessageKey(), message);
-            logger.debug(() -> "Replacing pre-signed URL for field: ["
+            logger.info(() -> "Replacing pre-signed URL for field: ["
                     + fieldNames.get(0) + "] with URI: " + finalKeyForPayload);
             boolean isTransferUrl = !isMultiRegion && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message);
             Timer.Sample sample = Timer.start();

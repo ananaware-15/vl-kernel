@@ -20,9 +20,9 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -579,13 +579,14 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
-    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayload(Message message, MessageError messageError,
+    private static EnvironmentManagerMpfErrorPayloadV2 getMPFErrorPayload(Message message, MessageError messageError,
                                                                           int currentRetryCount) {
-        // TODO TL-3727 TL-10164 Add initiatingPartitionGroupName to error payload
-        return new EnvironmentManagerMpfErrorPayloadV1()
+        return new EnvironmentManagerMpfErrorPayloadV2()
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
                         .withInitiatingPayload(message.getPayload())
+                        .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
+                                ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
                         .withErrorMessage(messageError.getErrorMessage())
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
@@ -735,7 +736,7 @@ public class MPFErrorHandlingUtil {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
         MessageError messageError = getMessageError(error, isMessageInErrorResponse);
-        EnvironmentManagerMpfErrorPayloadV1 errorPayload =
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -750,7 +751,9 @@ public class MPFErrorHandlingUtil {
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                            new PartitionGroupConfiguration(), translateClient,
+                                            /** Error response messages use the default partition group **/
+                                            new PartitionGroupConfiguration(),
+                                            translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getMessageFlow())
@@ -776,7 +779,7 @@ public class MPFErrorHandlingUtil {
                                                              Optional<TranslateClient> translateClient,
                                                              Throwable error) {
         MessageError messageError = getMessageError(error, false);
-        EnvironmentManagerMpfErrorPayloadV1 errorPayload =
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,

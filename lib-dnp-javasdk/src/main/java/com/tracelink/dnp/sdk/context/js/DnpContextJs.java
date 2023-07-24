@@ -133,6 +133,7 @@ public class DnpContextJs implements TLContext {
             this.jsJava.init(context, moduleContext, logger);
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
+            this.synchronizationClient.init(contextRef);
             this.context = context;
             return this;
         } finally {

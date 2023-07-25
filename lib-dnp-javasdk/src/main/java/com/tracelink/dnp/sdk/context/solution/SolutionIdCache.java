@@ -522,7 +522,6 @@ public class SolutionIdCache {
                                                    TLRedisClient tlRedisClient) {
         logger.info("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
-        logger.trace("s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
             String key = solutionIdUtils.generateS3Key(appName);
             return getSolutionIdFromS3(tlContext, logger, key)

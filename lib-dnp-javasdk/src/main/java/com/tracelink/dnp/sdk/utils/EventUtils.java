@@ -473,8 +473,6 @@ public class EventUtils {
                 S3_SOLUTION_ID_FALLBACK,
                 false);
 
-        logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
-
         if (isRx) {
             EventClientRx eventClientRx = new EventClientRxImpl(builder);
             // Only use the solution id in the helm charts,

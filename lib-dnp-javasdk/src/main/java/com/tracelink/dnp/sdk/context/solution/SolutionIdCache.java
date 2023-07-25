@@ -274,6 +274,10 @@ public class SolutionIdCache {
         final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
                 true, getStartupContextRx());
 
+
+        logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
+        logger.addBusinessContext("useRedisForSolutionIdLookup", String.valueOf(useRedisForSolutionIdLookup));
+
         if (useRedisForSolutionIdLookup) {
             // Create SolutionIdUtils instance
             return getTLRedisClient(logger).flatMap(tlRedisClient -> {
@@ -310,13 +314,15 @@ public class SolutionIdCache {
                                                        String appName,
                                                        String ownerId,
                                                        Boolean s3SolutionIdFallback) {
-
         ConfigurationClient configurationClient = getStartupContext().configuration();
         Map configMap = ((ConfigurationClientImpl) configurationClient).getConfigMap();
 
         // If the config map is non null, then use the value in the config map if it is there
         boolean useRedisForSolutionIdLookup = (Objects.nonNull(configMap))
                 && MapUtils.getBoolean(configMap, USE_REDIS_FOR_SOLUTION_ID_LOOKUP, true);
+
+        logger.addBusinessContext("s3SolutionIdFallback", String.valueOf(s3SolutionIdFallback));
+        logger.addBusinessContext("useRedisForSolutionIdLookup", String.valueOf(useRedisForSolutionIdLookup));
 
         if (useRedisForSolutionIdLookup) {
             // Create SolutionIdUtils instance

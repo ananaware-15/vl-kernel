@@ -25,11 +25,12 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
@@ -391,7 +392,7 @@ public class RequestMessageUtils {
                         .getHeaders().getContextualOwner()))
                 .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
-                .withS3MessageKey(processedMessage.determineS3MessageKey())
+                .withS3MessageKey(MessageKeyUtils.determineS3MessageKey(processedMessage))
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName())
                 .withOriginatingTLRegion(processedMessageDestinationTLRegion));
@@ -554,8 +555,8 @@ public class RequestMessageUtils {
         return Completable.fromAction(() -> parentMessage.getS3Details().getHistory().add(MessageHistoryEntry
                 .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(childMessage))))
                 .andThen(Single.defer(() ->
-                        mpfS3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey(),
-                                mpfS3Client)))
+                        mpfS3Helper.saveMPFMessageToS3(parentMessage,
+                                MessageKeyUtils.determineS3MessageKey(parentMessage), mpfS3Client)))
                 .ignoreElement()
                 .onErrorResumeNext(err -> {
                     logger.warn("Failed to save history entry for outbound request message", err);

@@ -27,8 +27,9 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -220,7 +221,7 @@ public class MPFS3Helper {
                                                                         MPFS3Client mpfs3Client,
                                                                         HeadersInternalRequestHeaderV2 headers,
                                                                         ContextLogger logger) {
-        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(false), mpfs3Client, logger)
+        return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry, false), mpfs3Client, logger)
                 .onErrorResumeNext(err -> getMPFMessageFromS3(generateLegacyS3KeyForV2Message(
                         messageStackEntry.getMessageProcessingId(),
                         messageStackEntry.getOwnerId(headers.getContext().getOwnerId()),
@@ -367,7 +368,7 @@ public class MPFS3Helper {
                                 .toSingle()
                                 .onErrorResumeNext(ex -> Single.error(new DecodeException("Failed to decode s3 file to "
                                         + "Message class with key: "
-                                        + messageStackEntry.determineS3MessageKey(false)
+                                        + MessageKeyUtils.determineS3MessageKey(messageStackEntry, false)
                                         + ", and version: " + messageStackEntry.getS3VersionId(), ex)))
                                 .map(message -> message.withS3VersionId(versionId));
                     });
@@ -392,7 +393,7 @@ public class MPFS3Helper {
                                               MPFS3Client mpfS3Client,
                                               HeadersInternalRequestHeaderV2 headers,
                                               ContextLogger logger) {
-        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(false),
+        return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry, false),
                 messageStackEntry.getS3VersionId(), mpfS3Client, logger)
                 .onErrorResumeNext(err -> getMPFMessageFromS3(generateLegacyS3KeyForV2Message(
                         messageStackEntry.getMessageProcessingId(),
@@ -403,7 +404,7 @@ public class MPFS3Helper {
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + messageStackEntry.determineS3MessageKey(false)
+                                        + " key: " + MessageKeyUtils.determineS3MessageKey(messageStackEntry, false)
                                         + " and version: " + messageStackEntry.getS3VersionId(), ex)));
     }
 
@@ -459,7 +460,8 @@ public class MPFS3Helper {
      */
     public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry, S3ClientRx s3Client,
                                               ContextLogger logger) {
-        String s3MessageKeyRelative = getS3ClientRxUriFromMPFS3Uri(messageStackEntry.determineS3MessageKey(false));
+        String s3MessageKeyRelative = getS3ClientRxUriFromMPFS3Uri(
+                MessageKeyUtils.determineS3MessageKey(messageStackEntry, false));
         return getMPFMessageFromS3(s3MessageKeyRelative, s3Client, logger)
                 .onErrorResumeNext(err -> {
                     logger.debug(() -> "Failed to get message at key " + s3MessageKeyRelative
@@ -471,7 +473,8 @@ public class MPFS3Helper {
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + messageStackEntry.determineS3MessageKey(false), ex)));
+                                        + " key: " + MessageKeyUtils.determineS3MessageKey(
+                                                messageStackEntry, false), ex)));
     }
 
     /**
@@ -619,12 +622,12 @@ public class MPFS3Helper {
                                                     S3TypeEnum bucket) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
-                    String fullMessageKey = message.determineS3MessageKey();
+                    String fullMessageKey = MessageKeyUtils.determineS3MessageKey(message);
                     boolean isLegacyKey = !isMPFS3Location(fullMessageKey);
                     if (bucket.equals(S3TypeEnum.TRANSFER)) {
                         fullMessageKey = isLegacyKey
-                                ? message.createLegacyS3TransferMessageKeyForSelf()
-                                : message.createS3TransferMessageKeyForSelf();
+                                ? MessageKeyUtils.createLegacyS3TransferMessageKeyForSelf(message)
+                                : MessageKeyUtils.createS3TransferMessageKeyForSelf(message);
                     }
                     String s3ClientRxUri = getS3ClientRxUriFromMPFS3Uri(fullMessageKey);
                     String finalFullMessageKey = fullMessageKey;
@@ -654,7 +657,7 @@ public class MPFS3Helper {
      * @return full s3 key of the object that was stored
      */
     public Single<String> saveMPFMessageToTransferS3(Message message, MPFS3Client mpfs3Client) {
-        return saveMPFMessageToS3(message, message.createS3TransferMessageKeyForSelf(), mpfs3Client,
+        return saveMPFMessageToS3(message, MessageKeyUtils.createS3TransferMessageKeyForSelf(message), mpfs3Client,
                 S3TypeEnum.TRANSFER);
     }
 
@@ -1554,8 +1557,9 @@ public class MPFS3Helper {
             String finalKeyForCopy = generateDestinationS3KeyForPresignedUrl(fileName,
                     getMessageKeyRelative(message, S3TypeEnum.TRANSFER), message);
             String finalKeyForPayload = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
-                    message.createS3TransferMessageKeyForSelf(), message)
-                    : generateDestinationS3KeyForPresignedUrl(fileName, message.determineS3MessageKey(), message);
+                    MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message)
+                    : generateDestinationS3KeyForPresignedUrl(fileName, MessageKeyUtils.determineS3MessageKey(message),
+                    message);
             logger.debug(() -> "Replacing pre-signed URL for field: ["
                     + fieldNames.get(0) + "] with URI: " + finalKeyForPayload);
             boolean isTransferUrl = !isMultiRegion && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message);
@@ -1651,8 +1655,8 @@ public class MPFS3Helper {
          */
         private String getMessageKeyRelative(Message message, S3TypeEnum s3TypeEnum) {
             String messageKey = s3TypeEnum.equals(S3TypeEnum.TRANSFER)
-                    ? message.createS3TransferMessageKeyForSelf()
-                    : message.determineS3MessageKey();
+                    ? MessageKeyUtils.createS3TransferMessageKeyForSelf(message)
+                    : MessageKeyUtils.determineS3MessageKey(message);
             if (wvS3Client.isPresent()) {
                 messageKey = getS3ClientRxUriFromMPFS3Uri(messageKey);
             }

@@ -24,9 +24,10 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -516,7 +517,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getCurrentRetryCount())
                 .assertValue(value -> MPFBaseUtil.decodeSubmitTimerPayloadV2((Message) value.get(0)).getData().getTimerName().contains("pauseDurationTimer-"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
-        verify(mpfS3Client, times(1)).putObjectAsBytes(eq(multiRegionResponse.createS3TransferMessageKeyForSelf()),
+        verify(mpfS3Client, times(1)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
                 any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
@@ -541,7 +542,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertError(MPFRetryableException.class)
                 .assertErrorMessage(EXPECTED_ERROR_MESSAGE);
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
-        verify(mpfS3Client, times(0)).putObjectAsBytes(eq(multiRegionResponse.createS3TransferMessageKeyForSelf()),
+        verify(mpfS3Client, times(0)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
                 any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(0)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));

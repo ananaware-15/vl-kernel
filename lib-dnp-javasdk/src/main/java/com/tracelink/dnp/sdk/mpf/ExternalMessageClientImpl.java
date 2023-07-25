@@ -6,6 +6,9 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -24,8 +27,10 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -34,7 +39,6 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -62,6 +66,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     private MPFContextReqsCarrier mpfContextReqsCarrier;
     private DnpContextRx context;
     private final Timer presignedS3MessageTimer;
+    private MPFS3Client s3Client;
+    private MPFS3Helper s3Helper;
 
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
@@ -80,6 +86,9 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
         this.presignedS3MessageTimer = new MetricRegistry().timer("multiregion.get.presigned.message");
+        this.s3Client = new MPFS3Client(new TLMessagePipelineManager(moduleContext, vertx,
+                new TLMessageHandlerRegistry()));
+        this.s3Helper = new MPFS3Helper(defaultLogger, moduleContext, vertx);
     }
 
     Single<ExternalMessageClient> initialize() {
@@ -264,6 +273,44 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 mpfContextReqsCarrier);
         return client.sendRequestAdminBase(messageType, messageService, payload,
                 populateAdminMessageOptionDefaults(messageOptions), eventClient);
+    }
+
+    /**
+     * Replay a message that is stored in S3.  This can be used to reprocess messages that have gone in DLQ for example.
+     *
+     * @param s3MessageKey the full S3 message key.
+     * @return Completable
+     */
+    @Override
+    public Completable replayMessage(String s3MessageKey) {
+        // TODO:  Figure out if we need to distinguish facts from requests.
+        return s3Helper.getAndDecodeS3File(s3MessageKey, s3Client, defaultLogger)
+                .flatMapCompletable(message -> {
+                    adjustMessageForReplay(message);
+                    return sendMessageUnsafe(Json.encode(message).get());
+                });
+    }
+
+    /**
+     * If message carries a s3Details.requestDetails section, copy the value from this
+     * nested data structure to the top level (e.g. requestDetail.requestMessageType goes to messageType)
+     * and then null out the requestDetails.
+     *
+     * @param messageToReplay the message which needs to be massaged.
+     */
+    private void adjustMessageForReplay(Message messageToReplay) {
+        MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
+        if (requestDetail != null) {
+            messageToReplay.setMessageType(requestDetail.getRequestMessageType());
+            messageToReplay.setMessageService(requestDetail.getRequestMessageService());
+            messageToReplay.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
+            messageToReplay.setPayload(requestDetail.getRequestPayload());
+            messageToReplay.setMessageClass(requestDetail.getRequestMessageClass());
+            messageToReplay.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
+
+            // nullify the nested object.
+            messageToReplay.getS3Details().withRequestDetails(null);
+        }
     }
 
     /**

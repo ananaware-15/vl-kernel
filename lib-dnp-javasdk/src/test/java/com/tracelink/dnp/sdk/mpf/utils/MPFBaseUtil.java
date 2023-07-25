@@ -677,6 +677,11 @@ public class MPFBaseUtil {
                 .withS3VersionId(VERSION_ID);
     }
 
+    public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload,
+                                                   String messageProcessingId) {
+        return createMockDeciderMessage(logger, messagePayload).withMessageProcessingId(messageProcessingId);
+    }
+
     public static Message createMockDeciderMessageWithMessageFlowState(
             ContextLogger logger, TLObject messagePayload, boolean isPaused) {
         TLMessageFlowState mfState = new TLMessageFlowState().withPaused(isPaused);
@@ -709,6 +714,13 @@ public class MPFBaseUtil {
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
+    }
+
+    public static Message createMockDeciderResponseMessage(ContextLogger logger, TLObject messagePayload,
+                                                           String messageProcessingId) {
+        return createMockDeciderResponseMessage(logger, messagePayload).withMessageProcessingId(messageProcessingId)
+                .withS3MessageKey("mpf-system/" + MessageUtils.getGuidFirst2CharsFromId(messageProcessingId)
+                        + "/dataspace=default/ownerid=00000000-0000-0000-0000-000000000000/" + messageProcessingId);
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, Message requestMessage) {

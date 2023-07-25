@@ -41,6 +41,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -260,7 +262,7 @@ public class MPFS3Client {
         String delimiter = "/";
         return String.join(delimiter,
                 GlobalConstants.MPF_SYSTEM_NAME,
-                MessageUtils.getGuidFirstCharsFromId(keyRelative),
+                MessageUtils.getGuidFirst2CharsFromId(keyRelative),
                 PARTITION_BY_DATASPACE + dataspace,
                 PARTITION_BY_OWNER_ID + ownerId,
                 keyRelative
@@ -543,6 +545,26 @@ public class MPFS3Client {
 
         return ScheduledRxUtils.singleFromFuture(completableFuture)
                 .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.TRANSFER, fullS3Key, null, logger));
+    }
+
+    /**
+     * Determine if an object currently exists in the transfer bucket.
+     *
+     * @param key       Key to file
+     * @param logger    ContextLogger
+     * @return Single of true if the file exists in the transfer bucket, else false
+     */
+    public Single<Boolean> doesObjectExistInTransfer(String key, ContextLogger logger) {
+        GetObjectAttributesRequest request = GetObjectAttributesRequest.builder()
+                .key(key)
+                .bucket(transferBucketName)
+                .build();
+
+        CompletableFuture<GetObjectAttributesResponse> future = s3AsyncClient.getObjectAttributes(request);
+
+        return ScheduledRxUtils.singleFromFuture(future)
+                .map(resp -> true)
+                .onErrorResumeNext(err -> Single.just(false));
     }
 
     /**

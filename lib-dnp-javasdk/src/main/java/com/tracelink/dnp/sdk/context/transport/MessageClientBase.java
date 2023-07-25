@@ -874,7 +874,7 @@ public class MessageClientBase {
                                                          String originalPublishedDate, String ownerId,
                                                          EventClientHolder holder) {
         return Single.fromCallable(() -> MPFS3Helper
-                .generateKeyForS3ClientRx(messageProcessingId, ownerId, originalPublishedDate))
+                .generateKeyForS3ClientRx(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
                                 .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,

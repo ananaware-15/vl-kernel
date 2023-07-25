@@ -1321,7 +1321,7 @@ public class MessageUtils {
      * @param messageProcessingId ID to get GUID from. GUID must be last 36 characters of the ID
      * @return String GUID
      */
-    public static String getGuidFirstCharsFromId(String messageProcessingId) {
+    public static String getGuidFirst2CharsFromId(String messageProcessingId) {
         int strLength = messageProcessingId.length();
         return StringUtils.substring(messageProcessingId,  strLength - 36, strLength - 34);
     }

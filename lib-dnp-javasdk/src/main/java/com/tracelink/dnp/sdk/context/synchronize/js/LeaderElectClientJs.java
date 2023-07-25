@@ -5,16 +5,23 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsEmptyCallbackToVoid;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @JsClass(displayName = "LeaderElectClient")
 public class LeaderElectClientJs implements LeaderElectClient {
 
     private final LeaderElectClient delegate;
+    private final ReferencedObject<GraalContext> contextRef;
+    private final AtomicBoolean refIncrement = new AtomicBoolean(false);
 
-    public LeaderElectClientJs(LeaderElectClient delegate) {
+    public LeaderElectClientJs(LeaderElectClient delegate, ReferencedObject<GraalContext> contextRef) {
         this.delegate = delegate;
+        this.contextRef = contextRef;
     }
 
     /**
@@ -34,7 +41,12 @@ public class LeaderElectClientJs implements LeaderElectClient {
     @Override
     @HostAccess.Export
     public LeaderElectClient addElectionListener(ElectionListener electionListener) {
-        delegate.addElectionListener(electionListener);
+        if (refIncrement.compareAndSet(false, true)) {
+            // Only retain once even if multiple listeners are added
+            contextRef.retain();
+        }
+
+        delegate.addElectionListener(new ElectionListenerJsImpl(electionListener, contextRef));
         return this;
     }
 
@@ -80,5 +92,31 @@ public class LeaderElectClientJs implements LeaderElectClient {
     @HostAccess.Export
     public void close() {
         delegate.close();
+        if (refIncrement.compareAndSet(true, false)) {
+            contextRef.release();
+        }
+    }
+
+    private static class ElectionListenerJsImpl implements ElectionListener {
+        private final ElectionListener listener;
+        private final ReferencedObject<GraalContext> contextRef;
+
+        ElectionListenerJsImpl(ElectionListener listener, ReferencedObject<GraalContext> contextRef) {
+            this.listener = listener;
+            this.contextRef = contextRef;
+        }
+
+        @Override
+        public void onElected() {
+            if (contextRef.isActive()) {
+                var context = contextRef.data();
+                context.enter();
+                try {
+                    listener.onElected();
+                } finally {
+                    context.leave();
+                }
+            }
+        }
     }
 }

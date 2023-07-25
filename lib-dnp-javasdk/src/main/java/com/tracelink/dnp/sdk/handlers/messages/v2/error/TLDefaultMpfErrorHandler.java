@@ -13,10 +13,12 @@ import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
@@ -34,7 +36,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.createTimerNameF
  * @author Alex Stucki Created on 28MAR2022
  */
 public class TLDefaultMpfErrorHandler implements
-        TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV1>> {
+        TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
 
     /**
      * Default handler for MPF Error Messages. Examines the message's retrial configuration and current retry count
@@ -49,7 +51,7 @@ public class TLDefaultMpfErrorHandler implements
      */
     @Override
     public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
-                                                    SingleMessage<EnvironmentManagerMpfErrorPayloadV1> message) {
+                                                    SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
         dnpContextRx.log().debug("PNW ID for TLDefaultMpfErrorHandler {}",
                 dnpContextRx.headers().event().processNetworkId());
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
@@ -82,7 +84,7 @@ public class TLDefaultMpfErrorHandler implements
      */
     private Single<TLDeciderReturnV2> getDeciderReturnForRetry(
             DnpContextRx dnpContextRx, String payloadForRetry,
-            SingleMessage<EnvironmentManagerMpfErrorPayloadV1> message) {
+            SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
         MessageRetrialConfiguration retrialConfiguration = message.getPayloadWrapper().getRetryConfiguration();
         String initiatingMessageType = message.getPayload().getData().getInitiatingMessageType();
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
@@ -103,7 +105,13 @@ public class TLDefaultMpfErrorHandler implements
         dnpContextRx.log().debug("initiatingProcessNetworkId {}", initiatingProcessNetworkId);
         MessageOptions messageOptions = new AdminMessageOptions()
                 .withDestinationRegion(message.getPayloadWrapper().getOriginatingTLRegion())
-                .withRetrialConfiguration(retrialConfiguration);
+                .withRetrialConfiguration(retrialConfiguration)
+                // Timer requests for out-of-pod retries sent from the default error message handler use the partition
+                // group that was used on the request message that failed.
+                .withPartitionGroupConfiguration(
+                    new PartitionGroupConfiguration()
+                        .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
+                );
         if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
                     .withProcessNetworkId(initiatingProcessNetworkId));
@@ -132,7 +140,7 @@ public class TLDefaultMpfErrorHandler implements
      * @param errorPayload Error Payload
      * @return MPF Exception
      */
-    private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV1 errorPayload) {
+    private MPFException getMPFException(DnpContextRx context, EnvironmentManagerMpfErrorPayloadV2 errorPayload) {
         int errorCode = DEFAULT_ERROR_CODE;
         try {
             errorCode = Integer.parseInt(errorPayload.getData().getErrorCode());

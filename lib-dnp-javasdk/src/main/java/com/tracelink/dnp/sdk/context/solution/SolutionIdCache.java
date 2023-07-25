@@ -274,12 +274,8 @@ public class SolutionIdCache {
         final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
                 true, getStartupContextRx());
 
-        // Since we are calling FeatureToggleClient.check above before the FeatureToggleClient has been created
-        // the very first time this flow occurs the FeatureToggleClient will need to initialize.
-        // This call is not a single and just subscribes. But this often doesnt initalize in time
-        // This blocking get shouldn't add anytime as it was a boolean before
-        if (Single.just(useRedisForSolutionIdLookup).blockingGet()) {
-                // Create SolutionIdUtils instance
+        if (useRedisForSolutionIdLookup) {
+            // Create SolutionIdUtils instance
             return getTLRedisClient(logger).flatMap(tlRedisClient -> {
 
                 String resolvedProcessNetwork
@@ -435,7 +431,7 @@ public class SolutionIdCache {
                                                         String appName,
                                                         String ownerId,
                                                         TLRedisClient tlRedisClient) {
-        logger.debug("Getting solution id from redis with serviceId: " + serviceId
+        logger.info("Getting solution id from redis with serviceId: " + serviceId
                 + ", appName+Owner: " + appName + ownerId
                 + ", processNetworkId: " + processNetworkId
                 + ", dataspace: " + dataspace);
@@ -524,7 +520,7 @@ public class SolutionIdCache {
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        logger.debug("Received Error From Redis");
+        logger.info("Received Error From Redis");
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
         logger.trace("s3SolutionIdFallback: " + s3SolutionIdFallback.toString());
         if (s3SolutionIdFallback) {
@@ -553,7 +549,7 @@ public class SolutionIdCache {
     }
 
     protected static Single<String> getSolutionIdFromS3(TLContext tlContext, ContextLogger logger, String key) {
-        logger.debug("Getting solution id via S3 with relativeKey " + key);
+        logger.info("Getting solution id via S3 with relativeKey " + key);
         String targetApp = "network-administration";
         if (tlContext instanceof DnpContextRxImpl) {
             DnpContextRxImpl dnpContextRx = ((DnpContextRxImpl) tlContext);
@@ -619,6 +615,7 @@ public class SolutionIdCache {
                                 "Failed to get solution id from NOS. Reason: " + ex.getMessage() , ex)));
             } else {
                 // If we did go to redis, or this is a base app return an empty solution id
+                logger.info("SolutionId was empty. s3Fallback:" + s3SolutionIdFallback);
                 return Single.just(EMPTY);
             }
         } else { // We got something back from Redis

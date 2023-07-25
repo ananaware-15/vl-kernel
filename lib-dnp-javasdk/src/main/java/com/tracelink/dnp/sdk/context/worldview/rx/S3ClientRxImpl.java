@@ -1044,15 +1044,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             String destinationKeyRelative,
                                                             String processNetworkId) {
         contextLogger
-                .debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
+                .info("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                                 + " destinationKeyRelative:{}, processNetworkIdParam:{} ",
                         sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
                         processNetworkId);
-
-        if (processNetworkId != null && !Utils.isValidGUID(processNetworkId)) {
-            return Single
-                    .error(new BadRequestException("processNetworkId is incorrect GUID format"));
-        }
 
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
                 destinationS3Type, destinationKeyRelative, true, processNetworkId);

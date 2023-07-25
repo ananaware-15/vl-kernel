@@ -276,7 +276,6 @@ public class ElasticsearchIndexUtils {
         //making these effectively final for their use in lambda below
         String finalComponentType = componentType;
         String finalPolicyUrl = policyUrl;
-        staticLogger.debug("ElasticsearchIndexUtils: policyGetResponse: {}", policyGetResponse);
         skipDueToVersionConflict(() -> {
             if (policyGetResponse.statusCode() == 404) {
                 createElasticsearchISMComponent(indexType, finalComponentType, finalPolicyUrl);// update based on uw
@@ -284,9 +283,8 @@ public class ElasticsearchIndexUtils {
                 // if existed, always update with the latest version coming from the binary
                 Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
                         .filter(policy -> ((HashMap<String, Object>) policy
-                                .get("policy")).get("ism_template") == null)
+                                .get("policy")).get("ism_template") != null)
                         .forEach(policy -> {
-                            staticLogger.debug("ElasticsearchIndexUtils: policy: {}", policy);
                             var seqNo = policy.get("_seq_no");
                             var primaryTerm = policy.get("_primary_term");
                             createElasticsearchISMComponent(indexType, finalComponentType,

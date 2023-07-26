@@ -1032,8 +1032,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
-        Single<PutObjectResponse> action = copyPresignedURLObject(sourcePresignedUrl,
-                destinationS3Type, destinationKeyRelative, processNetworkId);
+        Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
+                destinationS3Type, destinationKeyRelative, true, processNetworkId);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }

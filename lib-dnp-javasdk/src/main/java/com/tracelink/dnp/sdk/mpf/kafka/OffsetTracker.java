@@ -258,7 +258,6 @@ public class OffsetTracker {
             var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
             if (lockAcquired) {
-                moveCommitPointerLock.lock();
                 contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
@@ -268,9 +267,19 @@ public class OffsetTracker {
 
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
+                moveCommitPointerLock.lock();
                 contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
+
+                if (tracker.get(currentMessage) == null) {
+                    contextLogger.debug("MPF_BATCH: Another thread already processing {}. "
+                                    + "Exiting executePreCommitHookAndCommitRecords",
+                            String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
+                                    tracker.firstKey().offset()));
+                    return Pair.of(messageHandlers, consumerRecords);
+                }
+
                 try {
                     while (commitCounter < batchMaxSize) {
                         var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();

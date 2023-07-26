@@ -1122,7 +1122,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
                         processNetworkId);
 
-        if (processNetworkId != null && !Utils.isValidGUID(processNetworkId)) {
+        if (StringUtils.isNotBlank(processNetworkId) && !Utils.isValidGUID(processNetworkId)) {
             return Single
                     .error(new BadRequestException("processNetworkId is incorrect GUID format"));
         }

@@ -643,14 +643,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .collect(Collectors.toList());
         if (childList.isEmpty()) {
             mpfIntermediateMessage.getContextLogger()
-                    .warn("No matching child found in child list with messageProcessingId: {}",
-                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    .warn("No matching child found in child list with s3MessageKey: {}",
+                            mpfIntermediateMessage.getMessage().getS3MessageKey());
             return parentS3;
         } else if (childList.size() > 1) {
             mpfIntermediateMessage.getContextLogger()
-                    .warn("Duplicate child entries found in child list with messageProcessingId: {}."
+                    .warn("Duplicate child entries found in child list with s3MessageKey: {}."
                                     + " Picking the first one for history updation",
-                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                            mpfIntermediateMessage.getMessage().getS3MessageKey());
         }
 
         //DECIDER_REQUEST history is populated with its child history
@@ -790,14 +790,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     outgoingMessage.getMessageProcessingId().equals(parentMessage.getMessageProcessingId()))
                     .collect(Collectors.toList());
             if (CollectionUtils.isEmpty(matchingChildMessages)) {
-                logger.warn("No outgoing messages were found with messageProcessingId of the parent decider {} "
+                logger.warn("No outgoing messages were found with s3MessageKey of the parent decider {} "
                                 + "despite the decider returning with a decider response and sending a message "
                                 + "with a message service.",
-                        parentMessage.getMessageProcessingId());
+                        parentMessage.getS3MessageKey());
             } else if (matchingChildMessages.size() > 1) {
-                logger.warn("{} outgoing messages were found with the messageProcessingId of the parent decider"
+                logger.warn("{} outgoing messages were found with the s3MessageKey of the parent decider"
                         + " {}, will use first message ",
-                        matchingChildMessages.size(), parentMessage.getMessageProcessingId());
+                        matchingChildMessages.size(), parentMessage.getS3MessageKey());
             } else {
                 Message matchingMessage = matchingChildMessages.get(0);
                 MessageS3Detail updatedS3Details = matchingMessage.getS3Details()
@@ -929,13 +929,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .collect(Collectors.toList());
         if (childList.isEmpty()) {
             mpfIntermediateMessage.getContextLogger()
-                    .warn("No matching child found in child list with messageProcessingId: {}",
-                            mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    .warn("No matching child found in child list with s3MessageKey: {}",
+                            mpfIntermediateMessage.getMessage().getS3MessageKey());
             return Single.just(mpfIntermediateMessage);
         } else if (childList.size() > 1) {
             mpfIntermediateMessage.getContextLogger()
-                    .warn("Duplicate child entries found in child list with messageProcessingId: "
-                            + "{}", mpfIntermediateMessage.getMessage().getMessageProcessingId());
+                    .warn("Duplicate child entries found in child list with s3MessageKey: "
+                            + "{}", mpfIntermediateMessage.getMessage().getS3MessageKey());
             return Single.just(mpfIntermediateMessage);
         }
         return updateAndSaveParentS3Obj(mpfIntermediateMessage, parentS3, childList)

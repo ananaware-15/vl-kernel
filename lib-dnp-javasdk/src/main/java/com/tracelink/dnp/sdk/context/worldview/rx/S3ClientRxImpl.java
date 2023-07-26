@@ -1059,8 +1059,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         if ((processNetworkId.length() == 1)
-                || ('V' == processNetworkId.charAt(0) && !isValidGUID(
-                processNetworkId.substring(1)))
+                || ('V' == processNetworkId.charAt(0) && !isValidGUID(processNetworkId.substring(1)))
                 || ('V' != processNetworkId.charAt(0) && !isValidGUID(processNetworkId))) {
             return Single
                     .error(new BadRequestException(

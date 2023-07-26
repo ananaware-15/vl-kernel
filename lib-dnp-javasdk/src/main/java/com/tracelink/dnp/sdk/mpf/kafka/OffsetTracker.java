@@ -277,7 +277,6 @@ public class OffsetTracker {
                                     + "Exiting executePreCommitHookAndCommitRecords",
                             String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
                                     tracker.firstKey().offset()));
-                    contextLogger.debug("moveCommitPointerLock end executePreCommitHookAndCommitRecords");
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());

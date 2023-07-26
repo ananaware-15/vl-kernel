@@ -102,6 +102,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
@@ -1050,14 +1051,17 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
                         processNetworkId);
 
-        if (Objects.isNull(processNetworkId) || (
-                processNetworkId.length() > 1
-                        && ('V' == processNetworkId.charAt(0) && !Utils
-                        .isValidGUID(processNetworkId.substring(1)))
-                        || ('V' != processNetworkId.charAt(0) && !Utils
-                        .isValidGUID(processNetworkId)))
-                || (processNetworkId.length() < 1)
-        ) {
+        if (StringUtils.isEmpty(processNetworkId)) {
+            return Single
+                    .error(new BadRequestException(
+                            String.format("processNetworkId cannot be empty",
+                                    processNetworkId)));
+        }
+
+        if ((processNetworkId.length() == 1)
+                || ('V' == processNetworkId.charAt(0) && !isValidGUID(
+                processNetworkId.substring(1)))
+                || ('V' != processNetworkId.charAt(0) && !isValidGUID(processNetworkId))) {
             return Single
                     .error(new BadRequestException(
                             String.format("processNetworkId: %s is incorrect GUID format",

@@ -52,7 +52,7 @@ public class OffsetTracker {
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
     private final Lock pausePartitionsLock = new ReentrantLock();
-    private static final int TRACKER_PAUSE_SIZE = 50; // TODO: TL-5056 Make this value configurable
+    private static final int TRACKER_PAUSE_SIZE = 10; // TODO: TL-5056 Make this value configurable
     private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
@@ -258,6 +258,7 @@ public class OffsetTracker {
             var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
             if (lockAcquired) {
+                moveCommitPointerLock.lock();
                 contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
@@ -267,7 +268,6 @@ public class OffsetTracker {
 
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
-                moveCommitPointerLock.lock();
                 contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());

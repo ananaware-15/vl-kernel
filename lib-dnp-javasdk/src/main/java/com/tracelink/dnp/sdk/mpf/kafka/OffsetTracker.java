@@ -268,9 +268,6 @@ public class OffsetTracker {
                 var currentMessage = tracker.firstKey();
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
-                contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
-                contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
-                        Thread.currentThread().getName());
 
                 if (tracker.get(currentMessage) == null) {
                     contextLogger.debug("MPF_BATCH: Another thread already processing {}. "
@@ -282,6 +279,9 @@ public class OffsetTracker {
                             Thread.currentThread().getName());
                     return Pair.of(messageHandlers, consumerRecords);
                 }
+                contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
+                contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
+                        Thread.currentThread().getName());
 
                 try {
                     while (commitCounter < batchMaxSize) {

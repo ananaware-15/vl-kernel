@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -105,8 +106,8 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
         when(context.worldview().s3()).thenReturn(s3ClientRx);
 
         PowerMockito.mockStatic(WorldviewWorkflowHelper.class);
-        when(WorldviewWorkflowHelper.getWorkflowTypeAndVersion(any(), anyString(), any(), anyBoolean()))
-                .thenReturn(Single.just(Pair.of("wfVersion", "BASE_WORKFLOW")));
+        when(WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(any(), anyString(), any(), anyBoolean()))
+                .thenReturn(Single.just(Triple.of("BASE_WORKFLOW", "wfVersion", "ownerId")));
         WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
         when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
                 .thenReturn(Single.just(List.of(nextState)));

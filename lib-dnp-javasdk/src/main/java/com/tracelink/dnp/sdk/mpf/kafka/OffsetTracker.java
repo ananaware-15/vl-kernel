@@ -266,14 +266,15 @@ public class OffsetTracker {
                                 commitPointer.offset()));
 
                 var currentMessage = tracker.firstKey();
+                var firstMessage = currentMessage;
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
 
-                if (tracker.get(currentMessage) == null) {
+                if (tracker.get(firstMessage) == null) {
                     contextLogger.debug("MPF_BATCH: Another thread already processing {}. "
                                     + "Exiting executePreCommitHookAndCommitRecords",
-                            String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
-                                    tracker.firstKey().offset()));
+                            String.format("%s:%s:%d", firstMessage.topic(), firstMessage.partition(),
+                                    firstMessage.offset()));
                     moveCommitPointerLock.unlock();
                     contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
                             Thread.currentThread().getName());

@@ -161,7 +161,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         mpfS3Client = mock(MPFS3Client.class);
         mpfS3Helper = mock(MPFS3Helper.class);
         when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
+                anyBoolean(), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
         when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(message));

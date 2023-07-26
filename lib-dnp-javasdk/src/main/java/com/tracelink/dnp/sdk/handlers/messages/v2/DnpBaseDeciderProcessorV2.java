@@ -148,8 +148,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         } else {
                             MessageStackEntry parentMessageStackEntry =
                                     getLatestMessageStackEntry(mpfIntermediateMessage.getMessage());
-                            return mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry,
-                                            mpfIntermediateMessage.getUpdatedHeader(), true, mpfS3Client,
+                            return mpfS3Helper.getAndDecodeS3File(parentMessageStackEntry, true, mpfS3Client,
                                             mpfIntermediateMessage.getContextLogger())
                                     .flatMap(latestParentS3 -> updateContextVariablesAndProcessNetworkId(
                                             mpfIntermediateMessage, latestParentS3, parentMessageStackEntry)
@@ -559,8 +558,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         || latestParentS3.getS3VersionId().equals(parentStackEntry.getS3VersionId()))
                 .flatMap(originalParentIsLatest -> originalParentIsLatest
                         ? Single.just(latestParentS3)
-                        : mpfS3Helper.getAndDecodeS3File(parentStackEntry, mpfIntermediateMessage.getUpdatedHeader(),
-                        false, mpfS3Client, mpfIntermediateMessage.getContextLogger()))
+                        : mpfS3Helper.getAndDecodeS3File(parentStackEntry, false, mpfS3Client,
+                        mpfIntermediateMessage.getContextLogger()))
                 .flatMap(originalParentS3 -> {
                     mpfIntermediateMessage.getMessage().setContextVariables(originalParentS3.getContextVariables());
                     String parentPnwId = originalParentS3.getContext().getHeaders().getProcessNetworkId();

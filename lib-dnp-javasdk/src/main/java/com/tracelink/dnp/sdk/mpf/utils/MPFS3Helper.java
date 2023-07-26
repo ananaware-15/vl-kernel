@@ -286,14 +286,12 @@ public class MPFS3Helper {
      * Retrieves the MPF V2 Message from s3.
      *
      * @param messageStackEntry            Stack entry corresponding to message to get from s3
-     * @param updatedMessageContextHeaders Updated headers from current message to use for ownerId/dataspace defaults
      * @param getLatestVersion             False to get the version specified on stack entry. True to get the latest.
      * @param mpfS3Client                  the mpf s3 client
      * @param messageLogger                the logger from message being processed
      * @return decoded message object retrieved from s3 updated with the version that was retrieved
      */
     public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
-                                              HeadersInternalRequestHeaderV2 updatedMessageContextHeaders,
                                               boolean getLatestVersion,
                                               MPFS3Client mpfS3Client, ContextLogger messageLogger) {
         Single<Message> decodedMessage;
@@ -919,7 +917,7 @@ public class MPFS3Helper {
      */
     private void replaceUrlWithUri(List<String> fieldNames, Map<String, Object> payload, ContextLogger logger,
                                    String uri) {
-        logger.info(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
+        logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's s3. Replacing with URI: " + uri);
         payload.put(fieldNames.get(0), uri);
     }
@@ -1060,7 +1058,7 @@ public class MPFS3Helper {
      */
     private Single<String> generatePresignedUrlTransfer(String payloadSchemaName, String currentUrlFieldValue,
                                                         MPFS3Client mpfS3Client) {
-        contextLogger.info(() -> "Generating pre-signed URL for field: ["
+        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
         return mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue, contextLogger);
     }
@@ -1075,7 +1073,7 @@ public class MPFS3Helper {
      */
     private Single<String> generatePresignedUrl(String payloadSchemaName, String currentUrlFieldValue,
                                              MPFS3Client mpfS3Client) {
-        contextLogger.info(() -> "Generating pre-signed URL for field: ["
+        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
         return mpfS3Client.generatePresignedUrl(currentUrlFieldValue, contextLogger);
     }
@@ -1434,7 +1432,7 @@ public class MPFS3Helper {
             String finalKeyForPayload = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
                     message.createS3TransferMessageKeyForSelf(), message)
                     : generateDestinationS3KeyForPresignedUrl(fileName, message.determineS3MessageKey(), message);
-            logger.info(() -> "Replacing pre-signed URL for field: ["
+            logger.debug(() -> "Replacing pre-signed URL for field: ["
                     + fieldNames.get(0) + "] with URI: " + finalKeyForPayload);
             boolean isTransferUrl = !isMultiRegion && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message);
             Timer.Sample sample = Timer.start();
@@ -1536,7 +1534,5 @@ public class MPFS3Helper {
             }
             return messageKey;
         }
-
-
     }
 }

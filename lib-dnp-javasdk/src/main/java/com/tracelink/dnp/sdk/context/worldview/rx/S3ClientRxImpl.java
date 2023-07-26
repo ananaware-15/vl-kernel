@@ -89,9 +89,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Date;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -1100,7 +1100,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Single<PutObjectResponse> copyPresignedURLObject(String sourcePresignedUrl, S3TypeEnum destinationS3Type,
                                                             String destinationKeyRelative) {
-        contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
+        contextLogger.info("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
         Single<PutObjectResponse> action = copyPresignedURLObject(sourcePresignedUrl,
@@ -1117,7 +1117,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             String destinationKeyRelative,
                                                             String processNetworkId) {
         contextLogger
-                .debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
+                .info("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                                 + " destinationKeyRelative:{}, processNetworkIdParam:{} ",
                         sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
                         processNetworkId);

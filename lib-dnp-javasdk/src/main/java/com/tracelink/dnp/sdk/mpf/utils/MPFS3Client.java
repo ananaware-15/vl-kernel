@@ -365,7 +365,7 @@ public class MPFS3Client {
                                                       String ownerId,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
-            contextLogger.info("Copying src pre-signed URL: {} ", sourcePresignedUrl);
+            contextLogger.debug("Copying src pre-signed URL: {} ", sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());

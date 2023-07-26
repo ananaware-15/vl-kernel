@@ -1053,8 +1053,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
         if (StringUtils.isEmpty(processNetworkId)) {
             return Single
-                    .error(new BadRequestException(
-                            String.format("processNetworkId cannot be empty")));
+                    .error(new BadRequestException("processNetworkId cannot be empty"));
         }
 
         if ((processNetworkId.length() == 1)

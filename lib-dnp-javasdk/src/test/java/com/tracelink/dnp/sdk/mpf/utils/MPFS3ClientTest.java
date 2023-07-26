@@ -46,6 +46,8 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3AsyncClientBuilder;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -386,6 +388,34 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .assertError(RuntimeException.class);
 
         verify(s3Presigner, times(1)).presignGetObject(any(GetObjectPresignRequest.class));
+    }
+
+    @Test
+    public void testDoesObjectExistInTransferSuccess() {
+        when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(GetObjectAttributesResponse.builder().build()));
+
+        mpfs3Client.doesObjectExistInTransfer(MPF_S3_URI, logger)
+                .test()
+                .assertValue(val -> val)
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(s3AsyncClient, times(1)).getObjectAttributes(any(GetObjectAttributesRequest.class));
+    }
+
+    @Test
+    public void testDoesObjectExistInTransferNotFound() {
+        when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(NoSuchKeyException.builder().build()));
+
+        mpfs3Client.doesObjectExistInTransfer(MPF_S3_URI, logger)
+                .test()
+                .awaitCount(1)
+                .assertValue(val -> val == false)
+                .assertNoErrors();
+
+        verify(s3AsyncClient, times(1)).getObjectAttributes(any(GetObjectAttributesRequest.class));
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

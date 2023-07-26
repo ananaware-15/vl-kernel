@@ -80,7 +80,6 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1335,27 +1334,13 @@ public class MessageUtils {
     }
 
     /**
-     * Get the GUID portion of a message processing ID.
+     * Get the first 2 characters from the GUID portion of a message processing ID.
      *
-     * @param messageProcessingId ID to get GUID from. GUID must be last 36 characters of the ID
+     * @param messageProcessingId ID to get characters from. GUID is always last 36 characters of the ID
      * @return String GUID
      */
     public static String getGuidFirst2CharsFromId(String messageProcessingId) {
         int strLength = messageProcessingId.length();
         return StringUtils.substring(messageProcessingId,  strLength - 36, strLength - 34);
-    }
-
-    /**
-     * Creates a hash of the provided string using murmur2 and then uses the modulus operator on the result to return
-     * an int from 0 to 1 minus the modulus param
-     *
-     * @param stringToHash String to be passed to murmur2 algorithm
-     * @param modulus      Number to use for modulus op
-     * @return int from 0 to 1 - modulus param
-     */
-    public static int getIntFromString(String stringToHash, int modulus) {
-        return org.apache.kafka.common.utils.Utils
-                .toPositive(org.apache.kafka.common.utils.Utils
-                        .murmur2(stringToHash.getBytes(StandardCharsets.UTF_8))) % modulus;
     }
 }

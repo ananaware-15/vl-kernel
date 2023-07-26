@@ -1118,6 +1118,12 @@ public class MPFS3Helper {
                 .orElse(false);
     }
 
+    /**
+     * Examine URL host to determine if the object is in the transfer bucket.
+     *
+     * @param presignedUrl Pre-signed URL to check
+     * @return true, it the URL points to the transfer bucket, else false
+     */
     private static boolean isTransferUrl(String presignedUrl) {
         return Try.ofNullable(presignedUrl)
                 .mapTry(URL::new)
@@ -1135,7 +1141,6 @@ public class MPFS3Helper {
     private String getURIPathFromURL(String presignedUrl) {
         return Try.ofNullable(presignedUrl)
                 .mapTry(URL::new)
-                .peek(uri -> System.out.println("HOST: " + uri.getHost()))
                 // strip leading '/' from path
                 .mapTry(url -> url.toURI().getPath().substring(1))
                 .orElse(() -> Try.success(presignedUrl)

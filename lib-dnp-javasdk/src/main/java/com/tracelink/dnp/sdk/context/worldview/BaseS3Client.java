@@ -1187,6 +1187,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return this.generateKey(s3TypeEnum, keyRelative, false);
     }
 
+    /**
+     * Generate MPF specific key for when MPF is using the WV s3 client for s3 ops
+     *
+     * @param keyRelative   Relative key (s3Message key without "mpf-system" prefix
+     * @return  List of strings with mpf-system prefix and messageKey
+     */
     private List<String> generateMpfKey(String keyRelative) {
         contextLogger.info("generateMpfKey() from key relative {}", keyRelative);
         return List.of(application, keyRelative);

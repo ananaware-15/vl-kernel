@@ -258,7 +258,6 @@ public class OffsetTracker {
             var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
             if (lockAcquired) {
-                moveCommitPointerLock.lock();
                 contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),
@@ -267,10 +266,24 @@ public class OffsetTracker {
                                 commitPointer.offset()));
 
                 var currentMessage = tracker.firstKey();
+                var firstMessage = currentMessage;
                 var commitCounter = 0;
+                moveCommitPointerLock.lock();
+
+                if (tracker.get(firstMessage) == null) {
+                    contextLogger.debug("MPF_BATCH: Another thread already processing {}. "
+                                    + "Exiting executePreCommitHookAndCommitRecords",
+                            String.format("%s:%s:%d", firstMessage.topic(), firstMessage.partition(),
+                                    firstMessage.offset()));
+                    moveCommitPointerLock.unlock();
+                    contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
+                            Thread.currentThread().getName());
+                    return Pair.of(messageHandlers, consumerRecords);
+                }
                 contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
+
                 try {
                     while (commitCounter < batchMaxSize) {
                         var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();

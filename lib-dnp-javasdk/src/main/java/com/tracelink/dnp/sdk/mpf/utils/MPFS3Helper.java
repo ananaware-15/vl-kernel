@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -27,8 +29,6 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -429,6 +429,25 @@ public class MPFS3Helper {
                             .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
                                     + " key: " + s3MessageKey, ex));
                 });
+    }
+
+    /**
+     * Retrieves the latest version of an MPF V2 Message from s3.  This is just a convenience method since the
+     * passed full message key will have to be truncated to be read by the passed s3 client.
+     *
+     * @param s3MessageKey  full s3 key of message to get from s3
+     * @param s3Client      the worldview s3 client
+     * @param messageLogger the logger from message being processed
+     * @return json string of object retrieved from s3
+     */
+    public Single<Message> getAndDecodeS3File(String s3MessageKey, S3ClientRx s3Client,
+                                              ContextLogger messageLogger) {
+        String s3MessageKeyRelative = getS3ClientRxUriFromMPFS3Uri(s3MessageKey);
+        return getMPFMessageFromS3(s3MessageKeyRelative, s3Client, messageLogger)
+                .map(responseString -> com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString,
+                                Message.class)
+                        .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
+                                + " key: " + s3MessageKey, ex)));
     }
 
     /**

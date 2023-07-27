@@ -16,6 +16,7 @@ import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
@@ -715,6 +716,41 @@ public class MessageClientBase {
         }
         return submitMessageTimerBase(timerName, messageType, payload, msUntilExecute, interval, intervalType,
                 messageOptions);
+    }
+
+    /**
+     * Resend the message at the given S3 message key after it ended up in the DLG.
+     *
+     * @param s3MessageKey the full S3 message key.
+     * @return Completable
+     */
+    public Completable sendUpdatedMessageForReplay(String s3MessageKey) {
+        return mpfs3Helper.getS3Client(contextReqs, header)
+                .flatMap(client -> mpfs3Helper.getAndDecodeS3File(s3MessageKey, client, logger))
+                .flatMapCompletable(message -> sendMessageUnsafe(adjustMessageForReplay(message)));
+    }
+
+    /**
+     * If message carries a s3Details.requestDetails section, copy the value from this nested data structure to the top
+     * level and then null out the requestDetails.
+     *
+     * @param messageToReplay the message which needs to be massaged.
+     * @return the passed message for fluid-like syntax
+     */
+    private Message adjustMessageForReplay(Message messageToReplay) {
+        MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
+        if (requestDetail != null) {
+            messageToReplay.setMessageType(requestDetail.getRequestMessageType());
+            messageToReplay.setMessageService(requestDetail.getRequestMessageService());
+            messageToReplay.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
+            messageToReplay.setPayload(requestDetail.getRequestPayload());
+            messageToReplay.setMessageClass(requestDetail.getRequestMessageClass());
+            messageToReplay.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
+
+            // nullify the nested object.
+            messageToReplay.getS3Details().withRequestDetails(null);
+        }
+        return messageToReplay;
     }
 
     @Deprecated

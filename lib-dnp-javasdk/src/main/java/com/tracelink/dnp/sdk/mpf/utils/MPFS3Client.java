@@ -270,6 +270,30 @@ public class MPFS3Client {
     }
 
     /**
+     * Generates a s3 key for a v2 message in the old style (no messageProcessingId prefix)
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @param s3TypeEnum    s3 bucket type where message is saved.
+     * @return String key
+     */
+    protected static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                                String dataspace, S3TypeEnum s3TypeEnum) {
+        String delimiter = "/";
+        return String.join(delimiter,
+                s3TypeEnum.toString().toLowerCase(),
+                dataspace,
+                GlobalConstants.MPF_SYSTEM_NAME,
+                publishedDate,
+                ownerId,
+                keyRelative
+        );
+    }
+
+
+    /**
      * Writes an v1 message object to S3
      *
      * @param keyRelative the key

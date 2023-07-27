@@ -60,7 +60,6 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -878,16 +877,11 @@ public class MessageClientBase {
                                                          String originalPublishedDate, String ownerId,
                                                          EventClientHolder holder) {
         return Single.fromCallable(() -> MPFS3Helper
-                .generateKeyForS3ClientRx(messageProcessingId, ownerId, header.getDataspace()))
+                .generateS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
-                                .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
-                                        MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
                                 .switchIfEmpty(Single.error(new BadRequestException(
-                                        "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
-                                                + MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                        "Message being unpaused does not exist for " + s3KeyRelative)))
                                 .flatMap(bytes -> {
                                     String responseString = new String(bytes);
                                     logger.debug(() -> "Response string from s3: "

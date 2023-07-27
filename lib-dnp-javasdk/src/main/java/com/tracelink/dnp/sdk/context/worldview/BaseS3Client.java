@@ -1171,7 +1171,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 s3PathComponents.add(keyRelative);
             }
         } else {
-            s3PathComponents = generateMpfKey(keyRelative);
+            s3PathComponents = List.of(keyRelative);
         }
 
         String delimiter = "/";
@@ -1182,16 +1182,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
         return this.generateKey(s3TypeEnum, keyRelative, false);
-    }
-
-    /**
-     * Generate MPF specific key for when MPF is using the WV s3 client for s3 ops
-     *
-     * @param keyRelative   Relative key (s3Message key without "mpf-system" prefix
-     * @return  List of strings with mpf-system prefix and messageKey
-     */
-    private List<String> generateMpfKey(String keyRelative) {
-        return List.of(application, keyRelative);
     }
 
     /**

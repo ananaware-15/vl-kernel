@@ -582,7 +582,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
-        String key = MPFS3Helper.generateKeyForS3ClientRx(messageProcessingId, OWNER_ID, MPFBaseUtil.DATASPACE);
+        String key = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, MPFBaseUtil.DATASPACE);
         when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), eq(key)))
                 .thenReturn(Maybe.error(new NotFoundException("Not Found")));
         TLObject tlObject = new HelloRequest();

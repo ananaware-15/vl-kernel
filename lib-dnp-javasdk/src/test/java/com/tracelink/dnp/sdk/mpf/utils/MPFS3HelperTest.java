@@ -759,7 +759,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         verify(s3ClientRx, never()).copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString());
-        String key = MPFS3Helper.generateKeyForS3ClientRx(message.getMessageProcessingId(), OWNER_ID, DATASPACE);
+        String key = MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(), OWNER_ID, DATASPACE);
         verify(s3ClientRx, times(37)).copyObject(eq(S3TypeEnum.STATIC),
                 startsWith(MOCK_MPF_PRESIGNED_URL_WV_S3_URI), eq(S3TypeEnum.TRANSFER),
                 startsWith(key));

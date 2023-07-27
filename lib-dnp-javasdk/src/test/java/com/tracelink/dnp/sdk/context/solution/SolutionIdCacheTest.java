@@ -221,6 +221,9 @@ public class SolutionIdCacheTest {
             PowerMockito.whenNew(SolutionIdUtils.class)
                     .withArguments(redisClient)
                     .thenReturn(solutionIdUtils);
+            PowerMockito.whenNew(SolutionIdUtils.class)
+                    .withArguments(null)
+                    .thenReturn(solutionIdUtils);
         } catch (Exception e) {
             e.printStackTrace();
         }
@@ -769,6 +772,42 @@ public class SolutionIdCacheTest {
         getSolutionId(APP_NAME_1, OWNER_ID, EMPTY, DATASPACE, mockedEventClientRx, mockedContextLogger,  false)
                 .test()
                 .assertError(SolutionIdLookupException.class);
+    }
+
+    @Test
+    public void NoRedisS3SolutionIdFallbackTrue() {
+        updateRedisMockAndProcessNetworkMock(false, false, null);
+        getSolutionId(APP_NAME_1, OWNER_ID, EMPTY, DATASPACE, mockedEventClient, mockedContextLogger,  true)
+                .onSuccess(id -> {
+                    assertThat(id, is(SOLUTION_ID_FROM_S3));
+                }).toSingle()
+                .test()
+                .assertNoErrors();
+        verify(solutionIdUtils, times(0))
+                .getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString());
+        verify(solutionIdUtils, times(0))
+                .getSolutionIdFromProcessNetworkId(any(), anyString(), anyString(), anyString(), anyString());
+        verify(solutionIdUtils, times(1))
+                .generateS3Key(anyString());
+
+    }
+
+    @Test
+    public void NoRedisS3SolutionIdFallbackTrueWithProcess() {
+        updateRedisMockAndProcessNetworkMock(false, true, null);
+        getSolutionId(APP_NAME_1, OWNER_ID, PROCESS_NETWORK_ID, DATASPACE, mockedEventClient, mockedContextLogger,  true)
+                .onSuccess(id -> {
+                    assertThat(id, is(SOLUTION_ID_FROM_S3));
+                }).toSingle()
+                .test()
+                .assertNoErrors();
+        verify(solutionIdUtils, times(0))
+                .getSolutionIdFromAppNameAndOwnerId(any(), anyString(), anyString(), anyString());
+        verify(solutionIdUtils, times(0))
+                .getSolutionIdFromProcessNetworkId(any(), anyString(), anyString(), anyString(), anyString());
+        verify(solutionIdUtils, times(1))
+                .generateS3Key(anyString());
+
     }
 
 

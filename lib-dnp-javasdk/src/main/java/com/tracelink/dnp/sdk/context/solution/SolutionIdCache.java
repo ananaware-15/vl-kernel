@@ -270,7 +270,6 @@ public class SolutionIdCache {
                                                        String ownerId,
                                                        Boolean s3SolutionIdFallback) {
 
-        // TODO see if we can somehow wait for this boolean... maybe this will work?
         final boolean useRedisForSolutionIdLookup = FeatureToggleClient.check(USE_REDIS_FOR_SOLUTION_ID_LOOKUP,
                 true, getStartupContextRx());
 
@@ -294,15 +293,49 @@ public class SolutionIdCache {
                                         startupContextRx, appName, tlRedisClient))
                         .flatMap(solutionId -> validateSolutionId(logger, eventClientRx, appName, ownerId,
                                                         serviceId, solutionId, useRedisForSolutionIdLookup,
-                                                        s3SolutionIdFallback));
+                                                        s3SolutionIdFallback))
+                        .map(solutionId -> {
+                            logger.removeBusinessContext("s3SolutionIdFallback");
+                            logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                            return solutionId;
+                        });
             });
+        }
+
+        if (s3SolutionIdFallback) {
+            // This is a misconfiguration but just in case
+            // lets just go to S3 and log an error saying to update the config map
+            // Using null is fine here. Since I am only creating this to get the key.
+            SolutionIdUtils solutionIdUtils = new SolutionIdUtils(null);
+            String key = solutionIdUtils.generateS3Key(appName);
+            startupContextRx.log().error(appName + " configmap misconfigured."
+                    + " s3SolutionIdFallback: true, TL_2564_REDIS_SOLUTION_ID:false."
+                    + " Recommended action is to turn on TL_2564_REDIS_SOLUTION_ID");
+            return getSolutionIdFromS3(startupContextRx, logger, key)
+                    .doOnSuccess(solutionId ->
+                            startupContextRx.log().info("Received solution id from S3: " + solutionId))
+                    .onErrorResumeNext(error -> {
+                        startupContextRx.log().error("Failed to obtain solution id from S3. "
+                                + "App will be use empty solution id", error);
+                        return Single.just(EMPTY);
+                    })
+                    .map(solutionId -> {
+                        logger.removeBusinessContext("s3SolutionIdFallback");
+                        logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                        return solutionId;
+                    });
         }
 
         // Otherwise, send validateSolutionId with an empty String for the solution id
         // An empty solution id means that validateSolutionId will use network-administration to get the solution id
         return validateSolutionId(logger, eventClientRx, appName, ownerId,
                 serviceId, EMPTY, useRedisForSolutionIdLookup, s3SolutionIdFallback)
-                .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId));
+                .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId))
+                .map(solutionId -> {
+                    logger.removeBusinessContext("s3SolutionIdFallback");
+                    logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                    return solutionId;
+                });
     }
 
 
@@ -337,15 +370,50 @@ public class SolutionIdCache {
                                 handleRedisError(ex, dataspace, s3SolutionIdFallback, logger,
                                         startupContext, appName, tlRedisClient))
                         .flatMap(solutionId -> validateSolutionId(logger, eventClient, appName, ownerId,
-                                serviceId, solutionId, useRedisForSolutionIdLookup, s3SolutionIdFallback));
+                                serviceId, solutionId, useRedisForSolutionIdLookup, s3SolutionIdFallback))
+                        .map(solutionId -> {
+                            logger.removeBusinessContext("s3SolutionIdFallback");
+                            logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                            return solutionId;
+                        });
             });
+        }
+
+
+        if (s3SolutionIdFallback) {
+            // This is a misconfiguration but just in case
+            // lets just go to S3 and log an error saying to update the config map
+            // Using null is fine here. Since I am only creating this to get the key.
+            SolutionIdUtils solutionIdUtils = new SolutionIdUtils(null);
+            String key = solutionIdUtils.generateS3Key(appName);
+            startupContextRx.log().error(appName + " configmap misconfigured."
+                    + " s3SolutionIdFallback: true, TL_2564_REDIS_SOLUTION_ID:false."
+                    + " Recommended action is to turn on TL_2564_REDIS_SOLUTION_ID");
+            return getSolutionIdFromS3(startupContextRx, logger, key)
+                    .doOnSuccess(solutionId ->
+                            startupContextRx.log().info("Received solution id from S3: " + solutionId))
+                    .onErrorResumeNext(error -> {
+                        startupContextRx.log().error("Failed to obtain solution id from S3. "
+                                + "App will be use empty solution id", error);
+                        return Single.just(EMPTY);
+                    })
+                    .map(solutionId -> {
+                        logger.removeBusinessContext("s3SolutionIdFallback");
+                        logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                        return solutionId;
+                    });
         }
 
         // Otherwise, send validateSolutionId with an empty String for the solution id
         // An empty solution id means that validateSolutionId will use network-administration to get the solution id
         return validateSolutionId(logger, eventClient, appName, ownerId,
                 serviceId, EMPTY, useRedisForSolutionIdLookup, s3SolutionIdFallback)
-                .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId));
+                .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId))
+                .map(solutionId -> {
+                    logger.removeBusinessContext("s3SolutionIdFallback");
+                    logger.removeBusinessContext("useRedisForSolutionIdLookup");
+                    return solutionId;
+                });
 
     }
 
@@ -451,7 +519,7 @@ public class SolutionIdCache {
                         // If there isnt a solutionId found in redis for this pnId|appName|ownerId key
                         // Try and use the appName and ownerId key
                         if (err instanceof KeyNotFoundException) {
-                            logger.warn("No redis entry exists for processNetworkId in headers. Using appOwner table");
+                            logger.warn("No solutionId entry for processNetwork. Using appName|ownerId ");
                             return solutionIdUtils
                                     .getSolutionIdFromAppNameAndOwnerId(logger, appName, ownerId, dataspace);
                         } else {
@@ -526,7 +594,7 @@ public class SolutionIdCache {
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        logger.info("Received Error From Redis");
+        logger.warn("Received Error From Redis: " + err.getMessage());
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
         if (s3SolutionIdFallback) {
             String key = solutionIdUtils.generateS3Key(appName);

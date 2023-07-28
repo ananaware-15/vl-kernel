@@ -206,6 +206,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .thenCallRealMethod();
         when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString(), any(S3TypeEnum.class)))
                 .thenCallRealMethod();
+        when(MPFS3Helper.getDateFromEpochTime(anyLong())).thenCallRealMethod();
 
         Producer<Object, String> producer = mock(Producer.class);
         doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());

@@ -1208,12 +1208,10 @@ public class MPFS3Helper {
                                                    S3TypeEnum s3TypeEnum) {
         if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
             String key = MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
-            System.out.println("generateS3KeyForV2Message() new key: " + key);
             return key;
         } else {
             String key = MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId, publishedDate, dataspace,
                     s3TypeEnum);
-            System.out.println("generateS3KeyForV2Message() legacy key: " + key);
             return key;
         }
     }
@@ -1233,6 +1231,32 @@ public class MPFS3Helper {
                                                    S3TypeEnum s3TypeEnum) {
         String date = getDateFromEpochTime(messageProcessingStartedTime);
         return generateS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace, s3TypeEnum);
+    }
+
+    /**
+     * Generate the s3 key that a v2 message will reference and be stored at in the new format
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param dataspace                    dataspace partition where message is stored.
+     * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
+     */
+    public static String generateNewS3KeyForV2Message(String messageProcessingId, String ownerId, String dataspace) {
+        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
+    }
+
+    /**
+     * Generates a legacy s3 key for a v2 message which does not use message id in the prefix. Only used for S3ClientRx.
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     datespace
+     * @return String key
+     */
+    public static String generateLegacyS3Key(String keyRelative, String ownerId,
+                                                        String publishedDate, String dataspace) {
+        return MPFS3Client.generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.STATIC);
     }
 
     /**

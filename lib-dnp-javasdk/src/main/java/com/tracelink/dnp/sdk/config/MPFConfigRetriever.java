@@ -130,7 +130,7 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     private boolean getUseNewPrefixValueFromSystem() {
-        return true;
+        return Boolean.parseBoolean(System.getProperty(TL_13854_NEW_MPF_S3_PREFIX));
     }
 
     /**

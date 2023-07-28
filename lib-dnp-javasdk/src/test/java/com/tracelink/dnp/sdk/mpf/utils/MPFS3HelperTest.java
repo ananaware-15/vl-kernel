@@ -1811,7 +1811,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static final String MOCK_MPF_PRESIGNED_URL_NESTED_URI = "mpf-system/4d/" + PARTITION_BY_DATASPACE
             + "default/" + PARTITION_BY_OWNER_ID + "00000000-0000-0000-0000-000000000000/mpf-test:simple-decider-"
             + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-mpfTestPayloadUrlsList-testPresignedUrl[1]";
-    private static final String MOCK_MPF_PRESIGNED_URL_WV_S3_URI = "4d/dataspace=default/ownerid=00000000-0000-0000-0000-000000000000/mpf-test:simple-decider-messageService-"
+    private static final String MOCK_MPF_PRESIGNED_URL_WV_S3_URI = "mpf-system/4d/dataspace=default/ownerid=00000000-0000-0000-0000-000000000000/mpf-test:simple-decider-messageService-"
             + "PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd";
     private static final String MOCK_MPF_TRANSFER_PRESIGNED_URL_URI = "mpf-system/6b/dataspace=default/ownerid=00000000-0000-0000-"
             + "0000-000000000000/mpf-test%3Asimple-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-"

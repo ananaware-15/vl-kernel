@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -19,7 +18,6 @@ import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
-import com.tracelink.dnp.sdk.context.synchronize.SynchronizationClientImpl;
 import com.tracelink.dnp.sdk.context.synchronize.js.SynchronizationClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
@@ -299,7 +297,7 @@ public class DnpContextJs implements TLContext {
                     type = SynchronizationClientJs.class,
                     description = "The synchronization client instance."))
     @HostAccess.Export
-    public SynchronizationClient synchronization() {
+    public SynchronizationClientJs synchronization() {
         return synchronizationClient;
     }
 

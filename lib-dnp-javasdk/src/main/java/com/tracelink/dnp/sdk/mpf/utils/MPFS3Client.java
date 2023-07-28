@@ -352,6 +352,7 @@ public class MPFS3Client {
                                                             long contentLength, String contentType,
                                                             Map<String, String> metadata,
                                                             ContextLogger contextLogger) {
+        contextLogger.info("putObjectAsInputStream() key: {}", fullKey);
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
@@ -366,7 +367,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        contextLogger.debug("Putting object in s3 at key {} to the {} bucket", fullKey, staticBucketName);
+        contextLogger.info("Putting object in s3 at key {} to the {} bucket", fullKey, staticBucketName);
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
@@ -389,7 +390,7 @@ public class MPFS3Client {
                                                       String ownerId,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
-            contextLogger.debug("Copying src pre-signed URL: {} ", sourcePresignedUrl);
+            contextLogger.info("Copying src pre-signed URL: {} ", sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -431,7 +432,7 @@ public class MPFS3Client {
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey, ContextLogger contextLogger) {
-        contextLogger.debug("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
+        contextLogger.info("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
                 + sourceKey + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))
@@ -533,6 +534,7 @@ public class MPFS3Client {
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
         }
+        logger.info("Reading key " + fullS3Key + " from bucket: " + staticBucketName);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullS3Key);
@@ -556,6 +558,7 @@ public class MPFS3Client {
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key,
                                                                                 ContextLogger logger) {
+        logger.info("readV2MessageFromS3Transfer() key: {}", fullS3Key);
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
@@ -605,18 +608,18 @@ public class MPFS3Client {
                                            ContextLogger logger) {
         if (ex instanceof NoSuchKeyException
                 || (ex.getMessage() != null && ex.getMessage().contains(NO_SUCH_KEY_EXCEPTION))) {
-            logger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException. "
+            logger.info("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException. "
                     + "Returning Single.error()", s3Type, keyRelative, ex);
             return Single.error(new NotFoundException(String.format(KEY_RELATIVE_NOT_FOUND, keyRelative), ex));
         }
         if (ex.getMessage() != null && (ex.getMessage().contains(VERSION_DOES_NOT_EXIST)
                 || ex.getMessage().contains(INVALID_VERSION_ID_SPECIFIED))) {
-            logger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId. "
+            logger.info("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId. "
                     + "Returning Single.error()", s3Type, keyRelative, ex);
             return Single.error(new NotFoundException(String.format(VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE,
                     versionId, keyRelative), ex));
         }
-        logger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+        logger.info("Trying to access s3Type: {}, keyRelative: {} : {}. ",
                 s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
         return Single.error(ex);
     }

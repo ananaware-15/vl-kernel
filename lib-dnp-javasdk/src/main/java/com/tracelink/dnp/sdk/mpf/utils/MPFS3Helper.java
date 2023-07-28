@@ -133,7 +133,7 @@ public class MPFS3Helper {
                 .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
-                    contextLogger.debug(() -> "Response string from s3: " + MessageUtils
+                    contextLogger.info(() -> "Response string from s3: " + MessageUtils
                             .censorAuthZToken(responseString));
                     return responseString;
                 });
@@ -163,6 +163,7 @@ public class MPFS3Helper {
      */
     public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(String s3MessageKey, MPFS3Client mpfs3Client,
                                                                         ContextLogger logger) {
+        contextLogger.info("getMPFMessageFromS3() key: {}", s3MessageKey);
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, null, logger)
                         .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)));
@@ -181,12 +182,13 @@ public class MPFS3Helper {
                                               String s3VersionId,
                                               MPFS3Client mpfs3Client,
                                               ContextLogger messageLogger) {
+        messageLogger.info("getMPFMessageFromS3() key: {}", s3MessageKey);
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> mpfs3Client.readV2MessageFromS3(s3MessageKey, s3VersionId, messageLogger)
                         .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer)))
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
-                    messageLogger.debug(() -> "Response string from s3: " + MessageUtils
+                    messageLogger.info(() -> "Response string from s3: " + MessageUtils
                             .censorAuthZToken(responseString));
                     return responseString;
                 });
@@ -203,13 +205,14 @@ public class MPFS3Helper {
     public Single<String> getMPFMessageFromS3(String s3MessageKeyRelative,
                                               S3ClientRx s3Client,
                                               ContextLogger logger) {
+        logger.info("getMPFMessageFromS3() key: {}", s3MessageKeyRelative);
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> s3Client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3MessageKeyRelative)
                         .doOnEvent((resp, ex) -> sample.stop(s3ReadMetricTimer))
                         .switchIfEmpty(Single.error(new RuntimeException("Failed to read file with key "
                                 + s3MessageKeyRelative + " from s3.")))
                         .map(messageBytes -> new String(messageBytes, StandardCharsets.UTF_8))
-                        .doOnSuccess(responseString -> logger.debug(() -> "Response string from s3: " + MessageUtils
+                        .doOnSuccess(responseString -> logger.info(() -> "Response string from s3: " + MessageUtils
                                 .censorAuthZToken(responseString))));
     }
 
@@ -225,10 +228,11 @@ public class MPFS3Helper {
     public static Single<String> getMPFMessageFromS3Transfer(String s3MessageKey,
                                                              MPFS3Client mpfs3Client,
                                                              ContextLogger messageLogger) {
+        messageLogger.info("getMPFMessageFromS3Transfer() key: {}", s3MessageKey);
         return mpfs3Client.readV2MessageFromS3Transfer(s3MessageKey, messageLogger)
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
-                    messageLogger.debug(() -> "Response string from s3: " + MessageUtils
+                    messageLogger.info(() -> "Response string from s3: " + MessageUtils
                             .censorAuthZToken(responseString));
                     return responseString;
                 });
@@ -252,7 +256,7 @@ public class MPFS3Helper {
                     .flatMap(responseBytes -> {
                         String responseString = new String(responseBytes.asByteArray());
                         String versionId = responseBytes.response().versionId();
-                        messageLogger.debug(() -> "Response string from s3 for version [" + versionId + "]: "
+                        messageLogger.info(() -> "Response string from s3 for version [" + versionId + "]: "
                                 + MessageUtils.censorAuthZToken(responseString));
                         return com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString,
                                         Message.class)
@@ -304,7 +308,7 @@ public class MPFS3Helper {
                 .map(responseBytes -> {
                     String responseString = new String(responseBytes.asByteArray());
                     String versionId = responseBytes.response().versionId();
-                    messageLogger.debug(() -> "Response string for version " + versionId + " from s3: " + MessageUtils
+                    messageLogger.info(() -> "Response string for version " + versionId + " from s3: " + MessageUtils
                             .censorAuthZToken(responseString));
                     return com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                             .map(message -> message.withS3VersionId(versionId))
@@ -407,6 +411,7 @@ public class MPFS3Helper {
                                              MPFS3Client mpfs3Client) {
         String s3ObjectId = MessageUtils.generateS3ObjectId(messageProcessingId, version);
         Timer.Sample sample = Timer.start();
+        contextLogger.info("saveMPFMessageToS3() key: {}", s3ObjectId);
         return mpfs3Client.putObjectAsBytes(s3ObjectId,
                         messagePayloadJson.getBytes(),
                         messageHeaderInternal.getDataSpace())
@@ -437,6 +442,7 @@ public class MPFS3Helper {
      */
     private Single<String> saveMPFMessageToS3(Message message, String s3MessageKey, MPFS3Client mpfs3Client,
                                               S3TypeEnum s3TypeEnum) {
+        contextLogger.info("saveMPFMessageToS3() key: {}", s3MessageKey);
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
                         .flatMap(messagePayloadJson ->
@@ -683,14 +689,14 @@ public class MPFS3Helper {
                 return handleArrayField(fieldNames, fieldPathKey, index, logger,
                         (ArrayList<Object>) currentFieldValue, previousField, message, s3ClientHolder);
             } else {
-                logger.debug(() -> "URL not found at level [" + previousField
+                logger.info(() -> "URL not found at level [" + previousField
                         + "] Traversing to next level [" + fieldNames.get(0) + "]");
                 return copyUrlFileAndReplaceWithUri(fieldNames, fieldPathKey,
                         (Map<String, Object>) currentFieldValue, -1, message, logger, s3ClientHolder);
             }
         } else {
             // field was null, return empty
-            logger.debug(() -> "Field: [" + fieldPathKey + "] is null, ignoring");
+            logger.info(() -> "Field: [" + fieldPathKey + "] is null, ignoring");
             return Completable.complete();
         }
     }
@@ -712,7 +718,7 @@ public class MPFS3Helper {
     private Completable handleArrayField(List<String> fieldNames, String fieldPathKey, int index, ContextLogger logger,
                                          ArrayList<Object> currentFieldValue, String arrayFieldName, Message message,
                                          S3ClientHolder s3ClientHolder) {
-        logger.debug(() -> "Found array at field: " + arrayFieldName);
+        logger.info(() -> "Found array at field: " + arrayFieldName);
         String updatedFieldPath = index > -1
                 ? updateFieldPathForIndex(fieldNames, fieldPathKey, index)
                 : fieldPathKey;
@@ -846,7 +852,7 @@ public class MPFS3Helper {
     private static Completable copyToTransferBucket(List<String> fieldNames, String fileName,
                                                     Map<String, Object> payload, ContextLogger logger, String uri,
                                                     Message message, S3ClientHolder s3ClientHolder) {
-        logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
+        logger.info(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's STATIC s3, but the message is multi region, so the"
                 + " file will be copied into the TRANSFER bucket");
         String finalKey = generateDestinationS3KeyForPresignedUrl(fileName,
@@ -867,7 +873,7 @@ public class MPFS3Helper {
      */
     private void replaceUrlWithUri(List<String> fieldNames, Map<String, Object> payload, ContextLogger logger,
                                    String uri) {
-        logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
+        logger.info(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's s3. Replacing with URI: " + uri);
         payload.put(fieldNames.get(0), uri);
     }
@@ -938,7 +944,7 @@ public class MPFS3Helper {
                                 return generatePreSignedUrlAndUpdatePayloadField(fieldNames, payload,
                                         payloadSchemaName, currentUri, mpfs3Client, isMultiRegion);
                             } else {
-                                contextLogger.debug(() -> "Field: ["
+                                contextLogger.info(() -> "Field: ["
                                         + fieldNames.get(0)
                                         + "] found, but does not contain MPF S3 URI, ignoring.");
                                 return Completable.complete();
@@ -947,7 +953,7 @@ public class MPFS3Helper {
                             // Not string, check if further traversing is needed
                             if (currentField != null && fieldNames.size() > 1) {
                                 // Further traversing needed
-                                contextLogger.debug(() -> "URI not found at level [" + fieldNames.get(0)
+                                contextLogger.info(() -> "URI not found at level [" + fieldNames.get(0)
                                         + "] Traversing to next level [" + fieldNames.get(1) + "]");
                                 fieldNames.remove(0);
                                 if (currentField instanceof ArrayList) {
@@ -960,7 +966,7 @@ public class MPFS3Helper {
                                 }
                             } else {
                                 // field was null, return empty
-                                contextLogger.debug(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
+                                contextLogger.info(() -> "Field: [" + fieldNames.get(0) + "] is null, ignoring");
                                 return Completable.complete();
                             }
                         }
@@ -1008,7 +1014,7 @@ public class MPFS3Helper {
      */
     private Single<String> generatePresignedUrlTransfer(String payloadSchemaName, String currentUrlFieldValue,
                                                         MPFS3Client mpfS3Client) {
-        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+        contextLogger.info(() -> "Generating pre-signed URL for field: ["
                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Transfer");
         return mpfS3Client.generatePresignedUrlTransfer(currentUrlFieldValue, contextLogger);
     }
@@ -1023,7 +1029,7 @@ public class MPFS3Helper {
      */
     private Single<String> generatePresignedUrl(String payloadSchemaName, String currentUrlFieldValue,
                                              MPFS3Client mpfS3Client) {
-        contextLogger.debug(() -> "Generating pre-signed URL for field: ["
+        contextLogger.info(() -> "Generating pre-signed URL for field: ["
                 + currentUrlFieldValue + "] and payload: " + payloadSchemaName + " in MPF Static");
         return mpfS3Client.generatePresignedUrl(currentUrlFieldValue, contextLogger);
     }
@@ -1390,7 +1396,7 @@ public class MPFS3Helper {
             String finalKeyForCopy = generateDestinationS3KeyForPresignedUrl(fileName,
                     getMessageKeyRelative(message, S3TypeEnum.TRANSFER), message);
             String finalKeyForPayload = isMultiRegion ? finalKeyForCopy : localKeyForCopy;
-            logger.debug(() -> "Replacing pre-signed URL for field: ["
+            logger.info(() -> "Replacing pre-signed URL for field: ["
                     + fieldNames.get(0) + "] with URI: " + finalKeyForPayload);
             boolean isTransferUrl = !isMultiRegion && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message);
             Timer.Sample sample = Timer.start();
@@ -1470,7 +1476,7 @@ public class MPFS3Helper {
          */
         private void logCopySuccess(String fieldPath, String messageProcessingId, boolean isMultiRegion, String uri,
                                     ContextLogger logger) {
-            logger.debug(() -> String.format("Using %s S3 client, successfully copied file at path %s for message with"
+            logger.info(() -> String.format("Using %s S3 client, successfully copied file at path %s for message with"
                             + " messageProcessingId %s and URI: %s to the %s bucket",
                     wvS3Client.isPresent() ? "worldview" : "mpf", fieldPath, messageProcessingId, uri,
                     isMultiRegion ? "TRANSFER" : "STATIC"));

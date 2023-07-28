@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.context.synchronize.js;
 
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
@@ -9,7 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.synchronize.SynchronizationClientImpl;
+import com.tracelink.dnp.sdk.context.synchronize.rx.SynchronizationClientRxImpl;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
@@ -22,7 +21,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @JsClass(displayName = "SynchronizationClient")
-public class SynchronizationClientJs extends SynchronizationClientImpl {
+public class SynchronizationClientJs extends SynchronizationClientRxImpl {
 
     private ReferencedObject<GraalContext> contextRef;
 
@@ -55,13 +54,13 @@ public class SynchronizationClientJs extends SynchronizationClientImpl {
                     description = "Leader Election client"))
     @HostAccess.Export
     public LeaderElectClient leader(String leaderName, String... leaderUniqueness) {
-        EnumSet<SynchronizationClient.LeaderUniqueness> uniqueness;
+        EnumSet<LeaderUniqueness> uniqueness;
         if (leaderUniqueness == null || leaderUniqueness.length == 0) {
-            uniqueness = EnumSet.allOf(SynchronizationClient.LeaderUniqueness.class);
+            uniqueness = EnumSet.allOf(LeaderUniqueness.class);
         } else if (leaderUniqueness.length == 1 && StringUtils.equalsIgnoreCase(leaderUniqueness[0], "NONE")) {
-            uniqueness = EnumSet.noneOf(SynchronizationClient.LeaderUniqueness.class);
+            uniqueness = EnumSet.noneOf(LeaderUniqueness.class);
         } else {
-            Set<SynchronizationClient.LeaderUniqueness> uniquenessSet = Arrays.stream(leaderUniqueness)
+            Set<LeaderUniqueness> uniquenessSet = Arrays.stream(leaderUniqueness)
                     .filter(StringUtils::isNotBlank)
                     .map(String::trim)
                     .map(String::toUpperCase)
@@ -85,11 +84,11 @@ public class SynchronizationClientJs extends SynchronizationClientImpl {
             })
     private static class JsLeaderUniqueness {
         private static final String FAIL_FORMAT = "Invalid LeaderUniqueness '%s', expecting one of "
-                + Arrays.toString(SynchronizationClient.LeaderUniqueness.values());
+                + Arrays.toString(LeaderUniqueness.values());
 
-        static SynchronizationClient.LeaderUniqueness convert(String leaderUniqueness) {
+        static LeaderUniqueness convert(String leaderUniqueness) {
             return Try.ofNullable(leaderUniqueness)
-                    .map(SynchronizationClient.LeaderUniqueness::valueOf)
+                    .map(LeaderUniqueness::valueOf)
                     .orElseThrow(ex -> new IllegalArgumentException(String.format(FAIL_FORMAT, leaderUniqueness)));
         }
     }

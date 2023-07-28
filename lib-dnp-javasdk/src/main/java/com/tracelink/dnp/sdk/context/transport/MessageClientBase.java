@@ -750,6 +750,13 @@ public class MessageClientBase {
             // nullify the nested object.
             messageToReplay.getS3Details().withRequestDetails(null);
         }
+
+        // the originating and destination region should be flipped.
+        String dest = messageToReplay.getDestinationTLRegion();
+        String origin = messageToReplay.getOriginatingTLRegion();
+        messageToReplay.setDestinationTLRegion(origin);
+        messageToReplay.setOriginatingTLRegion(dest);
+
         return messageToReplay;
     }
 

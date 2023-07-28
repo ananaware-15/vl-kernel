@@ -273,6 +273,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      * @return Completable
      */
     public Completable replayMessage(String s3MessageKey, DnpContextRx dnpContextRx) {
+        // TODO:  Should this method be in the MessageClientRx interface?
         MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
         return client.sendUpdatedMessageForReplay(s3MessageKey);
     }

@@ -746,16 +746,16 @@ public class MessageClientBase {
             messageToReplay.setPayload(requestDetail.getRequestPayload());
             messageToReplay.setMessageClass(requestDetail.getRequestMessageClass());
             messageToReplay.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
+            messageToReplay.setContext(requestDetail.getRequestMessageContext());
 
             // nullify the nested object.
             messageToReplay.getS3Details().withRequestDetails(null);
-        }
 
-        // the originating and destination region should be flipped.
-        String dest = messageToReplay.getDestinationTLRegion();
-        String origin = messageToReplay.getOriginatingTLRegion();
-        messageToReplay.setDestinationTLRegion(origin);
-        messageToReplay.setOriginatingTLRegion(dest);
+            // the originating and destination region should be flipped.
+            String destinationRegion = messageToReplay.getDestinationTLRegion();
+            messageToReplay.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
+            messageToReplay.setOriginatingTLRegion(destinationRegion);
+        }
 
         return messageToReplay;
     }

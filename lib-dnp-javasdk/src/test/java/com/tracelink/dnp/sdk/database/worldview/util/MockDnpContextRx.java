@@ -10,7 +10,7 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -84,7 +84,7 @@ public class MockDnpContextRx implements DnpContextRx {
     }
 
     @Override
-    public SynchronizationClient synchronization() {
+    public SynchronizationClientRx synchronization() {
         return null;
     }
 

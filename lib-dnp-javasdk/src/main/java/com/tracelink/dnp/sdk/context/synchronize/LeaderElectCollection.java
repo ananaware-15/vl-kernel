@@ -38,7 +38,7 @@ public class LeaderElectCollection implements Closeable {
      *
      * @return Clients
      */
-    Collection<LeaderElectClient> clients() {
+    public Collection<LeaderElectClient> clients() {
         return clients.values();
     }
 }

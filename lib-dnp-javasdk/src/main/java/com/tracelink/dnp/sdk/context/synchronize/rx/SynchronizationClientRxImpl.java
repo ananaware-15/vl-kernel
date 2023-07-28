@@ -1,9 +1,10 @@
-package com.tracelink.dnp.sdk.context.synchronize;
+package com.tracelink.dnp.sdk.context.synchronize.rx;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.redisclient.leader.LeaderElectRegistry;
@@ -12,11 +13,11 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
-public class SynchronizationClientImpl implements SynchronizationClient {
+public class SynchronizationClientRxImpl implements SynchronizationClientRx {
 
     private final ModuleContext moduleContext;
 
-    public SynchronizationClientImpl(ModuleContext moduleContext) {
+    public SynchronizationClientRxImpl(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
     }
 

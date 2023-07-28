@@ -88,6 +88,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PUBLISH_DATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
@@ -293,7 +294,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
         verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(
                 MPFS3Helper.generateS3KeyForV2Message(parentEntry.getMessageProcessingId(), parentEntry.getOwnerId(),
-                        parentEntry.getDataspace())),
+                        parentEntry.getMessageProcessingStartedTime(), parentEntry.getDataspace(), S3TypeEnum.STATIC)),
                 eq(parentEntry.getS3VersionId()), any(ContextLogger.class));
     }
 
@@ -759,7 +760,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         verify(s3ClientRx, never()).copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString());
-        String key = MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(), OWNER_ID, DATASPACE);
+        String key = MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(), OWNER_ID, PUBLISH_DATE,
+                DATASPACE, S3TypeEnum.STATIC);
         verify(s3ClientRx, times(37)).copyObject(eq(S3TypeEnum.STATIC),
                 startsWith(MOCK_MPF_PRESIGNED_URL_WV_S3_URI), eq(S3TypeEnum.TRANSFER),
                 startsWith(key));

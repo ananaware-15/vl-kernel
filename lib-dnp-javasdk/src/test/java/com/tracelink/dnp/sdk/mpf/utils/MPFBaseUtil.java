@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -711,7 +712,8 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, DATASPACE), null)
+                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                                DATASPACE, S3TypeEnum.STATIC), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -733,7 +735,8 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, DATASPACE), null)
+                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                                DATASPACE, S3TypeEnum.STATIC), null)
                 .blockingGet();
     }
 

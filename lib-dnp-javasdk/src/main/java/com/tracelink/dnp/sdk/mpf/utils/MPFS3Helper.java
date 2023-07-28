@@ -1198,11 +1198,41 @@ public class MPFS3Helper {
      *
      * @param messageProcessingId          Message processing id of message.
      * @param ownerId                      owner id partition where message is stored.
+     * @param publishedDate                Date message was published
      * @param dataspace                    dataspace partition where message is stored.
+     * @param s3TypeEnum                   Type of s3 bucket
      * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
      */
-    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId, String dataspace) {
-        return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
+    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                   String publishedDate, String dataspace,
+                                                   S3TypeEnum s3TypeEnum) {
+        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+            String key = MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
+            System.out.println("generateS3KeyForV2Message() new key: " + key);
+            return key;
+        } else {
+            String key = MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId, publishedDate, dataspace,
+                    s3TypeEnum);
+            System.out.println("generateS3KeyForV2Message() legacy key: " + key);
+            return key;
+        }
+    }
+
+    /**
+     * Generate the s3 key that a v2 message will reference and be stored at.
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param messageProcessingStartedTime Timestamp when message was published
+     * @param dataspace                    dataspace partition where message is stored.
+     * @param s3TypeEnum                   Type of s3 bucket
+     * @return The s3 key of the message that can be used with the s3ClientRx or extended for use with MPFS3Client.
+     */
+    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                   long messageProcessingStartedTime, String dataspace,
+                                                   S3TypeEnum s3TypeEnum) {
+        String date = getDateFromEpochTime(messageProcessingStartedTime);
+        return generateS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace, s3TypeEnum);
     }
 
     /**

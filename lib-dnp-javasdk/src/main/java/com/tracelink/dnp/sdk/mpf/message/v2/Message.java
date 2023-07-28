@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -457,9 +458,8 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      * @return The s3 key where this message will be stored based on current message values.
      */
     private String createS3MessageKeyForSelf() {
-        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                context.getPublishingOwnerId(),
-                context.getHeaders().getDataspace());
+        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
+                messageProcessingStartedTime, context.getHeaders().getDataspace(), S3TypeEnum.STATIC);
     }
 
     /**
@@ -468,9 +468,8 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
      * @return The s3 key where this message will be stored based on current message values.
      */
     public String createS3TransferMessageKeyForSelf() {
-        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId,
-                context.getPublishingOwnerId(),
-                context.getHeaders().getDataspace());
+        return MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
+                messageProcessingStartedTime, context.getHeaders().getDataspace(), S3TypeEnum.TRANSFER);
     }
 
     /**

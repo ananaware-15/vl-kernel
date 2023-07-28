@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import org.apache.commons.lang.StringUtils;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.generateS3KeyForV2Message;
@@ -306,7 +307,8 @@ public class MessageStackEntry {
      */
     public String determineS3MessageKey() {
         return StringUtils.isBlank(s3MessageKey)
-                ? generateS3KeyForV2Message(messageProcessingId, ownerId, dataspace)
+                ? generateS3KeyForV2Message(messageProcessingId, ownerId, messageProcessingStartedTime, dataspace,
+                S3TypeEnum.STATIC)
                 : s3MessageKey;
     }
 

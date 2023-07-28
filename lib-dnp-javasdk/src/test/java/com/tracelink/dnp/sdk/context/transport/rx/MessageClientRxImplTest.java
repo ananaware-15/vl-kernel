@@ -582,7 +582,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
-        String key = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, MPFBaseUtil.DATASPACE);
+        String key = MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE,
+                S3TypeEnum.STATIC);
         when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), eq(key)))
                 .thenReturn(Maybe.error(new NotFoundException("Not Found")));
         TLObject tlObject = new HelloRequest();
@@ -1334,7 +1335,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getContext().getHeaders().getDataspace()));
+                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        outgoingMessage.getContext().getHeaders().getDataspace(), S3TypeEnum.STATIC));
         assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
@@ -1366,7 +1368,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getContext().getHeaders().getDataspace()));
+                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        outgoingMessage.getContext().getHeaders().getDataspace(), S3TypeEnum.STATIC));
         assertEquals(DECIDER_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
@@ -1397,7 +1400,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
                 MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
-                        requestHolder.getOwnerId(), outgoingMessage.getContext().getHeaders().getDataspace()));
+                        requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
+                        outgoingMessage.getContext().getHeaders().getDataspace(), S3TypeEnum.STATIC));
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());

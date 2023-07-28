@@ -239,8 +239,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
                     return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getContext().getHeaders().getDataspace()));
+                            message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
+                            message.getContext().getHeaders().getDataspace(), S3TypeEnum.TRANSFER));
                 });
         Mockito.when(mpfS3Helper.getAndDecodeS3File(eq(multiRegionMessage.getS3MessageKey()), any(MPFS3Client.class),
                 any(ContextLogger.class))).thenReturn(Single.just(multiRegionMessage));

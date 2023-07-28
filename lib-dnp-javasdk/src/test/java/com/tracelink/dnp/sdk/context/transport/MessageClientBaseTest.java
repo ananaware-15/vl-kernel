@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -105,6 +106,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -200,7 +202,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyString()))
+        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyString(), anyString(), any(S3TypeEnum.class)))
+                .thenCallRealMethod();
+        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString(), any(S3TypeEnum.class)))
                 .thenCallRealMethod();
 
         Producer<Object, String> producer = mock(Producer.class);

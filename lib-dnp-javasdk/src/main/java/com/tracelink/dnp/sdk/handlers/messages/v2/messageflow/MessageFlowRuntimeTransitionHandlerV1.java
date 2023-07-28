@@ -427,12 +427,12 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> getWorkflowAndNextStates(
             DnpContextRx context, TLMessageFlowState mfStatus) {
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(
                         context, mfStatus.getWorkflowObjectType(), redisClient, false)
                 .flatMap(typeAndVersion -> StringUtils.isEmpty(typeAndVersion.getLeft())
                         ? handleNoWfVersionFound(context, mfStatus)
                         : WorldviewWorkflowHelper.getWorkflowData(
-                                        context, typeAndVersion.getLeft(), typeAndVersion.getRight(), redisClient)
+                                        context, typeAndVersion.getLeft(), typeAndVersion.getMiddle(), redisClient)
                                 .flatMap(workflow ->
                                         WorldviewWorkflowHelper.getNextStatesInWorkflow(
                                                 context, typeAndVersion.getLeft(), mfStatus.getCurrentBaseState(),

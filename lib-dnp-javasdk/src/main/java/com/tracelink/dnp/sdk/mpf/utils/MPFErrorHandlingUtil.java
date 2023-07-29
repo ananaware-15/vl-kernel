@@ -782,12 +782,14 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
-        return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,
-                        messageInError.getContext().getHeaders(), translateClient, false)
-                .map(message -> message.withMessageError(messageError)
-                        .withStepName(messageInError.getStepName())
-                        .withDestinationTLRegion(messageInError.getDestinationTLRegion())
-                        .withOriginatingTLRegion(messageInError.getOriginatingTLRegion()));
+        return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
+                .map(redisMessageType -> messageInError
+                        .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
+                        .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
+                        .withMessageClass(redisMessageType.getMessageClass())
+                        .withMessageError(messageError)
+                        .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
+                                translateClient)));
     }
 
     /**

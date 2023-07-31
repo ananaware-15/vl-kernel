@@ -7,6 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -25,11 +30,6 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -303,20 +303,20 @@ public class RequestMessageUtils {
     }
 
     /**
-     * Update the child list for the parent of a request message that was delayed using an MPF timer.
+     * Update the child list for the parent of a request message.
      *
-     * @param logger            context logger
-     * @param requestMessage    request message being sent
-     * @param mpfs3Helper       mpf s3 helper
-     * @param s3Client          worldview s3 client
-     * @param outboundMessage   outbound message to save in the history stack
+     * @param logger          context logger
+     * @param requestMessage  request message being sent
+     * @param mpfs3Helper     mpf s3 helper
+     * @param s3Client        worldview s3 client
+     * @param outboundMessage outbound message to save in the history stack
      * @return Single of the request message.
      */
-    public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
-                                                                            Message requestMessage,
-                                                                            MPFS3Helper mpfs3Helper,
-                                                                            S3ClientRx s3Client,
-                                                                            Message outboundMessage) {
+    public static Single<Message> updateChildListForRequestMessage(ContextLogger logger,
+                                                                   Message requestMessage,
+                                                                   MPFS3Helper mpfs3Helper,
+                                                                   S3ClientRx s3Client,
+                                                                   Message outboundMessage) {
         if (requestMessage.getStack().isEmpty()) {
             return Single.just(outboundMessage);
         }

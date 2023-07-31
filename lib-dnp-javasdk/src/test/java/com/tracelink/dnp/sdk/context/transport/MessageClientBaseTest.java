@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -1074,7 +1075,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 eq(s3Key),
                 any(S3ClientRx.class),
                 any(ContextLogger.class)))
-                .thenReturn(Single.just(notificationMessage.clone())); // clone because method operates on passed message
+                .thenReturn(Single.just(notificationMessage));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1109,7 +1110,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 eq(s3Key),
                 any(S3ClientRx.class),
                 any(ContextLogger.class)))
-                .thenReturn(Single.just(deciderResponse.clone())); // clone because method operates on passed message
+                .thenReturn(Single.just(deciderResponse));
+
+        // Mock the updating of the parent message logic
+        PowerMockito.mockStatic(RequestMessageUtils.class);
+        when(RequestMessageUtils.updateChildListForRequestMessage(any(), any(), any(), any(), any())).thenAnswer(i -> Single.just(i.getArguments()[4]));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)

@@ -8,6 +8,9 @@ package com.tracelink.dnp.sdk.context.transport;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -30,8 +33,6 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -61,6 +62,7 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mockito;
+import org.mockito.internal.matchers.apachecommons.ReflectionEquals;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -85,8 +87,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMultiRegionResponseMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPresignedS3MessageFile;
@@ -193,6 +198,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(DNPMessageHeaderInternal.class), any(MPFS3Client.class)))
                 .thenReturn(Single.just(Json.encode(messageInternal)));
         when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
+                .thenReturn(Single.just(s3ClientRx));
+        when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(HeadersInternalRequestHeaderV2.class)))
                 .thenReturn(Single.just(s3ClientRx));
 
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
@@ -831,11 +838,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
     @Test
     public void sendDeciderResponseMessageSuccessTest() {
-        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger));
+        assertSuccessfulSendMessageUnsafe(createMockDeciderResponseMessage(contextLogger));
     }
     @Test
     public void sendMultiRegionDeciderResponseMessageSuccessTest() {
-        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger)
+        assertSuccessfulSendMessageUnsafe(createMockDeciderResponseMessage(contextLogger)
                 .withDestinationTLRegion(CURRENT_TL_REGION)
                 .withOriginatingTLRegion(OTHER_REGION));
     }
@@ -849,11 +856,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
     @Test
     public void sendNotificationMessageSuccessTest() {
-        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+        assertSuccessfulSendMessageUnsafe(createMockNotificationMessage(contextLogger));
     }
     @Test
     public void sendMultiRegionNotificationMessageSuccessTest() {
-        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger)
+        assertSuccessfulSendMessageUnsafe(createMockNotificationMessage(contextLogger)
                 .withDestinationTLRegion(OTHER_REGION)
                 .withOriginatingTLRegion(CURRENT_TL_REGION));
     }
@@ -889,7 +896,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
     @Test
     public void sendDeciderResponseMessageSuccessTest_withEventClient() {
-        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockDeciderResponseMessage(contextLogger), eventClientRx);
+        assertSuccessfulSendMessageUnsafe(createMockDeciderResponseMessage(contextLogger), eventClientRx);
     }
     @Test
     public void sendActivityRequestMessageSuccessTest_withEventClient() {
@@ -901,7 +908,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
     @Test
     public void sendNotificationMessageSuccessTest_withEventClient() {
-        assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockNotificationMessage(contextLogger), eventClientRx);
+        assertSuccessfulSendMessageUnsafe(createMockNotificationMessage(contextLogger), eventClientRx);
     }
     @Test
     public void sendErrorResponseMessageSuccessTest_withEventClient() {
@@ -1048,5 +1055,84 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(adapter, never()).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
+    }
+
+    @Test
+    public void sendUpdatedMessageForReplaySuccessTest_Notification() {
+
+        // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it.
+        doReturn(Completable.complete())
+                .when(spiedMessageClientBase)
+                .sendMessageUnsafe(any(Message.class));
+
+        // Create the message we are replaying.
+        Message notificationMessage = createMockNotificationMessage(contextLogger);
+
+        // Mock the downloading from S3 logic.
+        String s3Key = notificationMessage.getS3MessageKey();
+        when(mpfs3Helper.getAndDecodeS3File(
+                eq(s3Key),
+                any(S3ClientRx.class),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(notificationMessage.clone())); // clone because method operates on passed message
+
+        // Call the method we are validating.
+        spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+
+        // Capture the message passed to the (mocked) sending method.
+        verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());
+        Message replayedMessage = s3MessageCaptor.getValue();
+
+        // Verify that the original message was basically replayed "as is".
+        assertEquals(Json.encode(notificationMessage), Json.encode(replayedMessage)); // quick and dirty deep equals
+
+    }
+
+    @Test
+    public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() {
+
+        // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it.
+        doReturn(Completable.complete())
+                .when(spiedMessageClientBase)
+                .sendMessageUnsafe(any(Message.class));
+
+        // Create the message we are replaying.
+        Message deciderResponse = createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(contextLogger));
+
+        // Mock the downloading from S3 logic.
+        String s3Key = deciderResponse.getS3MessageKey();
+        when(mpfs3Helper.getAndDecodeS3File(
+                eq(s3Key),
+                any(S3ClientRx.class),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(deciderResponse.clone())); // clone because method operates on passed message
+
+        // Call the method we are validating.
+        spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+
+        // Capture the message passed to the (mocked) sending method.
+        verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());
+        Message replayedMessage = s3MessageCaptor.getValue();
+
+        // Verify that the message we are replaying was properly "massaged" prior to replay.
+        // In this case, we need to replay the original request, not the response.
+        MessageRequestDetail deciderRequestDetails = deciderResponse.getS3Details().getRequestDetails();
+        assertEquals(deciderRequestDetails.getRequestMessageType(), replayedMessage.getMessageType());
+        assertEquals(deciderRequestDetails.getRequestMessageService(), replayedMessage.getMessageService());
+        assertEquals(deciderRequestDetails.getRequestPayloadSchemaName(), replayedMessage.getPayloadSchemaName());
+        assertEquals(deciderRequestDetails.getRequestPayload(), replayedMessage.getPayload());
+        assertEquals(deciderRequestDetails.getRequestMessageClass(), replayedMessage.getMessageClass());
+        assertEquals(deciderRequestDetails.getRequestPartitionGroupConfiguration(), replayedMessage.getPartitionGroupConfiguration());
+        assertTrue(new ReflectionEquals(deciderRequestDetails.getRequestMessageContext()).matches(replayedMessage.getContext()));
+        assertNull(replayedMessage.getS3Details().getRequestDetails());
+        assertEquals(deciderResponse.getOriginatingTLRegion(), replayedMessage.getDestinationTLRegion());
     }
 }

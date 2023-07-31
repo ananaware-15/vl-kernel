@@ -753,7 +753,8 @@ public class MessageClientBase {
 
             // the originating and destination region should be flipped.
             String destinationRegion = messageToReplay.getDestinationTLRegion();
-            messageToReplay.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
+            String originRegion = messageToReplay.getOriginatingTLRegion();
+            messageToReplay.setDestinationTLRegion(originRegion);
             messageToReplay.setOriginatingTLRegion(destinationRegion);
         }
 

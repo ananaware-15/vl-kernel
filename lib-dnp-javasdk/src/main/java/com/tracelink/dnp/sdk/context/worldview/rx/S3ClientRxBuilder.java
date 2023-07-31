@@ -109,6 +109,16 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return S3ClientRxImpl.build(this);
     }
 
+    /**
+     * Builds an S3ClientRx instance by passing this builder object to the
+     * S3ClientRxImpl.build method.
+     *
+     * @return S3ClientRx
+     */
+    public S3ClientRx buildNoPolicyClient() {
+        return S3ClientRxImpl.buildNoPolicyClient(this);
+    }
+
     @Override
     public String toString() {
         return "S3ClientRxBuilder{"

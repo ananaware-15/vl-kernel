@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -53,6 +54,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -100,7 +102,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
-        DnpApplicationVerticleDelegateJs.class, RedisClientHolder.class})
+        DnpApplicationVerticleDelegateJs.class, RedisClientHolder.class, Utils.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
@@ -198,7 +200,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     }
 
     @Test
-    public void registerApplicationModulesAndHandlers() {
+    public void registerApplicationModulesAndHandlers() throws Exception {
+        PowerMockito.mockStatic(Utils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(contextLogger)
+                .when(Utils.class, "createLogger", anyString(), anyString(), anyString(), anyString(), any(), any());
+
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", contextLogger);
 

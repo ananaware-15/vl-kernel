@@ -780,11 +780,12 @@ public class MPFErrorHandlingUtil {
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
         return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
-                .map(redisMessageType -> messageInError
+                .map(redisMessageType -> messageInError.clone()
                         .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withMessageError(messageError)
+                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
                         .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
                                 translateClient)));
     }

@@ -366,7 +366,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        contextLogger.debug("Putting object in s3 at key {} to the {} bucket", fullKey, staticBucketName);
+        contextLogger.debug(() -> "Putting object in s3 at key " + fullKey + " to the " + staticBucketName + " bucket");
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
@@ -389,7 +389,7 @@ public class MPFS3Client {
                                                       String ownerId,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
-            contextLogger.debug("Copying src pre-signed URL: {} ", sourcePresignedUrl);
+            contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -431,7 +431,7 @@ public class MPFS3Client {
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey, ContextLogger contextLogger) {
-        contextLogger.debug("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
+        contextLogger.debug(() -> "copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
                 + sourceKey + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))
@@ -533,7 +533,7 @@ public class MPFS3Client {
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
         }
-        logger.debug("Reading key " + fullS3Key + " from bucket: " + staticBucketName);
+        logger.debug(() -> "Reading key " + fullS3Key + " from bucket: " + staticBucketName);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullS3Key);
@@ -557,7 +557,7 @@ public class MPFS3Client {
      */
     public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key,
                                                                                 ContextLogger logger) {
-        logger.debug("readV2MessageFromS3Transfer() key: {}", fullS3Key);
+        logger.debug(() -> "readV2MessageFromS3Transfer() key: " + fullS3Key);
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));

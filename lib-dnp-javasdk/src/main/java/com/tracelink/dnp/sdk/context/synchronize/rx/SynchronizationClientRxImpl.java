@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.synchronize.rx;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.Uniqueness;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
@@ -29,16 +30,16 @@ public class SynchronizationClientRxImpl implements SynchronizationClientRx {
      * @return LeaderElectClient
      */
     @Override
-    public LeaderElectClient leader(String leaderName, EnumSet<LeaderUniqueness> leaderUniqueness) {
-        leaderUniqueness = Optional.ofNullable(leaderUniqueness).orElse(EnumSet.allOf(LeaderUniqueness.class));
+    public LeaderElectClient leader(String leaderName, EnumSet<Uniqueness> leaderUniqueness) {
+        leaderUniqueness = Optional.ofNullable(leaderUniqueness).orElse(EnumSet.allOf(Uniqueness.class));
         List<String> nameParts = Lists.newArrayList();
-        if (leaderUniqueness.contains(LeaderUniqueness.MANIFEST)) {
+        if (leaderUniqueness.contains(Uniqueness.MANIFEST)) {
             nameParts.add(moduleContext.getManifestId());
         }
-        if (leaderUniqueness.contains(LeaderUniqueness.MODULE)) {
+        if (leaderUniqueness.contains(Uniqueness.MODULE)) {
             nameParts.add(moduleContext.getModuleName());
         }
-        if (leaderUniqueness.contains(LeaderUniqueness.VERSION)) {
+        if (leaderUniqueness.contains(Uniqueness.VERSION)) {
             nameParts.add(moduleContext.getBuildName());
         }
 

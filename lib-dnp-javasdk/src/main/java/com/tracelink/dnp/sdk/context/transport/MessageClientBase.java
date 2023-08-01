@@ -719,7 +719,7 @@ public class MessageClientBase {
     }
 
     /**
-     * Resend the message at the given S3 message key after it ended up in the DLG.
+     * Resend the message at the given S3 message key after it ended up in the DLQ.
      *
      * @param s3MessageKey the full S3 message key.
      * @return Completable

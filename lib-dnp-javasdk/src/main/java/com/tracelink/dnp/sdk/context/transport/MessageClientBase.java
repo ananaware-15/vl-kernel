@@ -734,18 +734,22 @@ public class MessageClientBase {
     }
 
     /**
-     * Create an outbound message for replaying the original (failed) message.  Adjust the message properties as
-     * needed based on the message types.
+     * Create an outbound message for replaying the original (failed) message.  For facts, basically a clone of the
+     * original message is sent.  For error responses, the information from the original request which triggered the
+     * error is set on the new message.
      *
      * @param messageToReplay the message which needs to be massaged.
      * @param s3client        the client to use
-     * @return the passed message for fluid-like syntax
+     * @return the newly created outbound message which can be used to replay the original failed message.
      */
     private Single<Message> createOutboundMessageForReplay(Message messageToReplay, S3ClientRx s3client) {
+        // Clone the original.
         Message outboundMessage = messageToReplay.clone();
+
+        // Massage the message if needed.
         MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
         if (requestDetail != null) {
-            // messageToReplay is a request and not just a notification or fact.
+            // messageToReplay is a response and not just a notification or fact.
 
             // copy the nested values from the original reuest back to the top level.
             outboundMessage.setMessageType(requestDetail.getRequestMessageType());
@@ -760,19 +764,14 @@ public class MessageClientBase {
             outboundMessage.getS3Details().withRequestDetails(null);
 
             // the originating and destination region should be flipped.
-            String destinationRegion = messageToReplay.getDestinationTLRegion();
-            String originRegion = messageToReplay.getOriginatingTLRegion();
-            outboundMessage.setDestinationTLRegion(originRegion);
-            outboundMessage.setOriginatingTLRegion(destinationRegion);
+            outboundMessage.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
+            outboundMessage.setOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
 
             // track the replayed message in its parents child list.
             return RequestMessageUtils.updateChildListForRequestMessage(logger,
-                    messageToReplay,
-                    mpfs3Helper,
-                    s3client,
-                    outboundMessage);
+                    messageToReplay, mpfs3Helper, s3client, outboundMessage);
         } else {
-            // messageToReplay is just a simple notification or fact.
+            // messageToReplay is just a simple notification or fact.  Just return the clone of the original message.
             return Single.just(outboundMessage);
         }
     }

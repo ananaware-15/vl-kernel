@@ -500,7 +500,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         when(messageClientRx.sendUpdatedMessageForReplay(any())).thenReturn(Completable.complete());
 
         createClient()
-                .flatMapCompletable(client -> client.replayMessage(s3Key, dnpContextRx))
+                .flatMapCompletable(client -> client.replayMessage(dnpContextRx, s3Key))
                 .test()
                 .assertNoErrors();
 

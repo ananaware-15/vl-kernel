@@ -268,12 +268,12 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     /**
      * Replay a message that is stored in S3.  This can be used to reprocess messages that have gone in DLQ for example.
      *
-     * @param s3MessageKey the full S3 message key.
      * @param dnpContextRx DNP Context
+     * @param s3MessageKey the full S3 message key.
      * @return Completable
      */
     @Override
-    public Completable replayMessage(String s3MessageKey, DnpContextRx dnpContextRx) {
+    public Completable replayMessage(DnpContextRx dnpContextRx, String s3MessageKey) {
         MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
         return client.sendUpdatedMessageForReplay(s3MessageKey);
     }

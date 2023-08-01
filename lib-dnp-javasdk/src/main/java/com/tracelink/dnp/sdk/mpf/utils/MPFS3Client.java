@@ -581,6 +581,7 @@ public class MPFS3Client {
      * @return Single of true if the file exists in the transfer bucket, else false
      */
     public Single<Boolean> doesObjectExistInTransfer(String key, ContextLogger logger) {
+        logger.debug(()-> "doesObjectExistInTransfer() key: " + key);
         GetObjectAttributesRequest request = GetObjectAttributesRequest.builder()
                 .key(key)
                 .bucket(transferBucketName)
@@ -590,7 +591,7 @@ public class MPFS3Client {
 
         return ScheduledRxUtils.singleFromFuture(future)
                 .map(resp -> true)
-                .onErrorResumeNext(err -> Single.just(false));
+                .onErrorReturn(err -> false);
     }
 
     /**

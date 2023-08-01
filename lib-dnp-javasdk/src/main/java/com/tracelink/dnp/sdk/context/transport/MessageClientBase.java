@@ -1063,8 +1063,11 @@ public class MessageClientBase {
      * @return the AWS region
      */
     private Single<String> getCurrentTlRegionFromMessage(Message message, boolean wasMessagePreCreated) {
-        if (!wasMessagePreCreated || message.getOriginatingTLRegion().equals(message.getDestinationTLRegion())) {
-            return Single.just(message.getOriginatingTLRegion());
+
+        String origin = message.getOriginatingTLRegion();
+        String destination = message.getDestinationTLRegion();
+        if (origin != null && (!wasMessagePreCreated || Objects.equals(origin, destination))) {
+            return Single.just(origin);
         } else {
             return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                     .map(optionalCurrentRegion ->

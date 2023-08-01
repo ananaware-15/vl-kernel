@@ -766,14 +766,11 @@ public class MessageClientBase {
             // the originating and destination region should be flipped.
             outboundMessage.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
             outboundMessage.setOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
-
-            // track the replayed message in its parents child list.
-            return RequestMessageUtils.updateChildListForRequestMessage(logger,
-                    messageToReplay, mpfs3Helper, s3client, outboundMessage);
-        } else {
-            // messageToReplay is just a simple notification or fact.  Just return the clone of the original message.
-            return Single.just(outboundMessage);
         }
+
+        // track the replayed message in its parents child list.
+        return RequestMessageUtils.updateChildListForRequestMessage(logger, messageToReplay, mpfs3Helper, s3client,
+                outboundMessage);
     }
 
     @Deprecated

@@ -1,3 +1,8 @@
+/*
+ *  Copyright (C) 2023. TraceLink Inc.
+ *  All rights reserved.
+ *  www.tracelink.com
+ */
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -8,7 +13,9 @@ import org.apache.commons.lang3.StringUtils;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper.generateS3KeyForV2Message;
 
-
+/**
+ * The util class for the s3 message key methods.
+ */
 public class MessageKeyUtils {
 
     /**

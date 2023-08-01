@@ -1,14 +1,14 @@
 package com.tracelink.dnp.sdk.context.synchronize.js;
 
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx.LeaderUniqueness;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.synchronize.rx.SynchronizationClientRxImpl;
 import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
@@ -21,12 +21,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @JsClass(displayName = "SynchronizationClient")
-public class SynchronizationClientJs extends SynchronizationClientRxImpl {
+public class SynchronizationClientJs {
 
+    private final SynchronizationClientRx delegate;
     private ReferencedObject<GraalContext> contextRef;
 
-    public SynchronizationClientJs(ModuleContext moduleContext) {
-        super(moduleContext);
+    public SynchronizationClientJs(SynchronizationClientRx delegate) {
+        this.delegate = delegate;
     }
 
     public void init(ReferencedObject<GraalContext> contextRef) {
@@ -70,7 +71,7 @@ public class SynchronizationClientJs extends SynchronizationClientRxImpl {
             uniqueness = EnumSet.copyOf(uniquenessSet);
         }
 
-        LeaderElectClient client = super.leader(leaderName, uniqueness);
+        LeaderElectClient client = delegate.leader(leaderName, uniqueness);
         return new LeaderElectClientJs(client, contextRef);
     }
 

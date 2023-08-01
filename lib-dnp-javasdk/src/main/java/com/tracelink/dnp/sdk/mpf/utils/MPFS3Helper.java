@@ -1284,7 +1284,7 @@ public class MPFS3Helper {
      * @param dataspace     datespace
      * @return String key
      */
-    public static String generatStaticeLegacyS3Key(String keyRelative, String ownerId,
+    public static String generateStaticLegacyS3Key(String keyRelative, String ownerId,
                                                    String publishedDate, String dataspace) {
         return MPFS3Client.generateStaticLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace);
     }

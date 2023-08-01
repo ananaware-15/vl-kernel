@@ -10,7 +10,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -448,7 +447,7 @@ public class MPFBaseUtil {
     public static Message createMockV2Message(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
-        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
         childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
                 Optional.empty()));
@@ -487,7 +486,7 @@ public class MPFBaseUtil {
     public static Message createMockErrorMessage(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
-        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
         childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
                 Optional.empty()));
@@ -552,7 +551,7 @@ public class MPFBaseUtil {
     public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
-        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
         childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
                 Optional.empty()));
@@ -712,8 +711,8 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE, S3TypeEnum.STATIC), null)
+                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                                DATASPACE), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -735,8 +734,8 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE, S3TypeEnum.STATIC), null)
+                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                                DATASPACE), null)
                 .blockingGet();
     }
 

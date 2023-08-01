@@ -1194,54 +1194,84 @@ public class MPFS3Helper {
     }
 
     /**
-     * Generate the s3 key that a v2 message will reference and be stored at.
+     * Generate the s3 key that a v2 message will reference and be stored at in the static bucket.
      *
      * @param messageProcessingId          Message processing id of message.
      * @param ownerId                      owner id partition where message is stored.
      * @param publishedDate                Date message was published
      * @param dataspace                    dataspace partition where message is stored.
-     * @param s3TypeEnum                   Type of s3 bucket
      * @return The s3 key of the message
      */
-    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
-                                                   String publishedDate, String dataspace,
-                                                   S3TypeEnum s3TypeEnum) {
+    public static String generateStaticS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                   String publishedDate, String dataspace) {
         if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
-            String key = MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
-            return key;
+            return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
         } else {
-            String key = MPFS3Client.generateLegacyKeyV2(messageProcessingId, ownerId, publishedDate, dataspace,
-                    s3TypeEnum);
-            return key;
+            return MPFS3Client.generateStaticLegacyKeyV2(messageProcessingId, ownerId, publishedDate, dataspace);
         }
     }
 
     /**
-     * Generate the s3 key that a v2 message will reference and be stored at.
+     * Generate the s3 key that a v2 message will reference and be stored at in the static bucket.
      *
      * @param messageProcessingId          Message processing id of message.
      * @param ownerId                      owner id partition where message is stored.
      * @param messageProcessingStartedTime Timestamp when message was published
      * @param dataspace                    dataspace partition where message is stored.
-     * @param s3TypeEnum                   Type of s3 bucket
      * @return The s3 key of the message
      */
-    public static String generateS3KeyForV2Message(String messageProcessingId, String ownerId,
-                                                   long messageProcessingStartedTime, String dataspace,
-                                                   S3TypeEnum s3TypeEnum) {
+    public static String generateStaticS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                         long messageProcessingStartedTime, String dataspace) {
         String date = getDateFromEpochTime(messageProcessingStartedTime);
-        return generateS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace, s3TypeEnum);
+        return generateStaticS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace);
     }
 
     /**
-     * Generate the s3 key that a v2 message will reference and be stored at in the new format
+     * Generate the s3 key that a v2 message will reference and be stored at in the transfer bucket.
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param publishedDate                Date message was published
+     * @param dataspace                    dataspace partition where message is stored.
+     * @return The s3 key of the message
+     */
+    public static String generateTransferS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                         String publishedDate, String dataspace) {
+        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
+            String key = MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
+            return key;
+        } else {
+            String key = MPFS3Client.generateTransferLegacyKeyV2(messageProcessingId, ownerId, publishedDate,
+                    dataspace);
+            return key;
+        }
+    }
+
+    /**
+     * Generate the s3 key that a v2 message will reference and be stored at in the transfer bucket.
+     *
+     * @param messageProcessingId          Message processing id of message.
+     * @param ownerId                      owner id partition where message is stored.
+     * @param messageProcessingStartedTime Timestamp when message was published
+     * @param dataspace                    dataspace partition where message is stored.
+     * @return The s3 key of the message
+     */
+    public static String generateTransferS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                         long messageProcessingStartedTime, String dataspace) {
+        String date = getDateFromEpochTime(messageProcessingStartedTime);
+        return generateTransferS3KeyForV2Message(messageProcessingId, ownerId, date, dataspace);
+    }
+
+    /**
+     * Generate the s3 key that a v2 message will reference and be stored at in the new format in the static bucket
      *
      * @param messageProcessingId          Message processing id of message.
      * @param ownerId                      owner id partition where message is stored.
      * @param dataspace                    dataspace partition where message is stored.
      * @return The s3 key of the message
      */
-    public static String generateNewS3KeyForV2Message(String messageProcessingId, String ownerId, String dataspace) {
+    public static String generateStaticNewS3KeyForV2Message(String messageProcessingId, String ownerId,
+                                                            String dataspace) {
         return MPFS3Client.generateKeyV2(messageProcessingId, ownerId, dataspace);
     }
 
@@ -1254,9 +1284,9 @@ public class MPFS3Helper {
      * @param dataspace     datespace
      * @return String key
      */
-    public static String generateLegacyS3Key(String keyRelative, String ownerId,
-                                                        String publishedDate, String dataspace) {
-        return MPFS3Client.generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.STATIC);
+    public static String generatStaticeLegacyS3Key(String keyRelative, String ownerId,
+                                                   String publishedDate, String dataspace) {
+        return MPFS3Client.generateStaticLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace);
     }
 
     /**
@@ -1540,17 +1570,41 @@ public class MPFS3Helper {
          * Get the key relative for the given message for the client currently being held.
          *
          * @param message    Message to get key relative for
+         * @return Key relative for the given message file in the given s3 bucket type.
+         */
+        private static String getMessageStaticKeyRelative(Message message) {
+            return getMessageKeyRelative(message, S3TypeEnum.STATIC);
+        }
+
+        /**
+         * Get the key relative for the given message for the client currently being held.
+         *
+         * @param message    Message to get key relative for
+         * @return Key relative for the given message file in the given s3 bucket type.
+         */
+        private String getMessageTransferKeyRelative(Message message) {
+            return getMessageKeyRelative(message, S3TypeEnum.TRANSFER);
+        }
+
+        /**
+         * Get the key relative for the given message for the client currently being held.
+         *
+         * @param message    Message to get key relative for
          * @param s3TypeEnum S3 bucket type for key relative
          * @return Key relative for the given message file in the given s3 bucket type.
          */
-        private String getMessageKeyRelative(Message message, S3TypeEnum s3TypeEnum) {
+        private static String getMessageKeyRelative(Message message, S3TypeEnum s3TypeEnum) {
             boolean isLegacyKey = isLegacyMpfS3Location(message.determineS3MessageKey());
             String messageKey;
             if (isLegacyKey || !MPFConfigRetriever.getInstance().useNewS3Prefix()) {
                 String date = getDateFromEpochTime(message.getMessageProcessingStartedTime());
-                messageKey = MPFS3Client.generateLegacyKeyV2(message.getMessageProcessingId(),
+                messageKey = s3TypeEnum == S3TypeEnum.STATIC
+                        ? MPFS3Client.generateStaticLegacyKeyV2(message.getMessageProcessingId(),
                         message.getContext().getPublishingOwnerId(), date,
-                        message.getContext().getHeaders().getDataspace(), s3TypeEnum);
+                        message.getContext().getHeaders().getDataspace())
+                        : MPFS3Client.generateTransferLegacyKeyV2(message.getMessageProcessingId(),
+                        message.getContext().getPublishingOwnerId(), date,
+                        message.getContext().getHeaders().getDataspace());
             } else {
                 messageKey = s3TypeEnum.equals(S3TypeEnum.TRANSFER)
                         ? message.createS3TransferMessageKeyForSelf()

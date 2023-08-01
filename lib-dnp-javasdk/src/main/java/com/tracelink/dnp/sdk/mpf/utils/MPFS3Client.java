@@ -270,17 +270,47 @@ public class MPFS3Client {
     }
 
     /**
+     * Generates a s3 key for a v2 message in the old style to be stored in the static bucket (no messageProcessingId
+     * prefix)
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @return String key
+     */
+    protected static String generateStaticLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                                String dataspace) {
+        return generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Generates a s3 key for a v2 message in the old style to be stored in the transfer bucket (no messageProcessingId
+     * prefix)
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @return String key
+     */
+    protected static String generateTransferLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                                      String dataspace) {
+        return generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.TRANSFER);
+    }
+
+    /**
      * Generates a s3 key for a v2 message in the old style (no messageProcessingId prefix)
      *
      * @param keyRelative   Message processing ID
      * @param ownerId       the ownerId of the message
      * @param publishedDate date message was published
      * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
+     * @param s3TypeEnum    Type of s3 bucket
      * @return String key
      */
-    protected static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                                String dataspace, S3TypeEnum s3TypeEnum) {
+    private static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                              String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
@@ -581,7 +611,7 @@ public class MPFS3Client {
      * @return Single of true if the file exists in the transfer bucket, else false
      */
     public Single<Boolean> doesObjectExistInTransfer(String key, ContextLogger logger) {
-        logger.debug(()-> "doesObjectExistInTransfer() key: " + key);
+        logger.debug(() -> "doesObjectExistInTransfer() key: " + key);
         GetObjectAttributesRequest request = GetObjectAttributesRequest.builder()
                 .key(key)
                 .bucket(transferBucketName)

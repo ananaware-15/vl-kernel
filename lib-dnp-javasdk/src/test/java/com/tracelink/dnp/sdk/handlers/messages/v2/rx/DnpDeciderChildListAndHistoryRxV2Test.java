@@ -17,7 +17,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -270,9 +269,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
-                    return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
+                    return Single.fromCallable(() -> MPFS3Helper.generateTransferS3KeyForV2Message(message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
-                            message.getContext().getHeaders().getDataspace(), S3TypeEnum.TRANSFER));
+                            message.getContext().getHeaders().getDataspace()));
                 });
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessageCaptor.capture(), eq(message.getS3MessageKey()),
                 any(MPFS3Client.class))).thenReturn(Single.just(message.getS3MessageKey()));
@@ -773,6 +772,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertValue(val -> 2 == val.size())
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(((Message) val.get(0)).getMessageType()))
                 .assertValue(val -> DECIDER_RESPONSE_MESSAGE_TYPE.equals(((Message) val.get(1)).getMessageType()))
+                .assertValue(val -> ((Message) val.get(1)).getS3Details().getHistory().get(0).getS3MessageKey().startsWith("mpf-system/"))
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(((Message) val.get(1)).getS3Details().getHistory()
                         .get(0).getMessageType()))
                 .assertValue(val -> updatedMessageCaptor.getAllValues().size() ==

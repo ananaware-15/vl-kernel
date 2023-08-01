@@ -293,8 +293,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(mi -> message.getMessageProcessingId().equals(mi.getMessageProcessingId()));
         verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(
-                MPFS3Helper.generateS3KeyForV2Message(parentEntry.getMessageProcessingId(), parentEntry.getOwnerId(),
-                        parentEntry.getMessageProcessingStartedTime(), parentEntry.getDataspace(), S3TypeEnum.STATIC)),
+                MPFS3Helper.generateStaticS3KeyForV2Message(parentEntry.getMessageProcessingId(), parentEntry.getOwnerId(),
+                        parentEntry.getMessageProcessingStartedTime(), parentEntry.getDataspace())),
                 eq(parentEntry.getS3VersionId()), any(ContextLogger.class));
     }
 
@@ -509,7 +509,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testReuseMPFS3PresignedUrls() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload, "mpf-test:simple-decider-"
-                + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl")
+                + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd")
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
@@ -556,7 +556,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         PresignedUrlTestClass originalPayload =
                 MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_MPF_PRESIGNED_URL_NESTED);
         Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload, "mpf-test:simple-decider-"
-                        + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd-data-testPresignedUrl")
+                        + "messageService-PROCESS-4d52b659-70d3-11ed-b11e-f19d83378fdd")
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         Map<String, Object> payload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();
@@ -760,8 +760,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         verify(s3ClientRx, never()).copyPresignedURLObject(anyString(), any(S3TypeEnum.class), anyString());
-        String key = MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(), OWNER_ID, PUBLISH_DATE,
-                DATASPACE, S3TypeEnum.STATIC);
+        String key = MPFS3Helper.generateStaticS3KeyForV2Message(message.getMessageProcessingId(), OWNER_ID, PUBLISH_DATE,
+                DATASPACE);
         verify(s3ClientRx, times(37)).copyObject(eq(S3TypeEnum.STATIC),
                 startsWith(MOCK_MPF_PRESIGNED_URL_WV_S3_URI), eq(S3TypeEnum.TRANSFER),
                 startsWith(key));
@@ -1127,8 +1127,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testGeneratePresignedUrlsFromMPFTransferUrls() {
         PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(
                 MOCK_MPF_TRANSFER_PRESIGNED_URL);
-        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload, "mpf-test%3Asimple"
-                + "-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-data-testPresignedUrl")
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload, "mpf-test:simple"
+                + "-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba")
                 .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
                 GenericTLObject.class).get();

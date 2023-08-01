@@ -228,9 +228,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
-                    return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
+                    return Single.fromCallable(() -> MPFS3Helper.generateTransferS3KeyForV2Message(message.getMessageProcessingId(),
                             message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
-                            message.getContext().getHeaders().getDataspace(), S3TypeEnum.TRANSFER));
+                            message.getContext().getHeaders().getDataspace()));
                 });
 
         Vertx vertx = mock(Vertx.class);

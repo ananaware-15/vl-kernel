@@ -728,23 +728,23 @@ public class MessageClientBase {
         return mpfs3Helper.getS3Client(contextReqs, header)
                 .flatMapCompletable(s3client ->
                         mpfs3Helper.getAndDecodeS3File(s3MessageKey, s3client, logger)
-                                .flatMap(messageToReplay -> createOutboundMessageForReplay(messageToReplay, s3client))
+                                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay, s3client))
                                 .flatMapCompletable(outboundMessage -> sendMessageUnsafe(outboundMessage))
                 );
     }
 
     /**
-     * Create an outbound message for replaying the original (failed) message.  For facts, basically a clone of the
-     * original message is sent.  For error responses, the information from the original request which triggered the
-     * error is set on the new message.
+     * Create an message for replaying the original (failed) message.  For facts, basically a clone of the original
+     * message is sent.  For error responses, the information from the original request which triggered the error is set
+     * on the new message.
      *
      * @param messageToReplay the message which needs to be massaged.
      * @param s3client        the client to use
      * @return the newly created outbound message which can be used to replay the original failed message.
      */
-    private Single<Message> createOutboundMessageForReplay(Message messageToReplay, S3ClientRx s3client) {
+    private Single<Message> createMessageForReplay(Message messageToReplay, S3ClientRx s3client) {
         // Clone the original.
-        Message outboundMessage = messageToReplay.clone();
+        Message message = messageToReplay.clone();
 
         // Massage the message if needed.
         MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
@@ -752,26 +752,25 @@ public class MessageClientBase {
             // messageToReplay is a response and not just a notification or fact.
 
             // copy the nested values from the original reuest back to the top level.
-            outboundMessage.setMessageType(requestDetail.getRequestMessageType());
-            outboundMessage.setMessageService(requestDetail.getRequestMessageService());
-            outboundMessage.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
-            outboundMessage.setPayload(requestDetail.getRequestPayload());
-            outboundMessage.setMessageClass(requestDetail.getRequestMessageClass());
-            outboundMessage.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
-            outboundMessage.setContext(requestDetail.getRequestMessageContext());
+            message.setMessageType(requestDetail.getRequestMessageType());
+            message.setMessageService(requestDetail.getRequestMessageService());
+            message.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
+            message.setPayload(requestDetail.getRequestPayload());
+            message.setMessageClass(requestDetail.getRequestMessageClass());
+            message.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
+            message.setContext(requestDetail.getRequestMessageContext());
 
             // nullify the nested object.
-            outboundMessage.getS3Details().withRequestDetails(null);
+            message.getS3Details().withRequestDetails(null);
 
             // the originating and destination region should be flipped.
-            outboundMessage.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
-            outboundMessage.setOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
-
+            message.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
+            message.setOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
         }
 
         // track the replayed message in its parents child list.
         return RequestMessageUtils.updateChildListForRequestMessage(logger,
-                messageToReplay, mpfs3Helper, s3client, outboundMessage);
+                messageToReplay, mpfs3Helper, s3client, message);
     }
 
     @Deprecated

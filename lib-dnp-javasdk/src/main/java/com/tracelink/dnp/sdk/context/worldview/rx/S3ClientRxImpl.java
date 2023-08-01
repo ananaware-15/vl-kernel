@@ -28,7 +28,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -89,9 +88,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Date;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -101,6 +100,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
@@ -1103,8 +1104,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         contextLogger.debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
-        Single<PutObjectResponse> action = copyPresignedURLObject(sourcePresignedUrl,
-                destinationS3Type, destinationKeyRelative, processNetworkId);
+        Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
+                destinationS3Type, destinationKeyRelative, true, processNetworkId);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }
@@ -1122,10 +1123,20 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
                         processNetworkId);
 
-        if (processNetworkId != null && !Utils.isValidGUID(processNetworkId)) {
+        if (StringUtils.isEmpty(processNetworkId)) {
             return Single
-                    .error(new BadRequestException("processNetworkId is incorrect GUID format"));
+                    .error(new BadRequestException("processNetworkId cannot be empty"));
         }
+
+        if ((processNetworkId.length() == 1)
+                || ('V' == processNetworkId.charAt(0) && !isValidGUID(processNetworkId.substring(1)))
+                || ('V' != processNetworkId.charAt(0) && !isValidGUID(processNetworkId))) {
+            return Single
+                    .error(new BadRequestException(
+                            String.format("processNetworkId: %s is incorrect GUID format",
+                                    processNetworkId)));
+        }
+
 
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
                 destinationS3Type, destinationKeyRelative, true, processNetworkId);
@@ -1405,9 +1416,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx,
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
-                .flatMap(typeAndVersion -> {
+                .flatMap(typeVersionOwner -> {
+                    condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                    Pair<String, String> typeAndVersion = Pair.of(
+                            typeVersionOwner.getLeft(), typeVersionOwner.getMiddle());
                     isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {
                         if (update) {

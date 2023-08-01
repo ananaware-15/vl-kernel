@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -19,7 +18,7 @@ import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
 import com.tracelink.dnp.sdk.context.metric.js.MetricClientJs;
 import com.tracelink.dnp.sdk.context.policy.js.PolicyClientJs;
 import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
-import com.tracelink.dnp.sdk.context.synchronize.SynchronizationClientImpl;
+import com.tracelink.dnp.sdk.context.synchronize.js.SynchronizationClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
@@ -47,7 +46,7 @@ public class DnpContextJs implements TLContext {
     private final TransportClientJs transportClient;
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
-    private final SynchronizationClient synchronizationClient;
+    private final SynchronizationClientJs synchronizationClient;
     private final TranslateClient translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
@@ -69,7 +68,7 @@ public class DnpContextJs implements TLContext {
         this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
         this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
         this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
-        this.synchronizationClient = delegate.synchronization();
+        this.synchronizationClient = new SynchronizationClientJs(delegate.synchronization());
         this.timerClient = new TimerClientJs(delegate.timer());
         this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
@@ -132,6 +131,7 @@ public class DnpContextJs implements TLContext {
             this.jsJava.init(context, moduleContext, logger);
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
+            this.synchronizationClient.init(contextRef);
             this.context = context;
             return this;
         } finally {
@@ -294,10 +294,10 @@ public class DnpContextJs implements TLContext {
     @JsFunction(description = "Returns the Synchronization client.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = SynchronizationClientImpl.class,
+                    type = SynchronizationClientJs.class,
                     description = "The synchronization client instance."))
     @HostAccess.Export
-    public SynchronizationClient synchronization() {
+    public SynchronizationClientJs synchronization() {
         return synchronizationClient;
     }
 

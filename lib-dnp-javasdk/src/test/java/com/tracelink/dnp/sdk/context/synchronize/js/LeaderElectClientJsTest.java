@@ -44,8 +44,8 @@ public class LeaderElectClientJsTest extends JsTestBase {
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
-                    assertThat(res.containsKey("isLeader"), is(true));
-                    assertThat(res.getBoolean("isLeader"), is(true));
+                    assertThat(res.getBoolean("leaderBeforeClose"), is(true));
+                    assertThat(res.getBoolean("leaderAfterClose"), is(false));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)

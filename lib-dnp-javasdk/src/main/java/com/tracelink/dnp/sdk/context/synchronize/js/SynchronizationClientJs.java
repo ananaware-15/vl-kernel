@@ -1,62 +1,37 @@
-package com.tracelink.dnp.sdk.context.synchronize;
+package com.tracelink.dnp.sdk.context.synchronize.js;
 
-import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx.LeaderUniqueness;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.synchronize.js.LeaderElectClientJs;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.redisclient.leader.LeaderElectRegistry;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @JsClass(displayName = "SynchronizationClient")
-public class SynchronizationClientImpl implements SynchronizationClient {
+public class SynchronizationClientJs {
 
-    private final ModuleContext moduleContext;
+    private final SynchronizationClientRx delegate;
+    private ReferencedObject<GraalContext> contextRef;
 
-    public SynchronizationClientImpl(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
+    public SynchronizationClientJs(SynchronizationClientRx delegate) {
+        this.delegate = delegate;
     }
 
-    /**
-     * Get the leader elect client by name and uniqueness.
-     *
-     * @param leaderName       - Leader name
-     * @param leaderUniqueness - Leader uniqueness
-     * @return LeaderElectClient
-     */
-    @Override
-    public LeaderElectClient leader(String leaderName, EnumSet<LeaderUniqueness> leaderUniqueness) {
-        leaderUniqueness = Optional.ofNullable(leaderUniqueness).orElse(EnumSet.allOf(LeaderUniqueness.class));
-        List<String> nameParts = Lists.newArrayList();
-        if (leaderUniqueness.contains(LeaderUniqueness.MANIFEST)) {
-            nameParts.add(moduleContext.getManifestId());
-        }
-        if (leaderUniqueness.contains(LeaderUniqueness.MODULE)) {
-            nameParts.add(moduleContext.getModuleName());
-        }
-        if (leaderUniqueness.contains(LeaderUniqueness.VERSION)) {
-            nameParts.add(moduleContext.getBuildName());
-        }
-
-        nameParts.add(leaderName);
-        return getClient(String.join(".", nameParts));
+    public void init(ReferencedObject<GraalContext> contextRef) {
+        this.contextRef = contextRef;
     }
 
     /**
@@ -96,19 +71,8 @@ public class SynchronizationClientImpl implements SynchronizationClient {
             uniqueness = EnumSet.copyOf(uniquenessSet);
         }
 
-        LeaderElectClient client = leader(leaderName, uniqueness);
-        return new LeaderElectClientJs(client);
-    }
-
-    private LeaderElectClient getClient(String name) {
-        String fullName = moduleContext.getAppName() + "." + name;
-
-        LeaderElectCollection collection = ModuleCollection.getItem(moduleContext, LeaderElectCollection.class);
-        LeaderElectClient client = collection.computeIfAbsent(fullName, LeaderElectRegistry.getProvider()::getClient);
-
-        MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
-        metricRegistry.gauge("leader." + name + ".state", client, cl -> cl.isLeader() ? 1 : 0);
-        return client;
+        LeaderElectClient client = delegate.leader(leaderName, uniqueness);
+        return new LeaderElectClientJs(client, contextRef);
     }
 
     @JsEnum(displayName = "LeaderUniqueness",

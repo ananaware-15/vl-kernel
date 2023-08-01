@@ -556,9 +556,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         if (enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.remove(keyRelative);
         }
-
-        contextLogger.info("putObjectAsInputStreamInternal() destKey is {}", generateKey(s3TypeEnum, keyRelative));
-        contextLogger.info("putObjectAsInputStreamInternal() s3Type is {}", s3TypeEnum.toString());
         // build the put object request
         PutObjectRequest.Builder putObjectRequestBuilder = PutObjectRequest.builder()
                 .serverSideEncryption(ServerSideEncryption.AES256)
@@ -1174,22 +1171,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 s3PathComponents.add(keyRelative);
             }
         } else {
-            s3PathComponents = generateMpfKey(keyRelative);
+            s3PathComponents = List.of(keyRelative);
         }
 
         String delimiter = "/";
         String s3Path = String.join(delimiter, s3PathComponents);
-        contextLogger.info("GenerateKey - s3Path : {}", s3Path);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
         return s3Path;
     }
 
     protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
         return this.generateKey(s3TypeEnum, keyRelative, false);
-    }
-
-    private List<String> generateMpfKey(String keyRelative) {
-        contextLogger.info("generateMpfKey() from key relative {}", keyRelative);
-        return List.of(application, keyRelative);
     }
 
     /**

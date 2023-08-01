@@ -25,7 +25,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
@@ -447,7 +447,7 @@ public class MPFBaseUtil {
     public static Message createMockV2Message(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
-        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
         childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
                 Optional.empty()));
@@ -486,7 +486,7 @@ public class MPFBaseUtil {
     public static Message createMockErrorMessage(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
-        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
         childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
                 Optional.empty()));
@@ -551,7 +551,7 @@ public class MPFBaseUtil {
     public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
-        MessageChildListEntry childListEntry = new MessageChildListEntry();
+        MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
         childListEntry.withPayload(MessageUtils.getPayload(contextLogger, new MPFBaseUtil.MessagePayload(),
                 "Decider createStartMessageInternal",
                 Optional.empty()));
@@ -672,9 +672,15 @@ public class MPFBaseUtil {
         stack.add(entry);
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
-                        new MessageOptions(), null).blockingGet()
+                        new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID);
+    }
+
+    public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload,
+                                                   String messageProcessingId) {
+        return createMockDeciderMessage(logger, messagePayload).withMessageProcessingId(messageProcessingId);
     }
 
     public static Message createMockDeciderMessageWithMessageFlowState(
@@ -705,10 +711,18 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, messagePayload, messageProcessingId, messageProcessingStartedTime,
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, DATASPACE), null)
+                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                                DATASPACE), null)
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
+    }
+
+    public static Message createMockDeciderResponseMessage(ContextLogger logger, TLObject messagePayload,
+                                                           String messageProcessingId) {
+        return createMockDeciderResponseMessage(logger, messagePayload).withMessageProcessingId(messageProcessingId)
+                .withS3MessageKey("mpf-system/" + MessageUtils.getGuidFirst2CharsFromId(messageProcessingId)
+                        + "/dataspace=default/ownerid=00000000-0000-0000-0000-000000000000/" + messageProcessingId);
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger, Message requestMessage) {
@@ -720,7 +734,8 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateS3KeyForV2Message(messageProcessingId, OWNER_ID, DATASPACE), null)
+                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
+                                DATASPACE), null)
                 .blockingGet();
     }
 
@@ -978,12 +993,12 @@ public class MPFBaseUtil {
                         .withPresignedS3MessageFile(transferMessageUri));
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(String encodedTimerPayload) {
-        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV2.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV3 decodeSubmitTimerPayloadV3(String encodedTimerPayload) {
+        return Json.decodeValueRelaxed(encodedTimerPayload, MessageServiceManagerTimerMessagePayloadV3.class).get();
     }
 
-    public static MessageServiceManagerTimerMessagePayloadV2 decodeSubmitTimerPayloadV2(Message message) {
-        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class).get();
+    public static MessageServiceManagerTimerMessagePayloadV3 decodeSubmitTimerPayloadV3(Message message) {
+        return Json.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class).get();
     }
 
     public static ForwardingOutboundMpfMessageV1 decodeOutboundPayload(String encodedOutboundPayload) {

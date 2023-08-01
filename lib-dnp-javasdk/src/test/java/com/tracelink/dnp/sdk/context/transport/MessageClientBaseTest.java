@@ -105,6 +105,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -200,8 +201,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyString()))
+        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
+        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.getDateFromEpochTime(anyLong())).thenCallRealMethod();
 
         Producer<Object, String> producer = mock(Producer.class);
         doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());

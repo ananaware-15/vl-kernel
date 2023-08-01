@@ -25,6 +25,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -479,9 +480,12 @@ public class MessageClientBase {
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty(),
-                                // TODO TL-3727 Add partitionGroupConfiguration for timer published fact
                                 new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion()))
+                                        .withDestinationRegion(factHolder.getDestinationRegion())
+                                        .withPartitionGroupConfiguration(
+                                                new PartitionGroupConfiguration()
+                                                        .withPartitionGroupName(factHolder.getPartitionGroup())
+                                        ))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }
@@ -874,16 +878,16 @@ public class MessageClientBase {
                                                          String originalPublishedDate, String ownerId,
                                                          EventClientHolder holder) {
         return Single.fromCallable(() -> MPFS3Helper
-                .generateKeyForS3ClientRx(messageProcessingId, ownerId, originalPublishedDate))
+                .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
                                 .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
-                                        MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                        MPFS3Helper.generatStaticeLegacyS3Key(messageProcessingId,
+                                                ownerId, originalPublishedDate, header.getDataspace()))))
                                 .switchIfEmpty(Single.error(new BadRequestException(
                                         "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
-                                                + MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                                + MPFS3Helper.generatStaticeLegacyS3Key(messageProcessingId, ownerId,
+                                                originalPublishedDate, header.getDataspace()))))
                                 .flatMap(bytes -> {
                                     String responseString = new String(bytes);
                                     logger.debug(() -> "Response string from s3: "

@@ -232,6 +232,8 @@ public class TLDBClientRxPositiveTest {
             .thenReturn(Single.just("false"));
         when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq("redisRebuildFlag")))
             .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq("redisRebuildFlag")))
+            .thenReturn(Single.just("false"));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
@@ -379,6 +381,10 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTestDefaultToPrometheus() {
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq("redisRebuildFlag")))
+                .thenReturn(Single.just(""));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq("redisRebuildFlag")))
+                .thenReturn(Single.just(""));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")),

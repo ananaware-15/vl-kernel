@@ -20,9 +20,9 @@ import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
 import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.ErrorArguments;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -356,9 +356,9 @@ public class MPFErrorHandlingUtil {
                 .flatMap(currentRetryCount -> {
                     String messageService = MessageUtils.getMessageServiceFromStack(messageInError);
                     messageV2.getContextLogger().error("In pod error retries exceeded for request message with "
-                                    + "messageProcessingId: {} exception class: {}, and exception message: {}. Error "
+                                    + "s3MessageKey: {} exception class: {}, and exception message: {}. Error "
                                     + "Message will be sent to message service: {} for retry number: {}",
-                            messageInError.getMessageProcessingId(),
+                            messageInError.getS3MessageKey(),
                             err.getClass(),
                             err.getMessage(),
                             messageService,
@@ -396,8 +396,8 @@ public class MPFErrorHandlingUtil {
                                                        MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> {
             messageV2.getContextLogger()
-                    .debug(() -> "Found messageInError with messageProcessingId "
-                            + messageV2.getMessage().getMessageProcessingId());
+                    .debug(() -> "Found messageInError with s3MessageKey "
+                            + messageV2.getMessage().getS3MessageKey());
             return CollectionUtils.isEmpty(messageV2.getMessage().getStack());
         }).flatMap(stackIsEmpty -> {
             if (stackIsEmpty) {
@@ -434,9 +434,9 @@ public class MPFErrorHandlingUtil {
                     int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
 
                     if (currentRetryCount > maxRetryCount) {
-                        messageV2.getContextLogger().error("Outbound request message with messageProcessingId "
-                                + messageV2.getMessage().getMessageProcessingId() + " and multi-region response "
-                                + "messageProcessingId " + message.getMessageProcessingId()
+                        messageV2.getContextLogger().error("Outbound request message with s3MessageKey "
+                                + messageV2.getMessage().getS3MessageKey() + " and multi-region response "
+                                + "s3MessageKey " + message.getS3MessageKey()
                                 + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
                         return Single.error(err);
                     } else {
@@ -518,12 +518,12 @@ public class MPFErrorHandlingUtil {
                                                                           MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
                 .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(), true, mpfS3Client, messageV2.getContextLogger())
+                                true, mpfS3Client, messageV2.getContextLogger())
                         .flatMap(latestParentMessage -> (StringUtils.isBlank(parentMessageEntry.getS3VersionId())
                                 || latestParentMessage.getS3VersionId().equals(parentMessageEntry.getS3VersionId())
                                 ? Single.just(latestParentMessage)
                                 : mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(), false, mpfS3Client,
+                                false, mpfS3Client,
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
@@ -533,8 +533,8 @@ public class MPFErrorHandlingUtil {
                             if (!s3Err.equals(err)) {
                                 messageV2.getContextLogger()
                                         .error("Error encountered getting and updating the message that triggered the "
-                                                + "initial error with messageProcessingId: "
-                                                + parentMessageEntry.getMessageProcessingId(), s3Err);
+                                                + "initial error with s3MessageKey: "
+                                                + parentMessageEntry.getS3MessageKey(), s3Err);
                             }
                             return Single.error(err);
                         }));
@@ -555,8 +555,8 @@ public class MPFErrorHandlingUtil {
             Throwable err, boolean disableTranslate) {
         if (!originalRequestMessage.getStack().isEmpty()) {
             String messageService = MessageUtils.getMessageServiceFromStack(originalRequestMessage);
-            messageV2.getContextLogger().info("Message with messageProcessingId: "
-                    + originalRequestMessage.getMessageProcessingId()
+            messageV2.getContextLogger().info("Message with s3MessageKey: "
+                    + originalRequestMessage.getS3MessageKey()
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
@@ -565,8 +565,8 @@ public class MPFErrorHandlingUtil {
                     originalRequestMessage.getCurrentRetryCount() + 1, err);
         } else {
             messageV2.getContextLogger()
-                    .info("Message with messageProcessingId: {} has no stack. No parent to notify",
-                            originalRequestMessage.getMessageProcessingId());
+                    .info("Message with s3MessageKey: {} has no stack. No parent to notify",
+                            originalRequestMessage.getS3MessageFile());
             return Single.error(err);
         }
     }
@@ -579,13 +579,14 @@ public class MPFErrorHandlingUtil {
      * @param currentRetryCount Current retry count
      * @return Error message payload
      */
-    private static EnvironmentManagerMpfErrorPayloadV1 getMPFErrorPayload(Message message, MessageError messageError,
+    private static EnvironmentManagerMpfErrorPayloadV2 getMPFErrorPayload(Message message, MessageError messageError,
                                                                           int currentRetryCount) {
-        // TODO TL-3727 TL-10164 Add initiatingPartitionGroupName to error payload
-        return new EnvironmentManagerMpfErrorPayloadV1()
+        return new EnvironmentManagerMpfErrorPayloadV2()
                 .withData(new Data().withInitiatingMessageType(message.getMessageType())
                         .withInitiatingMessageService(message.getMessageService())
                         .withInitiatingPayload(message.getPayload())
+                        .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
+                                ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
                         .withErrorMessage(messageError.getErrorMessage())
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
@@ -735,7 +736,7 @@ public class MPFErrorHandlingUtil {
         boolean isMessageInErrorResponse = messageInError.getMessageClass().isResponse
                 || messageInError.getMessageClass() == MPFMessageClass.ERROR_RESPONSE;
         MessageError messageError = getMessageError(error, isMessageInErrorResponse);
-        EnvironmentManagerMpfErrorPayloadV1 errorPayload =
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -750,7 +751,9 @@ public class MPFErrorHandlingUtil {
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                            new PartitionGroupConfiguration(), translateClient,
+                                            /** Error response messages use the default partition group **/
+                                            new PartitionGroupConfiguration(),
+                                            translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
                                             originalRequestMessage.getMessageFlow())
@@ -776,7 +779,7 @@ public class MPFErrorHandlingUtil {
                                                              Optional<TranslateClient> translateClient,
                                                              Throwable error) {
         MessageError messageError = getMessageError(error, false);
-        EnvironmentManagerMpfErrorPayloadV1 errorPayload =
+        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, 0);
         errorPayload.getData().setInitiatingPayload(null);
         return NotificationMessageUtils.createFactMessage(logger, MPF_FACT_ERROR_MESSAGE_TYPE, errorPayload,

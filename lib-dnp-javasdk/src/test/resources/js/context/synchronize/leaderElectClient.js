@@ -23,9 +23,14 @@ async function testAcquire(context, event) {
             .tryAcquire();
 
     await waitForLeadership(leaderElectClient);
+    let beforeClose = leaderElectClient.isLeader();
+
+    leaderElectClient.close();
+    let afterClose = leaderElectClient.isLeader();
 
     return {
-        'isLeader': leaderElectClient.isLeader()
+        'leaderBeforeClose': beforeClose,
+        'leaderAfterClose': afterClose
     };
 }
 

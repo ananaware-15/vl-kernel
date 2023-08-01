@@ -3,6 +3,7 @@
  *  All rights reserved.
  *  www.tracelink.com
  */
+
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;

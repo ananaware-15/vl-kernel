@@ -1,10 +1,12 @@
-package com.tracelink.dnp.sdk.context.synchronize;
+package com.tracelink.dnp.sdk.context.synchronize.rx;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient;
-import com.tracelink.dnp.api.context.synchronize.SynchronizationClient.LeaderUniqueness;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx.LeaderUniqueness;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
+import com.tracelink.dnp.sdk.context.synchronize.LeaderElectTestClient;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -23,7 +25,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 
-public class SynchronizationClientImplTest {
+public class SynchronizationClientRxImplTest {
 
     private static final String APP_NAME = "APP";
     private static final String MODULE_NAME = "MODULE";
@@ -32,7 +34,7 @@ public class SynchronizationClientImplTest {
 
     private LeaderElectCollection collection;
     private ModuleContext moduleContext;
-    private SynchronizationClient synchronizationClient;
+    private SynchronizationClientRx synchronizationClient;
 
     @BeforeClass
     public static void beforeAll() {
@@ -46,7 +48,7 @@ public class SynchronizationClientImplTest {
         MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext, collection, metricRegistry);
 
-        synchronizationClient = new SynchronizationClientImpl(moduleContext);
+        synchronizationClient = new SynchronizationClientRxImpl(moduleContext);
     }
 
     @After

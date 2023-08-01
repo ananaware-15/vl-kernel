@@ -785,6 +785,7 @@ public class MPFErrorHandlingUtil {
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withMessageError(messageError)
+                        .withMessagePublishedTime(MessageUtils.getTimeNow())
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
                         .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
                                 translateClient)));

@@ -844,6 +844,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
     @Test
     public void sendMultiRegionDeciderResponseMessageSuccessTest() {
+        // This is not internally being processed as a multi region message because destination matches current region.
         assertSuccessfulSendMessageUnsafe(createMockDeciderResponseMessage(contextLogger)
                 .withDestinationTLRegion(CURRENT_TL_REGION)
                 .withOriginatingTLRegion(OTHER_REGION));
@@ -862,12 +863,40 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore("Following test is incorrectly written.  Multi region outgoing message will be different than passed message.")
-    public void sendMultiRegionNotificationMessageSuccessTest() {
+    @Ignore("sendMessageUnsafe() can now publish messages multi-region instead of always publishing to the current region.")
+    public void sendMultiRegionNotificationMessageSuccessTest_Old() {
+        // This is internally being processed as a multi region message because destination != current region.
         assertSuccessfulSendMessageUnsafe(createMockNotificationMessage(contextLogger)
                 .withDestinationTLRegion(OTHER_REGION)
                 .withOriginatingTLRegion(CURRENT_TL_REGION));
     }
+
+    /**
+     * Test that sendMessageUnsafe() now publishes messages multi-region if destination region is different from the
+     * current region.
+     */
+    @Test
+    public void sendMultiRegionNotificationMessageSuccessTest() {
+        Message message = createMockNotificationMessage(contextLogger)
+                .withDestinationTLRegion(OTHER_REGION)
+                .withOriginatingTLRegion(CURRENT_TL_REGION);
+
+        spiedMessageClientBase.sendMessageUnsafe(message)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(mpfs3Helper).saveMPFMessageToS3(savedMessageCaptor.capture(), eq(false), any(S3ClientRx.class));
+        savedInnerMessage = savedMessageCaptor.getValue();
+
+        verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
+        savedOutboundMessage = s3MessageCaptor.getValue();
+
+        // Verify that savedOutboundMessage is a multi-region wrappee around the original message.
+        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
+        assertEquals(Json.encode(savedInnerMessage), decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
+    }
+
     @Test
     public void sendErrorResponseMessageSuccessTest() {
         assertSuccessfulSendMessageUnsafe(MPFBaseUtil.createMockErrorMessage(contextLogger));

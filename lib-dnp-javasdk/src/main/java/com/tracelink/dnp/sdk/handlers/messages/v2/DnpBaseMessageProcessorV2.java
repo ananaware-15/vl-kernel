@@ -89,6 +89,7 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -422,7 +423,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         if (incomingMessage.getPayloadSchemaName().startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)) {
             return generatePresignedUrlsForErrorMessagePayload(mpfIntermediateMessageV2, incomingMessage);
         } else {
-            return generatePresignedUrlsForForwardingMessagePayload(mpfIntermediateMessageV2,
+            return generatePresignedUrlsForMessagePayload(mpfIntermediateMessageV2,
                     incomingMessage);
         }
     }
@@ -442,7 +443,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .getPreSignedUrlFields(new EventClientHolder(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, false))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.updateNestedPayloadForMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
@@ -451,13 +452,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Gets and updates forwarding message nested payload with presignedUrls.
+     * Gets and updates message payload or forwarding message nested payload with presignedUrls.
      *
      * @param mpfIntermediateMessageV2  intermediate message to update
      * @param incomingMessage           incoming message to update
      * @return  Single of encoded forwarding message.
      */
-    private Single<String> generatePresignedUrlsForForwardingMessagePayload(
+    private Single<String> generatePresignedUrlsForMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
         return MessageUtils.getPayloadToUpdateForForwardingMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName(), mpfS3Client,
@@ -466,7 +467,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .getPreSignedUrlFields(new EventClientHolder(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields,
+                                incomingMessage.getPayloadSchemaName()
+                                        .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)))
                         .flatMap(updatedInnerPayload -> MessageUtils
                                 .getUpdatedPayloadForForwardingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
@@ -481,12 +484,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param payloadToUpdate   Payload object to update
      * @param payloadSchemaName Payload Schema Name
      * @param urlFields         List of pre-signed URL fields on the object
+     * @param isMultiRegion     Indicate if the message is multi-region
      * @return Single of updated payload String
      */
     private Single<String> mapAndUpdatePayloadWithUrls(GenericTLObject payloadToUpdate, String payloadSchemaName,
-                                                       List<String> urlFields) {
+                                                       List<String> urlFields, boolean isMultiRegion) {
         Map<String, Object> payload = mapper.convertValue(payloadToUpdate, new TypeReference<>() {});
-        return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName, mpfS3Client);
+        return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName, mpfS3Client,
+                isMultiRegion);
     }
 
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(

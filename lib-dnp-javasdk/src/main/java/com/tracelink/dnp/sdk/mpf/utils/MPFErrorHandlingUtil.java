@@ -356,9 +356,9 @@ public class MPFErrorHandlingUtil {
                 .flatMap(currentRetryCount -> {
                     String messageService = MessageUtils.getMessageServiceFromStack(messageInError);
                     messageV2.getContextLogger().error("In pod error retries exceeded for request message with "
-                                    + "messageProcessingId: {} exception class: {}, and exception message: {}. Error "
+                                    + "s3MessageKey: {} exception class: {}, and exception message: {}. Error "
                                     + "Message will be sent to message service: {} for retry number: {}",
-                            messageInError.getMessageProcessingId(),
+                            messageInError.getS3MessageKey(),
                             err.getClass(),
                             err.getMessage(),
                             messageService,
@@ -396,8 +396,8 @@ public class MPFErrorHandlingUtil {
                                                        MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> {
             messageV2.getContextLogger()
-                    .debug(() -> "Found messageInError with messageProcessingId "
-                            + messageV2.getMessage().getMessageProcessingId());
+                    .debug(() -> "Found messageInError with s3MessageKey "
+                            + messageV2.getMessage().getS3MessageKey());
             return CollectionUtils.isEmpty(messageV2.getMessage().getStack());
         }).flatMap(stackIsEmpty -> {
             if (stackIsEmpty) {
@@ -434,9 +434,9 @@ public class MPFErrorHandlingUtil {
                     int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
 
                     if (currentRetryCount > maxRetryCount) {
-                        messageV2.getContextLogger().error("Outbound request message with messageProcessingId "
-                                + messageV2.getMessage().getMessageProcessingId() + " and multi-region response "
-                                + "messageProcessingId " + message.getMessageProcessingId()
+                        messageV2.getContextLogger().error("Outbound request message with s3MessageKey "
+                                + messageV2.getMessage().getS3MessageKey() + " and multi-region response "
+                                + "s3MessageKey " + message.getS3MessageKey()
                                 + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
                         return Single.error(err);
                     } else {
@@ -518,12 +518,12 @@ public class MPFErrorHandlingUtil {
                                                                           MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
                 .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(), true, mpfS3Client, messageV2.getContextLogger())
+                                true, mpfS3Client, messageV2.getContextLogger())
                         .flatMap(latestParentMessage -> (StringUtils.isBlank(parentMessageEntry.getS3VersionId())
                                 || latestParentMessage.getS3VersionId().equals(parentMessageEntry.getS3VersionId())
                                 ? Single.just(latestParentMessage)
                                 : mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(), false, mpfS3Client,
+                                false, mpfS3Client,
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
@@ -533,8 +533,8 @@ public class MPFErrorHandlingUtil {
                             if (!s3Err.equals(err)) {
                                 messageV2.getContextLogger()
                                         .error("Error encountered getting and updating the message that triggered the "
-                                                + "initial error with messageProcessingId: "
-                                                + parentMessageEntry.getMessageProcessingId(), s3Err);
+                                                + "initial error with s3MessageKey: "
+                                                + parentMessageEntry.getS3MessageKey(), s3Err);
                             }
                             return Single.error(err);
                         }));
@@ -555,8 +555,8 @@ public class MPFErrorHandlingUtil {
             Throwable err, boolean disableTranslate) {
         if (!originalRequestMessage.getStack().isEmpty()) {
             String messageService = MessageUtils.getMessageServiceFromStack(originalRequestMessage);
-            messageV2.getContextLogger().info("Message with messageProcessingId: "
-                    + originalRequestMessage.getMessageProcessingId()
+            messageV2.getContextLogger().info("Message with s3MessageKey: "
+                    + originalRequestMessage.getS3MessageKey()
                     + " encountered errors with downstream requests/responses. Notifying parent "
                     + "messageService: " + messageService + ". Errors encountered were:", err);
             return createMpfErrorMessage(messageV2.getContextLogger(), messageService,
@@ -565,8 +565,8 @@ public class MPFErrorHandlingUtil {
                     originalRequestMessage.getCurrentRetryCount() + 1, err);
         } else {
             messageV2.getContextLogger()
-                    .info("Message with messageProcessingId: {} has no stack. No parent to notify",
-                            originalRequestMessage.getMessageProcessingId());
+                    .info("Message with s3MessageKey: {} has no stack. No parent to notify",
+                            originalRequestMessage.getS3MessageFile());
             return Single.error(err);
         }
     }

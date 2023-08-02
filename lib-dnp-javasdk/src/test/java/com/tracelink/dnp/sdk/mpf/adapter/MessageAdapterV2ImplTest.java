@@ -90,6 +90,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -509,7 +510,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     @Test
@@ -548,7 +549,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), eq(incomingVersion),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     @Test

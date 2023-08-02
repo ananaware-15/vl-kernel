@@ -751,7 +751,6 @@ public class MessageUtils {
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param messageFlow                 - messageFlow information
-     * @param useLegacyKey                - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
@@ -761,7 +760,7 @@ public class MessageUtils {
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
+                                        TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -784,9 +783,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        return useLegacyKey
-                ? message.populateLegacyS3MessageKeyForSelf()
-                : message.populateS3MessageKeyForSelf();
+        return message.populateS3MessageKeyForSelf();
     }
 
     /**
@@ -1334,5 +1331,16 @@ public class MessageUtils {
         return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
                 : initiatingMessageType;
+    }
+
+    /**
+     * Get the first 2 characters from the GUID portion of a message processing ID.
+     *
+     * @param messageProcessingId ID to get characters from. GUID is always last 36 characters of the ID
+     * @return String GUID
+     */
+    public static String getGuidFirst2CharsFromId(String messageProcessingId) {
+        int strLength = messageProcessingId.length();
+        return StringUtils.substring(messageProcessingId,  strLength - 36, strLength - 34);
     }
 }

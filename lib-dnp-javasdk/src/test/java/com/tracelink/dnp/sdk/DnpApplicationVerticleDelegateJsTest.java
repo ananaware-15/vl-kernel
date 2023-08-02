@@ -89,6 +89,7 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -525,7 +526,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     @Test
@@ -559,7 +560,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     private MPFIntermediateMessageV1 registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
@@ -668,7 +669,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 anyMap(), anyString(), any(Message.class),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     @Test

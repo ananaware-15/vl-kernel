@@ -2,8 +2,8 @@ package com.tracelink.dnp.sdk.context.synchronize.rx;
 
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.Uniqueness;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
-import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx.LeaderUniqueness;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectTestClient;
@@ -72,7 +72,7 @@ public class SynchronizationClientRxImplTest {
     public void testLeaderUniqueness() {
         String name = "testLeaderUniqueness";
         LeaderElectClient client = synchronizationClient
-                .leader(name, EnumSet.of(LeaderUniqueness.MODULE, LeaderUniqueness.MANIFEST));
+                .leader(name, EnumSet.of(Uniqueness.MODULE, Uniqueness.MANIFEST));
         assertThat(client, is(notNullValue()));
         assertThat(collection.clients().size(), is(1));
 

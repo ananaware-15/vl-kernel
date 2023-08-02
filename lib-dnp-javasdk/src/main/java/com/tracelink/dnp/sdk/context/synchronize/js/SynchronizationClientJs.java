@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.synchronize.js;
 
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
+import com.tracelink.dnp.api.context.synchronize.Uniqueness;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
-import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx.LeaderUniqueness;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsEnum;
 import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
@@ -46,7 +46,7 @@ public class SynchronizationClientJs {
                     @JsParameter(type = String.class,
                             name = "leaderName",
                             description = "Leader name"),
-                    @JsParameter(type = JsLeaderUniqueness.class,
+                    @JsParameter(type = JsUniqueness.class,
                             isArray = true,
                             name = "leaderUniqueness",
                             description = "Leader uniqueness")
@@ -55,18 +55,18 @@ public class SynchronizationClientJs {
                     description = "Leader Election client"))
     @HostAccess.Export
     public LeaderElectClient leader(String leaderName, String... leaderUniqueness) {
-        EnumSet<LeaderUniqueness> uniqueness;
+        EnumSet<Uniqueness> uniqueness;
         if (leaderUniqueness == null || leaderUniqueness.length == 0) {
-            uniqueness = EnumSet.allOf(LeaderUniqueness.class);
+            uniqueness = EnumSet.allOf(Uniqueness.class);
         } else if (leaderUniqueness.length == 1 && StringUtils.equalsIgnoreCase(leaderUniqueness[0], "NONE")) {
-            uniqueness = EnumSet.noneOf(LeaderUniqueness.class);
+            uniqueness = EnumSet.noneOf(Uniqueness.class);
         } else {
-            Set<LeaderUniqueness> uniquenessSet = Arrays.stream(leaderUniqueness)
+            Set<Uniqueness> uniquenessSet = Arrays.stream(leaderUniqueness)
                     .filter(StringUtils::isNotBlank)
                     .map(String::trim)
                     .map(String::toUpperCase)
                     .filter(str -> !str.equals("NONE"))
-                    .map(JsLeaderUniqueness::convert)
+                    .map(JsUniqueness::convert)
                     .collect(Collectors.toSet());
             uniqueness = EnumSet.copyOf(uniquenessSet);
         }
@@ -75,21 +75,21 @@ public class SynchronizationClientJs {
         return new LeaderElectClientJs(client, contextRef);
     }
 
-    @JsEnum(displayName = "LeaderUniqueness",
-            description = "Leader uniqueness",
+    @JsEnum(displayName = "Uniqueness",
+            description = "Uniqueness",
             values = {
                     @JsEnumValue(name = "MODULE", value = "MODULE"),
                     @JsEnumValue(name = "VERSION", value = "VERSION"),
                     @JsEnumValue(name = "MANIFEST", value = "MANIFEST"),
                     @JsEnumValue(name = "NONE", value = "NONE")
             })
-    private static class JsLeaderUniqueness {
-        private static final String FAIL_FORMAT = "Invalid LeaderUniqueness '%s', expecting one of "
-                + Arrays.toString(LeaderUniqueness.values());
+    private static class JsUniqueness {
+        private static final String FAIL_FORMAT = "Invalid Uniqueness '%s', expecting one of "
+                + Arrays.toString(Uniqueness.values());
 
-        static LeaderUniqueness convert(String leaderUniqueness) {
+        static Uniqueness convert(String leaderUniqueness) {
             return Try.ofNullable(leaderUniqueness)
-                    .map(LeaderUniqueness::valueOf)
+                    .map(Uniqueness::valueOf)
                     .orElseThrow(ex -> new IllegalArgumentException(String.format(FAIL_FORMAT, leaderUniqueness)));
         }
     }

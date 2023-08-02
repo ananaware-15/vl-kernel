@@ -1128,6 +1128,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     }
 
+    /**
+     * This might be an artificial test.
+     * The DLQ should only ever have ERROR_RESPONSE and FACT messages.
+     * I think the only message classes in s3 to replay would be FACT, *_REQUEST, and ERROR_RESPONSE.
+     * TODO:  Make this more realistic.
+     */
     @Test
     public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() throws Exception {
         // Create the message we are replaying.

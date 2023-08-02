@@ -49,6 +49,7 @@ import javax.annotation.Nonnull;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -260,33 +261,59 @@ public class MPFErrorHandlingUtil {
             } else {
                 return Single.error(err);
             }
-        }).flatMap(errorResponseMessage -> MessageUtils.updateMessagePayloadForOutgoingMessage(errorResponseMessage,
-                        messageV2.getContext(), mpfS3Helper, mpfS3Client))
-                .map(errorResponseMessage -> {
-                    Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
-                            messageV2.getMessage().getDestinationTLRegion());
-                    messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
-                                    + "destination region {}", message.getOriginatingTLRegion(),
-                            message.getDestinationTLRegion());
-                    return message;
-                })
-                .flatMap(errorResponseMessage -> {
-                    if (MultiRegionMessageUtils
-                            .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().debug("Message is multi-region, updating the history "
-                                + "with outbound message");
-                        return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
-                                disableTranslate, mpfS3Helper, mpfS3Client);
+        }).flatMap(errorResponseMessage -> handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, mpfS3Client,
+                errorResponseMessage))
+        .map(errorResponseMessage -> {
+            Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                    messageV2.getMessage().getDestinationTLRegion());
+            messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
+                            + "destination region {}", message.getOriginatingTLRegion(),
+                    message.getDestinationTLRegion());
+            return message;
+        })
+        .flatMap(errorResponseMessage -> {
+            if (MultiRegionMessageUtils
+                    .isOutgoingMessageMultiRegion(errorResponseMessage)) {
+                messageV2.getContextLogger().debug("Message is multi-region, updating the history "
+                        + "with outbound message");
+                return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
+                        disableTranslate, mpfS3Helper, mpfS3Client);
+            } else {
+                messageV2.getContextLogger().debug("Message is not multi-region, no updates "
+                        + "to pre-signed urls and payload needed.");
+                return Single.just(errorResponseMessage);
+            }
+        })
+        .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
+                messageV2.getMessage()))
+        .map(message -> message)
+        .map(List::of);
+    }
+
+    /**
+     * Check if context is non-null. If it is, attempt to do URL replacement and update the payload, else just return
+     * the error message.
+     *
+     * @param messageV2             Message that caused the error
+     * @param mpfS3Helper           MPF S3 Helper
+     * @param mpfS3Client           MPF S3 Client
+     * @param errorResponseMessage  Error response message
+     * @return Single of errorResponseMessage
+     */
+    private static Single<Message> handlePayloadUpdateIfNeeded(MPFIntermediateMessageV2 messageV2,
+                                                               MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client,
+                                                               Message errorResponseMessage) {
+        return Single.fromCallable(() -> Objects.isNull(messageV2.getContext()))
+                .flatMap(contextIsNull -> {
+                    if (!contextIsNull) {
+                        return MessageUtils.updateMessagePayloadForOutgoingMessage(errorResponseMessage,
+                                messageV2.getContext(), mpfS3Helper, mpfS3Client);
                     } else {
-                        messageV2.getContextLogger().debug("Message is not multi-region, no updates "
-                                + "to pre-signed urls and payload needed.");
+                        messageV2.getContextLogger().warn("Context is null on message in error with key {} No "
+                                + "pre-signed URLs will be replaced", messageV2.getMessage().getS3MessageKey());
                         return Single.just(errorResponseMessage);
                     }
-                })
-                .map(errorResponseMessage ->  setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
-                        messageV2.getMessage()))
-                .map(message -> message)
-                .map(List::of);
+                });
     }
 
     /**
@@ -622,7 +649,7 @@ public class MPFErrorHandlingUtil {
     public static Optional<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 messageV2,
                                                                boolean disableTranslate) {
         Optional<TranslateClient> translateClient;
-        if (disableTranslate) {
+        if (disableTranslate || Objects.isNull(messageV2.getContext())) {
             translateClient = Optional.empty();
         } else {
             translateClient = Optional.of(getTranslateClient(messageV2.getContext()));

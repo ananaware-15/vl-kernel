@@ -393,12 +393,15 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     }
 
                     messageConsumer = isLocal ? eventBus.localConsumer(address) : eventBus.consumer(address);
-                    consumerDisposable = messageConsumer
-                            .toFlowable()
-                            .observeOn(Schedulers.io())
-                            .flatMap(request -> processRequest(request, eventTopic, replyTopic).toFlowable())
-                            .subscribe(result -> handleOnComplete(messageConsumer),
-                                    ex -> logExceptionForConsumer(ex, messageConsumer));
+                    messageConsumer.handler(request -> processRequest(request, eventTopic, replyTopic)
+                            .subscribeOn(Schedulers.io())
+                            .subscribe());
+//                    consumerDisposable = messageConsumer
+//                            .toFlowable()
+//                            .observeOn(Schedulers.io())
+//                            .flatMap(request -> processRequest(request, eventTopic, replyTopic).toFlowable())
+//                            .subscribe(result -> handleOnComplete(messageConsumer),
+//                                    ex -> logExceptionForConsumer(ex, messageConsumer));
 
                     defaultLogger.info("Registered {}event handler [{}] @ [{}]",
                             isLocal ? "local " : "", eventTopic, address);

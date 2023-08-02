@@ -325,6 +325,7 @@ public class RequestMessageUtils {
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+
                     if (outboundMessage.getPayloadSchemaName().startsWith(
                             FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
                         parentMessage.getS3Details().getHistory()

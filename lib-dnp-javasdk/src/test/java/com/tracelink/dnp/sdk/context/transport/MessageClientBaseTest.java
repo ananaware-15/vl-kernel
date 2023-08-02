@@ -118,6 +118,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -126,8 +127,10 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.doAnswer;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
@@ -892,7 +895,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         savedOutboundMessage = s3MessageCaptor.getValue();
 
-        // Verify that savedOutboundMessage is a multi-region wrappee around the original message.
+        // Verify that savedOutboundMessage is a multi-region wrapper around the original message.
         assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
         assertEquals(Json.encode(savedInnerMessage), decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
     }
@@ -1126,27 +1129,21 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() {
-
-        // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it.
-        doReturn(Completable.complete())
-                .when(spiedMessageClientBase)
-                .sendMessageUnsafe(any(Message.class));
-
+    public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() throws Exception {
         // Create the message we are replaying.
         Message deciderResponse = createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(contextLogger));
+        String s3Key = deciderResponse.getS3MessageKey();
+
+        // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it.
+        doReturn(Completable.complete()).when(spiedMessageClientBase).sendMessageUnsafe(any(Message.class));
 
         // Mock the downloading from S3 logic.
-        String s3Key = deciderResponse.getS3MessageKey();
-        when(mpfs3Helper.getAndDecodeS3File(
-                eq(s3Key),
-                any(S3ClientRx.class),
-                any(ContextLogger.class)))
-                .thenReturn(Single.just(deciderResponse));
+        when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderResponse));
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderResponse));
 
-        // Mock the updating of the parent message logic
-        PowerMockito.mockStatic(RequestMessageUtils.class);
-        when(RequestMessageUtils.updateChildListForRequestMessage(any(), any(), any(), any(), any())).thenAnswer(i -> Single.just(i.getArguments()[4]));
+        // Mock the updating of the parent child list
+        PowerMockito.mockStatic(RequestMessageUtils.class, CALLS_REAL_METHODS);
+        doAnswer(i -> Single.just(i.getArguments()[4])).when(RequestMessageUtils.class, "updateChildListForRequestMessage", any(), any(), any(), any(), any());
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1154,6 +1151,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
 
+        // Verify that the parent child list logic was at least tcalled
+        verifyStatic(RequestMessageUtils.class);
+        RequestMessageUtils.updateChildListForRequestMessage(any(), any(), any(), any(), any());
 
         // Capture the message passed to the (mocked) sending method.
         verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());

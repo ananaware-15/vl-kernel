@@ -410,6 +410,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processRequest(Message<String> request, String topic, String replyTopic) {
+        defaultLogger.info("Processing event on [{}] (reply-to [{}])", topic, replyTopic);
         TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
         return circuitBreaker.executeCompletable(() -> {
             var timerStart = Timer.start();

@@ -664,9 +664,13 @@ public class MPFErrorHandlingUtil {
      * @return translate client
      */
     public static TranslateClient getTranslateClient(TLContext context) {
-        return context instanceof DnpContextRx
-                    ? ((DnpContextRx) context).translate()
-                    : ((DnpContextJs) context).translate();
+        TranslateClient translateClient = null;
+        if (context instanceof DnpContextRx) {
+            translateClient = ((DnpContextRx) context).translate();
+        } else if(context instanceof  DnpContextJs) {
+            translateClient = ((DnpContextJs) context).translate();
+        }
+        return translateClient;
     }
 
     /**

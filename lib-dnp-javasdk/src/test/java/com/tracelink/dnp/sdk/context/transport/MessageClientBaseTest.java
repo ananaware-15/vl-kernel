@@ -1097,7 +1097,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() throws Exception {
+    public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() {
         // Create the message we are replaying.
         Message deciderResponse = createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(contextLogger));
         String s3Key = deciderResponse.getS3MessageKey();

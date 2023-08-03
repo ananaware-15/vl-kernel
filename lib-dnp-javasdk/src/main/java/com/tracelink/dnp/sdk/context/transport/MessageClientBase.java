@@ -227,7 +227,7 @@ public class MessageClientBase {
                                         .flatMapCompletable(this::sendKafkaMessage);
                             } else {
                                 response = NotificationMessageUtils.createFactMessage(logger, messageType,
-                                                payload, header, Optional.empty(), false)
+                                                payload, header, Optional.empty())
                                         .flatMapCompletable(this::sendKafkaMessage);
                             }
                             return response;
@@ -288,7 +288,7 @@ public class MessageClientBase {
                                 new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                        header, Optional.empty(), messageOptions, false);
+                                        header, Optional.empty(), messageOptions);
                     }
                 });
     }
@@ -381,7 +381,7 @@ public class MessageClientBase {
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty(), messageOptions, false)
+                                Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -485,8 +485,7 @@ public class MessageClientBase {
                                         .withPartitionGroupConfiguration(
                                                 new PartitionGroupConfiguration()
                                                         .withPartitionGroupName(factHolder.getPartitionGroup())
-                                        ),
-                                false)
+                                        ))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }
@@ -879,16 +878,16 @@ public class MessageClientBase {
                                                          String originalPublishedDate, String ownerId,
                                                          EventClientHolder holder) {
         return Single.fromCallable(() -> MPFS3Helper
-                .generateKeyForS3ClientRx(messageProcessingId, ownerId, originalPublishedDate))
+                .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
                                 .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
-                                        MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                        MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
+                                                ownerId, originalPublishedDate, header.getDataspace()))))
                                 .switchIfEmpty(Single.error(new BadRequestException(
                                         "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
-                                                + MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                                + MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, ownerId,
+                                                originalPublishedDate, header.getDataspace()))))
                                 .flatMap(bytes -> {
                                     String responseString = new String(bytes);
                                     logger.debug(() -> "Response string from s3: "
@@ -997,9 +996,9 @@ public class MessageClientBase {
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty(), false)
+                                message.getContext().getHeaders(), logger, Optional.empty())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
-                                outboundMessagePayload, logger, Optional.empty(), false))
+                                outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));
     }
 }

@@ -151,16 +151,11 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                         SingleMessage<? extends TLObject> message,
                                         Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
         if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
-                && !StringUtils.equals(BEGIN_STATE,
-                mfStatus.getCurrentBaseState())) {
-            return createSubConditions(conditions, message, mfStatus,
-                    updatedStateMap)
+                && !StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState())) {
+            return createSubConditions(conditions, message, mfStatus, updatedStateMap)
                     .flatMap(nextStateConditionList ->
-                            0 == conditions.size()
-                                    ? Single.just(conditions)
-                                    : evaluateConditionSnippet(
-                                    workflowNextStatesPair.getLeft(),
-                                    nextStateConditionList,
+                            0 == conditions.size() ? Single.just(conditions)
+                                    : evaluateConditionSnippet(workflowNextStatesPair.getLeft(), nextStateConditionList,
                                     message, mfStatus, context));
         } else {
             return Single.just(conditions);
@@ -218,18 +213,14 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                                                      SingleMessage<? extends TLObject> message,
                                                                      TLMessageFlowState mfStatus,
                                                                      DnpContextRx context) {
-        List<CommonConditionV1> successfulConditions = new ArrayList<>();
         if (Objects.nonNull(workflowData.getSubWorkflow())) {
             return Observable.fromIterable(conditions)
-                    .flatMapCompletable(condition ->
+                    .flatMapSingle(condition ->
                             invokeConditionSnippet(context, condition, message, mfStatus)
-                                    .flatMapCompletable(success -> {
-                                        if (success) {
-                                            successfulConditions.add(condition);
-                                        }
-                                        return Completable.complete();
-                                    }))
-                    .andThen(Single.defer(() -> Single.just(successfulConditions)));
+                                    .map(success -> Pair.of(condition, success)))
+                    .toList()
+                    .map(list -> list.stream().filter(Pair::getRight).map(Pair::getLeft)
+                            .collect(Collectors.toList()));
         } else {
             return Single.just(conditions);
         }
@@ -256,7 +247,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                 .withSubState(mfStatus.getCurrentSubState()),
                         condition,
                         context)
-                .andThen(Single.just(true))
+                .andThen(Single.defer(() -> Single.just(true)))
                 .onErrorResumeNext(error -> {
                     context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                             List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
@@ -471,19 +462,15 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<List<CommonConditionV1>> evaluateTransitionConditions(
             DnpContextRx context, SingleMessage<? extends TLObject> message, TLMessageFlowState mfStatus,
             Map<String, List<WorkflowUtils.WorkflowState>> nextStates) {
-        List<CommonConditionV1> successConditions = new ArrayList<>();
-
         return Observable.fromIterable(nextStates.entrySet())
-                .flatMapCompletable(nextState -> {
+                .flatMapSingle(nextState -> {
                     CommonConditionV1 condition = new CommonConditionV1();
                     return invokeConditionHandler(context, condition, message, mfStatus, nextState.getValue().get(0))
-                            .flatMapCompletable(success -> {
-                                if (success) {
-                                    successConditions.add(condition);
-                                }
-                                return Completable.complete();
-                            });
-                }).andThen(Single.defer(() -> Single.just(successConditions)));
+                            .map(success -> Pair.of(condition, success));
+                })
+                .toList()
+                .map(list -> list.stream().filter(Pair::getRight).map(Pair::getLeft)
+                        .collect(Collectors.toList()));
     }
 
     /**

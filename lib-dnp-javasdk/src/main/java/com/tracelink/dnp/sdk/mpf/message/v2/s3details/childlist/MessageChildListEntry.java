@@ -7,12 +7,14 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist;
 
 import com.tracelink.dnp.sdk.mpf.message.v2.BaseMessageDetail;
+import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 
 /**
  * Child list entry for S3/kafka.
  * Created by alyman on 18Nov2021
  */
 public class MessageChildListEntry extends BaseMessageDetail<MessageChildListEntry> {
+    private String s3MessageKey;
     private long responseReceivedTime;
     private long requestTimedOutTime;
     private MessageChildTimeoutDetails timeoutDetails;
@@ -135,13 +137,42 @@ public class MessageChildListEntry extends BaseMessageDetail<MessageChildListEnt
     }
 
     /**
+     * Get the s3MessageKey.
+     *
+     * @return String s3MessageKey
+     */
+    public String getS3MessageKey() {
+        return s3MessageKey;
+    }
+
+    /**
+     * Set the value for s3MessageKey.
+     *
+     * @param s3MessageKey String s3MessageKey
+     */
+    public void setS3MessageKey(String s3MessageKey) {
+        this.s3MessageKey = s3MessageKey;
+    }
+
+    /**
+     * With the s3MessageKey.
+     *
+     * @param s3MessageKey String s3MessageKey
+     * @return the message child list entry
+     */
+    public MessageChildListEntry withS3MessageKey(String s3MessageKey) {
+        this.s3MessageKey = s3MessageKey;
+        return this;
+    }
+
+    /**
      * Creates a MessageChildListEntry with all the values from the original message
      *
-     * @param <T>     BaseMessageDetail sub-type of message to convert
      * @param message The message to copy
      * @return MessageChildListEntry with the same values as the original
      */
-    public static <T extends BaseMessageDetail<T>> MessageChildListEntry convertToChildListEntry(T message) {
-        return BaseMessageDetail.clone(message, new MessageChildListEntry());
+    public static MessageChildListEntry convertToChildListEntry(Message message) {
+        return BaseMessageDetail.clone(message, new MessageChildListEntry()
+                .withS3MessageKey(message.getS3MessageKey()));
     }
 }

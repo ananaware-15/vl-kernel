@@ -249,8 +249,8 @@ public class MPFErrorHandlingUtil {
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
         return Single.fromCallable(() -> {
-            messageV2.getContextLogger().info("Handling error from message with id: {}",
-                    messageV2.getMessage().getMessageProcessingId(), err);
+            messageV2.getContextLogger().info("Handling error from message with key: {}",
+                    messageV2.getMessage().getS3MessageKey(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Client, messageV2.getContextLogger()))
         .flatMap(messageInError -> {
@@ -395,7 +395,7 @@ public class MPFErrorHandlingUtil {
                                     messageV2.getContextLogger())
                             .onErrorReturn(readErr -> {
                                 messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
-                                        + " with id " + messageInError.determineS3MessageKey()
+                                        + " with key " + messageInError.determineS3MessageKey()
                                         + ", using s3Details from the version that failed.", readErr);
                                 return messageInError;
                             }).flatMap(latestMessage ->
@@ -429,9 +429,9 @@ public class MPFErrorHandlingUtil {
         }).flatMap(stackIsEmpty -> {
             if (stackIsEmpty) {
                 messageV2.getContextLogger()
-                        .warn("Message with messageProcessingID {} does not have a "
+                        .warn("Message with key {} does not have a "
                                         + "stack. Something must have gone wrong",
-                                messageV2.getMessage().getMessageProcessingId());
+                                messageV2.getMessage().getS3MessageKey());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
                 return handleOutboundErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper,
@@ -471,8 +471,8 @@ public class MPFErrorHandlingUtil {
                         long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
                                 .getParkBackOffInSeconds() * 2 * currentRetryCount;
                         messageV2.getContextLogger().error("Encountered error while processing forwarding outbound "
-                                + "request message for a multi-region response message with id: "
-                                + message.getMessageProcessingId()
+                                + "request message for a multi-region response message with key: "
+                                + message.getS3MessageKey()
                                 + ". Will submit an MPF timer to replay the outbound request message for retry number "
                                 + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
                         // Create timer message for replay
@@ -510,7 +510,7 @@ public class MPFErrorHandlingUtil {
                 .map(updatedForwardingPayload ->
                         outboundIntermediateMessage.getMessage().withPayload(updatedForwardingPayload))
                 .doOnError(err -> outboundIntermediateMessage.getContextLogger().error("Failed to copy presigned "
-                        + "urls for outgoing message with id "
+                        + "urls for outgoing message with key "
                         + outboundIntermediateMessage.getMessage().getS3MessageKey(), err));
     }
 

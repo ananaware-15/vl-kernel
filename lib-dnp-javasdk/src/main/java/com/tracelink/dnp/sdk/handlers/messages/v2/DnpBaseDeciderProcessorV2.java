@@ -49,6 +49,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -355,7 +356,13 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     protected static Completable validateRequestList(
             List<TLRequestMessageV2> requestList, long numTimerRequests, TLDeciderReturnV2.ActionType actionType,
             ContextLogger logger, boolean isStackEmpty, TLMessageFlowState messageFlow) {
-        int requestListSize = requestList == null ? 0 : requestList.size();
+        List<TLRequestMessageV2> nonDecoupledRequests = Objects.isNull(requestList)
+                ? Collections.emptyList()
+                : requestList.stream()
+                .filter(request -> !request.getMessageOptions().isDecoupledRequest())
+                .collect(Collectors.toList());
+
+        int requestListSize = nonDecoupledRequests.size();
         if (requestListSize + numTimerRequests > 1) {
             return Completable.error(new MPFBadRequestException("Scatter/Gather not implemented yet, number "
                     + "of requests between request and timer list on decider response cannot be more than one."));

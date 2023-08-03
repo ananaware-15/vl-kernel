@@ -60,6 +60,7 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -880,9 +881,9 @@ public class MessageClientBase {
                 .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
-                                .switchIfEmpty(client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
+                                .switchIfEmpty(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
                                         MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
-                                                ownerId, originalPublishedDate, header.getDataspace())))
+                                                ownerId, originalPublishedDate, header.getDataspace()))))
                                 .switchIfEmpty(Single.error(new BadRequestException(
                                         "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
                                                 + MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, ownerId,

@@ -790,7 +790,9 @@ public class MessageClientBase {
         if (replayMessage.getStack().isEmpty()) {
             return Single.just(replayMessage);
         }
-        return createOutboundMessageIfNeeded(replayMessage, s3Client, true)
+        // Replay message actually was precreated but we want to publish it multi-region if needed, so fool it here.
+        boolean wasMessagePreCreated = false;
+        return createOutboundMessageIfNeeded(replayMessage, s3Client, wasMessagePreCreated)
                 .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(logger,
                                 replayMessage, mpfs3Helper, s3Client, outboundMessage)
                         .onErrorReturn(err -> {
@@ -1068,8 +1070,8 @@ public class MessageClientBase {
      */
     private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
                                                           boolean wasMessagePreCreated) {
-        return getCurrentTlRegionFromMessage(message, wasMessagePreCreated)
-                .map(currentTlRegion -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message, currentTlRegion))
+        return Single.fromCallable(() -> !wasMessagePreCreated
+                        && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
                         ? saveMultiRegionMessageToS3(message, s3ClientRx)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
@@ -1079,27 +1081,5 @@ public class MessageClientBase {
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty(), false))
                         : Single.just(message));
-    }
-
-    /**
-     * Get the current TL region either from the passed message (if it was not pre-created or origin is the
-     * same as destination) or from Redis.
-     *
-     * @param message              Outgoing message
-     * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
-     * @return the AWS region
-     */
-    private Single<String> getCurrentTlRegionFromMessage(Message message, boolean wasMessagePreCreated) {
-
-        String origin = message.getOriginatingTLRegion();
-        String destination = message.getDestinationTLRegion();
-        if (origin != null && (!wasMessagePreCreated || Objects.equals(origin, destination))) {
-            return Single.just(origin);
-        } else {
-            return MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                    .map(optionalCurrentRegion ->
-                            optionalCurrentRegion.orElseThrow(() -> new IllegalStateException("Unable to determine "
-                                    + "whether message should be sent multi-region.")));
-        }
     }
 }

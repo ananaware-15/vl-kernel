@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -39,7 +40,6 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
-import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -57,7 +57,6 @@ import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -118,7 +117,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -127,10 +125,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.doAnswer;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
-import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 @RunWith(PowerMockRunner.class)
@@ -866,38 +862,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    @Ignore("sendMessageUnsafe() can now publish messages multi-region instead of always publishing to the current region.")
     public void sendMultiRegionNotificationMessageSuccessTest_Old() {
         // This is internally being processed as a multi region message because destination != current region.
         assertSuccessfulSendMessageUnsafe(createMockNotificationMessage(contextLogger)
                 .withDestinationTLRegion(OTHER_REGION)
                 .withOriginatingTLRegion(CURRENT_TL_REGION));
-    }
-
-    /**
-     * Test that sendMessageUnsafe() now publishes messages multi-region if destination region is different from the
-     * current region.
-     */
-    @Test
-    public void sendMultiRegionNotificationMessageSuccessTest() {
-        Message message = createMockNotificationMessage(contextLogger)
-                .withDestinationTLRegion(OTHER_REGION)
-                .withOriginatingTLRegion(CURRENT_TL_REGION);
-
-        spiedMessageClientBase.sendMessageUnsafe(message)
-                .test()
-                .awaitCount(1)
-                .assertResult();
-
-        verify(mpfs3Helper).saveMPFMessageToS3(savedMessageCaptor.capture(), eq(false), any(S3ClientRx.class));
-        savedInnerMessage = savedMessageCaptor.getValue();
-
-        verify(adapter).uploadMessageToS3(s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
-        savedOutboundMessage = s3MessageCaptor.getValue();
-
-        // Verify that savedOutboundMessage is a multi-region wrapper around the original message.
-        assertSuccessfulPublishMultiRegionEncodedMessage(savedInnerMessage, savedOutboundMessage);
-        assertEquals(Json.encode(savedInnerMessage), decodeOutboundPayload(savedOutboundMessage.getPayload()).getData().getAppS3Message());
     }
 
     @Test
@@ -1128,12 +1097,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     }
 
-    /**
-     * This might be an artificial test.
-     * The DLQ should only ever have ERROR_RESPONSE and FACT messages.
-     * I think the only message classes in s3 to replay would be FACT, *_REQUEST, and ERROR_RESPONSE.
-     * TODO:  Make this more realistic.
-     */
     @Test
     public void sendUpdatedMessageForReplaySuccessTest_DeciderResponse() throws Exception {
         // Create the message we are replaying.
@@ -1147,23 +1110,18 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderResponse));
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderResponse));
 
-        // Mock the updating of the parent child list
-        PowerMockito.mockStatic(RequestMessageUtils.class, CALLS_REAL_METHODS);
-        doAnswer(i -> Single.just(i.getArguments()[4])).when(RequestMessageUtils.class, "updateChildListForRequestMessage", any(), any(), any(), any(), any());
-
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
                 .test()
                 .awaitCount(1)
                 .assertResult();
 
-        // Verify that the parent child list logic was at least tcalled
-        verifyStatic(RequestMessageUtils.class);
-        RequestMessageUtils.updateChildListForRequestMessage(any(), any(), any(), any(), any());
-
         // Capture the message passed to the (mocked) sending method.
         verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());
         Message replayedMessage = s3MessageCaptor.getValue();
+
+        ForwardingOutboundMpfMessageV1 outboundWrapper = decodeOutboundPayload(replayedMessage.getPayload());
+        replayedMessage = Json.decodeValue(outboundWrapper.getData().getAppS3Message(), Message.class);
 
         // Verify that the message we are replaying was properly "massaged" prior to replay.
         // In this case, we need to replay the original request, not the response.
@@ -1177,5 +1135,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertTrue(new ReflectionEquals(deciderRequestDetails.getRequestMessageContext()).matches(replayedMessage.getContext()));
         assertNull(replayedMessage.getS3Details().getRequestDetails());
         assertEquals(deciderResponse.getOriginatingTLRegion(), replayedMessage.getDestinationTLRegion());
+
+        multiRegionMessageCount += 1.0;
     }
 }

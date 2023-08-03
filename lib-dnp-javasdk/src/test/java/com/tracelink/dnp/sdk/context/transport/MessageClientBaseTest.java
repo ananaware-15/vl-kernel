@@ -842,7 +842,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
     @Test
     public void sendMultiRegionDeciderResponseMessageSuccessTest() {
-        // This is not internally being processed as a multi region message because destination matches current region.
+        // sendMessageUnsafe() treats all messages like single region.
         assertSuccessfulSendMessageUnsafe(createMockDeciderResponseMessage(contextLogger)
                 .withDestinationTLRegion(CURRENT_TL_REGION)
                 .withOriginatingTLRegion(OTHER_REGION));
@@ -861,8 +861,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void sendMultiRegionNotificationMessageSuccessTest_Old() {
-        // This is internally being processed as a multi region message because destination != current region.
+    public void sendMultiRegionNotificationMessageSuccessTest() {
+        // sendMessageUnsafe() treats all messages like single region.
         assertSuccessfulSendMessageUnsafe(createMockNotificationMessage(contextLogger)
                 .withDestinationTLRegion(OTHER_REGION)
                 .withOriginatingTLRegion(CURRENT_TL_REGION));

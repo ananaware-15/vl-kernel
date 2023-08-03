@@ -1093,18 +1093,25 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     /**
      * When replaying a request, we just resend the original request "as is".
+     * The child list of the caller should be updated.
      */
     @Test
     public void testReplayRequest() {
+        Message deciderMessage = createMockDeciderMessage(contextLogger);
         Message message = createMockActivityMessage(contextLogger);
         String s3Key = message.getS3MessageKey();
+
+        // verify that the request child list is empty to begin with
+        assertEquals(0, deciderMessage.getS3Details().getChildList().size());
 
         // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it.
         doReturn(Completable.complete()).when(spiedMessageClientBase).sendMessageUnsafe(any(Message.class));
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
+
+        // Simulate getting the decider message as parent
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderMessage));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1118,11 +1125,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Assert message is simply replayed.
         assertEquals(Json.encode(message), Json.encode(replayedMessage)); // quick and dirty deep equals
+
+        // verify that the request child list is updated
+        assertEquals(1, deciderMessage.getS3Details().getChildList().size());
     }
 
     /**
      * When replaying a response, we actually replay the original request.
      * Verify that the request was properly reconstituted from the S3 details of the response.
+     * The child list of the caller should be updated.
      */
     @Test
     public void testReplayResponse() {
@@ -1183,7 +1194,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1215,7 +1225,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(message));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1233,6 +1242,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
      * When replaying a response, we actually replay the original request.
      * If the original request went from region A -> B, the response will go from B -> A.  If we are in A, then
      * the message can be sent directly without an outbound wrapper.
+     * However we will not be able to fetch the parent message to update the child list.
      */
     @Test
     public void testReplayMultiRegionResponseFromOriginatingRegion() {
@@ -1245,6 +1255,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(response));
+
+        // Simulate failed attempt to get parent message in wrong region.
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
 
         // Call the method we are validating.

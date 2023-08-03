@@ -1240,9 +1240,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     /**
      * When replaying a response, we actually replay the original request.
-     * If the original request went from region A -> B, the response will go from B -> A.  If we are in A, then
-     * the message can be sent directly without an outbound wrapper.
-     * However we will not be able to fetch the parent message to update the child list.
+     * If the original request went from region A -> B, the response will go from B -> A.
+     * The test is simulating the scenario when the message failed to processed in region B
+     * and was sent to dlq in B, and it gets replayed in B. Therefore, the original request,
+     * can be sent directly without an outbound wrapper in region B.
+     * However, we will not be able to fetch the parent message to update the child list.
      */
     @Test
     public void testReplayMultiRegionResponseFromOriginatingRegion() {
@@ -1266,7 +1268,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
 
         // Capture the message passed to the (mocked) sending method.
-        verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());
+        verify(spiedMessageClientBase, times(1)).sendMessageUnsafe(s3MessageCaptor.capture());
         Message replayedMessage = s3MessageCaptor.getValue();
 
         // Verify that the message we are replaying was properly "massaged" prior to replay.

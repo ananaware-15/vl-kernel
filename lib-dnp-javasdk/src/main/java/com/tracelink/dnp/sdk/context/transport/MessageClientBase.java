@@ -774,14 +774,8 @@ public class MessageClientBase {
     }
 
     /**
-     * If replayMessage has no parent in its stack, just immediately returns replayMessage. Otherwise, it does the
-     * following:
-     *
-     * <ol>
-     *     <li>Wrap replayMessage in an outbound message if this is a cross-region situation.</li>
-     *     <li>Call {@link RequestMessageUtils#updateChildListForRequestMessage(ContextLogger,
-     *     Message, MPFS3Helper, S3ClientRx, Message)} to add replayMessage to its parent's child list.</li>
-     * </ol>
+     * Wraps replayMessage in an outbound message if this is a cross-region situation and
+     * updates the parent's child list with the replayMessage.
      *
      * @param replayMessage the message being replayed
      * @param s3Client      the s3 client to use
@@ -789,15 +783,14 @@ public class MessageClientBase {
      */
     private Single<Message> updateParentMessageForReplay(Message replayMessage, S3ClientRx s3Client) {
         return getCurrentRegionFromMessageOrRedis(replayMessage)
-                .flatMap(currentRegion ->
-                        createOutboundMessageIfNeeded(replayMessage, s3Client, currentRegion)
-                                .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(logger,
-                                                replayMessage, mpfs3Helper, s3Client, outboundMessage)
-                                        .onErrorReturn(err -> {
-                                            logger.warn("Failed to update child list for parent of message with key "
-                                                    + replayMessage.getS3MessageKey(), err);
-                                            return outboundMessage;
-                                        })));
+                .flatMap(currentRegion -> createOutboundMessageIfNeeded(replayMessage, s3Client, currentRegion)
+                        .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(logger,
+                                        replayMessage, mpfs3Helper, s3Client, outboundMessage)
+                                .onErrorReturn(err -> {
+                                    logger.warn("Failed to update child list for parent of message with key "
+                                            + replayMessage.getS3MessageKey(), err);
+                                    return outboundMessage;
+                                })));
     }
 
     @Deprecated

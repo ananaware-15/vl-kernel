@@ -19,7 +19,6 @@ import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -1108,7 +1107,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderResponse));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(deciderResponse));
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1120,8 +1119,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());
         Message replayedMessage = s3MessageCaptor.getValue();
 
-        ForwardingOutboundMpfMessageV1 outboundWrapper = decodeOutboundPayload(replayedMessage.getPayload());
-        replayedMessage = Json.decodeValue(outboundWrapper.getData().getAppS3Message(), Message.class);
 
         // Verify that the message we are replaying was properly "massaged" prior to replay.
         // In this case, we need to replay the original request, not the response.

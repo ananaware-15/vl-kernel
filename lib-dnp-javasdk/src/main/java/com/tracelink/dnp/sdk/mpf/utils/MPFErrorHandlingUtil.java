@@ -286,7 +286,6 @@ public class MPFErrorHandlingUtil {
         })
         .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
                 messageV2.getMessage()))
-        .map(message -> message)
         .map(List::of);
     }
 

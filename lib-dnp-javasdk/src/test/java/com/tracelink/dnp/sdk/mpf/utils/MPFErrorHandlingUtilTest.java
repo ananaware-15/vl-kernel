@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -38,6 +39,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -45,7 +47,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -92,6 +93,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
  * Test class for message utils.
@@ -102,7 +104,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({Utils.class, MessageUtils.class, NotificationMessageUtils.class})
+@PrepareForTest({Utils.class, MessageUtils.class, NotificationMessageUtils.class, MPFPayloadScanner.class})
 public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     private final DnpContextRx context = mock(DnpContextRx.class);
@@ -141,7 +143,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         init();
         ContextLogger contextLogger = UnitTestUtils.createUnitTestLogger(MPFErrorHandlingUtilTest.class);
         when(context.log()).thenReturn(contextLogger);
-        PowerMockito.mockStatic(Utils.class);
+        mockStatic(Utils.class);
         when(Utils.createStartUpLogger(anyString(), anyString(), any(ModuleContext.class)))
                 .thenReturn(contextLogger);
         when(Utils.createLogger(any(HeadersInternalRequestHeaderV2.class), anyString(), any(ModuleContext.class)))
@@ -185,6 +187,11 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         EventClientRx eventClient = mock(EventClientRx.class);
         doReturn(clients).when(context).transport();
         doReturn(eventClient).when(clients).events();
+        mockStatic(MPFPayloadScanner.class);
+        MPFPayloadScanner payloadScanner = mock(MPFPayloadScanner.class);
+        when(payloadScanner.getPreSignedUrlFields(any(), any())).thenReturn(Single.just(Collections.emptyList()));
+        when(MPFPayloadScanner.getInstance()).thenReturn(payloadScanner);
+        VertxUtils.getInstance().init(Vertx.vertx());
     }
 
     @Test

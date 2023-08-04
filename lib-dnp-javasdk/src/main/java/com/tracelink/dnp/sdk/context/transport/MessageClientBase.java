@@ -15,6 +15,9 @@ import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -38,8 +41,6 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.DeciderMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -518,9 +519,10 @@ public class MessageClientBase {
                                         new EventClientHolder(context))
                                         .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
                                                 ? Single.just(updatedMessage)
-                                                : createOutboundMessageIfNeeded(updatedMessage, s3Client, false)
+                                                : createOutboundMessageIfNeeded(updatedMessage, s3Client,
+                                                updatedMessage.getOriginatingTLRegion())
                                                 .flatMap(outboundMessage -> RequestMessageUtils
-                                                        .updateChildListForRequestCreatedFromTimer(logger, message,
+                                                        .updateChildListForRequestMessage(logger, message,
                                                                 mpfs3Helper, s3Client, outboundMessage))))
                         .onErrorReturn(err -> {
                             logger.warn("Failed to update child list for parent of message with id "
@@ -717,6 +719,80 @@ public class MessageClientBase {
                 messageOptions);
     }
 
+    /**
+     * Resend the message at the given S3 message key after it ended up in the DLQ.
+     *
+     * @param s3MessageKey the full S3 message key.
+     * @return Completable
+     */
+    public Completable sendUpdatedMessageForReplay(String s3MessageKey) {
+        return mpfs3Helper.getS3Client(contextReqs, header)
+                .flatMapCompletable(s3client ->
+                        mpfs3Helper.getAndDecodeS3File(s3MessageKey, s3client, logger)
+                                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay, s3client))
+                                .flatMapCompletable(outboundMessage -> sendMessageUnsafe(outboundMessage))
+                );
+    }
+
+    /**
+     * Create an message for replaying the original (failed) message.  For facts, basically a clone of the original
+     * message is sent.  For error responses, the information from the original request which triggered the error is set
+     * on the new message.
+     *
+     * @param messageToReplay the message which needs to be massaged.
+     * @param s3client        the s3 client to use
+     * @return the newly created outbound message which can be used to replay the original failed message.
+     */
+    private Single<Message> createMessageForReplay(Message messageToReplay, S3ClientRx s3client) {
+        // Clone the original.
+        Message message = messageToReplay.clone();
+
+        // Massage the message if needed.
+        MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
+        if (requestDetail != null) {
+            // messageToReplay is a response and not just a notification or fact.
+
+            // copy the nested values from the original reuest back to the top level.
+            message.setMessageType(requestDetail.getRequestMessageType());
+            message.setMessageService(requestDetail.getRequestMessageService());
+            message.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
+            message.setPayload(requestDetail.getRequestPayload());
+            message.setMessageClass(requestDetail.getRequestMessageClass());
+            message.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
+            message.setContext(requestDetail.getRequestMessageContext());
+
+            // nullify the nested object.
+            message.getS3Details().withRequestDetails(null);
+
+            // the originating and destination region should be flipped.
+            message.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
+            message.setOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
+        }
+
+        // track the replayed message in its parents child list.
+        return updateParentMessageForReplay(message, s3client);
+    }
+
+    /**
+     * Wraps replayMessage in an outbound message if this is a cross-region situation and
+     * updates the parent's child list with the replayMessage.
+     *
+     * @param replayMessage the message being replayed
+     * @param s3Client      the s3 client to use
+     * @return the original replayMessage, or a new version of it wrapped in an outbound wrapper.
+     */
+    private Single<Message> updateParentMessageForReplay(Message replayMessage, S3ClientRx s3Client) {
+        return getCurrentRegionFromMessageOrRedis(replayMessage)
+                .flatMap(currentRegion -> createOutboundMessageIfNeeded(replayMessage, s3Client, currentRegion)
+                        .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(logger,
+                                        replayMessage, mpfs3Helper, s3Client, outboundMessage)
+                                .onErrorReturn(err -> {
+                                    logger.warn("Failed to update child list for parent of message with key "
+                                            + replayMessage.getS3MessageKey(), err);
+                                    return outboundMessage;
+                                })));
+    }
+
     @Deprecated
     private Single<MPFKafkaMessageInternal> saveMessageToS3(MessageInternal messageInternal) {
         Timer.Sample sample = Timer.start();
@@ -845,7 +921,8 @@ public class MessageClientBase {
                                 ? updateMessagePayloadForUploadIfNeeded(message, s3Client, mpfs3Helper, holder)
                                 : Single.just(message))
                                 .flatMap(updatedMessage -> createOutboundMessageIfNeeded(updatedMessage, s3Client,
-                                        wasMessagePreCreated))
+                                        wasMessagePreCreated ? updatedMessage.getDestinationTLRegion()
+                                                : updatedMessage.getOriginatingTLRegion()))
                                 .flatMap(updatedMessage -> adapter
                                         .uploadMessageToS3(updatedMessage, s3Client, mpfs3Helper, wasMessagePreCreated)
                                         .map(uploadPair -> Pair.of(adapter, uploadPair)))))
@@ -977,16 +1054,14 @@ public class MessageClientBase {
     /**
      * Create outbound message if the outgoing message should be sent cross region.
      *
-     * @param message              Outgoing message
-     * @param s3ClientRx           Worldview s3 client
-     * @param wasMessagePreCreated Flag for whether message was created before invoking the message client
-     *
+     * @param message       Outgoing message
+     * @param s3ClientRx    Worldview s3 client
+     * @param currentRegion The current or originating message region
      * @return Single of outbound message wrapping given message if multi-region. Otherwise, single of given message.
      */
     private Single<Message> createOutboundMessageIfNeeded(Message message, S3ClientRx s3ClientRx,
-                                                          boolean wasMessagePreCreated) {
-        return Single.fromCallable(() -> !wasMessagePreCreated
-                        && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
+                                                          String currentRegion) {
+        return Single.fromCallable(() -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message, currentRegion))
                 .flatMap(isMultiRegionMessage -> isMultiRegionMessage
                         ? saveMultiRegionMessageToS3(message, s3ClientRx)
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
@@ -996,5 +1071,26 @@ public class MessageClientBase {
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty(), false))
                         : Single.just(message));
+    }
+
+
+    /**
+     * Return current region.  If the message origin and destination are the same, just return that region.
+     * Otherwise, get it from Redis.  If not available in Redis, will throw an exception.
+     *
+     * @param message The message to consult for regions.
+     * @return the current region.
+     */
+    private Single<String> getCurrentRegionFromMessageOrRedis(Message message) {
+        String origin = message.getOriginatingTLRegion();
+        String destination = message.getDestinationTLRegion();
+        if (origin != null && (Objects.equals(origin, destination))) {
+            return Single.just(origin);
+        } else {
+            return MultiRegionMessageUtils.getCurrentTLRegion(logger)
+                    .map(optionalCurrentRegion ->
+                            optionalCurrentRegion.orElseThrow(() -> new IllegalStateException("Unable to determine "
+                                    + "whether message should be sent multi-region.")));
+        }
     }
 }

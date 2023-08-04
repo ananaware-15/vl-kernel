@@ -377,8 +377,9 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     }
 
                     messageConsumer = isLocal ? eventBus.localConsumer(address) : eventBus.consumer(address);
-                    messageConsumer.handler(request -> processRequest(request, eventTopic, replyTopic)
-                            .subscribeOn(Schedulers.io())
+                    messageConsumer.handler(request -> Single.just(request)
+                            .observeOn(Schedulers.io())
+                            .flatMapCompletable(req -> processRequest(req, eventTopic, replyTopic))
                             .subscribe());
 
                     defaultLogger.info("Registered {}event handler [{}] @ [{}]",

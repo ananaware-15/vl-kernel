@@ -650,7 +650,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, never()).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
+        verify(s3ClientRx, times(2)).getUnmodeledObjectAsBytes(any(), any());
     }
 
     @Test

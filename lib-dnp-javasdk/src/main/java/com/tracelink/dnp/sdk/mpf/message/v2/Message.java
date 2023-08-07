@@ -37,6 +37,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private MessageContext context;
     private List<MessageStackEntry> stack;
     private String schemaVersion;
+    private boolean isDecoupledRequest;
 
     /**
      * Gets s3 message file.
@@ -411,6 +412,35 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
 
     public Message withMessageDelay(long messageDelay) {
         this.messageDelay = messageDelay;
+        return this;
+    }
+
+    /**
+     * Get the value for isDecoupledRequest.
+     *
+     * @return true if request is decoupled, else false
+     */
+    public boolean isDecoupledRequest() {
+        return isDecoupledRequest;
+    }
+
+    /**
+     * Set the value for isDecoupledRequest.
+     *
+     * @param decoupledRequest value to set
+     */
+    public void setDecoupledRequest(boolean decoupledRequest) {
+        isDecoupledRequest = decoupledRequest;
+    }
+
+    /**
+     * Set the value for isDecoupledRequest and return this Message.
+     *
+     * @param isDecoupledRequest value to set
+     * @return the message
+     */
+    public Message withIsDecoupledRequest(boolean isDecoupledRequest) {
+        this.isDecoupledRequest = isDecoupledRequest;
         return this;
     }
 

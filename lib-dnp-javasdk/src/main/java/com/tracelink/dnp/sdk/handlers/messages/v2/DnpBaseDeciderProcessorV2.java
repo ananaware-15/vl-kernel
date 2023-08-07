@@ -221,7 +221,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
                 StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())).count();
 
-        Single<Optional<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
+        Single<List<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests);
 
@@ -232,7 +232,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         String finalS3MessageKey = s3MessageKey;
         return Single.zip(factList, requestMessage, timersInternal, (facts, requests, timers) -> {
             List<Message> messageList = new ArrayList<>(facts);
-            requests.ifPresent(messageList::add);
+            messageList.addAll(requests);
             messageList.addAll(timers);
             return messageList;
         }).flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
@@ -270,14 +270,14 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 ))).toList());
     }
 
-    private Single<Optional<Message>> getRequestListMessages(Single<TranslateClient> translatedClient,
-                                                             MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                             TLDeciderReturnV2 deciderReturn,
-                                                             String messageProcessingId,
-                                                             long messageProcessingStartedTime,
-                                                             String s3MessageKey,
-                                                             String s3VersionId,
-                                                             long numTimerRequests) {
+    private Single<List<Message>> getRequestListMessages(Single<TranslateClient> translatedClient,
+                                                         MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                         TLDeciderReturnV2 deciderReturn,
+                                                         String messageProcessingId,
+                                                         long messageProcessingStartedTime,
+                                                         String s3MessageKey,
+                                                         String s3VersionId,
+                                                         long numTimerRequests) {
         return Single.fromCallable(() -> CollectionUtils.isEmpty(mpfIntermediateMessage.getMessage()
                         .getStack()))
                 .flatMap(isStackEmpty -> validateRequestList(deciderReturn.getRequestList(), numTimerRequests,
@@ -287,16 +287,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 shouldDeciderResponseBeSent(mpfIntermediateMessage.getContextLogger(), deciderReturn,
                                         isStackEmpty, mpfIntermediateMessage.getMessage().getMessageFlow())
                                         ? translatedClient
-                                        .flatMap(translateClient -> Single.just(deciderReturn.getRequestList().get(0))
-                                                //TODO TL-1504 Update for Scatter/Gather
-                                                .flatMap(tlRequestMessage ->
-                                                        validateAndGetRequestListMessages(mpfIntermediateMessage,
-                                                                deciderReturn, messageProcessingId,
-                                                                messageProcessingStartedTime, s3MessageKey,
-                                                                s3VersionId, translateClient, tlRequestMessage))
-                                        )
-                                        .map(Optional::of)
-                                        : Single.just(Optional.empty()))));
+                                        .flatMap(translateClient ->
+                                                validateAndGetRequestListMessages(mpfIntermediateMessage, deciderReturn,
+                                                        messageProcessingId, messageProcessingStartedTime, s3MessageKey,
+                                                        s3VersionId, translateClient, deciderReturn.getRequestList()))
+                                        : Single.just(Collections.emptyList())
+                        )));
     }
 
     /**
@@ -308,39 +304,51 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param messageProcessingStartedTime -Message processing started time
      * @param s3MessageKey                 -S3 message key
      * @param translateClient              -Translate client
-     * @param tlRequestMessage             -Request Message
-     * @return Single of Message to be published
+     * @param tlRequestMessages            -List of Request Messages
+     * @return Single List of Message(s) to be published
      */
-    private Single<Message> validateAndGetRequestListMessages(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    private Single<List<Message>> validateAndGetRequestListMessages(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                               TLDeciderReturnV2 deciderReturn,
                                                               String messageProcessingId,
                                                               long messageProcessingStartedTime,
                                                               String s3MessageKey,
                                                               String s3VersionId,
                                                               TranslateClient translateClient,
-                                                              TLRequestMessageV2 tlRequestMessage) {
-        Single<Message> message;
-        if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
-            message = RequestMessageUtils.validateRequest(tlRequestMessage.getMessageType(),
-                            tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
-                    .andThen(Single.defer(() ->
-                            RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)))
-                    .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
-                            tlRequestMessage,
-                            translateClient,
-                            updatedStack))
-                    .flatMap(requestMessage ->
-                            RequestMessageUtils.validateRequestMessageStackOriginatingTLRegion(requestMessage)
-                                    .toSingleDefault(requestMessage));
-        } else {
-            message = RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
-                                    .getContextLogger(), tlRequestMessage,
-                            MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
-                    .andThen(Single.defer(() -> createOutgoingDeciderResponseMessage(mpfIntermediateMessage,
-                            tlRequestMessage, messageProcessingId, messageProcessingStartedTime,
-                            s3MessageKey, s3VersionId, translateClient)));
-        }
-        return message;
+                                                              List<TLRequestMessageV2> tlRequestMessages) {
+        return Single.fromCallable(() -> deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                .flatMap(isSendRequestAction -> {
+                    if (isSendRequestAction) {
+                        return Observable.fromIterable(tlRequestMessages)
+                                .flatMapSingle(tlRequestMessage -> RequestMessageUtils
+                                        .validateRequest(tlRequestMessage.getMessageType(),
+                                                tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
+                                            .andThen(Single.defer(() -> {
+                                                if (tlRequestMessage.getMessageOptions().isDecoupledRequest()) {
+                                                    return Single.just(Collections.emptyList());
+                                                } else {
+                                                    return RequestMessageUtils
+                                                            .getUpdatedStackForRequestMessage(mpfIntermediateMessage);
+                                                }
+                                            }))
+                                            .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
+                                                    tlRequestMessage,
+                                                    translateClient,
+                                                    (List<MessageStackEntry>) updatedStack))
+                                            .flatMap(requestMessage -> RequestMessageUtils
+                                                    .validateRequestMessageStackOriginatingTLRegion(requestMessage)
+                                                            .toSingleDefault(requestMessage)))
+                                .toList();
+                    } else {
+                        TLRequestMessageV2 tlRequestMessage = tlRequestMessages.get(0);
+                        return RequestMessageUtils.validateAndSetDeciderResponseFields(mpfIntermediateMessage
+                                                .getContextLogger(), tlRequestMessage,
+                                        MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
+                                .andThen(Single.defer(() -> createOutgoingDeciderResponseMessage(mpfIntermediateMessage,
+                                        tlRequestMessage, messageProcessingId, messageProcessingStartedTime,
+                                        s3MessageKey, s3VersionId, translateClient)))
+                                .map(List::of);
+                    }
+                });
     }
 
     /**
@@ -877,22 +885,24 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * one for requests. Facts get written to history and child requests are written to childList for the message
      * supplied as input and returned.
      *
-     * @param message  Message that needs updation
+     * @param message  Message that needs updating
      * @param children outgoing messages
      * @return updated message
      */
     private Single<Message> updateChildListAndHistory(Message message, List<Message> children,
                                                       TLDeciderReturnV2.ActionType actionType) {
-        Map<Boolean, List<MessageChildListEntry>> messageChildListEntries = children.stream()
-                .map(MessageChildListEntry::convertToChildListEntry)
-                .collect(Collectors.partitioningBy(childMessage ->
-                        childMessage.getMessageClass() == FACT || childMessage.getPayloadSchemaName()
-                                .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)));
+        Map<Boolean, List<Message>> messagesMap = children.stream()
+                .collect(Collectors.partitioningBy(childMessage -> childMessage.getMessageClass() == FACT
+                        || childMessage.getPayloadSchemaName()
+                        .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
+                        || childMessage.isDecoupledRequest()));
         if (actionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
-            message.getS3Details().getChildList().addAll(messageChildListEntries.get(false));
+            message.getS3Details().getChildList().addAll(messagesMap.get(false).stream()
+                    .map(MessageChildListEntry::convertToChildListEntry)
+                    .collect(Collectors.toList()));
         }
-        message.getS3Details().getHistory().addAll(messageChildListEntries.get(true).stream().map(
-                        MessageHistoryEntry::convertToHistoryEntry)
+        message.getS3Details().getHistory().addAll(messagesMap.get(true).stream()
+                .map(MessageHistoryEntry::convertToHistoryEntry)
                 .collect(Collectors.toList()));
         return Single.just(message);
     }

@@ -276,8 +276,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     @Test
     public void testRetrieveAndDecodeMessageFromS3WithS3Client_NegativeCase() {
         Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
-        String messageAsStringWithAdditionalFields =
-                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
         when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
                 .thenReturn(Maybe.just("xyzzy".getBytes()));
         spiedMpfs3Helper

@@ -733,7 +733,7 @@ public class MessageClientBase {
         return mpfs3Helper.getS3Client(contextReqs, header)
                 .flatMapCompletable(s3client ->
                         mpfs3Helper.getAndDecodeS3File(s3MessageKey, s3client, logger)
-                                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay, s3client))
+                                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay))
                                 .flatMapCompletable(outboundMessage -> sendMessageUnsafe(outboundMessage))
                 );
     }
@@ -744,10 +744,9 @@ public class MessageClientBase {
      * on the new message.
      *
      * @param messageToReplay the message which needs to be massaged.
-     * @param s3client        the s3 client to use
      * @return the newly created outbound message which can be used to replay the original failed message.
      */
-    private Single<Message> createMessageForReplay(Message messageToReplay, S3ClientRx s3client) {
+    private Single<Message> createMessageForReplay(Message messageToReplay) {
         // Clone the original.
         Message message = messageToReplay.clone();
 
@@ -756,7 +755,7 @@ public class MessageClientBase {
         if (requestDetail != null) {
             // messageToReplay is a response and not just a notification or fact.
 
-            // copy the nested values from the original reuest back to the top level.
+            // copy the nested values from the original request back to the top level.
             message.setMessageType(requestDetail.getRequestMessageType());
             message.setMessageService(requestDetail.getRequestMessageService());
             message.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
@@ -774,7 +773,8 @@ public class MessageClientBase {
         }
 
         // track the replayed message in its parents child list.
-        return updateParentMessageForReplay(message, s3client);
+        return mpfs3Helper.getS3Client(contextReqs, header)
+                .flatMap(s3client -> updateParentMessageForReplay(message, s3client));
     }
 
     /**

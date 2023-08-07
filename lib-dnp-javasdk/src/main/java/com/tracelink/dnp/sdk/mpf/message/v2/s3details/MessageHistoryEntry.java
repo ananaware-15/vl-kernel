@@ -16,6 +16,7 @@ import java.util.List;
  * Created by alyman on 18Nov2021
  */
 public class MessageHistoryEntry extends MessageChildListEntry {
+
     private List<MessageHistoryEntry> childHistoryList;
 
     /**
@@ -60,6 +61,7 @@ public class MessageHistoryEntry extends MessageChildListEntry {
         messageHistoryEntry.setRequestTimedOutTime(childListEntry.getRequestTimedOutTime());
         messageHistoryEntry.setTimeoutDetails(childListEntry.getTimeoutDetails());
         messageHistoryEntry.setResponse(childListEntry.getResponse());
+        messageHistoryEntry.setS3MessageKey(childListEntry.getS3MessageKey());
         return messageHistoryEntry;
     }
 }

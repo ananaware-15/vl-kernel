@@ -41,7 +41,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_8551_MPF_S3_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 
 /**
  * Class to retrieve MPF metadata info from Redis
@@ -122,15 +122,15 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     private boolean useNewS3Prefix(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+        return FeatureToggleClient.check(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
     }
 
     private boolean useNewS3Prefix(DnpContext context) {
-        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+        return FeatureToggleClient.check(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
     }
 
     private boolean getUseNewPrefixValueFromSystem() {
-        return Boolean.parseBoolean(System.getProperty(TL_8551_MPF_S3_PREFIX));
+        return Boolean.parseBoolean(System.getProperty(TL_13854_NEW_MPF_S3_PREFIX));
     }
 
     /**

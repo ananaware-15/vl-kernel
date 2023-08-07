@@ -216,11 +216,9 @@ public class MultiRegionMessageUtils {
         return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper, mpfS3Client)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                        multiRegionMessage.getContext().getHeaders(), logger, translateClient,
-                        MPFS3Helper.isLegacyKey(multiRegionMessage.getS3MessageKey()))
+                        multiRegionMessage.getContext().getHeaders(), logger, translateClient)
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient,
-                        MPFS3Helper.isLegacyKey(multiRegionMessage.determineS3MessageKey())))
+                        outboundMessagePayload, logger, translateClient))
                 .map(outboundMessage ->
                         setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
     }

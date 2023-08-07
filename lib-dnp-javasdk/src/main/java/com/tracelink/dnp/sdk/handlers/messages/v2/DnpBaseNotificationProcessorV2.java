@@ -19,7 +19,6 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -157,9 +156,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
-                                        mpfIntermediateMessage.getMessage().getMessageFlow(),
-                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
-                                                .determineS3MessageKey()))))).toList());
+                                        mpfIntermediateMessage.getMessage().getMessageFlow()))))
+                        .toList());
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -177,10 +175,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions(),
-                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
-                                                .determineS3MessageKey())
-                                ))).toList());
+                                        tlFactMessage.getMessageOptions())))
+                        .toList());
     }
 
 }

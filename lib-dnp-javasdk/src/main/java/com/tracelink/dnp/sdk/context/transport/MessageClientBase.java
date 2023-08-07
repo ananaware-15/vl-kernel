@@ -881,7 +881,7 @@ public class MessageClientBase {
                 .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
-                                .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
+                                .switchIfEmpty(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
                                         MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
                                                 ownerId, originalPublishedDate, header.getDataspace()))))
                                 .switchIfEmpty(Single.error(new BadRequestException(

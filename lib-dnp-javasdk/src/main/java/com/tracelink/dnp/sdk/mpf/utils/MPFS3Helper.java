@@ -240,17 +240,6 @@ public class MPFS3Helper {
     }
 
     /**
-     * Get a key relative to use with the worldview client from a key relative used with the mpf s3 client.
-     *
-     * @param uri Uri to get a worldview client key relative for
-     * @return Worldview s3 client key relative for the file at the MPF S3 URI.
-     */
-    private static String getS3ClientRxUriFromMPFS3Uri(String uri) {
-        String mpfSystemPart = "/mpf-system/";
-        return isMPFS3Location(uri) ? uri.substring(uri.indexOf(mpfSystemPart) + mpfSystemPart.length()) : uri;
-    }
-
-    /**
      * Retrieves the MPF V2 Message from s3.
      *
      * @param messageStackEntry            Stack entry corresponding to message to get from s3
@@ -340,8 +329,7 @@ public class MPFS3Helper {
      */
     public Single<Message> getAndDecodeS3File(String s3MessageKey, S3ClientRx s3Client,
                                               ContextLogger messageLogger) {
-        String s3MessageKeyRelative = getS3ClientRxUriFromMPFS3Uri(s3MessageKey);
-        return getMPFMessageFromS3(s3MessageKeyRelative, s3Client, messageLogger)
+        return getMPFMessageFromS3(s3MessageKey, s3Client, messageLogger)
                 .map(responseString -> com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString,
                                 Message.class)
                         .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"

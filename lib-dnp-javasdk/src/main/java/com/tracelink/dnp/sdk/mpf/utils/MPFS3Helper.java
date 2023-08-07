@@ -319,8 +319,7 @@ public class MPFS3Helper {
     }
 
     /**
-     * Retrieves the latest version of an MPF V2 Message from s3.  This is just a convenience method since the
-     * passed full message key will have to be truncated to be read by the passed s3 client.
+     * Retrieves the latest version of an MPF V2 Message from s3.
      *
      * @param s3MessageKey  full s3 key of message to get from s3
      * @param s3Client      the worldview s3 client

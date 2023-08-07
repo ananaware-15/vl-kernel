@@ -8,6 +8,8 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -44,8 +46,6 @@ import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -253,6 +253,39 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(spiedMpfs3Helper, times(1)).getMPFMessageFromS3(any(MessageStackEntry.class),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(parentEntry)), isNull(), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageFromS3WithS3Client() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
+                .thenReturn(Maybe.just(messageAsStringWithAdditionalFields.getBytes()));
+        spiedMpfs3Helper
+                .getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(message), s3ClientRx, contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertNoErrors()
+                .assertValue(msg -> message.getMessageProcessingId().equals(msg.getMessageProcessingId()))
+                .assertValue(msg -> message.getMessageProcessingStartedTime() == msg.getMessageProcessingStartedTime())
+                .assertValue(msg -> Json.encode(msg).get().equals(Json.encode(message).get()));
+    }
+
+    @Test
+    public void testRetrieveAndDecodeMessageFromS3WithS3Client_NegativeCase() {
+        Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
+        String messageAsStringWithAdditionalFields =
+                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
+        when(s3ClientRx.getUnmodeledObjectAsBytes(any(S3TypeEnum.class), anyString()))
+                .thenReturn(Maybe.just("xyzzy".getBytes()));
+        spiedMpfs3Helper
+                .getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(message), s3ClientRx, contextLogger)
+                .doOnSuccess(s -> System.out.println("retrieve succeeded: message: " + Json.encode(s).get()))
+                .doOnError(e -> System.out.println("error encountered: " + e))
+                .test()
+                .assertErrorMessage("Failed to decode s3 file to Message class with key: mpf-system//dataspace=dataspace/ownerid=ownerId/123456789");
     }
 
     @Test

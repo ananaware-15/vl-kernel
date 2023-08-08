@@ -31,10 +31,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.*;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -95,6 +92,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private DnpNotificationProcessorRxV2 processor;
     private final DnpContextRx context = mock(DnpContextRx.class);
     private static TranslateClient translate;
+    private MPFS3Helper mpfs3Helper;
 
     @Before
     public void beforeEach() throws Exception {
@@ -103,6 +101,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         ContextLogger contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
         intermediateMessageV2.withContextLogger(contextLogger)
                 .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
+        mpfs3Helper = mock(MPFS3Helper.class);
 
         JsonSchemaManager schemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
@@ -205,16 +204,16 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry);
-        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors();
         assertEquals(0.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
         outboundMessages.get(0).setDestinationTLRegion(OTHER_REGION);
-        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors();
         assertEquals(1.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
-        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors();
         assertEquals(2.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);

@@ -37,6 +37,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private MessageContext context;
     private List<MessageStackEntry> stack;
     private String schemaVersion;
+    private Long totalMessageSize;
 
     /**
      * Gets s3 message file.
@@ -415,6 +416,49 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     }
 
     /**
+     * Gets total message size.
+     *
+     * @return the total message size
+     */
+    public Long getTotalMessageSize() {
+        return totalMessageSize;
+    }
+
+    /**
+     * Sets total message size.
+     *
+     * @param totalMessageSize the total message size
+     */
+    public void setTotalMessageSize(Long totalMessageSize) {
+        this.totalMessageSize = totalMessageSize;
+    }
+
+    /**
+     * With total message size message.
+     *
+     * @param totalMessageSize the total message size
+     * @return the message
+     */
+    public Message withTotalMessageSize(Long totalMessageSize) {
+        this.totalMessageSize = totalMessageSize;
+        return this;
+    }
+
+    /**
+     * Set value if its currently null, otherwise, add to it.
+     *
+     * @param totalMessageSize size to set or add.
+     */
+    public void increaseTotalMessageSize(Long totalMessageSize) {
+        if (null != this.getTotalMessageSize()) {
+            this.setTotalMessageSize(this.getTotalMessageSize()
+                    + totalMessageSize);
+        } else {
+            this.setTotalMessageSize(totalMessageSize);
+        }
+    }
+
+    /**
      * The clone method to create a new instance of MessageInternal that has the same content
      *
      * @return - a new instance that has the same content for this MessageInternal instance
@@ -459,6 +503,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     private String createS3MessageKeyForSelf() {
         return MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
                 messageProcessingStartedTime, context.getHeaders().getDataspace());
+
     }
 
     /**
@@ -469,6 +514,7 @@ public class Message extends BaseMessageDetail<Message> implements MPFPayloadBas
     public String createS3TransferMessageKeyForSelf() {
         return MPFS3Helper.generateTransferS3KeyForV2Message(messageProcessingId, context.getPublishingOwnerId(),
                 messageProcessingStartedTime, context.getHeaders().getDataspace());
+
     }
 
     /**

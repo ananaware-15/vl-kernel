@@ -752,10 +752,10 @@ public class MessageClientBase {
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getAndDecodeS3File(s3KeyRelative, logger)
                         .doOnError(err -> Single.error(new BadRequestException(
                                 "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
-                                        + MPFS3Helper.generatStaticeLegacyS3Key(messageProcessingId, ownerId,
+                                        + MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, ownerId,
                                         originalPublishedDate, header.getDataspace()))))
                         .onErrorResumeNext(Single.defer(() -> mpfs3Helper.getAndDecodeS3File(
-                                MPFS3Helper.generatStaticeLegacyS3Key(messageProcessingId,
+                                MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
                                         ownerId, originalPublishedDate, header.getDataspace()), logger)))
                         .flatMapCompletable(pausedMessageFlow -> {
                             if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {

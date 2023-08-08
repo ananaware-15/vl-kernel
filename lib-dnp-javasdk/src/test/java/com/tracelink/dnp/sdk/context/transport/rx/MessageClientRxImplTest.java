@@ -535,6 +535,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
+        String messageProcessingId = "Message-Flow-Request-" + Guid.type1();
         String key = MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE);
         when(mpfs3Helper.getAndDecodeS3File(eq(key), any()))
                 .thenReturn(Single.error(new NotFoundException("Not Found")));

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -114,6 +115,22 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public long getMessageProcessingStartedTime() {
         return message.getMessageProcessingStartedTime();
+    }
+
+    @JsFunction(description = "Get the total size (in bytes) of the message file and files referenced by the payload.",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Total message size"))
+    @HostAccess.Export
+    public long getTotalMessageSize() {
+        return message.getTotalMessageSize();
+    }
+
+    @JsFunction(description = "Get the total size (in bytes) of the message payload and any files it references.",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Total message payload size"))
+    @HostAccess.Export
+    public long getTotalMessagePayloadSize() {
+        return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",

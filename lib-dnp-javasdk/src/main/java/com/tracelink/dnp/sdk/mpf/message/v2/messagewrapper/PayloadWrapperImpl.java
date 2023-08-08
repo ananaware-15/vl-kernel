@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -84,6 +85,16 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public long getMessageProcessingStartedTime() {
         return message.getMessageProcessingStartedTime();
+    }
+
+    @Override
+    public long getTotalMessageSize() {
+        return message.getTotalMessageSize();
+    }
+
+    @Override
+    public long getTotalMessagePayloadSize() {
+        return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
     }
 
     @Override

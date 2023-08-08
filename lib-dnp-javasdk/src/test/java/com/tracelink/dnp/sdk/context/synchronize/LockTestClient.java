@@ -10,10 +10,16 @@ import java.util.concurrent.TimeoutException;
 public class LockTestClient implements LockClientRx {
 
     private final String name;
-    private boolean doAcquire = true;
+    private final boolean doAcquire;
 
     public LockTestClient(String name) {
         this.name = name;
+        if (name.contains(":")) {
+            String[] parts = name.split(":");
+            this.doAcquire = Boolean.parseBoolean(parts[1]);
+        } else {
+            this.doAcquire = true;
+        }
     }
 
     @Override
@@ -30,9 +36,5 @@ public class LockTestClient implements LockClientRx {
 
     public String getName() {
         return name;
-    }
-
-    public void setDoAcquire(boolean doAcquire) {
-        this.doAcquire = doAcquire;
     }
 }

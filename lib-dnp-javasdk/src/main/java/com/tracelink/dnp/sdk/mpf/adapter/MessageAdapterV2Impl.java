@@ -84,6 +84,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
+        this.incomingMessage.getTotalMessageSize();
     }
 
     /**
@@ -104,8 +105,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Initialization of the message adapter. Retrieves the payload from the message if available,
-     * and from s3 if not available.
+     * Initialization of the message adapter.
      *
      * @param pipelineManager Pipeline manager for app
      * @param incomingMessage Incoming message from Kafka
@@ -113,18 +113,21 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
                                                        TLMessagePipelineManager pipelineManager) {
-        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(pipelineManager.getVertx(), incomingMessage,
-                pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                pipelineManager.getContextReqs());
+        return Single.fromCallable(() -> {
+            MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(pipelineManager.getVertx(), incomingMessage,
+                    pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                    pipelineManager.getContextReqs());
 
-        messageAdapter.messageLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.STARTUP_EVENTNAME,
-                GlobalConstants.LOGGER_OWNER_ID,
-                MessageAdapterV2Impl.class,
-                incomingMessage.getContext().getHeaders().getLicensePlate(),
-                pipelineManager.getModuleContext());
-        return messageAdapter.retrievePayload();
+            messageAdapter.messageLogger = Utils.createLogger(
+                    GlobalConstants.STARTUP_DATASPACE,
+                    GlobalConstants.STARTUP_EVENTNAME,
+                    GlobalConstants.LOGGER_OWNER_ID,
+                    MessageAdapterV2Impl.class,
+                    incomingMessage.getContext().getHeaders().getLicensePlate(),
+                    pipelineManager.getModuleContext());
+
+            return messageAdapter;
+        });
     }
 
     /**
@@ -357,11 +360,15 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      *
      * @return this message adapter to allow processing to continue
      */
-    private Single<MessageAdapter> retrievePayload() {
-        return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
-                || StringUtils.isBlank(incomingMessage.getS3MessageFile())
-                ? Single.just(this)
-                : retrievePayloadS3();
+    @Override
+    public Single<MessageAdapter> retrievePayload() {
+        return Single.fromCallable(() -> (incomingMessage.getPayload() != null
+                        && incomingMessage.getS3Details() != null)
+                        || StringUtils.isBlank(incomingMessage.getS3MessageFile()))
+                .flatMap(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
+                        ? Single.just(this)
+                        : retrievePayloadS3())
+                .flatMap(adapter -> Single.just(this));
     }
 
     /**
@@ -493,5 +500,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+    }
+
+    @Override
+    public long getTotalMessageSize() {
+        return incomingMessage.getTotalMessageSize();
     }
 }

@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.vertx.reactivex.core.Vertx;
@@ -20,7 +19,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 /**
  * Class to provide a TLMessagePipelineManager per application,
@@ -29,6 +27,14 @@ import java.util.stream.Collectors;
 public class MPFMessagePipelineManagerRegistry {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
+    private Map<String, Long> messageToMemoryConsumed;
+    private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+
+    private MPFMessagePipelineManagerRegistry() {}
+
+    public static MPFMessagePipelineManagerRegistry getInstance() {
+        return INSTANCE;
+    }
 
     /**
      * To get the message pipeline manager.
@@ -161,5 +167,48 @@ public class MPFMessagePipelineManagerRegistry {
             return Observable.fromIterable(tlMessagePipelineManagers.values())
                     .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup);
         });
+    }
+
+    /**
+     * Compute the current total estimated memory consumption for messages.
+     *
+     * @return Estimated total used memory in bytes
+     */
+    public long computeTotalUsedPayloadSize() {
+        long size = messageToMemoryConsumed.values().stream()
+                .reduce(0L, Long::sum);
+        System.out.println("Total consumed memory is: " + size);
+        return size;
+    }
+    /**
+     * Remove a message from the memoryAllocationQueue.
+     *
+     * @param messageProcessingId Message Processing ID
+     */
+    public void removeMessageFromQueue(String messageProcessingId) {
+        System.out.println("Removing from queue: " + messageProcessingId);
+        messageToMemoryConsumed.remove(messageProcessingId);
+    }
+    /**
+     * Check if adding the payload to the queue would exceed the configured capacity.
+     *
+     * @param payloadSize Message payload size
+     * @param messageProcessingId Message Processing ID
+     * @return true if there is room for the payload, false if there is not
+     */
+    public synchronized boolean checkAndUpdateSize(long payloadSize, String messageProcessingId) {
+        long currentTotalSize = computeTotalUsedPayloadSize();
+        long totalSize = currentTotalSize + payloadSize;
+        long maxMemory = Double.doubleToLongBits(Runtime.getRuntime().maxMemory() * 0.2);
+        System.out.println(Thread.currentThread().getName() + ": Current total used: " + currentTotalSize);
+        System.out.println("Payload size: " + payloadSize);
+        System.out.println("Current memory limit: " + maxMemory);
+        System.out.println("Computed payload and current allocation: " + totalSize);
+        if (totalSize > maxMemory) {
+            System.out.println("Payload of size: " + payloadSize + " is too big for current memeory allocation");
+            return false;
+        }
+        messageToMemoryConsumed.put(messageProcessingId, payloadSize);
+        return true;
     }
 }

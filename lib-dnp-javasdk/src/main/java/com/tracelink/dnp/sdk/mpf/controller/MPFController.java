@@ -126,12 +126,13 @@ public class MPFController {
      * to be saved in kafka. Either the Kafka Producer or Kafka Consumer will commit the message.
      *
      * @param consumerRecord incoming consumer record from MPFKafkaConsumer
+     * @param messageAdapter MessageAdapter for polled message
      * @param offsetTracker track which messages eligible for commit
      * @return Single(true) if consumer has to commit the message to kafka.
      *     Single(false) if the producer committed the message to kafka.
      */
     public Single<Boolean> processConsumerRecord(KafkaConsumerRecord<String, String> consumerRecord,
-                                                 OffsetTracker offsetTracker) {
+                                                 MessageAdapter messageAdapter, OffsetTracker offsetTracker) {
         if (offsetTracker != null) {
             return Completable.fromAction(() -> getLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "

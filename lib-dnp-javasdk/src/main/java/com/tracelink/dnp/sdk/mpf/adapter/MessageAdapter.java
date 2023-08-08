@@ -12,13 +12,11 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-
+import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-
-import io.reactivex.Single;
 
 /**
  * Message adapter for version separation.
@@ -186,4 +184,13 @@ public interface MessageAdapter {
      * @return list of response payload objects
      */
     Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor);
+
+    long getTotalMessageSize();
+
+    /**
+     * Gets the total message size for the incoming message including files referenced by pre-signed URLs.
+     *
+     * @return long payload size in bytes
+     */
+    Single<MessageAdapter> retrievePayload();
 }

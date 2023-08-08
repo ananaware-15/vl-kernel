@@ -71,7 +71,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     private DnpApplicationVerticleDelegateRx rxDelegate;
-    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = null;
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private ContextPoolConductor contextPoolConductor;
     private ModuleStartupMonitor moduleStartupMonitor;

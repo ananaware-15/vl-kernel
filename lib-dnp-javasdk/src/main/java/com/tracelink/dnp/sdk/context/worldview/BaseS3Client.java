@@ -162,7 +162,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String defaultBucketName;
     public static final String LATEST_VERSION_GUID = "00000000-0000-0000-0000-000000000000";
     public static final String VERSION_DELIMITER = "#";
-    public static final int SIZE_5_MB = 1048576;
+    public static final int SIZE_5_MB = 1024 * 1024 * 5;
 
     protected final S3Presigner presigner;
     protected final S3Configuration s3Configuration;

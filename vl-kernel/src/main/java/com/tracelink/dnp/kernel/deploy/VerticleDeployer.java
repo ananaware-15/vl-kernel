@@ -93,6 +93,12 @@ public class VerticleDeployer {
         this.logger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "deploy",
                 GlobalConstants.LOGGER_OWNER_ID, VerticleDeployer.class,
                 baseLogger.createChildLogger().getLicensePlate(), moduleContext);
+
+        this.logger.addBusinessContext(Map.of(
+                "applicationId", moduleContext.getApplicationId(),
+                "manifestId", moduleContext.getManifestId(),
+                "moduleName", moduleContext.getModuleName()
+        ));
     }
 
     /**
@@ -105,38 +111,52 @@ public class VerticleDeployer {
     }
 
     /**
-     * Deploy the module.
+     * Download the artifact from S3 and extract.
      *
-     * @param moduleContext - Module context
-     * @return DeploymentData and ISO group
+     * @return DeploymentData
      */
-    public Single<Pair<DeploymentData, String>> deploy(ModuleContext moduleContext) {
+    public Single<DeploymentData> downloadArtifactFromBucketAndExtract() {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
-                .createEMStartupMPFMetadataIfNotExists()
-                .onErrorComplete()
-                .andThen(downloadArtifactFromBucket(artifact)
-                        .flatMap(targetName -> invokeDeploy(targetName)
-                                .doOnSuccess(res -> logger.info("Deployment succeeded for {}", targetName)))
-                        .doOnError(e -> logger.error("Error in deploying verticle", e)));
-    }
-
-    private Single<String> downloadArtifactFromBucket(String artifact) {
         logger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
-        String targetName = ModuleContextUtils.getArtifactNameUnique(moduleContext);
-        File outputFile = new File(currentDir + "/" + targetName);
+        Single<String> downloadChain;
+        File outputFile = new File(currentDir + "/" + artifact);
         if (outputFile.exists()) {
             logger.info("File {} exists, skipping download", artifact);
-            return Single.just(targetName);
+            downloadChain = Single.just(artifact);
         } else {
-            return Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
+            downloadChain = Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
                     .flatMap(x -> getFile(artifact, outputFile))
                     .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
-                    .map(file -> targetName);
+                    .map(file -> artifact);
         }
+
+        return downloadChain.flatMap(ign ->
+                Try.of(DeploymentData::new)
+                        .map(dd -> dd.withModuleContext(moduleContext))
+                        .map(dd -> dd.withArtifactName(artifact))
+                        .map(dd -> dd.withArtifactLocation(currentDir + "/" + artifact))
+                        .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
+                        .toSingle())
+                .flatMap(VerticleDeployer::expandJarToTmpDir)
+                .flatMap(VerticleDeployer::createTemplateVerticle);
+    }
+
+    /**
+     * Deploy the module.
+     *
+     * @param deploymentData - Deployment data
+     * @return DeploymentData and ISO group
+     */
+    public Single<Pair<DeploymentData, String>> deploy(DeploymentData deploymentData) {
+        return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
+                .createEMStartupMPFMetadataIfNotExists()
+                .onErrorComplete()
+                .andThen(Single.defer(() -> invokeDeploy(deploymentData)
+                        .doOnSuccess(res -> logger.info("Deployment succeeded")))
+                        .doOnError(e -> logger.error("Error in deploying verticle", e)));
     }
 
     private Single<File> getFile(String jarName, File outputFile) {
@@ -170,38 +190,31 @@ public class VerticleDeployer {
                 .map(resp -> outputFile);
     }
 
-    private Single<Pair<DeploymentData, String>> invokeDeploy(String artifact) {
+    private Single<Pair<DeploymentData, String>> invokeDeploy(DeploymentData deploymentData) {
         final String isoGroup = UUID.randomUUID().toString();
         TitleBanner.logSection(logger, String.format("STARTING DEPLOY %s : %s [%s]",
-                moduleContext.getManifestId(), moduleContext.getModuleName(), artifact));
+                moduleContext.getManifestId(), moduleContext.getModuleName(), deploymentData.getArtifactName()));
 
-        return Try.of(DeploymentData::new)
-                .map(dd -> dd.withModuleContext(moduleContext))
-                .map(dd -> dd.withArtifactName(artifact))
-                .map(dd -> dd.withArtifactLocation(currentDir + "/" + artifact))
-                .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
-                .toMaybe()
-                .flatMap(VerticleDeployer::expandJarToTmpDir)
-                .flatMap(VerticleDeployer::createTemplateVerticle)
+        return Maybe.just(deploymentData)
                 .map(dd -> createDeploymentOptions(isoGroup, dd))
                 .flatMapSingle(this::vertxDeployVerticle)
                 .map(dd -> Pair.of(dd, isoGroup))
-                .doOnSuccess(res -> logger.info("Finished deploying [{}]", artifact))
-                .doOnError(e -> logger.error("Error in deploying verticle [" + artifact + "]", e));
+                .doOnSuccess(res -> logger.info("Finished deploying"))
+                .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
 
-    private static Maybe<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
+    private static Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
         return ResourceUtils.expandJarToTempDirectory(dd.getArtifact().getPath())
-                .toMaybe()
+                .toSingle()
                 .map(Path::toAbsolutePath)
                 .map(Path::normalize)
                 .map(dd::withExpandedPath);
     }
 
-    private static Maybe<DeploymentData> createTemplateVerticle(DeploymentData dd) {
+    private static Single<DeploymentData> createTemplateVerticle(DeploymentData dd) {
         return ResourceUtils.createTemplateVerticle(dd.getExpandedPath())
                 .map(dd::withTemplateVerticle)
-                .toMaybe();
+                .toSingle();
     }
 
     private DeploymentData createDeploymentOptions(String isoGroup, DeploymentData deploymentData) {
@@ -279,8 +292,8 @@ public class VerticleDeployer {
     /**
      * Get the Message Handler Registry for an app. Creates a new one if one does not exist.
      *
-     * @param msgHandlerRegistries  Map of appName to Message Handler Registries
-     * @param contextLogger         ContextLogger
+     * @param msgHandlerRegistries Map of appName to Message Handler Registries
+     * @param contextLogger        ContextLogger
      * @return TLMessageHandlerRegistry instance for that app
      */
     protected synchronized TLMessageHandlerRegistry getTlMessageHandlerRegistry(

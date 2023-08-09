@@ -7,8 +7,6 @@ import com.tracelink.dnp.kernel.TLLoaderManager;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
@@ -28,12 +26,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.APP_NAME;
-import static com.tracelink.dnp.sdk.logging.ContextKeys.MODULE_NAME;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.verifyNew;
-import static org.powermock.api.mockito.PowerMockito.when;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
@@ -64,8 +59,7 @@ public class VerticleDeployerTest {
     public void beforeEach() {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
         s3Client = PowerMockito.mock(S3AsyncClient.class);
-        moduleContext = mock(ModuleContext.class);
-        when(moduleContext.getAppName()).thenReturn("qe");
+        moduleContext = genModuleContext();
 
         deployer = new VerticleDeployer(vertx, ARTIFACT_BUCKET, deploymentConfig, logger,
                 loaderManager, Schedulers.trampoline(), s3Client, moduleContext);
@@ -81,7 +75,7 @@ public class VerticleDeployerTest {
         for (int i = 0; i < 4; i++) {
             Callable<TLMessageHandlerRegistry> callable = new Callable<TLMessageHandlerRegistry>() {
                 @Override
-                public TLMessageHandlerRegistry call() throws Exception {
+                public TLMessageHandlerRegistry call() {
                     return deployer.getTlMessageHandlerRegistry(MessageRegistries.get().getRight(), logger);
                 }
             };
@@ -93,5 +87,13 @@ public class VerticleDeployerTest {
             future.get();
         }
         verifyNew(TLMessageHandlerRegistry.class).withNoArguments();
+    }
+
+    private ModuleContext genModuleContext() {
+        return ModuleContext.builder()
+                .withAppName("qe")
+                .withModuleName(getClass().getSimpleName())
+                .withManifestId(uuid())
+                .build();
     }
 }

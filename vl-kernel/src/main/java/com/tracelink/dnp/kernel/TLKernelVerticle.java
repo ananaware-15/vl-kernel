@@ -474,7 +474,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                             List.of(
                                     Tag.of("deploymentName", deploymentConfig.getDeploymentName()),
                                     Tag.of("deploymentTag", deploymentConfig.getDeploymentTag())),
-                                    totalDeployedVerticles
+                            totalDeployedVerticles
                     );
                 })
                 .map(modules -> {
@@ -493,7 +493,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     /**
      * Trigger Pipeline Registry that deployment has started for given apps.
      *
-     * @param affectedApps  Apps which need to be paused for deployment
+     * @param affectedApps Apps which need to be paused for deployment
      * @return Completable
      */
     private Completable triggerDeploymentStarted(Set<String> affectedApps) {
@@ -512,7 +512,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     /**
      * Trigger Pipeline Registry that deployment has finished for given apps.
      *
-     * @param affectedApps  ModuleContexts of apps which need to be resumed after deployment
+     * @param affectedApps ModuleContexts of apps which need to be resumed after deployment
      * @return Completable
      */
     private Completable triggerDeploymentFinished(Set<String> affectedApps) {
@@ -597,12 +597,34 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3Client = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
+        // Download and extract artifacts
+        Single<List<Pair<VerticleDeployer, DeploymentData>>> deployers = Flowable.fromIterable(modules)
+                .parallel(1)
+                .runOn(deployScheduler)
+                .map(mod -> new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
+                        loaderManager, deployScheduler, s3Client, mod))
+                .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract()
+                        .map(dd -> Pair.of(vd, dd))
+                        .toFlowable())
+                .sequential()
+                .toList();
+
         // Deploy modules
-        return Flowable.fromIterable(modules)
+        return deployers.flattenAsFlowable(list -> list)
                 .parallel(MAX_PARALLEL_DEPLOYS)
                 .runOn(deployScheduler)
-                .flatMap(mod -> deployVerticle(s3Client, mod).toFlowable())
-                .map(Pair::getLeft)
+                .flatMap(pair -> pair.getLeft().deploy(pair.getRight())
+                        .doOnSuccess(res -> {
+                            DeploymentData deploymentData = res.getLeft();
+                            storeDeploymentId(res, pair.getLeft().getLogger());
+                            //save the verticle so we can notify it for reset-cache calls
+                            moduleKeyToVerticle.put(
+                                    ModuleContextUtils.getModuleKey(deploymentData.getModuleContext()),
+                                    deploymentData.getDeployedVerticle());
+                            totalDeployedVerticles.getAndIncrement();
+                        })
+                        .map(Pair::getLeft)
+                        .toFlowable())
                 .sequential()
                 .toList()
                 .doOnEvent((ign, ex) -> {
@@ -611,22 +633,6 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
                     // Set core size to 0 to clean up all deployment threads
                     deployExecutor.setCorePoolSize(0);
-                });
-    }
-
-    private Single<Pair<DeploymentData, String>> deployVerticle(S3AsyncClient s3Client,
-                                                                ModuleContext moduleContext) {
-        VerticleDeployer verticleDeployer =
-                new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
-                        loaderManager, deployScheduler, s3Client, moduleContext);
-
-        return verticleDeployer.deploy(moduleContext)
-                .doOnSuccess(res -> {
-                    storeDeploymentId(res, verticleDeployer.getLogger());
-                    //save the verticle so we can notify it for reset-cache calls
-                    moduleKeyToVerticle.put(ModuleContextUtils.getModuleKey(moduleContext),
-                            res.getLeft().getDeployedVerticle());
-                    totalDeployedVerticles.getAndIncrement();
                 });
     }
 
@@ -759,8 +765,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
             List<RuntimeModuleInformationTypeDefinition> moduleInformationList;
             var modManifestOpt = appDef.getManifests().stream()
-                        .filter(mod -> mod.getManifestIdentifier().equals(moduleContext.getManifestId()))
-                        .findFirst();
+                    .filter(mod -> mod.getManifestIdentifier().equals(moduleContext.getManifestId()))
+                    .findFirst();
             if (modManifestOpt.isPresent()) {
                 moduleInformationList = modManifestOpt.get().getModuleInformation();
             } else {

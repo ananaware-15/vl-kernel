@@ -89,12 +89,6 @@ public class VerticleDeployer {
         this.logger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "deploy",
                 GlobalConstants.LOGGER_OWNER_ID, VerticleDeployer.class,
                 baseLogger.createChildLogger().getLicensePlate(), moduleContext);
-
-        this.logger.addBusinessContext(Map.of(
-                "applicationId", moduleContext.getApplicationId(),
-                "manifestId", moduleContext.getManifestId(),
-                "moduleName", moduleContext.getModuleName()
-        ));
     }
 
     /**
@@ -114,7 +108,6 @@ public class VerticleDeployer {
      */
     public Single<DeploymentData> downloadArtifactFromBucketAndExtract(Scheduler scheduler) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        logger.info("Downloading {} artifact [{}]", moduleContext.getModuleType(), artifact);
 
         Single<String> downloadChain;
         File outputFile = new File(currentDir + "/" + artifact);
@@ -137,7 +130,7 @@ public class VerticleDeployer {
                         .map(dd -> dd.withArtifactLocation(currentDir + "/" + artifact))
                         .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
                         .toSingle())
-                .flatMap(VerticleDeployer::expandJarToTmpDir)
+                .flatMap(this::expandJarToTmpDir)
                 .flatMap(VerticleDeployer::createTemplateVerticle);
     }
 
@@ -157,7 +150,8 @@ public class VerticleDeployer {
     }
 
     private Single<File> getFile(String jarName, File outputFile, Scheduler scheduler) {
-        logger.info("Attempting download [{}:{}] to [{}]", artifactBucket, jarName, outputFile.getAbsolutePath());
+        logger.info("Downloading {} artifact [{}:{}] to [{}]",
+                moduleContext.getModuleType(), artifactBucket, jarName, outputFile.getAbsolutePath());
 
         var getFuture =
                 s3Client.getObject(builder -> builder.bucket(artifactBucket).key(jarName),
@@ -200,11 +194,12 @@ public class VerticleDeployer {
                 .doOnError(e -> logger.error("Error in deploying verticle", e));
     }
 
-    private static Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
+    private Single<DeploymentData> expandJarToTmpDir(DeploymentData dd) {
         return ResourceUtils.expandJarToTempDirectory(dd.getArtifact().getPath())
                 .toSingle()
                 .map(Path::toAbsolutePath)
                 .map(Path::normalize)
+                .doOnSuccess(path -> logger.info("Artifact [{}] extracted to [{}]", dd.getArtifactName(), path))
                 .map(dd::withExpandedPath);
     }
 

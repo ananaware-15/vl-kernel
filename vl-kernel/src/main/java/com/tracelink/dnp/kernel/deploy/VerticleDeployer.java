@@ -57,7 +57,6 @@ public class VerticleDeployer {
     private final String artifactBucket;
     private final DeploymentConfig deploymentConfig;
     private final TLLoaderManager loaderManager;
-    private final S3AsyncClient s3Client;
     private final ModuleContext moduleContext;
     private final ContextLogger logger;
     private final int maxDownloadAttempts = 3;
@@ -70,7 +69,6 @@ public class VerticleDeployer {
      * @param deploymentConfig - Deployment configuration
      * @param baseLogger       - Base context logger
      * @param loaderManager    - Loader manager
-     * @param s3Client         - S3 client
      * @param moduleContext    - Module context
      */
     public VerticleDeployer(Vertx vertx,
@@ -78,13 +76,11 @@ public class VerticleDeployer {
                             DeploymentConfig deploymentConfig,
                             ContextLogger baseLogger,
                             TLLoaderManager loaderManager,
-                            S3AsyncClient s3Client,
                             ModuleContext moduleContext) {
         this.vertx = vertx;
         this.artifactBucket = artifactBucket;
         this.deploymentConfig = deploymentConfig;
         this.loaderManager = loaderManager;
-        this.s3Client = s3Client;
         this.moduleContext = moduleContext;
         this.logger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "deploy",
                 GlobalConstants.LOGGER_OWNER_ID, VerticleDeployer.class,
@@ -106,7 +102,7 @@ public class VerticleDeployer {
      * @param scheduler - Download scheduler
      * @return DeploymentData
      */
-    public Single<DeploymentData> downloadArtifactFromBucketAndExtract(Scheduler scheduler) {
+    public Single<DeploymentData> downloadArtifactFromBucketAndExtract(S3AsyncClient s3Client, Scheduler scheduler) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
 
         Single<String> downloadChain;
@@ -116,7 +112,7 @@ public class VerticleDeployer {
             downloadChain = Single.just(artifact);
         } else {
             downloadChain = Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
-                    .flatMap(x -> getFile(artifact, outputFile, scheduler))
+                    .flatMap(x -> getFile(s3Client, scheduler, artifact, outputFile))
                     .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
@@ -149,7 +145,7 @@ public class VerticleDeployer {
                         .doOnError(e -> logger.error("Error in deploying verticle", e)));
     }
 
-    private Single<File> getFile(String jarName, File outputFile, Scheduler scheduler) {
+    private Single<File> getFile(S3AsyncClient s3Client, Scheduler scheduler, String jarName, File outputFile) {
         logger.info("Downloading {} artifact [{}:{}] to [{}]",
                 moduleContext.getModuleType(), artifactBucket, jarName, outputFile.getAbsolutePath());
 

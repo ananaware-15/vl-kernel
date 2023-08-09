@@ -605,8 +605,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .parallel(1)
                 .runOn(downloadScheduler)
                 .map(mod -> new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
-                        loaderManager, s3Client, mod))
-                .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract(downloadScheduler)
+                        loaderManager, mod))
+                .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract(s3Client, downloadScheduler)
                         .map(dd -> Pair.of(vd, dd))
                         .toFlowable())
                 .sequential()

@@ -16,7 +16,6 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -46,9 +45,6 @@ public class VerticleDeployerTest {
     private TLLoaderManager loaderManager;
 
     @Mock
-    private S3AsyncClient s3Client;
-
-    @Mock
     private ModuleContext moduleContext;
 
     private VerticleDeployer deployer;
@@ -57,11 +53,10 @@ public class VerticleDeployerTest {
     @Before
     public void beforeEach() {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
-        s3Client = PowerMockito.mock(S3AsyncClient.class);
         moduleContext = genModuleContext();
 
         deployer = new VerticleDeployer(vertx, ARTIFACT_BUCKET, deploymentConfig, logger,
-                loaderManager, s3Client, moduleContext);
+                loaderManager, moduleContext);
     }
 
     @Test

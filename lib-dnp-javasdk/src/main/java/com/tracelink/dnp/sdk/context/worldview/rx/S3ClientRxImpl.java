@@ -687,7 +687,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
-                                    convertMetadataKeysToSnakeCase(metadata), false);
+                                    Utils.convertMetadataKeysToSnakeCase(metadata), false);
                         });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
@@ -787,7 +787,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
 
                             // prepare metadata to store in s3
-                            Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                            Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadataToS3, true);

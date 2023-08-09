@@ -33,7 +33,7 @@ public class ScheduledRxUtils {
      */
     public static <T> Single<T> singleFromFuture(CompletionStage<T> future) {
         SingleSubject<T> cs = SingleSubject.create();
-        future.whenComplete((variable, error) -> {
+        future.whenCompleteAsync((variable, error) -> {
             if (error != null) {
                 cs.onError(error);
             } else if (variable != null) {
@@ -55,7 +55,7 @@ public class ScheduledRxUtils {
      */
     public static <T> Maybe<T> maybeFromFuture(CompletionStage<T> future) {
         MaybeSubject<T> ms = MaybeSubject.create();
-        future.whenComplete((variable, error) -> {
+        future.whenCompleteAsync((variable, error) -> {
             if (error != null) {
                 ms.onError(error);
             } else if (variable != null) {
@@ -76,7 +76,7 @@ public class ScheduledRxUtils {
      */
     public static Completable completableFromFuture(CompletionStage<?> future) {
         CompletableSubject cs = CompletableSubject.create();
-        future.whenComplete((variable, error) -> {
+        future.whenCompleteAsync((variable, error) -> {
             if (error != null) {
                 cs.onError(error);
             } else {

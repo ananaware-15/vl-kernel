@@ -38,8 +38,7 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.DATA_N
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.ID;
 
 /**
- * This is class extends functionality of S3MultipartUpload
- * when we have to iterate inputStream as json to set and get values.
+ * This is class extends functionality of S3MultipartUpload to insert modelled inputstream.
  */
 public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
 

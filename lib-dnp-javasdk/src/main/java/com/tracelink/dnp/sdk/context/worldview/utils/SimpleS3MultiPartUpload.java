@@ -19,8 +19,7 @@ import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.SIZE_5_MB;
 
 /**
- * This is class extends functionality of S3MultipartUpload when we have
- * to iterate inputStream as json to set and get values.
+ * This is class extends functionality of S3MultipartUpload to insert unmodelled or modelled inputstream.
  */
 public class SimpleS3MultiPartUpload extends S3MultiPartUpload {
 

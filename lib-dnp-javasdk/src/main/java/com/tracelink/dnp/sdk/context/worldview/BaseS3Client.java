@@ -568,7 +568,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param s3TypeEnum    s3TypeEnum
      * @param keyRelative   keyRelative
      * @param inputStream   inputStream of the object
-     * @param contentLength contentLength of the object
      * @param metadata      metadata to be added to the object (the input stream passed can already have some metadata)
      *                      This will overwrite or add to the existing metadata (Pass null if no changes are needed)
      * @param isModeledObject tells whether object is modeled or unmodeled

@@ -79,6 +79,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -597,13 +598,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3Client = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
+        Scheduler downloadScheduler = Schedulers.from(Executors.newSingleThreadExecutor());
+
         // Download and extract artifacts
         Single<List<Pair<VerticleDeployer, DeploymentData>>> deployers = Flowable.fromIterable(modules)
                 .parallel(1)
-                .runOn(deployScheduler)
+                .runOn(downloadScheduler)
                 .map(mod -> new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
-                        loaderManager, deployScheduler, s3Client, mod))
-                .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract()
+                        loaderManager, s3Client, mod))
+                .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract(downloadScheduler)
                         .map(dd -> Pair.of(vd, dd))
                         .toFlowable())
                 .sequential()

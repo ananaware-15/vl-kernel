@@ -7,7 +7,6 @@ import com.tracelink.dnp.kernel.TLLoaderManager;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Before;
 import org.junit.Test;
@@ -62,7 +61,7 @@ public class VerticleDeployerTest {
         moduleContext = genModuleContext();
 
         deployer = new VerticleDeployer(vertx, ARTIFACT_BUCKET, deploymentConfig, logger,
-                loaderManager, Schedulers.trampoline(), s3Client, moduleContext);
+                loaderManager, s3Client, moduleContext);
     }
 
     @Test

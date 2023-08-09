@@ -14,9 +14,10 @@ import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -158,8 +159,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
                                         mpfIntermediateMessage.getMessage().getMessageFlow(),
-                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
-                                                .determineS3MessageKey()))))).toList());
+                                        MPFS3Helper.isLegacyKey(MessageKeyUtils
+                                                .determineS3MessageKey(mpfIntermediateMessage.getMessage()))
+                                )))).toList());
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -178,8 +180,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         tlFactMessage.getMessageOptions(),
-                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
-                                                .determineS3MessageKey())
+                                        MPFS3Helper.isLegacyKey(MessageKeyUtils
+                                                .determineS3MessageKey(mpfIntermediateMessage.getMessage()))
                                 ))).toList());
     }
 

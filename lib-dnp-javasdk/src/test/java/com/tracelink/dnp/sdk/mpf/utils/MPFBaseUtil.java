@@ -32,12 +32,13 @@ import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedNoUrlField;
@@ -511,7 +512,7 @@ public class MPFBaseUtil {
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())
                         .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount()));
-        message.populateS3MessageKeyForSelf()
+        MessageKeyUtils.populateS3MessageKeyForSelf(message)
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
         stack.add(new MessageStackEntry().withMessageProcessingId("grand-parent-id")
@@ -636,7 +637,7 @@ public class MPFBaseUtil {
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
                 .getContext().setOwnerId(parentStackEntry.getOwnerId());
-        return parentMessage.populateS3MessageKeyForSelf();
+        return MessageKeyUtils.populateS3MessageKeyForSelf(parentMessage);
     }
 
     public static Message createMockParentDeciderResponseMessage(ContextLogger logger, Message childMessage) {
@@ -653,7 +654,7 @@ public class MPFBaseUtil {
                 .convertToChildListEntry(childMessage).withContextVariables(new HashMap<>()));
         parentMessage.getContext().getHeaders().withDataspace(parentStackEntry.getDataspace())
                 .getContext().setOwnerId(parentStackEntry.getOwnerId());
-        return parentMessage.populateS3MessageKeyForSelf();
+        return MessageKeyUtils.populateS3MessageKeyForSelf(parentMessage);
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger) {
@@ -970,7 +971,7 @@ public class MPFBaseUtil {
 
     public static ForwardingOutboundMpfMessageV1 createMockOutboundPresignedFilePayload(Message multiRegionMessage,
                                                                                         MPFS3Client mpfs3Client) {
-        String transferMessageUri = multiRegionMessage.createS3TransferMessageKeyForSelf();
+        String transferMessageUri = MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionMessage);
         when(mpfs3Client.readV2MessageFromS3Transfer(eq(transferMessageUri), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().versionId(VERSION_ID).build(),
                         Json.encode(multiRegionMessage).get().getBytes())));

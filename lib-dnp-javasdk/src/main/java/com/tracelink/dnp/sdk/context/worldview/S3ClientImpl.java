@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
@@ -412,7 +413,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                    Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                     // get bytes
                     byte[] bytes = Try.of(() -> jsonObject.getJsonObject("data"))
@@ -455,7 +456,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     return putObjectInternal(s3TypeEnum, keyRelative, bytes, "application/octet-stream",
-                            convertMetadataKeysToSnakeCase(metadata), false);
+                            Utils.convertMetadataKeysToSnakeCase(metadata), false);
                 }).get()));
     }
 
@@ -544,7 +545,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                    Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                     // get bytes
                     byte[] bytes = jsonObject.getJsonObject("data") != null
@@ -597,7 +598,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                    Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                             "application/octet-stream", metadataToS3, true);

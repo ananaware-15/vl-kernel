@@ -105,26 +105,27 @@ public class VerticleDeployer {
      */
     public Single<DeploymentData> downloadArtifactFromBucketAndExtract(S3AsyncClient s3Client, Scheduler scheduler) {
         String artifact = ModuleContextUtils.getArtifactName(moduleContext);
+        String targetName = ModuleContextUtils.getArtifactNameUnique(moduleContext);
 
         Single<String> downloadChain;
-        File outputFile = new File(currentDir + "/" + artifact);
+        File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
             logger.info("File {} exists, skipping download", artifact);
-            downloadChain = Single.just(artifact);
+            downloadChain = Single.just(targetName);
         } else {
             downloadChain = Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
                     .flatMap(x -> getFile(s3Client, scheduler, artifact, outputFile))
                     .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
-                    .map(file -> artifact);
+                    .map(file -> targetName);
         }
 
         return downloadChain.flatMap(ign ->
                 Try.of(DeploymentData::new)
                         .map(dd -> dd.withModuleContext(moduleContext))
                         .map(dd -> dd.withArtifactName(artifact))
-                        .map(dd -> dd.withArtifactLocation(currentDir + "/" + artifact))
+                        .map(dd -> dd.withArtifactLocation(outputFile.getAbsolutePath()))
                         .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
                         .toSingle())
                 .flatMap(this::expandJarToTmpDir)

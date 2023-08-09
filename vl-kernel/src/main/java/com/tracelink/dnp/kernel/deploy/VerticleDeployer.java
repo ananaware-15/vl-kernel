@@ -99,6 +99,7 @@ public class VerticleDeployer {
     /**
      * Download the artifact from S3 and extract.
      *
+     * @param s3Client  - S3 client
      * @param scheduler - Download scheduler
      * @return DeploymentData
      */

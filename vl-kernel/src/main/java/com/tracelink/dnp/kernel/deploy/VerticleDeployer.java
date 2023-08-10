@@ -110,7 +110,7 @@ public class VerticleDeployer {
         Single<String> downloadChain;
         File outputFile = new File(currentDir + "/" + targetName);
         if (outputFile.exists()) {
-            logger.info("File {} exists, skipping download", artifact);
+            logger.info("File {} exists, skipping download", outputFile.getAbsolutePath());
             downloadChain = Single.just(targetName);
         } else {
             downloadChain = Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
@@ -124,7 +124,7 @@ public class VerticleDeployer {
         return downloadChain.flatMap(ign ->
                 Try.of(DeploymentData::new)
                         .map(dd -> dd.withModuleContext(moduleContext))
-                        .map(dd -> dd.withArtifactName(artifact))
+                        .map(dd -> dd.withArtifactName(targetName))
                         .map(dd -> dd.withArtifactLocation(outputFile.getAbsolutePath()))
                         .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
                         .toSingle())

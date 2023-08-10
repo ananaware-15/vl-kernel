@@ -379,17 +379,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment
         List<String> undeployList = new ArrayList<>();
-        mapArtifactToDeployIdAndIsoGroup.keySet().forEach(deploymentId -> {
-            if (!artifactToModuleContext.containsKey(deploymentId)) {
-                undeployList.add(deploymentId);
-                String appName = previousArtifactToModuleContext.get(deploymentId).getAppName();
+        mapArtifactToDeployIdAndIsoGroup.keySet().forEach(artifactName -> {
+            if (!artifactToModuleContext.containsKey(artifactName)) {
+                undeployList.add(artifactName);
+                String appName = previousArtifactToModuleContext.get(artifactName).getAppName();
                 if (!StringUtils.isBlank(appName)) {
                     kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for undeployment");
                     MessageRegistries.get().getLeft().handleManifestUndeploy(appName,
-                            previousArtifactToModuleContext.get(deploymentId).getManifestId());
+                            previousArtifactToModuleContext.get(artifactName).getManifestId());
                     affectedApps.add(appName);
                 } else {
-                    kernelLogger.warn("App name is blank for artifact {}", deploymentId);
+                    kernelLogger.warn("App name is blank for artifact {}", artifactName);
                 }
             }
         });
@@ -397,15 +397,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
         MessageRegistries.get().getLeft().updateModuleContexts(moduleContextList);
 
         Set<String> deployArtifactList = new HashSet<>();
-        artifactToModuleContext.keySet().forEach(deploymentId -> {
-            if (!mapArtifactToDeployIdAndIsoGroup.containsKey(deploymentId)) {
-                deployArtifactList.add(deploymentId);
-                String appName = artifactToModuleContext.get(deploymentId).getAppName();
+        artifactToModuleContext.keySet().forEach(artifactName -> {
+            if (!mapArtifactToDeployIdAndIsoGroup.containsKey(artifactName)) {
+                deployArtifactList.add(artifactName);
+                String appName = artifactToModuleContext.get(artifactName).getAppName();
                 if (!StringUtils.isBlank(appName)) {
                     kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for deployment");
                     affectedApps.add(appName);
                 } else {
-                    kernelLogger.warn("App name is blank for artifact {}", deploymentId);
+                    kernelLogger.warn("App name is blank for artifact {}", artifactName);
                 }
             }
         });
@@ -457,10 +457,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Observable.fromIterable(artifactsToUndeploy)
                 .map(key -> Pair.of(key, mapArtifactToDeployIdAndIsoGroup.get(key).getLeft()))
                 .flatMapSingle(pair -> undeployVerticle(pair.getRight()).toSingle(pair::getLeft))
-                .doOnNext(depName -> {
-                    var depId = mapArtifactToDeployIdAndIsoGroup.get(depName).getKey();
+                .doOnNext(artifactName -> {
+                    var depId = mapArtifactToDeployIdAndIsoGroup.get(artifactName).getKey();
                     loaderManager.removeByDeploymentId(depId);
-                    mapArtifactToDeployIdAndIsoGroup.remove(depName);
+                    mapArtifactToDeployIdAndIsoGroup.remove(artifactName);
                 })
                 .toList();
     }

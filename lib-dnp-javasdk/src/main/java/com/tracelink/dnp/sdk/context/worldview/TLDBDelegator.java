@@ -146,6 +146,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         tldbMetricRegistry = new TLDBMetricRegistry(TLDBDelegator.class, moduleContext);
     }
 
+    public Vertx getVertx() {
+        return this.vertx;
+    }
+
     public static Builder builder() {
         return new Builder();
     }
@@ -1498,6 +1502,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Query getModifiedQuery(Query query,List<String> emptyAllowedIndexes) {
+        if (emptyAllowedIndexes.isEmpty()) {
+            return query;
+        }
         List<Predicate> predicates = query.getPredicates();
         for (int i = 0; i < predicates.size(); i++) {
             var predicate = predicates.get(i);
@@ -1578,13 +1585,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private static String handleEmptyFtsValues(String input, List<String> emptyAllowedIndexes) {
-        String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])*\"|[^\"\\s])+";
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(input);
-        while (matcher.find()) {
-            var oldValue = matcher.group();
-            var newValue = modifyFtsValue(oldValue, emptyAllowedIndexes, false);
-            input = input.replaceAll(oldValue,newValue);
+        boolean proceedWithModification = emptyAllowedIndexes.stream().anyMatch(input::contains);
+        if (proceedWithModification) {
+            String regex = "\\w+(?:-\\w+)*:\\s*(\\[.+?\\]|\".*?\"|[^\"\\s])+";
+            Pattern pattern = Pattern.compile(regex);
+            Matcher matcher = pattern.matcher(input);
+            while (matcher.find()) {
+                var oldValue = matcher.group();
+                var newValue = modifyFtsValue(oldValue, emptyAllowedIndexes, false);
+                input = input.replaceAll(oldValue,newValue);
+            }
         }
         return input;
     }

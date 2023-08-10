@@ -16,6 +16,11 @@ import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.Map;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_CUSTOM_PARTITIONER_CLASSPATH;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
+
 /**
  * The class for ProducerRegistry
  */
@@ -68,7 +73,10 @@ public class ProducerRegistry {
                                             .withIsLocal(PropertiesUtils.isLocal())
                                             .build();
 
-                                    kafkaProducer = KafkaProducer.create(vertx, kafkaProducerConfig.toMap());
+                                    Map<String, String> configMap = kafkaProducerConfig.toMap();
+                                    configMap.put(PARTITIONER_CLASS, MPF_CUSTOM_PARTITIONER_CLASSPATH);
+
+                                    kafkaProducer = KafkaProducer.create(vertx, configMap);
                                     return kafkaProducer;
                                 });
                     }

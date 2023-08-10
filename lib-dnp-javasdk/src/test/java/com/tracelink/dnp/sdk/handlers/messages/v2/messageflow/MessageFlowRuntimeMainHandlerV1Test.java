@@ -18,7 +18,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;

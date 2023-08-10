@@ -12,7 +12,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -41,6 +42,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -143,7 +145,7 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> val.getS3MessageKey().equals(message.getS3MessageKey()))
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(val.getMessageType()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
-        verify(mpfS3Client, never()).readV2MessageFromS3Transfer(anyString());
+        verify(mpfS3Client, never()).readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -164,7 +166,8 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> DECIDER_MESSAGE_TYPE.equals(val.getMessageType()))
                 .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(val.getMessageService()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
-        verify(mpfS3Client, times(1)).readV2MessageFromS3Transfer(eq(message.createS3TransferMessageKeyForSelf()));
+        verify(mpfS3Client, times(1))
+                .readV2MessageFromS3Transfer(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(message)), any(ContextLogger.class));
     }
 
     @Test

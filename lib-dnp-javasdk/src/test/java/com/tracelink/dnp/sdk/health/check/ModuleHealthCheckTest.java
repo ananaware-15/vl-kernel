@@ -109,7 +109,7 @@ public class ModuleHealthCheckTest {
         assertThat(errMsg.getValue(), containsString("Module health check failed"));
         assertThat(errThrow.getValue(), is(instanceOf(TimeoutException.class)));
 
-        Mockito.verify(circuitBreaker, Mockito.times(2)).onError(anyLong(), any(), any());
+        Mockito.verify(circuitBreaker).onError(anyLong(), any(), any());
     }
 
     @Test(timeout = 5000)
@@ -175,7 +175,7 @@ public class ModuleHealthCheckTest {
         TLApplicationModuleHolder holder = new AppModuleHolder(counter, delay);
 
         ModuleHealthCheck moduleHealthCheck = new ModuleHealthCheck(moduleContext, circuitBreakerRegistry, logger);
-        moduleHealthCheck.start(() -> Maybe.just(tlContext), holder);
+        moduleHealthCheck.start((name) -> Maybe.just(tlContext), holder);
         return Pair.of(moduleHealthCheck, counter);
     }
 
@@ -187,6 +187,11 @@ public class ModuleHealthCheckTest {
         AppModuleHolder(AtomicInteger counter, int delay) {
             this.counter = counter;
             this.delay = delay;
+        }
+
+        @Override
+        public String loggerName() {
+            return getClass().getName();
         }
 
         @Override

@@ -11,7 +11,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -41,8 +41,11 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.CopyObjectResponse;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
@@ -77,11 +80,16 @@ import static org.apache.commons.lang3.StringUtils.isNotEmpty;
  * for making calls to write/read files on S3 in the Static bucket.
  */
 public class MPFS3Client {
-    public static final String PARTITION_BY_PUBLISHED_DATE = "date=";
+    public static final String PARTITION_BY_DATASPACE = "dataspace=";
     private static final ConcurrentMap<AwsClientConfiguration, S3AsyncClient> ASYNC_CLIENT_MAP =
             Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Client> SYNC_CLIENT_MAP = Maps.newConcurrentMap();
     private static final ConcurrentMap<AwsClientConfiguration, S3Presigner> PRESIGNER_MAP = Maps.newConcurrentMap();
+    public static final String NO_SUCH_KEY_EXCEPTION = "NoSuchKeyException";
+    public static final String VERSION_DOES_NOT_EXIST = "The specified version does not exist";
+    public static final String INVALID_VERSION_ID_SPECIFIED = "Invalid version id specified";
+    public static final String KEY_RELATIVE_NOT_FOUND = "keyRelative %s not found";
+    public static final String VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE = "versionId: %s not found for keyRelative: %s";
     private final S3AsyncClient s3AsyncClient;
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -229,7 +237,7 @@ public class MPFS3Client {
      * @param keyRelative Key relative
      * @param dataspace   Data space
      * @return String key
-     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String, String, S3TypeEnum)}
+     * @deprecated Only for V1. For V2 use {@link MPFS3Client#generateKeyV2(String, String, String)}
      */
     @Deprecated
     protected String generateKeyV1(String keyRelative, String dataspace) {
@@ -245,31 +253,50 @@ public class MPFS3Client {
     /**
      * Generates a s3 key for a v2 message.
      *
+     * @param keyRelative    Message processing ID
+     * @param ownerId        the ownerId of the message
+     * @param dataspace      data space
+     * @return String key
+     */
+    protected static String generateKeyV2(String keyRelative, String ownerId, String dataspace) {
+        String delimiter = "/";
+        return String.join(delimiter,
+                GlobalConstants.MPF_SYSTEM_NAME,
+                MessageUtils.getGuidFirst2CharsFromId(keyRelative),
+                PARTITION_BY_DATASPACE + dataspace,
+                PARTITION_BY_OWNER_ID + ownerId,
+                keyRelative
+        );
+    }
+
+    /**
+     * Generates a s3 key for a v2 message in the old style to be stored in the static bucket (no messageProcessingId
+     * prefix)
+     *
      * @param keyRelative   Message processing ID
      * @param ownerId       the ownerId of the message
      * @param publishedDate date message was published
      * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
      * @return String key
      */
-    protected static String generateKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                          String dataspace, S3TypeEnum s3TypeEnum) {
-        String key;
-        if (MPFConfigRetriever.getInstance().useNewS3Prefix()) {
-            String delimiter = "/";
-            key = String.join(delimiter,
-                    s3TypeEnum.toString().toLowerCase(),
-                    dataspace,
-                    GlobalConstants.MPF_SYSTEM_NAME,
-                    PARTITION_BY_PUBLISHED_DATE + publishedDate,
-                    PARTITION_BY_OWNER_ID + ownerId,
-                    keyRelative,
-                    keyRelative
-            );
-        } else {
-            key = generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, s3TypeEnum);
-        }
-        return key;
+    protected static String generateStaticLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                                String dataspace) {
+        return generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.STATIC);
+    }
+
+    /**
+     * Generates a s3 key for a v2 message in the old style to be stored in the transfer bucket (no messageProcessingId
+     * prefix)
+     *
+     * @param keyRelative   Message processing ID
+     * @param ownerId       the ownerId of the message
+     * @param publishedDate date message was published
+     * @param dataspace     data space
+     * @return String key
+     */
+    protected static String generateTransferLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                                      String dataspace) {
+        return generateLegacyKeyV2(keyRelative, ownerId, publishedDate, dataspace, S3TypeEnum.TRANSFER);
     }
 
     /**
@@ -279,11 +306,11 @@ public class MPFS3Client {
      * @param ownerId       the ownerId of the message
      * @param publishedDate date message was published
      * @param dataspace     data space
-     * @param s3TypeEnum    s3 bucket type where message is saved.
+     * @param s3TypeEnum    Type of s3 bucket
      * @return String key
      */
-    protected static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
-                                                String dataspace, S3TypeEnum s3TypeEnum) {
+    private static String generateLegacyKeyV2(String keyRelative, String ownerId, String publishedDate,
+                                              String dataspace, S3TypeEnum s3TypeEnum) {
         String delimiter = "/";
         return String.join(delimiter,
                 s3TypeEnum.toString().toLowerCase(),
@@ -294,6 +321,7 @@ public class MPFS3Client {
                 keyRelative
         );
     }
+
 
     /**
      * Writes an v1 message object to S3
@@ -309,7 +337,6 @@ public class MPFS3Client {
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(dynamicBucketName)
                 .key(fullKey)
-                .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
 
         // build and execute the request
@@ -332,7 +359,6 @@ public class MPFS3Client {
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(getBucketName(s3TypeEnum))
                 .key(fullKey)
-                .contentLength((long) bytes.length)
                 .contentEncoding("application/octet-stream");
         // build and execute the request
         PutObjectRequest request = builderRequest.build();
@@ -361,7 +387,6 @@ public class MPFS3Client {
                 .serverSideEncryption(ServerSideEncryption.AES256)
                 .bucket(staticBucketName)
                 .key(fullKey)
-                .contentLength(contentLength)
                 .contentEncoding(contentType);
 
         // if metadata is provided, add to request
@@ -371,7 +396,7 @@ public class MPFS3Client {
 
         // using a sync client to get the input stream of the object (stream not available in async client)
         // since it is a blocking call, executing it with a different thread
-        contextLogger.debug("Putting object in s3 at key {} to the {} bucket", fullKey, staticBucketName);
+        contextLogger.debug(() -> "Putting object in s3 at key " + fullKey + " to the " + staticBucketName + " bucket");
         return pipelineManager.getVertx().rxExecuteBlocking(promise ->
                         Try.of(() -> s3Client.putObject(builderRequest.build(),
                                         RequestBody.fromInputStream(inputStream, contentLength)))
@@ -394,7 +419,7 @@ public class MPFS3Client {
                                                       String ownerId,
                                                       ContextLogger contextLogger) {
         return Single.fromCallable(() -> {
-            contextLogger.debug("Copying src pre-signed URL: {} ", sourcePresignedUrl);
+            contextLogger.debug(() -> "Copying src pre-signed URL: " + sourcePresignedUrl);
             HttpRequest request = HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build();
             CompletableFuture<HttpResponse<InputStream>> response = HttpClient.newBuilder().build()
                     .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
@@ -436,7 +461,7 @@ public class MPFS3Client {
     public Single<CopyObjectResponse> copyObjectFromUri(S3TypeEnum sourceS3Type, String sourceKey,
                                                         S3TypeEnum destinationS3Type,
                                                         String destinationKey, ContextLogger contextLogger) {
-        contextLogger.debug("copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
+        contextLogger.debug(() -> "copyObjectFromUri for source type and key : " + sourceS3Type.toString() + " "
                 + sourceKey + " to destination type and key " + destinationS3Type.toString() + " " + destinationKey);
         CopyObjectRequest request = CopyObjectRequest.builder()
                 .sourceBucket(getBucketName(sourceS3Type))
@@ -447,29 +472,32 @@ public class MPFS3Client {
         CompletableFuture<CopyObjectResponse> completableFuture =
                 s3AsyncClient.copyObject(request);
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .onErrorResumeNext(err -> handleExceptionSingle(err, sourceS3Type, sourceKey, null, contextLogger));
     }
 
     /**
      * Generate pre-signed url for given s3 file.
      *
      * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @param logger      ContextLogger
      * @return Generated pre-signed url.
-     * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrl(String sourceS3Key) throws URISyntaxException {
-        return generatePresignedUrlBucket(sourceS3Key, staticBucketName);
+    public Single<String> generatePresignedUrl(String sourceS3Key, ContextLogger logger) {
+        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, staticBucketName))
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.STATIC, sourceS3Key, null, logger));
     }
 
     /**
      * Generate pre-signed url for given s3 file.
      *
      * @param sourceS3Key S3 location to generate pre-signedurl for.
+     * @param logger      ContextLogger
      * @return Generated pre-signed url.
-     * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
-        return generatePresignedUrlBucket(sourceS3Key, transferBucketName);
+    public Single<String> generatePresignedUrlTransfer(String sourceS3Key, ContextLogger logger) {
+        return Single.fromCallable(() -> generatePresignedUrlBucket(sourceS3Key, transferBucketName))
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.TRANSFER, sourceS3Key, null, logger));
     }
 
     /**
@@ -480,14 +508,8 @@ public class MPFS3Client {
      * @return Generated pre-signed url.
      * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
-        boolean isStaticBucket = staticBucketName.equals(bucket);
-        if (!isStaticBucket && !transferBucketName.equals(bucket)) {
-            throw new IllegalArgumentException(String.format("Illegal bucket name: [%s] passed to "
-                    + "generatePresignedUrlBucket(). Value must match the name of the static [%s] or transfer [%s] "
-                    + "bucket for the environment", bucket, staticBucketName, transferBucketName));
-        }
-        int urlExpiry = isStaticBucket
+    private String generatePresignedUrlBucket(String sourceS3Key, String bucket) throws URISyntaxException {
+        int urlExpiry = staticBucketName.equals(bucket)
                 ? EnvironmentUtils.getMessageStaticUrlExpiryMinutes()
                 : EnvironmentUtils.getMessageTransferUrlExpiryMinutes();
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
@@ -508,7 +530,9 @@ public class MPFS3Client {
      * @param keyRelative the key
      * @param dataspace   the dataspace
      * @return Single of GetObjectResponse
+     * @deprecated This is for V1 use only and will be removed when v1 code is
      */
+    @Deprecated
     public Single<ResponseBytes<GetObjectResponse>> readFromS3(String keyRelative, String dataspace) {
         // handle empty relativeKey
         if (isEmpty(keyRelative)) {
@@ -526,44 +550,20 @@ public class MPFS3Client {
     }
 
     /**
-     * Reads a v2 message file from the legacy S3 format
-     *
-     * @param keyRelative           the key
-     * @param ownerId               the ownerId of the message
-     * @param processingStartedDate the UTC date when message processing started for this message.
-     * @param dataspace             the dataspace
-     * @param versionId             the version id of the message object in s3 to read
-     * @return Single of GetObjectResponse
-     */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromLegacyS3(String keyRelative, String ownerId,
-                                                                              String processingStartedDate,
-                                                                              String dataspace, String versionId) {
-        // handle empty relativeKey, ownerId, or processingStartedDate
-        if (isEmpty(keyRelative)) {
-            return Single.error(new IllegalArgumentException("keyRelative cannot be empty"));
-        }
-        if (isEmpty(ownerId)) {
-            return Single.error(new IllegalArgumentException("ownerId cannot be empty"));
-        }
-        if (isEmpty(processingStartedDate)) {
-            return Single.error(new IllegalArgumentException("processingStartedDate cannot be empty"));
-        }
-        String fullKey = generateLegacyKeyV2(keyRelative, ownerId, processingStartedDate, dataspace, S3TypeEnum.STATIC);
-        return readV2MessageFromS3(fullKey, versionId);
-    }
-
-    /**
      * Reads a v2 message file from S3
      *
      * @param fullS3Key full s3 key of object to read from s3
      * @param versionId version of object to read from s3
+     * @param logger    ContextLogger
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key, String versionId) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3(String fullS3Key, String versionId,
+                                                                        ContextLogger logger) {
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
         }
+        logger.debug(() -> "Reading key " + fullS3Key + " from bucket: " + staticBucketName);
         GetObjectRequest.Builder builder = GetObjectRequest.builder()
                 .bucket(staticBucketName)
                 .key(fullS3Key);
@@ -574,16 +574,20 @@ public class MPFS3Client {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.STATIC, fullS3Key, versionId, logger));
     }
 
     /**
      * Reads a v2 message file from S3 transfer bucket
      *
      * @param fullS3Key full s3 key of object to read from s3
+     * @param logger    ContextLogger
      * @return Single of GetObjectResponse
      */
-    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key) {
+    public Single<ResponseBytes<GetObjectResponse>> readV2MessageFromS3Transfer(String fullS3Key,
+                                                                                ContextLogger logger) {
+        logger.debug(() -> "readV2MessageFromS3Transfer() key: " + fullS3Key);
         // handle empty fullS3Key
         if (isEmpty(fullS3Key)) {
             return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
@@ -595,6 +599,58 @@ public class MPFS3Client {
         CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
                 s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
 
-        return ScheduledRxUtils.singleFromFuture(completableFuture);
+        return ScheduledRxUtils.singleFromFuture(completableFuture)
+                .onErrorResumeNext(err -> handleExceptionSingle(err, S3TypeEnum.TRANSFER, fullS3Key, null, logger));
+    }
+
+    /**
+     * Determine if an object currently exists in the transfer bucket.
+     *
+     * @param key       Key to file
+     * @param logger    ContextLogger
+     * @return Single of true if the file exists in the transfer bucket, else false
+     */
+    public Single<Boolean> doesObjectExistInTransfer(String key, ContextLogger logger) {
+        logger.debug(() -> "doesObjectExistInTransfer() key: " + key);
+        GetObjectAttributesRequest request = GetObjectAttributesRequest.builder()
+                .key(key)
+                .bucket(transferBucketName)
+                .build();
+
+        CompletableFuture<GetObjectAttributesResponse> future = s3AsyncClient.getObjectAttributes(request);
+
+        return ScheduledRxUtils.singleFromFuture(future)
+                .map(resp -> true)
+                .onErrorReturn(err -> false);
+    }
+
+    /**
+     * Internal method to handle S3 exceptions
+     *
+     * @param ex          exception
+     * @param s3Type      S3 Bucket type
+     * @param keyRelative S3 Key
+     * @param versionId   Version ID
+     * @param logger      ContextLogger
+     * @return Single error
+     */
+    protected Single handleExceptionSingle(Throwable ex, S3TypeEnum s3Type, String keyRelative, String versionId,
+                                           ContextLogger logger) {
+        if (ex instanceof NoSuchKeyException
+                || (ex.getMessage() != null && ex.getMessage().contains(NO_SUCH_KEY_EXCEPTION))) {
+            logger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException. "
+                    + "Returning Single.error()", s3Type, keyRelative, ex);
+            return Single.error(new NotFoundException(String.format(KEY_RELATIVE_NOT_FOUND, keyRelative), ex));
+        }
+        if (ex.getMessage() != null && (ex.getMessage().contains(VERSION_DOES_NOT_EXIST)
+                || ex.getMessage().contains(INVALID_VERSION_ID_SPECIFIED))) {
+            logger.debug("Trying to access s3Type: {}, keyRelative: {} : InvalidVersionId. "
+                    + "Returning Single.error()", s3Type, keyRelative, ex);
+            return Single.error(new NotFoundException(String.format(VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE,
+                    versionId, keyRelative), ex));
+        }
+        logger.debug("Trying to access s3Type: {}, keyRelative: {} : {}. ",
+                s3Type, keyRelative, ex.getClass().getSimpleName(), ex);
+        return Single.error(ex);
     }
 }

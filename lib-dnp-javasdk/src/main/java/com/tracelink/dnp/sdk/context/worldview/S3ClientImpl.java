@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
@@ -131,6 +132,35 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
      */
     public static S3Client build(S3ClientBuilder builder) {
         if (!builder.isReady()) {
+            throw new IllegalStateException(
+                    "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
+        }
+        return new S3ClientImpl(builder.getVertx(),
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getWorldviewMetricRegistry(),
+                builder.getSchemaValidator(),
+                builder.getPolicyClient(),
+                builder.getSolutionClient(),
+                builder.getEventClient(),
+                builder.getMessageClient(),
+                builder.getRedisClient(),
+                builder.getWvFactGenerationConfig(),
+                builder.getWvAccessControls(),
+                builder.getContextLogger(),
+                builder.getModuleContext());
+    }
+
+    /**
+     * Build an instance of S3Client based on populated builder object.
+     *
+     * @param builder the S3ClientBuilder
+     * @return S3Client
+     */
+    public static S3Client buildNoPolicyClient(S3ClientBuilder builder) {
+        if (!builder.isReadyNoPolicyClient()) {
             throw new IllegalStateException(
                     "Cannot build S3ClientImpl, Builder incompletely populated:" + builder.toString());
         }
@@ -304,6 +334,48 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
     }
 
     /**
+     * This function was created for the specific use that system apps will need to read from NOS' S3 in order to get
+     *  the solution id. In general, one should use getUnmodeledObjectAsBytes instead
+     * @param s3TypeEnum       - s3TypeEnum
+     * @param keyRelative      - key relative
+     * @param application      - the target application to read S3 data from
+     * @return the unmodeled object as bytes for the target application
+     */
+    public Try<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                                     String keyRelative,
+                                                                     String application) {
+        contextLogger.debug("Invoked getObjectAsBytes on S3Client, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+        return incrementCounterAndGetTimer(S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES)
+                .flatMap(timer -> timer.record(() -> Try.of(() -> {
+                    // handle empty relativeKey
+                    if (isEmpty(keyRelative)) {
+                        throw emptyKeyRelativeException();
+                    }
+
+                    String bucket = getBucketByType(s3TypeEnum);
+                    String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, application);
+                    GetObjectRequest request = GetObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fullKey)
+                            .build();
+
+                    ResponseBytes<GetObjectResponse> getObjectResponse =
+                            s3Client.getObject(request, ResponseTransformer.toBytes());
+
+                    // access control
+                    Map<String, String> metadata =
+                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    // return null if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return null;
+                    }
+
+                    return getObjectResponse.asByteArray();
+                })));
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -412,7 +484,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                    Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                     // get bytes
                     byte[] bytes = Try.of(() -> jsonObject.getJsonObject("data"))
@@ -455,7 +527,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     return putObjectInternal(s3TypeEnum, keyRelative, bytes, "application/octet-stream",
-                            convertMetadataKeysToSnakeCase(metadata), false);
+                            Utils.convertMetadataKeysToSnakeCase(metadata), false);
                 }).get()));
     }
 
@@ -544,7 +616,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                    Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                     // get bytes
                     byte[] bytes = jsonObject.getJsonObject("data") != null
@@ -597,7 +669,7 @@ public class S3ClientImpl extends BaseS3Client implements S3Client {
                     metadata.put(OWNER_ID, ownerId);
 
                     // prepare metadata to store in s3
-                    Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                    Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                     return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                             "application/octet-stream", metadataToS3, true);

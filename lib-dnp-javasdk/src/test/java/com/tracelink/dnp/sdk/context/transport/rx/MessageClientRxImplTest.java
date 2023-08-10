@@ -28,7 +28,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerresponsev1.MessageServiceManagerCancelMessageTimerResponseV1;
 import com.tracelink.dnp.pojos.messageservicemanager.cancelmessagetimerv1.MessageServiceManagerCancelMessageTimerV1;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -39,11 +39,11 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -110,6 +110,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARENT_PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PUBLISH_DATE;
@@ -580,9 +582,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
-        String key = MPFS3Helper.generateKeyForS3ClientRx(messageProcessingId, OWNER_ID, PUBLISH_DATE);
+        String messageProcessingId = "Message-Flow-Request-" + Guid.type1();
+        String key = MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE);
         when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), eq(key)))
-                .thenReturn(Maybe.error(new NotFoundException("Not Found")));
+                .thenReturn(Maybe.empty());
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
@@ -594,7 +597,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(s3ClientRx, times(2)).getUnmodeledObjectAsBytes(any(), any());
+        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), eq(key));
+        String legacyKey = MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE);
+        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), eq(legacyKey));
     }
 
     @Test
@@ -645,7 +650,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, never()).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
+        verify(s3ClientRx, times(2)).getUnmodeledObjectAsBytes(any(), any());
     }
 
     @Test
@@ -934,12 +939,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class);
+        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV3.class);
         assertNull(payload.getData().getRegion());
         assertFalse(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                        MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -958,12 +963,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class);
+        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV3.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
         assertFalse(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                        MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -1006,7 +1011,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
                 any(Message.class),  any(S3ClientRx.class), any(ContextLogger.class));
-        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .getData().getPayload(), updatedPayload);
     }
 
@@ -1030,8 +1035,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class);
+        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV3.class);
         assertNull(payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
     }
@@ -1048,8 +1053,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class);
+        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV3.class);
         assertNull(payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
     }
@@ -1066,8 +1071,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class);
+        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV3.class);
         assertNull(payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
     }
@@ -1094,10 +1099,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class),
                 any(S3ClientRx.class), any(ContextLogger.class));
-        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .getData().getPayload(), updatedPayload);
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -1117,12 +1122,12 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        MessageServiceManagerTimerMessagePayloadV2 payload = Json.decodeValue(outgoingMessage.getPayload(),
-                MessageServiceManagerTimerMessagePayloadV2.class);
+        MessageServiceManagerTimerMessagePayloadV3 payload = Json.decodeValue(outgoingMessage.getPayload(),
+                MessageServiceManagerTimerMessagePayloadV3.class);
         assertEquals(destinationRegion, payload.getData().getRegion());
         assertTrue(payload.getData().getIsRecurring());
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
-                        MessageServiceManagerTimerMessagePayloadV2.class).getData().getTimerName(),
+                        MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
                 "TimerName");
     }
 
@@ -1254,29 +1259,42 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         String ownerId = "factOwnerId";
         String originalOwnerId = messageClientHeaders.getContext().getOwnerId();
         String originalContextualOwnerId = messageClientHeaders.getContextualOwner();
-        TimerFactHolder factHolder = new TimerFactHolder(
-                messageClientRx, FACT_MESSAGE_TYPE,
-                tlObject, "AuthTokenOVERWRITE",
-                licensePlate1,
-                "localCode",
-                "pnId",
-                contextualOwnerId,
-                ownerId, "", "{\"id\":\"value\"}")
-                .withDestinationRegion(CURRENT_TL_REGION);
-        TimerFactHolder factHolder2 = new TimerFactHolder(
-                messageClientRx, FACT_MESSAGE_TYPE,
-                tlObject, "AuthTokenOVERWRITE2",
-                licensePlate2,
-                "localCode",
-                "pnId",
-                contextualOwnerId,
-                ownerId, "", "{\"id\":\"value\"}")
-                .withDestinationRegion(CURRENT_TL_REGION);
+
+        TimerFactHolder.Builder factBuilder = new TimerFactHolder.Builder();
+        factBuilder.setMessageClient(messageClientRx);
+        factBuilder.setMessageType(FACT_MESSAGE_TYPE);
+        factBuilder.setPayload(tlObject);
+        factBuilder.setAuthzToken("AuthTokenOVERWRITE");
+        factBuilder.setLicensePlate(licensePlate1);
+        factBuilder.setLocalizationCode("localCode");
+        factBuilder.setProcessNetworkId("pnId");
+        factBuilder.setContextualOwner(contextualOwnerId);
+        factBuilder.setOwnerId(ownerId);
+        factBuilder.setStack("");
+        factBuilder.setHeaderStack("{\"id\":\"value\"}");
+        factBuilder.setDestinationRegion(CURRENT_TL_REGION);
+        factBuilder.setPartitionGroup(PARTITION_GROUP_NAME);
+
+        TimerFactHolder.Builder factBuilder2 = new TimerFactHolder.Builder();
+        factBuilder2.setMessageClient(messageClientRx);
+        factBuilder2.setMessageType(FACT_MESSAGE_TYPE);
+        factBuilder2.setPayload(tlObject);
+        factBuilder2.setAuthzToken("AuthTokenOVERWRITE2");
+        factBuilder2.setLicensePlate(licensePlate2);
+        factBuilder2.setLocalizationCode("localCode");
+        factBuilder2.setProcessNetworkId("pnId");
+        factBuilder2.setContextualOwner(contextualOwnerId);
+        factBuilder2.setOwnerId(ownerId);
+        factBuilder2.setStack("");
+        factBuilder2.setHeaderStack("{\"id\":\"value\"}");
+        factBuilder2.setDestinationRegion(CURRENT_TL_REGION);
+        factBuilder2.setPartitionGroup(PARTITION_GROUP_NAME2);
+
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         spiedMessageClientRx.timerPublishRequest(requestHolder)
-                .andThen(spiedMessageClientRx.timerPublishFact(factHolder))
-                .andThen(spiedMessageClientRx.timerPublishFact(factHolder2))
+                .andThen(spiedMessageClientRx.timerPublishFact(factBuilder.build()))
+                .andThen(spiedMessageClientRx.timerPublishFact(factBuilder2.build()))
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
                 .test()
@@ -1289,6 +1307,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 message.getContext().getHeaders().getLicensePlate()).collect(Collectors.toSet());
         assertEquals(messageClientHeaders.getContextualOwner(), originalContextualOwnerId);
         assertEquals(messageClientHeaders.getContext().getOwnerId(), originalOwnerId);
+        assertEquals(PARTITION_GROUP_NAME2, messageCaptor.getValue().getPartitionGroupConfiguration().getPartitionGroupName());
         assertEquals(savedMessageLicensePlates, Set.of(licensePlate1, licensePlate2, requestHolder.getLicensePlate()));
     }
 
@@ -1317,9 +1336,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
-                MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
+                MPFS3Helper.generateStaticS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
+        assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
@@ -1349,12 +1369,13 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
-                MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
+                MPFS3Helper.generateStaticS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(DECIDER_MESSAGE_TYPE, outgoingMessage.getMessageType());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getOriginatingTLRegion());
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
+        assertEquals(PARTITION_GROUP_NAME, outgoingMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
@@ -1380,7 +1401,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         Message outgoingMessage = outgoingMessageCaptor.getValue();
         assertEquals(outgoingMessage.getS3MessageKey(),
-                MPFS3Helper.generateS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
+                MPFS3Helper.generateStaticS3KeyForV2Message(outgoingMessage.getMessageProcessingId(),
                         requestHolder.getOwnerId(), outgoingMessage.getMessageProcessingStartedTime(),
                         outgoingMessage.getContext().getHeaders().getDataspace()));
         assertEquals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, outgoingMessage.getMessageType());
@@ -1388,6 +1409,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(CURRENT_TL_REGION, outgoingMessage.getDestinationTLRegion());
         assertEquals(OTHER_REGION, decodeOutboundPayload(outgoingMessage.getPayload())
                 .getData().getDestinationTLRegion());
+        assertEquals(PARTITION_GROUP_NAME, Json.decodeValue(Json.decodeValue(outgoingMessage.getPayload(),
+                ForwardingOutboundMpfMessageV1.class).getData().getAppS3Message(), Message.class)
+                .getPartitionGroupConfiguration().getPartitionGroupName());
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
     }
@@ -1417,7 +1441,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 outgoingMessageCaptor.capture(), any(S3ClientRx.class), any(MPFS3Helper.class), eq(false));
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
-
+        assertEquals(PARTITION_GROUP_NAME, outgoingMessageCaptor.getValue().getPartitionGroupConfiguration().getPartitionGroupName());
         ForwardingOutboundMpfMessageV1 capturedOutgoingPayload =
                 decodeOutboundPayload(outgoingMessageCaptor.getValue().getPayload());
         assertEquals(OTHER_REGION, capturedOutgoingPayload.getData().getDestinationTLRegion());
@@ -1446,6 +1470,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         assertEquals(capturedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(), DECIDER_MESSAGE_TYPE);
         assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE);
+        assertEquals(PARENT_PARTITION_GROUP_NAME, capturedMessage.getPartitionGroupConfiguration().getPartitionGroupName());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
@@ -1523,16 +1548,26 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
-        return new TimerRequestHolder(
-                messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                tlObject, "AuthTokenOVERWRITE",
-                "licensePlateRequestOVERWRITE",
-                "localCode",
-                "pnId",
-                "contextualOwner",
-                "ownerId", Json.encode(List.of(stack)), "{\"id\":\"value\"}",
-                3, 1, 1000L, null)
-                .withDestinationRegion(region);
+        TimerRequestHolder.Builder builder = new TimerRequestHolder.Builder();
+        builder.setPartitionGroup(PARTITION_GROUP_NAME);
+        builder.setMessageClient(messageClientRx);
+        builder.setMessageService(DECIDER_MESSAGE_SERVICE);
+        builder.setMessageType(DECIDER_MESSAGE_TYPE);
+        builder.setPayload(tlObject);
+        builder.setAuthzToken("AuthTokenOVERWRITE");
+        builder.setLicensePlate("licensePlateRequestOVERWRITE");
+        builder.setLocalizationCode("localCode");
+        builder.setProcessNetworkId("pnId");
+        builder.setContextualOwner("contextualOwner");
+        builder.setOwnerId("ownerId");
+        builder.setStack(Json.encode(List.of(stack)));
+        builder.setHeaderStack("{\"id\":\"value\"}");
+        builder.setMaxRetryCount(3);
+        builder.setCurrentRetryCount(1);
+        builder.setParkBackOffInSeconds(1000L);
+        builder.setTlMessageFlowState(null);
+        builder.setDestinationRegion(region);
+        return builder.build();
     }
 
     @Test

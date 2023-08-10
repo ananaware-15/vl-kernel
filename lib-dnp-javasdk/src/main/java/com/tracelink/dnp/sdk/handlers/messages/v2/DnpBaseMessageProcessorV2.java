@@ -8,8 +8,12 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -22,7 +26,7 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -45,10 +49,8 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -73,13 +75,13 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
-import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -92,6 +94,7 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateMessagePayloadForOutgoingMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -153,16 +156,63 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected long getExecuteTimeout() {
         int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
                 .map(TLMessagePipeline::getConfig)
-                .map(MessagePipeline::getMaxMessageProcessingTimeInMins)
+                .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
                 .orElse(0);
         return (long) maxMessageProcessingTimeInMins * 60 * 1000;     // Convert to milliseconds
     }
 
-    protected void logMessage(ContextLogger logger, String messageType, TLObject payload) {
-        setBusinessContextLog(logger, messageType, payload);
-        logger.info("handleMessage enter [{}] blocking?={}", messageType, false);
+    protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
+                              String messageTypeFromMessage, TLObject payload) {
+        setBusinessContextLog(logger, messageTypeFromMessage, payload);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage enter [{}] blocking?={}", logContext, false);
+    }
+
+    /**
+     * Override since messages can define log configuration at more levels than events can.  Configuration is
+     * searched for in the following order:
+     * <ol>
+     *     <li>messageService:messageType:version</li>
+     *     <li>messageService:messageType</li>
+     *     <li>messageService:*</li>
+     *     <li>messageType:version</li>
+     *     <li>messageType</li>
+     * </ol>
+     */
+    @Override
+    protected List<BusinessContextConfiguration.Rule> getLogConfig(String messageType) {
+
+        if (StringUtils.isNotBlank(messageService)) {
+            // Look for a configuration of form "messageService:messageType:version".
+            String topicName = messageService + ":" + messageType;
+            List<BusinessContextConfiguration.Rule> rulesForTopicName =
+                    businessContextCfg.getOrDefault(topicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
+
+            // Look for a configuration of form "messageService:messageType".
+            String nonVersionTopicName = topicName.replaceAll("^(.*)(:v\\d)$", "$1");
+            if (! topicName.equals(nonVersionTopicName)) {
+                rulesForTopicName = businessContextCfg.getOrDefault(nonVersionTopicName, Lists.newArrayList());
+                if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                    return rulesForTopicName;
+                }
+            }
+
+            // Look for a configuration of form "messageService:*".
+            String messageServiceOnlyTopicName = messageService + ":*";
+            rulesForTopicName = businessContextCfg.getOrDefault(messageServiceOnlyTopicName, Lists.newArrayList());
+            if (CollectionUtils.isNotEmpty(rulesForTopicName)) {
+                return rulesForTopicName;
+            }
+        }
+
+        // Fallback to the parent which only looks for configuration based on message type.
+        return super.getLogConfig(messageType);
     }
 
     protected abstract <S extends TLObject> Single<T> handleMessage(MPFIntermediateMessageV2 intermediateMessage,
@@ -172,36 +222,40 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                                S payload) {
         return Single.just(intermediateMessage)
                 .doOnSuccess(in -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageType = intermediateMessage.getContext().headers().message().messageType();
-                    logMessage(logger, messageType, payload);
+                    ContextLogger logger = in.getContext().log();
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
+
+                    logMessage(logger, messageService, messageType, payload);
                 })
                 .flatMap(in -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                    ContextLogger logger = in.getContext().log();
+                    String messageProcessingId = in.getMessage().getMessageProcessingId();
                     logger.addBusinessContext("messageProcessingId", messageProcessingId);
 
                     long startTime = System.currentTimeMillis();
-                    return handleMessage(intermediateMessage, payload)
-                            .doOnSuccess(ign -> {
-                                String messageType = intermediateMessage.getContext().headers().message().messageType();
-                                logMessageResponse(logger, messageType, startTime);
-                            })
-                            .doOnError(ex -> {
-                                String messageType = intermediateMessage.getContext().headers().message().messageType();
-                                logMessageResponse(logger, messageType, startTime, ex);
-                            });
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
+                    return handleMessage(in, payload)
+                            .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
+                            .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime) {
+    protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
+                                      String messageTypeFromMessage, long startTime) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.info("handleMessage exit [{}] success, took {} ms", messageType, diff);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.info("handleMessage exit [{}] success, took {} ms", logContext, diff);
     }
 
-    protected void logMessageResponse(ContextLogger logger, String messageType, long startTime, Throwable ex) {
+    protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
+                                      String messageTypeFromMessage, long startTime, Throwable ex) {
         long diff = System.currentTimeMillis() - startTime;
-        logger.error("handleMessage exit [" + messageType + "] error, took " + diff + " ms", ex);
+        String logContext = Objects.requireNonNullElse(messageServiceFromMessage, messageService) + ":"
+                + messageTypeFromMessage;
+        logger.error("handleMessage exit [" + logContext + "] error, took " + diff + " ms", ex);
         logger.clearBusinessContext();
     }
 
@@ -355,30 +409,26 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * S3 message file in it, update it from its URI to presigned url.
      *
      * @param imMessage message that is being validated
-     * @return message with updated presignedS3MessageFile if present.
-     * @throws URISyntaxException if present presignedS3MessageFile URI is invalid.
+     * @return Single of message with updated presignedS3MessageFile if present.
      */
-    protected MPFIntermediateMessageV2 validateAndUpdatePresignedS3MessageFile(
-            MPFIntermediateMessageV2 imMessage) throws URISyntaxException {
-        boolean isOutboundMessageWithPresignedS3 =
-                imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
-                        && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload())
-                                .getData().getPresignedS3MessageFile() != null;
-        if (isOutboundMessageWithPresignedS3) {
-            ForwardingOutboundMpfMessageV1 outboundMessagePayload =
-                    (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
-            return imMessage.withDecodedPayload(
-                    outboundMessagePayload.withData(
-                            outboundMessagePayload.getData().withPresignedS3MessageFile(
-                                    mpfS3Client.generatePresignedUrlTransfer(
-                                            outboundMessagePayload.getData().getPresignedS3MessageFile()
-                                    )
-                            )
-                    )
-            );
-        } else {
-            return imMessage;
-        }
+    protected Single<MPFIntermediateMessageV2> validateAndUpdatePresignedS3MessageFile(
+            MPFIntermediateMessageV2 imMessage) {
+        return Single.fromCallable(() -> imMessage.getDecodedPayload() instanceof ForwardingOutboundMpfMessageV1
+                        && ((ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload()).getData()
+                        .getPresignedS3MessageFile() != null)
+                .flatMap(isOutboundMessageWithPresignedS3 -> {
+                    if (isOutboundMessageWithPresignedS3) {
+                        ForwardingOutboundMpfMessageV1 outboundMessagePayload =
+                                (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
+                        return mpfS3Client.generatePresignedUrlTransfer(outboundMessagePayload.getData()
+                                        .getPresignedS3MessageFile(), imMessage.getContextLogger())
+                                .map(presignedUrl -> imMessage.withDecodedPayload(outboundMessagePayload
+                                        .withData(outboundMessagePayload.getData()
+                                                .withPresignedS3MessageFile(presignedUrl))));
+                    } else {
+                        return Single.just(imMessage);
+                    }
+                });
     }
 
     /**
@@ -394,7 +444,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         if (incomingMessage.getPayloadSchemaName().startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)) {
             return generatePresignedUrlsForErrorMessagePayload(mpfIntermediateMessageV2, incomingMessage);
         } else {
-            return generatePresignedUrlsForForwardingMessagePayload(mpfIntermediateMessageV2,
+            return generatePresignedUrlsForMessagePayload(mpfIntermediateMessageV2,
                     incomingMessage);
         }
     }
@@ -414,7 +464,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .getPreSignedUrlFields(new EventClientHolder(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, false))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.updateNestedPayloadForMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))
@@ -423,13 +473,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Gets and updates forwarding message nested payload with presignedUrls.
+     * Gets and updates message payload or forwarding message nested payload with presignedUrls.
      *
      * @param mpfIntermediateMessageV2  intermediate message to update
      * @param incomingMessage           incoming message to update
      * @return  Single of encoded forwarding message.
      */
-    private Single<String> generatePresignedUrlsForForwardingMessagePayload(
+    private Single<String> generatePresignedUrlsForMessagePayload(
             MPFIntermediateMessageV2 mpfIntermediateMessageV2, Message incomingMessage) {
         return MessageUtils.getPayloadToUpdateForForwardingMessage(incomingMessage.getPayload(),
                         incomingMessage.getPayloadSchemaName(), mpfS3Client,
@@ -438,7 +488,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .getPreSignedUrlFields(new EventClientHolder(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields,
+                                incomingMessage.getPayloadSchemaName()
+                                        .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)))
                         .flatMap(updatedInnerPayload -> MessageUtils
                                 .getUpdatedPayloadForForwardingMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload,
@@ -453,12 +505,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param payloadToUpdate   Payload object to update
      * @param payloadSchemaName Payload Schema Name
      * @param urlFields         List of pre-signed URL fields on the object
+     * @param isMultiRegion     Indicate if the message is multi-region
      * @return Single of updated payload String
      */
     private Single<String> mapAndUpdatePayloadWithUrls(GenericTLObject payloadToUpdate, String payloadSchemaName,
-                                                       List<String> urlFields) {
+                                                       List<String> urlFields, boolean isMultiRegion) {
         Map<String, Object> payload = mapper.convertValue(payloadToUpdate, new TypeReference<>() {});
-        return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName, mpfS3Client);
+        return mpfS3Helper.generatePresignedUrlsFromMPFS3Location(urlFields, payload, payloadSchemaName, mpfS3Client,
+                isMultiRegion);
     }
 
     protected Single<MPFIntermediateMessageV2> decodeAndValidatePayload(

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientSourceCache;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -139,6 +140,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 metricRegistry,
                 new ContextCacheRepo(),
                 new JavaScriptClientSourceCache(),
+                new LeaderElectCollection(),
                 circuitBreakerRegistry);
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
 

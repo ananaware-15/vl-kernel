@@ -13,6 +13,7 @@ import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -53,6 +54,11 @@ public class DebugControllerImplTest {
         MESSENGER.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
     }
 
+    @AfterClass
+    public static void afterAll() {
+        MESSENGER.close();
+    }
+
     @Before
     public void beforeEach() {
         debugConfigData = null;
@@ -85,6 +91,7 @@ public class DebugControllerImplTest {
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
         MESSENGER.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        MESSENGER.waitForPublish();
 
         assertThat(debugConfigData, is(notNullValue()));
         assertThat(debugConfigData, is(contextOptions));
@@ -106,11 +113,13 @@ public class DebugControllerImplTest {
                 .withDebuggingSource(entity.getName());
         JsonObject config = new JsonObject().put("jsContextOptions", JsonObject.mapFrom(jsContextOptions).get());
         MESSENGER.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        MESSENGER.waitForPublish();
 
         // Notify of new pool created
         ContextPoolCreatedMessage message =
                 new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new GenericObjectPoolConfig<>(), Map.of());
         MESSENGER.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+        MESSENGER.waitForPublish();
 
         assertTrue(noopExecuted.get());
     }

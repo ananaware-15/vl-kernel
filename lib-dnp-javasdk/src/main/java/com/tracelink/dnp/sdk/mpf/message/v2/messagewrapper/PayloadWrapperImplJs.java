@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
@@ -16,7 +17,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import org.apache.commons.lang3.NotImplementedException;

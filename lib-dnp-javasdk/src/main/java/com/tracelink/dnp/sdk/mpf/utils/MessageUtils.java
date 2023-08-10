@@ -29,13 +29,13 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.MessageService;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.MessageType;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -55,11 +55,12 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -124,7 +125,7 @@ public class MessageUtils {
      */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
-                .map(MessageType::getPayloadSchemaName);
+                .map(ActionFetchMessageTypeMessageTypeTypeDef::getPayloadSchemaName);
     }
 
     /**
@@ -133,7 +134,7 @@ public class MessageUtils {
      * @param messageType message type name
      * @return Message type
      */
-    public static Single<MessageType> getMessageType(String messageType) {
+    public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
     }
 
@@ -160,12 +161,12 @@ public class MessageUtils {
         if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
             return MPFConfigRetriever.getInstance()
                     .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
-                    .map(MessageType::getDefaultTopicFqn)
+                    .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         } else {
             return MPFConfigRetriever.getInstance()
                     .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
-                    .map(MessageService::getDefaultTopicFqn)
+                    .map(ActionFetchMessageServiceMessageServiceTypeDef::getDefaultTopicFqn)
                     .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
         }
     }
@@ -182,11 +183,11 @@ public class MessageUtils {
         return isFact
                 ? MPFConfigRetriever.getInstance()
                 .getConfigForMessageType(messageType)
-                .map(MessageType::getDefaultTopicFqn)
+                .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 : MPFConfigRetriever.getInstance()
                 .getConfigForMessageService(messageService)
-                .map(MessageService::getDefaultTopicFqn)
+                .map(ActionFetchMessageServiceMessageServiceTypeDef::getDefaultTopicFqn)
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
     }
 
@@ -751,16 +752,16 @@ public class MessageUtils {
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param messageFlow                 - messageFlow information
-     * @param useLegacyKey                - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
                                         TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                        MessageType redisMessageType, String messageProcessingId,
+                                        ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                        String messageProcessingId,
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
+                                        TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -783,9 +784,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        return useLegacyKey
-                ? message.populateLegacyS3MessageKeyForSelf()
-                : message.populateS3MessageKeyForSelf();
+        return MessageKeyUtils.populateS3MessageKeyForSelf(message);
     }
 
     /**
@@ -807,18 +806,17 @@ public class MessageUtils {
     public static Single<Message> createTimerRequestMessage(ContextLogger logger, String messageType,
                                                             String messageService, TLObject payload,
                                                             HeadersInternalRequestHeaderV2 header,
-                                                            MessageType redisMessageType,
+                                                            ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                             String messageProcessingId,
                                                             Optional<TranslateClient> translateClient,
                                                             List<MessageStackEntry> stack,
                                                             TimerRequestHolder timerHolder,
                                                             TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-        // TODO: TL-3727 Add partitionGroupConfiguration to message published from timer
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                .map(currentRegion -> new Message()
+                .map(currentRegion -> MessageKeyUtils.populateS3MessageKeyForSelf(new Message()
                         .withS3MessageFile(messageProcessingId)
                         .withSchemaVersion("2")
                         .withStack(finalStack)
@@ -847,7 +845,9 @@ public class MessageUtils {
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                        .populateS3MessageKeyForSelf());
+                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                );
     }
 
     /**
@@ -873,7 +873,8 @@ public class MessageUtils {
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
-                                                MessageType redisMessageType, String messageProcessingId,
+                                                ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                                String messageProcessingId,
                                                 long messageProcessingStartedTime, String s3MessageKey,
                                                 String destinationTLRegion, String originatingTLRegion,
                                                 PartitionGroupConfiguration partitionGroupConfiguration,
@@ -947,9 +948,13 @@ public class MessageUtils {
     /**
      * Populate the retry configuration with default values if none are specified.
      *
-     * @param messageOptions message options object to set defaults on
+     * @param messageOptions message options object to set defaults on, allowed to be null.
+     * @return the original messageOptions object or a newly instantiated one if input was null.
      */
-    public static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+    public static MessageOptions populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (messageOptions == null) {
+            messageOptions = new MessageOptions();
+        }
         if (null == messageOptions.getRetrialConfiguration()) {
             messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
         }
@@ -961,6 +966,7 @@ public class MessageUtils {
             messageOptions.getRetrialConfiguration()
                     .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         }
+        return messageOptions;
     }
 
     /**
@@ -1086,6 +1092,19 @@ public class MessageUtils {
     }
 
     /**
+     * Validate the messageOptions object is not null and does not have an invalid destination region.
+     *
+     * @param messageOptions Config options for message
+     * @param logger         Context Logger
+     * @return Completable
+     */
+    public static Completable validateMessageOptions(MessageOptions messageOptions, ContextLogger logger) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .flatMapCompletable(regions -> Completable.fromAction(() ->
+                        validateMessageOptions(messageOptions, regions, logger)));
+    }
+
+    /**
      * Get the payload to update for presigned urls for an outgoing message.
      * This may be a nested/encoded field, such as for timers.
      *
@@ -1094,7 +1113,7 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .toSingle()
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
@@ -1147,7 +1166,7 @@ public class MessageUtils {
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .flatMap(timerPayload -> {
                     timerPayload.getData().setPayload(updatedInnerPayload);
                     return Json.encode(timerPayload);
@@ -1296,8 +1315,8 @@ public class MessageUtils {
                                         .withData(forwardingPayload.getData()
                                                 .withAppS3Message(updatedMsg)))).toSingle()
                                         : Json.encode(message.withPayload(updatedPayload)).toSingle()
-                                        .flatMap(messageStr -> mpfs3Client.putObjectAsBytes(message
-                                                        .createS3TransferMessageKeyForSelf(),
+                                        .flatMap(messageStr -> mpfs3Client.putObjectAsBytes(MessageKeyUtils
+                                                        .createS3TransferMessageKeyForSelf(message),
                                                 messageStr.getBytes(),
                                                 S3TypeEnum.TRANSFER))
                                         .flatMap(ign -> Json.encode(forwardingPayload).toSingle())));
@@ -1313,5 +1332,16 @@ public class MessageUtils {
         return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
                 : initiatingMessageType;
+    }
+
+    /**
+     * Get the first 2 characters from the GUID portion of a message processing ID.
+     *
+     * @param messageProcessingId ID to get characters from. GUID is always last 36 characters of the ID
+     * @return String GUID
+     */
+    public static String getGuidFirst2CharsFromId(String messageProcessingId) {
+        int strLength = messageProcessingId.length();
+        return StringUtils.substring(messageProcessingId,  strLength - 36, strLength - 34);
     }
 }

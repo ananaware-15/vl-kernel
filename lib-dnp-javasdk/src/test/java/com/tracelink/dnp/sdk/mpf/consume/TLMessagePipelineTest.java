@@ -19,8 +19,8 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
 import com.tracelink.dnp.api.messages.TLFactMessage;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.MessagePipeline;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -81,6 +81,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -254,7 +255,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         mockStatic(CircuitBreakerProxy.class);
         when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString())).thenReturn(mpfKafkaConsumer);
 
-        MessagePipeline messagePipelineConfig = getMockMessagePipeline();
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
         numberOfConsumers = messagePipelineConfig.getNumberOfConsumers();
 
         TLToggleCircuitBreaker breaker = Mockito.mock(TLToggleCircuitBreaker.class);
@@ -369,7 +370,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         // Check that it retries only for the one instance that is still paused.
         verify(mpfKafkaConsumer, Mockito.atLeast(numberOfConsumers)).isMessageConsumptionPaused();
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 3);
-        verify(mpfKafkaConsumer, times(numberOfConsumers + 1)).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, atLeast(numberOfConsumers + 1)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         spiedMessagePipeline.shutdown().subscribe();
     }

@@ -17,6 +17,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -91,8 +92,10 @@ public class ModuleCollectionTest {
 
     @Test
     public void testRemoveAll() {
+        VerticleMessenger verticleMessenger = Mockito.spy(new VerticleMessenger());
+
         // Add a few items to the collection
-        ModuleCollection.addItems(moduleContext, new VerticleMessenger(), new ContextCacheRepo());
+        ModuleCollection.addItems(moduleContext, verticleMessenger, new ContextCacheRepo());
 
         // Get from collection
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
@@ -100,6 +103,9 @@ public class ModuleCollectionTest {
 
         // Remove all
         ModuleCollection.removeAll(moduleContext);
+
+        // Verify close() method was called
+        Mockito.verify(verticleMessenger).close();
 
         // Try get again
         messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);

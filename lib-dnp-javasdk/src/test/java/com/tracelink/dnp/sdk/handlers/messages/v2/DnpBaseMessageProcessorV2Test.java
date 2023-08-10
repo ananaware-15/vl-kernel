@@ -6,9 +6,12 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
+import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -28,8 +31,6 @@ import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -40,7 +41,6 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -49,7 +49,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -60,6 +59,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
@@ -69,10 +69,13 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.contains;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @RunWith(PowerMockRunner.class)
@@ -90,7 +93,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private ModuleContext moduleContext;
     private TLMessagePipelineManager pipelineManager;
     private DnpNotificationProcessorRxV2 processor;
-    private final DnpContextRx context = Mockito.mock(DnpContextRx.class);
+    private final DnpContextRx context = mock(DnpContextRx.class);
     private static TranslateClient translate;
 
     @Before
@@ -120,7 +123,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         PowerMockito.mockStatic(RequestMessageUtils.class);
         ForwardingOutboundMpfMessageV1 outboundMpfMessageV1 = new ForwardingOutboundMpfMessageV1();
         PowerMockito.doReturn(Single.just(outboundMpfMessageV1)).when(MultiRegionMessageUtils.class, "saveMessageAndCreateOutboundPayload", any(), any(), any(), any());
-        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any(), anyBoolean());
+        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any());
     }
 
     @Test
@@ -217,25 +220,117 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         assertEquals(2.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
 
+    /**
+     * Loop a set of increasingly specific business context keys.  In each iteration of the loop, create a
+     * message processor configured with current and all previous business context keys.  Query for that processor's
+     * log config against a specified message service / type pair.  Each time the log config for the most specific
+     * key should be matched.  Verify the expected result by checking the name of the first logging rule.
+     */
+    @Test
+    public void testGetLogConfig() {
+        String[] businessContextKeys = new String[] {
+            "\"foo:message-type\":[{\"expression\":\"$.id\",\"name\":\"typeRule\"}]",
+            "\"foo:message-type:v1\":[{\"expression\":\"$.id\",\"name\":\"typeVersionRule\"}]",
+            "\"foo:message-service:v1:*\":[{\"expression\":\"$.id\",\"name\":\"serviceRule\"}]",
+            "\"foo:message-service:v1:foo:message-type\":[{\"expression\":\"$.id\",\"name\":\"serviceTypeRule\"}]",
+            "\"foo:message-service:v1:foo:message-type:v1\":[{\"expression\":\"$.id\",\"name\":\"serviceTypeVersionRule\"}]",
+        };
+
+        String[] expectedRuleNames = {
+            "typeRule",
+            "typeVersionRule",
+            "serviceRule",
+            "serviceTypeRule",
+            "serviceTypeVersionRule"
+        };
+
+        String messageType = "foo:message-type:v1"; // "foo:message-service:v1" from annotation will be prepended
+        StringBuilder businessContextKeysConcat = new StringBuilder();
+
+        for (int i=0; i < businessContextKeys.length; i++) {
+            // append to the business context json
+            if (businessContextKeysConcat.length() > 0) {
+                businessContextKeysConcat.append(", ");
+            }
+            businessContextKeysConcat.append(businessContextKeys[i]);
+            JsonObject businessContextJson = JsonObject.fromJson("{" + businessContextKeysConcat + "}").get();
+
+            // Construct the mpdule config with the given business context.
+            JsonObject moduleConfig = new JsonObject();
+            moduleConfig.put("logging", new JsonObject().put(BUSINESS_CONTEXT, businessContextJson));
+
+            // Constructor the processor with the given module config.
+            DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2(), moduleConfig);
+
+            // Query for the log config
+            List<BusinessContextConfiguration.Rule> rules = processor.getLogConfig(messageType);
+
+            // Based on how we configured the business context rules, we should only get one rule back each time.
+            assertEquals(1, rules.size());
+            assertEquals(expectedRuleNames[i], rules.get(0).getName());
+        }
+    }
+
+    @Test
+    public void testLogMessage() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+
+        // non-null message service from message -- should log using passed message service
+        ContextLogger contextLogger = mock(ContextLogger.class);
+        processor.logMessage(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", null);
+        verify(contextLogger).info(anyString(), eq("messageServiceFromMessage:messageTypeFromMessage"), eq(false));
+
+        // null message service from message -- should log the message service from processor annotation
+        contextLogger = mock(ContextLogger.class);
+        processor.logMessage(contextLogger, null, "messageTypeFromMessage", null);
+        verify(contextLogger).info(anyString(), eq("foo:message-service:v1:messageTypeFromMessage"), eq(false));
+    }
+
+    @Test
+    public void testLogMessageResponse() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+
+        // non-null message service from message -- should log using passed message service
+        ContextLogger contextLogger = mock(ContextLogger.class);
+        processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L);
+        verify(contextLogger).info(anyString(), eq("messageServiceFromMessage:messageTypeFromMessage"), anyLong());
+
+        // null message service from message -- should log the message service from processor annotation
+        contextLogger = mock(ContextLogger.class);
+        processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L);
+        verify(contextLogger).info(anyString(), eq("foo:message-service:v1:messageTypeFromMessage"), anyLong());
+    }
+
+    @Test
+    public void testLogMessageResponse2WithThrowable() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+
+        // non-null message service from message -- should log using passed message service
+        ContextLogger contextLogger = mock(ContextLogger.class);
+        Throwable throwable = mock(Throwable.class);
+        processor.logMessageResponse(contextLogger, "messageServiceFromMessage", "messageTypeFromMessage", 1L, throwable);
+        verify(contextLogger).error(contains("messageServiceFromMessage:messageTypeFromMessage"), eq(throwable));
+
+        // null message service from message -- should log the message service from processor annotation
+        contextLogger = mock(ContextLogger.class);
+        processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L, throwable);
+        verify(contextLogger).error(contains("foo:message-service:v1:messageTypeFromMessage"), eq(throwable));
+    }
+
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {
-        MessageHandler messageHandlerJs = new MessageHandler();
-        messageHandlerJs.setHandlerType("error");
-        messageHandlerJs.setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
-        messageHandlerJs.setMessageService(DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
-        messageHandlerJs.setHandlerStyle(HandlerStyle.RX);
-        messageHandlerJs.setHandlerVersion(2);
-        messageHandlerJs.setHandler("/js/handler.js");
-        messageHandlerJs.setDisableTranslation(false);
+        return createProcessor(messageHandler, new JsonObject());
+    }
+
+    private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler, JsonObject moduleConfig) {
         DnpMessageProcessorV2Builder messageProcessorBuilder =
-                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
-                        .withMessageHandler(messageHandler)
-                        .withVertx(vertx)
-                        .withModuleConfig(new JsonObject())
-                        .withModuleContext(moduleContext)
-                        .withLicensePlate("lp")
-                        .withScanRecord(createScanRecord(messageHandler))
-                        .withApplicationCoordinator(applicationCoordinator)
-                        .withPipelineManager(pipelineManager);
+            (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
+                .withMessageHandler(messageHandler)
+                .withVertx(vertx)
+                .withModuleConfig(moduleConfig)
+                .withModuleContext(moduleContext)
+                .withLicensePlate("lp")
+                .withScanRecord(createScanRecord(messageHandler))
+                .withPipelineManager(pipelineManager);
 
         return new DnpNotificationProcessorRxV2(messageProcessorBuilder);
     }

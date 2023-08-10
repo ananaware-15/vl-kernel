@@ -87,6 +87,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
             messageTopicFQN = kafkaTopic;
         }
         return getHashFromCacheEvent(MESSAGE_TOPIC_CONFIG_TABLE, messageTopicFQN)
+                .doOnSuccess(groupMap -> contextLogger.debug(() -> getPartitionGroupLog(groupMap, messageTopicFQN)))
                 .onErrorResumeNext(err -> {
                     String errMsg;
                     if (err instanceof KeyNotFoundException) {
@@ -193,6 +194,19 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
             throw new RuntimeException("Failed to retrieve partitionGroupInfo for topic "
                     + topicFqn + ". Cache failed to load.");
         }
+    }
+
+    protected String getPartitionGroupLog(Map<String, PartitionGroup> groupMap, String topicFqn) {
+        String groupLog = String.format("\nPartition Groups for topic: %s\n", topicFqn);
+        for (Map.Entry entry : groupMap.entrySet()) {
+            PartitionGroup group = ((PartitionGroup) entry.getValue());
+            groupLog += String.format("-Group Name: %s\n", group.getName());
+            for (PartitionGroupRangeTypeDefinition range : group.getRanges()) {
+                groupLog += String.format("--StartIndex: %s\n--EndIndex: %s\n",
+                        range.getStartIndex(), range.getEndIndex());
+            }
+        }
+        return groupLog;
     }
 
     private String getCacheLog(boolean isFound, String hashKey, String field) {

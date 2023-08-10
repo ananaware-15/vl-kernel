@@ -10,7 +10,8 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.AppMessageInfo;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
@@ -20,10 +21,11 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -49,6 +51,7 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
 /**
@@ -176,8 +179,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
         Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(uploadMessage.determineS3MessageKey())
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, uploadMessage.determineS3MessageKey(), mpfs3Client);
+                ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                MessageKeyUtils.determineS3MessageKey(uploadMessage), mpfs3Client);
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
 
@@ -267,8 +271,36 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         }).flatMap(outgoingMessageAndIsForDLQ -> getTopicName(config, outgoingMessageAndIsForDLQ.getLeft(),
                 outgoingMessageAndIsForDLQ.getRight())
                 .flatMap(topic -> MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic(topic)
-                        .map(ign -> topic))
+                        .map(pgMap -> {
+                            validatePartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
+                            return topic;
+                        }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
+    }
+
+    /**
+     * Check if user provides PartitionGroupConfiguration with a partitionGroupName and
+     * failOnInvalidPartitionGroup is set to true that the partitionGroupName is valid for the topic. Throw
+     * IllegalArgumentException if it is not.
+     *
+     * @param message           Message with partitionGroupConfiguration
+     * @param partitionGroups   Map of partitionGroups for the topic
+     * @param topic             Topic message will be published to
+     */
+    private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
+                                            String topic) {
+        if (Objects.nonNull(message.getPartitionGroupConfiguration())
+                && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
+            if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
+                throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
+                        message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
+            } else {
+                messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
+                        message.getPartitionGroupConfiguration().getPartitionGroupName(),
+                        topic,
+                        DEFAULT_PARTITION_GROUP);
+            }
+        }
     }
 
     /**
@@ -288,7 +320,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                         config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 deadLetterQueueName = MPFConfigRetriever.getInstance()
                         .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
-                        .map(AppMessageInfo::getDeadLetterQueue)
+                        .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue)
                         .switchIfEmpty(Single.defer(() -> {
                             messageLogger.warn("Unable to find app message info for environment manager");
                             return Single.error(new KeyNotFoundException(APP_MESSAGE_INFO_TABLE, ENV_MANAGER_APP_NAME));
@@ -348,7 +380,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                                                        String topic) {
         return new KafkaOutboundMessageWrapper(topic,
                 Json.encode(outgoingMessage).orElseThrow(IllegalStateException::new),
-                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay());
+                outgoingMessage.getMessageType(), outgoingMessage.getMessageDelay(),
+                outgoingMessage.getPartitionGroupConfiguration());
     }
 
     /**
@@ -370,9 +403,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
+        messageLogger.info("Retrieving message from s3 with object id: "
+                + MessageKeyUtils.determineS3MessageKey(incomingMessage));
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(),
+        return mpfS3Helper.getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(incomingMessage),
                         incomingMessage.getS3VersionId(), mpfs3Client, messageLogger)
                 .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                         .map(decodedValue -> incomingMessage =
@@ -431,7 +465,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public String getS3ObjectId() {
-        return incomingMessage.determineS3MessageKey();
+        return MessageKeyUtils.determineS3MessageKey(incomingMessage);
     }
 
     @Override

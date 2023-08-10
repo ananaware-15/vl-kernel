@@ -72,6 +72,7 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -103,7 +104,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_WORKFLOW_ROUTE_HASH;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE_V2;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
@@ -158,6 +159,7 @@ public class TLDBClientRxPositiveTest {
     private final String APP_NAME = "TLDBClientRxImplTest";
     private final String DATASPACE = "default";
     private final String CONTEXTUAL_OWNER = "mockContextualOwnerId";
+    private final String CONTEXTUAL_OWNER2 = "mockContextualOwnerId2";
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
 
     private DbConfig dbConfig;
@@ -175,12 +177,14 @@ public class TLDBClientRxPositiveTest {
     private static Timer timer;
     private static InstanceCacheClient cacheClient = mock(InstanceCacheClient.class);
     private static ContextCache cache = mock(ContextCache.class);
+    private static DistributionSummary summary;
+
 
     EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
 
     @Before
     public void before() throws Exception {
-        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn("mockContextualOwnerId");
+        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
         ObjectMapper mapper = new ObjectMapper();
         String readResultAsJson = mapper.writeValueAsString(MOCKING_READ_RESULT);
         when(memcachedClient.get(any(String.class))).thenReturn(Maybe.just(readResultAsJson));
@@ -224,7 +228,11 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.configuration()).thenReturn(mockedConfigurationClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq("redisRebuildFlag")))
             .thenReturn(Single.just("false"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), eq("redisRebuildFlag")))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq("redisRebuildFlag")))
+            .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq("redisRebuildFlag")))
+            .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq("redisRebuildFlag")))
             .thenReturn(Single.just("false"));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
@@ -263,6 +271,8 @@ public class TLDBClientRxPositiveTest {
         when(metric.timer(any(), isA(String.class))).thenReturn(timer);
         counter = mock(Counter.class);
         when(dnpContext.metric().counter(any(), any(), anyList())).thenReturn(counter);
+        summary = mock(DistributionSummary.class);
+        when(dnpContext.metric().summary(any(), any(), anyList())).thenReturn(summary);
     }
 
     @After
@@ -371,6 +381,10 @@ public class TLDBClientRxPositiveTest {
 
     @Test
     public void insertOnePositiveTestDefaultToPrometheus() {
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq("redisRebuildFlag")))
+                .thenReturn(Single.just(""));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq("redisRebuildFlag")))
+                .thenReturn(Single.just(""));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")),
@@ -662,20 +676,24 @@ public class TLDBClientRxPositiveTest {
         WriteResult expectedResult = new WorldviewWriteResultImpl(TLDBTestUtils.getBatchInsertWriteResult(), true);
 
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
 
-        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), anyString()))
                 .thenReturn(Single.just("false"));
 
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
@@ -715,20 +733,24 @@ public class TLDBClientRxPositiveTest {
         );
 
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
 
-        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), anyString()))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("false"));
 
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
@@ -776,20 +798,24 @@ public class TLDBClientRxPositiveTest {
         );
 
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
 
-        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), anyString()))
                 .thenReturn(Single.just("false"));
 
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
@@ -876,15 +902,15 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
             .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
 
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
@@ -1002,22 +1028,26 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2",
-                        "mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
+                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), anyString()))
                 .thenReturn(Single.just("false"));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
@@ -1087,22 +1117,26 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2",
-                        "mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
+                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), anyString()))
                 .thenReturn(Single.just("false"));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
@@ -1162,22 +1196,26 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2",
-                        "mockContextualOwnerId", "mockContextualOwnerId",
-                        "mockContextualOwnerId2", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
+                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
-        when(redisClient.rxGetHashFieldValue(eq(REDIS_WORKFLOW_ROUTE_HASH), eq(REDIS_REBUILD_FLAG)))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
-        when(redisClient.rxGetHashFieldValue(eq("WORKFLOW_ROUTES_TABLE"), anyString()))
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), eq(REDIS_REBUILD_FLAG)))
+                .thenReturn(Single.just("workflowVersion"), Single.just("workflowVersion"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER), anyString()))
+                .thenReturn(Single.just("false"));
+        when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + CONTEXTUAL_OWNER2), anyString()))
                 .thenReturn(Single.just("false"));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
@@ -1363,14 +1401,14 @@ public class TLDBClientRxPositiveTest {
             .thenReturn(Completable.complete());
 
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER2);
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));
@@ -1427,14 +1465,14 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
             .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn("mockContextualOwnerId", "mockContextualOwnerId", "mockContextualOwnerId2");
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER2);
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId" + ":owner:type:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":owner:type:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId2:workflow:object:v1", REDIS_REBUILD_FLAG))))
-                .thenReturn(Single.just(Map.of("mockContextualOwnerId2" + ":workflow:object:v1", "mockWorkflowVersionId",
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER2 + ":workflow:object:v1", "mockWorkflowVersionId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_DIRECTORY_HASH),
                 anyString())).thenReturn(Single.just("SubWorkflow:mockSubWorkflowId"));

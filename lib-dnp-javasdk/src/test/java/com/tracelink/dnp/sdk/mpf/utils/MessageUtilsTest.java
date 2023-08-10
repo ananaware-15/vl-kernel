@@ -23,7 +23,7 @@ import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.Data;
 import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -47,7 +47,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
@@ -518,7 +518,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MessageUtils.getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV2.class)
+                .assertValue(val -> Json.decodeValue(val, MessageServiceManagerTimerMessagePayloadV3.class)
                         .getData().getPayload().equals(updatedPayload));
     }
 
@@ -583,7 +583,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MPFS3Client mpfs3Client = mock(MPFS3Client.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         MessageUtils.getPayloadToUpdateForForwardingMessage(payload,
@@ -609,7 +609,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MPFS3Client mpfs3Client = mock(MPFS3Client.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
@@ -641,7 +641,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         MPFS3Client mpfs3Client = mock(MPFS3Client.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString()))
+        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
                         messageAsStringWithAdditionalFields.getBytes())));
         Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))

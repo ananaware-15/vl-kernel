@@ -1,10 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
@@ -55,7 +53,8 @@ public abstract class BaseWorldviewClient {
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,
-            CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID);
+            CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
+            LAST_UPDATED_DATE_TIME);
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;
@@ -80,6 +79,19 @@ public abstract class BaseWorldviewClient {
             WorldviewMetricRegistry worldviewMetricRegistry,
             RedisClient redisClient,
             SolutionClient solutionClient) {
+        this(contextLogger, dnpHeaderData, schemaValidator, wvAccessControls, worldviewMetricRegistry, redisClient,
+                solutionClient, null);
+    }
+
+    protected BaseWorldviewClient(
+            ContextLogger contextLogger,
+            DnpHeaderData dnpHeaderData,
+            SchemaValidator schemaValidator,
+            WvAccessControls wvAccessControls,
+            WorldviewMetricRegistry worldviewMetricRegistry,
+            RedisClient redisClient,
+            SolutionClient solutionClient,
+            EventClientRx eventClientRx) {
         this.dnpHeaderData = dnpHeaderData;
         this.ownerId = dnpHeaderData.getOwnerId();
         this.dataspace = dnpHeaderData.getDataSpace();
@@ -91,7 +103,7 @@ public abstract class BaseWorldviewClient {
         this.wvAccessControls = wvAccessControls;
         this.worldviewMetricRegistry = worldviewMetricRegistry;
         this.redisClient = redisClient;
-        this.tlCustomizationCache = new TLCustomizationCache(schemaValidator);
+        this.tlCustomizationCache = new TLCustomizationCache(eventClientRx);
         this.solutionClient = solutionClient;
         this.tokenClient = wvAccessControls.getTokenClient();
     }
@@ -217,7 +229,7 @@ public abstract class BaseWorldviewClient {
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
-                        tlRedisClient, contextLogger, eventClientRx)
+                        tlRedisClient, contextLogger, false)
                         .map(customizationMap -> {
                             if (customizationMap.size() == 0) {
                                 contextLogger.debug(

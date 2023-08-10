@@ -1,0 +1,15 @@
+{
+  "schemaId": "s3qa-test:s3ClientTest",
+  "schemaVersion": 3,
+  "id": "xyz",
+  "createdByUserId" : "ujjvalkharma",
+  "creationDateTime" : 123,
+  "data": {
+    "tlqeS3testOrderName": "orblahstevblahOnline",
+    "ClientDetails": {
+      "zipCode": 1000
+    }
+  },
+  "version": 3,
+  "ownerId": "27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11"
+}

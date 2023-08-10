@@ -20,7 +20,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -88,6 +87,10 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder, 
     @Override
     public ApplicationEntity<?> getApplicationEntity() {
         return entity;
+    }
+
+    public String loggerName() {
+        return jsModule.getLoggerName();
     }
 
     @Override

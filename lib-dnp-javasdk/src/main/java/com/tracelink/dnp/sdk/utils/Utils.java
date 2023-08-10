@@ -7,12 +7,13 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
-
+import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
-import io.vertx.core.json.JsonObject;
-
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -20,6 +21,13 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_EVENTNAME;
 
 public class Utils {
+
+    /**
+     * Pattern matching for GUID
+     */
+    private static final Pattern GUID_PATTERN = Pattern.compile(
+            "^\\{?\\p{XDigit}{8}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{4}-\\p{XDigit}{12}\\}?$"
+    );
 
     /**
      * Create context logger.
@@ -71,6 +79,28 @@ public class Utils {
 
         return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
                 .createLogger(className);
+    }
+
+    /**
+     * Create context logger.
+     *
+     * @param dataspace     - dataspace for the context
+     * @param eventName     - Event logger is in context for
+     * @param ownerId       - Owner logger is in context for
+     * @param loggerName    - Logger name
+     * @param licensePlate  - License plate to create with logger
+     * @param moduleContext - Module context
+     * @return Logger
+     */
+    public static ContextLogger createLogger(String dataspace,
+                                             String eventName,
+                                             String ownerId,
+                                             String loggerName,
+                                             String licensePlate,
+                                             ModuleContext moduleContext) {
+
+        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
+                .createLogger(loggerName);
     }
 
     /**
@@ -193,4 +223,27 @@ public class Utils {
 
         return logBuilder;
     }
+
+    /**
+     * Returns whether GUID is valid or not
+     * @param guid guid in form string
+     * @return true if guid is valid else false
+     */
+    public static boolean isValidGUID(String guid) {
+        return GUID_PATTERN.matcher(guid).matches();
+    }
+
+    /**
+     * Convert metadata keys from camelCase to snake_case
+     *
+     * @param metadata metadata with keys in camelCase
+     * @return metadata with keys in snake_case
+     */
+    public static Map<String, String> convertMetadataKeysToSnakeCase(Map<String, String> metadata) {
+        Map<String, String> result = new HashMap<>();
+        metadata.keySet().forEach(key ->
+                result.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key)));
+        return result;
+    }
+
 }

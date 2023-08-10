@@ -151,12 +151,12 @@ public class JsUtilsTest extends JsTestBase {
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         var contextRef = ContextPoolHelper.borrowContext();
         String message = "This\nerror\nis\n{expected}";
-        Throwable throwable = new BadRequestException(message);
+        Throwable throwable = new BadRequestException(message + "${7+7}");
         try {
             Value value = JsUtils.javaExceptionToError(contextRef.data(), logger, throwable);
             assertThat(value, is(notNullValue()));
             assertThat(value.getMember("name").asString(), is(BadRequestException.class.getName()));
-            assertThat(value.getMember("message").asString(), is(message));
+            assertThat(value.getMember("message").asString(), is(message + "{7+7}"));
             assertThat(value.getMember("stack").asString(), startsWith(BadRequestException.class.getSimpleName() + ": " + message.replaceAll("\n", " ")));
         } finally {
             contextRef.release();

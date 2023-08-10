@@ -47,7 +47,8 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
     static final String REDIS_HOME_REGION_ROUTING_HASH = "HOME_REGION_ROUTING";
     static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     static final String EVENT_ROUTING_HASH = "EVENT_ROUTING_TABLE:";
-    private static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
+    public static final String WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTING_TABLE:";
+    public static final String REDIS_WORKFLOW_ROUTING_HASH = "WORKFLOW_ROUTES_TABLE";
     private static final String OLYMPUS_ENV_PREFIX = "olym";
     private static final String REGION_CONFIG_KEY = "region";
     private static final String OLYMPUS_ENV_NAME_KEY = "olympus";
@@ -522,7 +523,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
                                     EVENT_ROUTING_HASH + owner);
                             return Single.just(new HashMap<>());
                         }),
-                redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, keys, logger),
+                getWorkflowRoutes(keys, newKey, owner, logger),
                 PrefixLookupManagerVertex::addWorkflowEvents);
     }
 
@@ -535,5 +536,35 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         String appName = headerV2.getContext().getAppName();
         String eventName = headerV2.getEventName();
         return StringUtils.joinWith(COLON_DELIMITER, appName, eventName);
+    }
+
+    /**
+     * Gets the workflow routes from redis. Fails back to old redis table if not found.
+     *
+     * @param oldKeys - workflow route key in old format
+     * @param newKey - workflow route key in new format
+     * @param owner - owner id
+     * @param logger - context logger
+     * @return Map of workflow routes
+     */
+    private Single<Map<String, String>> getWorkflowRoutes(
+            List<String> oldKeys, String newKey, String owner, ContextLogger logger) {
+        logger.debug("Finding workflow routes for newKey {}, oldKeys {}, owner {}", newKey, oldKeys, owner);
+        return redisClient.rxGetMultiHashFieldValue(WORKFLOW_ROUTING_HASH + owner,
+                        List.of(newKey), logger)
+                .map(workflowRoutes -> setPrefixWithOwner(workflowRoutes, owner))
+                .flatMap(workflowRoutes -> redisClient.rxGetMultiHashFieldValue(WORKFLOW_ROUTING_HASH
+                                + PROMETHEUS_OWNER_ID, List.of(newKey), logger)
+                        .map(promRoutes -> setPrefixWithOwner(promRoutes, PROMETHEUS_OWNER_ID))
+                        .map(promRoutes -> {
+                            workflowRoutes.putAll(promRoutes);
+                            logger.debug("Map of workflow routes from new table: {}", workflowRoutes);
+                            return workflowRoutes;
+                        }))
+                .flatMap(workflowRoutes -> workflowRoutes.values().stream().allMatch(StringUtils::isEmpty)
+                        ? redisClient.rxGetMultiHashFieldValue(REDIS_WORKFLOW_ROUTING_HASH, oldKeys, logger)
+                        .doOnSuccess(result ->
+                                logger.debug("Found old workflow routes: {}", result))
+                        : Single.just(workflowRoutes));
     }
 }

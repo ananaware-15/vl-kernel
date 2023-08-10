@@ -30,11 +30,37 @@ public interface CoreClientFactory {
                                                    String dataspace,
                                                    AwsClientConfiguration awsClientConfiguration,
                                                    List<Class<?>> clientClasses) {
+        return loadClients(coreClientFactory, awsHub, contextLogger, dataspace,
+                awsClientConfiguration, clientClasses, false);
+    }
+
+    /**
+     * Load clients into local cache/map
+     * @param coreClientFactory any instance of CoreClientFactory interface
+     * @param awsHub awsHub class
+     * @param contextLogger logger
+     * @param dataspace     dataspace
+     * @param awsClientConfiguration AWS Client configuration object
+     * @param clientClasses list of clients to be created/loaded through AwsHub
+     * @param createNewClient If true, a new client will be created; otherwise, cached client will be returned.
+     * @return Map of requested clients
+     */
+    default Map<? extends Class<?>, ?> loadClients(CoreClientFactory coreClientFactory,
+                                                   AwsHub awsHub,
+                                                   ContextLogger contextLogger,
+                                                   String dataspace,
+                                                   AwsClientConfiguration awsClientConfiguration,
+                                                   List<Class<?>> clientClasses,
+                                                   boolean createNewClient) {
+        contextLogger.debug("getRxClient loadClients:{} , createNewClient :{}", clientClasses, createNewClient);
         return clientClasses.stream()
                 .collect(Collectors.toMap(
                         clientClass -> clientClass,
-                        clientClass -> awsHub.getClient(dataspace, coreClientFactory, clientClass,
-                                contextLogger, awsClientConfiguration)));
+                        clientClass -> createNewClient
+                                ? awsHub.createClient(dataspace, coreClientFactory, clientClass,
+                                        contextLogger, awsClientConfiguration) :
+                                awsHub.getClient(dataspace, coreClientFactory, clientClass,
+                                        contextLogger, awsClientConfiguration)));
     }
 
 

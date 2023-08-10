@@ -633,11 +633,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .toList()
                 .doOnEvent((ign, ex) -> {
                     // Close S3 client
-                    s3Client.close();
+                    Try.run(s3Client::close);
 
                     // Shutdown the download scheduler and executor
-                    downloadScheduler.shutdown();
-                    downloadExecutor.shutdown();
+                    Try.run(downloadScheduler::shutdown);
+                    Try.run(downloadExecutor::shutdown);
 
                     // Set core size to 0 to clean up all deployment threads
                     deployExecutor.setCorePoolSize(0);

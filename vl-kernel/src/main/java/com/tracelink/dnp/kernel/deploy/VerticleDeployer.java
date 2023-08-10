@@ -114,7 +114,8 @@ public class VerticleDeployer {
             downloadChain = Single.just(targetName);
         } else {
             downloadChain = Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
-                    .flatMap(x -> getFile(s3Client, scheduler, artifact, outputFile))
+                    .flatMap(x -> getFile(s3Client, artifact, outputFile))
+                    .observeOn(scheduler)
                     .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
                             artifact, file.getAbsolutePath()))
                     .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
@@ -147,7 +148,7 @@ public class VerticleDeployer {
                         .doOnError(e -> logger.error("Error in deploying verticle", e)));
     }
 
-    private Single<File> getFile(S3AsyncClient s3Client, Scheduler scheduler, String jarName, File outputFile) {
+    private Single<File> getFile(S3AsyncClient s3Client, String jarName, File outputFile) {
         logger.info("Downloading {} artifact [{}:{}] to [{}]",
                 moduleContext.getModuleType(), artifactBucket, jarName, outputFile.getAbsolutePath());
 
@@ -175,7 +176,6 @@ public class VerticleDeployer {
                 .retryWhen(e -> e.zipWith(Flowable.range(1, maxDownloadAttempts), onRetry)
                         .delay(5, TimeUnit.SECONDS)
                         .flatMap(pair -> Flowable.just(pair.getRight())))
-                .observeOn(scheduler)
                 .map(resp -> outputFile);
     }
 

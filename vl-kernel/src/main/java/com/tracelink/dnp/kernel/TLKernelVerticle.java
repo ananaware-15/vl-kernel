@@ -79,6 +79,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
@@ -598,19 +599,19 @@ public class TLKernelVerticle extends TLBaseVerticle {
         final S3AsyncClient s3Client = S3AsyncClient.builder()
                 .credentialsProvider(cred).region(Region.US_EAST_1).build();
 
-        Scheduler downloadScheduler = Schedulers.from(Executors.newSingleThreadExecutor());
+        ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
+        Scheduler downloadScheduler = Schedulers.from(downloadExecutor);
 
         // Download and extract artifacts
         Single<List<Pair<VerticleDeployer, DeploymentData>>> deployers = Flowable.fromIterable(modules)
-                .parallel(1)
-                .runOn(downloadScheduler)
                 .map(mod -> new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
                         loaderManager, mod))
+                .observeOn(downloadScheduler)
                 .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract(s3Client, downloadScheduler)
                         .map(dd -> Pair.of(vd, dd))
                         .toFlowable())
-                .sequential()
-                .toList();
+                .toList()
+                .observeOn(Schedulers.io());
 
         // Deploy modules
         return deployers.flattenAsFlowable(list -> list)
@@ -633,6 +634,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .doOnEvent((ign, ex) -> {
                     // Close S3 client
                     s3Client.close();
+
+                    // Shutdown the download scheduler and executor
+                    downloadScheduler.shutdown();
+                    downloadExecutor.shutdown();
 
                     // Set core size to 0 to clean up all deployment threads
                     deployExecutor.setCorePoolSize(0);

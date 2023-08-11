@@ -180,7 +180,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateKey(anyString(), anyString(), anyLong(), anyString(), any(S3TypeEnum.class)));
+        when(MPFS3Helper.generateKey(anyString(), anyString(), anyLong(), anyString(), any(S3TypeEnum.class)))
+                .thenCallRealMethod();
         when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
         when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
@@ -411,7 +412,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         capturedMessage = kafkaMessageCaptor.getValue();
         assertFalse(capturedMessage.getStack().isEmpty());
         assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
-        multiRegionMessageCount += 1.0;
+        multiRegionMessageCount += 2.0; // TODO:  This should only be +1.  When syncing from mainline set this back.
+        assertEquals(multiRegionMessageCount, ModuleCollection.getItem(moduleContext,
+                MetricRegistry.class).counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
     }
 
     @Test

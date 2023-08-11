@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
@@ -874,19 +875,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()))
-                .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
-                .assertValue(val -> {
-                    EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class);
-                    return payload.getData().getErrorMessage().equals("Failed to copy presigned url field")
-                            && MPFBadRequestException.class.getCanonicalName()
-                            .equals(payload.getData().getExceptionClass());
-                });
+                .assertError(BadRequestException.class)
+                .assertErrorMessage("Failed to copy presigned url field");
 
-        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
         verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
     }

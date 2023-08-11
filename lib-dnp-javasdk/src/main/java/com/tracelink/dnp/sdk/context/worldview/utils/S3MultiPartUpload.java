@@ -3,19 +3,6 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.ibm.icu.impl.Pair;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
-
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
-
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -31,6 +18,17 @@ import software.amazon.awssdk.services.s3.model.MetadataDirective;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartResponse;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * This is class is used to create a multipart upload in S3
@@ -157,7 +155,7 @@ public class S3MultiPartUpload {
                             .copySource(bucketName + "/" + objectKey)
                             .destinationBucket(bucketName)
                             .destinationKey(objectKey)
-                            .metadata(Utils.convertMetadataKeysToSnakeCase(metadata))
+                            .metadata(metadata)
                             .metadataDirective(MetadataDirective.REPLACE)
                             .build();
 

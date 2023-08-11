@@ -6,8 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2;
 
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import org.apache.commons.lang3.StringUtils;
 

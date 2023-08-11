@@ -38,9 +38,10 @@ import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
-import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -123,6 +124,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -222,7 +224,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Vertx vertx = Vertx.vertx();
 
         offsetTracker = Mockito.mock(OffsetTracker.class);
-        doReturn(Completable.complete()).when(offsetTracker).updateRecordWithMessageId(any(), any());
+        doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any());
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
@@ -373,7 +375,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void startPollTrueSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(false));
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
@@ -392,7 +394,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
-        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any());
+        verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaConsumer, never()).rxCommit();
     }
 
@@ -855,10 +857,86 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll();
     }
 
+    @Test
+    public void throttleSuccessTest() {
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString()))
+                // First iteration one is let through, one is not
+                .thenReturn(false)
+                .thenReturn(true)
+                // Second iteration, remaining record is not let through
+                .thenReturn(false)
+                // Final iteration record is let through
+                .thenReturn(true);
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+
+        spiedMpfKafkaConsumer.stopPoll();
+
+        verify(msgPipelineManagerRegistry, times(4)).checkAndUpdateSize(anyLong(), anyString());
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(kafkaConsumer, never()).rxCommit();
+    }
+
+    @Test
+    public void throttleWaitCyclesExceededTest() {
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString())).thenReturn(false);
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+
+        spiedMpfKafkaConsumer.stopPoll();
+
+        verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString());
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(kafkaConsumer, never()).rxCommit();
+    }
+
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
+        MessageContext messageContext = new MessageContext().withHeaders(headers);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
-                Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))));
+                Json.encode(createMockDeciderMessage(contextLogger).withContext(messageContext)
+                        .withTotalMessageSize(500L)));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();

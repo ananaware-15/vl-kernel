@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
@@ -43,6 +44,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -321,10 +323,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-//                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record, null),
-//                                messageProcessingTimer)
-//                                .map(hasProcessed -> record))
-//                        // TODO: TLNK-48569 Optimize to process by topic-partition
                         .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
@@ -377,9 +375,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single of MessageAdapter
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(String recordValue) {
-        return Completable.fromCallable(() -> {
+        return Completable.fromAction(() -> {
             contextLogger.info("Decoding input record: {}", recordValue);
-            return Completable.complete();
         }).andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage, pipelineManager))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
@@ -395,13 +392,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return  Single list of processed KafkaConsumerRecords
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
-    processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
-        return Completable.fromCallable(() -> {
-                    contextLogger.info("process() called with " + pairs.size() + " records");
-                    return Completable.complete();
-                }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess)))
-                .map(records -> pairs.stream().map(Pair::getLeft)
-                        .collect(Collectors.toList()));
+            processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
+        return Completable.fromAction(() -> {
+            contextLogger.info("process() called with " + pairs.size() + " records");
+        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)))
+        .map(records -> pairs.stream().map(Pair::getLeft)
+                .collect(Collectors.toList()));
     }
 
     /**
@@ -413,27 +409,61 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single list of processed records
      */
     private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> processRecords(
-            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
+            int waitCycle) {
         return Single.fromCallable(() -> {
-                    contextLogger.info("processRecords() called with {} messages to process", pairs.size());
-                    return filterList(pairs);
-                })
-                .flatMap(lists -> Observable.fromIterable(lists.get(true))
-                        .flatMapSingle(pair ->
-                                wrapMetricInSingle(mpfController.processConsumerRecord(pair.getLeft(), pair.getRight(),
-                                        isBatchProcess ? offsetTracker : null), messageProcessingTimer)
-                                        .flatMap(hasProcessed -> {
-                                            String mpId = ((Message) pair.getRight().getMessage())
-                                                    .getMessageProcessingId();
-                                            contextLogger.info("Finished processing messageProcessingId: {}", mpId);
-                                            MPFMessagePipelineManagerRegistry.getInstance()
-                                                    .removeMessageFromQueue(mpId);
-                                            return Single.just(hasProcessed);
-                                        })
-                                        .subscribeOn(Schedulers.io())
-                                        .map(hasProcessed -> pair.getLeft())).toList()
-                        .flatMap(x -> null != lists.get(false) && !lists.get(false).isEmpty()
-                                ? processRecords(lists.get(false), isBatchProcess) : Single.just(pairs)));
+            contextLogger.info("processRecords() called with {} messages to process", pairs.size());
+            return filterList(pairs);
+        })
+        .flatMap(lists -> {
+            if (Objects.nonNull(lists.get(true)) && !lists.get(true).isEmpty()) {
+                return processRecords(isBatchProcess, lists)
+                        .flatMap(records -> processRemainingRecords(pairs, isBatchProcess, waitCycle, lists));
+            } else {
+                return processRemainingRecords(pairs, isBatchProcess, waitCycle, lists);
+            }
+        });
+    }
+
+    private Single<List<KafkaConsumerRecord<String, String>>> processRecords(boolean isBatchProcess, Map<Boolean,
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+        return Observable.fromIterable(lists.get(true))
+                .flatMapSingle(pair ->
+                        wrapMetricInSingle(isBatchProcess
+                                        ? mpfController.processConsumerRecordWithBatchProcessing(pair.getLeft(),
+                                        pair.getRight(), offsetTracker)
+                                        : mpfController.processConsumerRecord(pair.getLeft(), pair.getRight()),
+                                messageProcessingTimer)
+                                .flatMap(hasProcessed -> {
+                                    Message message = ((Message) pair.getRight().getMessage());
+                                    contextLogger.info("Finished processing message with key: {}",
+                                            message.getS3MessageKey());
+                                    MPFMessagePipelineManagerRegistry.getInstance()
+                                            .removeMessageFromQueue(getMemoryMapKey(message));
+                                    return Single.just(hasProcessed);
+                                })
+                                .subscribeOn(Schedulers.io())
+                                .map(hasProcessed -> pair.getLeft())).toList();
+    }
+
+    private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
+            processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
+                            boolean isBatchProcess, int waitCycle, Map<Boolean,
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+        if (null != lists.get(false) && !lists.get(false).isEmpty()) {
+            int maxWaitCycles = 4; //TODO use config param
+            if (waitCycle == maxWaitCycles) {
+                return Single.error(new MPFException(String.format("Max wait cycle limit: %s reached for "
+                        + "message poll. Unable to commit records. Please consider decreasing your "
+                        + "messagePipeline's maxPollRecords or increasing "
+                        + "messageMemoryConsumptionPercentage", maxWaitCycles),
+                        Collections.emptyMap()));
+            } else {
+                return processRecords(lists.get(false), isBatchProcess, waitCycle + 1);
+            }
+        } else {
+            return Single.just(pairs);
+        }
     }
 
     /**
@@ -446,19 +476,22 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *                   key == false is a list of records that there is not enough memory to process
      */
     private Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
-    filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
+            filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
         return pairs.stream().collect(Collectors.groupingBy(pair -> {
-            String messageProcessingId = ((Message) pair.getRight().getMessage()).getMessageProcessingId();
-            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(pair.getRight().getTotalMessageSize(),
-                    messageProcessingId)) {
-                contextLogger.info("There is enough memory to consume messageProcessingId: "
-                        + messageProcessingId);
+            Message message = (Message) pair.getRight().getMessage();
+            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(pair.getRight()
+                            .getTotalMessageSize(), getMemoryMapKey(message))) {
+                contextLogger.info("There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else {
-                contextLogger.warn("Not enough memory to consume messageProcessingId: " + messageProcessingId);
+                contextLogger.warn("Not enough memory to consume message with key: " + message.getS3MessageKey());
                 return false;
             }
         }));
+    }
+
+    private String getMemoryMapKey(Message message) {
+        return String.format("%s-%s", message.getS3VersionId(), pipelineManager.getModuleContext().getAppName());
     }
 
     /**

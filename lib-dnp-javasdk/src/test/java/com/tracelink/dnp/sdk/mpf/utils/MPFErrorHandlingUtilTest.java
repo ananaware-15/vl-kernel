@@ -52,7 +52,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -68,7 +67,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
@@ -215,7 +213,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getTime() > timeBefore)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("500"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
-                .assertValue(value -> ((Message) value.get(0)).getTotalMessageSize() == 3191L)
+                .assertValue(value -> ((Message) value.get(0)).getTotalMessageSize() == 3531L)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
                         .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()

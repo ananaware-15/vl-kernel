@@ -168,7 +168,7 @@ public class JsVertxTestBase extends JsTestBase {
         parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
         parentVerticle.config = new JsonObject();
         parentVerticle.vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
-        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+        parentVerticle.setMessageRegistries(MPFMessagePipelineManagerRegistry.getInstance(), new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = ContextPoolHelper.createConductor();
         Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);

@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -261,8 +260,10 @@ public class MPFErrorHandlingUtil {
             } else {
                 return Single.error(err);
             }
-        }).flatMap(errorResponseMessage -> MessageUtils.updateMessagePayloadForOutgoingMessage(errorResponseMessage,
-                        messageV2.getContext(), mpfS3Helper))
+        }).flatMap(errorResponseMessage -> Objects.nonNull(messageV2.getContext())
+                        ? MessageUtils.updateMessagePayloadForOutgoingMessage(errorResponseMessage,
+                            messageV2.getContext(), mpfS3Helper)
+                        : Single.just(errorResponseMessage))
                 .map(errorResponseMessage -> {
                     Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
                             messageV2.getMessage().getDestinationTLRegion());

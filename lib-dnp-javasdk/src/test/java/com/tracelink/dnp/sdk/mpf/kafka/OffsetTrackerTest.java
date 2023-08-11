@@ -243,8 +243,9 @@ public class OffsetTrackerTest {
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
                                      Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
                                      Pair<String, String> messageProcessingIdTypePair) {
-        return offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair).andThen(
-                offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap))
+
+        offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair);
+        return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
     }
 

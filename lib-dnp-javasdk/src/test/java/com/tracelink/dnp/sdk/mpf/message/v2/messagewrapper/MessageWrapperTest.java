@@ -14,6 +14,8 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.wv.utils.util.Guid;
 import org.apache.commons.lang3.NotImplementedException;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -141,7 +143,8 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
 
     @Test
     public void payloadWrapperTest() {
-        Message message = MPFBaseUtil.createMockV2Message(null);
+        Message message = MPFBaseUtil.createMockV2Message(null).withMessageProcessingId("message-processing-id-"
+                + Guid.type1());
         PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, new HelloRequest());
         assertTrue(payloadWrapper.getPayload() instanceof HelloRequest);
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
@@ -158,7 +161,8 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getDestinationTLRegion());
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertNull(payloadWrapper.getMessageFlowState());
-        assertEquals("static/dataspace/mpf-system/19700101/ownerId/123456789", payloadWrapper.getMessageS3Key());
+        assertEquals("mpf-system/" + MessageUtils.getGuidFirst2CharsFromId(message.getMessageProcessingId())
+                + "/dataspace=dataspace/ownerid=ownerId/" + message.getMessageProcessingId(), payloadWrapper.getMessageS3Key());
         assertFalse(payloadWrapper.isPaused());
 
         payloadWrapper.updateMessageFlowState(new TLMessageFlowState().withCurrentBaseState("base")

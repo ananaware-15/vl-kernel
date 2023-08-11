@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class MPFMessagePipelineManagerRegistry {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
-    private Map<String, Long> messageToMemoryConsumed;
+    private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
 
     private MPFMessagePipelineManagerRegistry() {}
@@ -180,6 +180,7 @@ public class MPFMessagePipelineManagerRegistry {
         System.out.println("Total consumed memory is: " + size);
         return size;
     }
+
     /**
      * Remove a message from the memoryAllocationQueue.
      *
@@ -189,26 +190,26 @@ public class MPFMessagePipelineManagerRegistry {
         System.out.println("Removing from queue: " + messageProcessingId);
         messageToMemoryConsumed.remove(messageProcessingId);
     }
+
     /**
      * Check if adding the payload to the queue would exceed the configured capacity.
      *
      * @param payloadSize Message payload size
-     * @param messageProcessingId Message Processing ID
+     * @param key format 's3VersionId-applicationName'
      * @return true if there is room for the payload, false if there is not
      */
-    public synchronized boolean checkAndUpdateSize(long payloadSize, String messageProcessingId) {
+    public synchronized boolean checkAndUpdateSize(long payloadSize, String key) {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
-        long maxMemory = Double.doubleToLongBits(Runtime.getRuntime().maxMemory() * 0.2);
-        System.out.println(Thread.currentThread().getName() + ": Current total used: " + currentTotalSize);
+        double maxMemory = Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
         System.out.println("Payload size: " + payloadSize);
         System.out.println("Current memory limit: " + maxMemory);
         System.out.println("Computed payload and current allocation: " + totalSize);
         if (totalSize > maxMemory) {
-            System.out.println("Payload of size: " + payloadSize + " is too big for current memeory allocation");
+            System.out.println("Payload of size: " + payloadSize + " is too big for current memory allocation");
             return false;
         }
-        messageToMemoryConsumed.put(messageProcessingId, payloadSize);
+        messageToMemoryConsumed.put(key, payloadSize);
         return true;
     }
 }

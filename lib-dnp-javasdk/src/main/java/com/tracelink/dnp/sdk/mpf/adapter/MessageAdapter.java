@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -30,9 +31,8 @@ public interface MessageAdapter {
      * Captures the kafka throttle metric. How long it took to process the kafka message.
      * Processing end time - processing start time.
      *
-     * @return this message adapter to allow processing to continue
      */
-    Single<MessageAdapter> captureKafkaThrottleMetric();
+    void captureKafkaThrottleMetric();
 
     /**
      * Uploads the list of messages to their appropriate s3 buckets. Returns the list of messages
@@ -185,12 +185,17 @@ public interface MessageAdapter {
      */
     Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor);
 
-    long getTotalMessageSize();
-
     /**
      * Gets the total message size for the incoming message including files referenced by pre-signed URLs.
      *
      * @return long payload size in bytes
      */
-    Single<MessageAdapter> retrievePayload();
+    long getTotalMessageSize();
+
+    /**
+     * Retrieve the message payload from s3 and assigns it to a member variable on the adapter.
+     *
+     * @return Completable
+     */
+    Completable retrievePayload();
 }

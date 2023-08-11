@@ -358,46 +358,43 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Retrieves the payload and stores the value no this adapter.
      * Retrieves the payload from the input kafka message, if it exists, or from s3.
      *
-     * @return this message adapter to allow processing to continue
+     * @return Completable
      */
     @Override
-    public Single<MessageAdapter> retrievePayload() {
+    public Completable retrievePayload() {
         return Single.fromCallable(() -> (incomingMessage.getPayload() != null
                         && incomingMessage.getS3Details() != null)
                         || StringUtils.isBlank(incomingMessage.getS3MessageFile()))
-                .flatMap(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
-                        ? Single.just(this)
-                        : retrievePayloadS3())
-                .flatMap(adapter -> Single.just(this));
+                .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
+                        ? Completable.complete()
+                        : retrievePayloadS3());
     }
 
     /**
      * Retrieves the payload from s3.
      *
-     * @return this message adapter to allow processing to continue
+     * @return Completable
      */
-    private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
+    private Completable retrievePayloadS3() {
+        messageLogger.info("Retrieving message from s3 with object id: "
+                + incomingMessage.determineS3MessageKey());
 
         return mpfS3Helper.getAndDecodeS3File(incomingMessage.determineS3MessageKey(),
                         incomingMessage.getS3VersionId(), messageLogger)
-                        .flatMap(decodedValue -> {
+                        .flatMapCompletable(decodedValue -> {
                             incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
                                             .withS3VersionId(incomingMessage.getS3VersionId());
-                            return Single.just(this);
+                            return Completable.complete();
                         });
     }
 
     /**
      * Captures the kafka throttle metric. How long it took to process the kafka message.
      * Processing end time - processing start time.
-     *
-     * @return this message adapter to allow processing to continue
      */
     @Override
-    public Single<MessageAdapter> captureKafkaThrottleMetric() {
+    public void captureKafkaThrottleMetric() {
         kafkaMetricThrottle.record(MessageUtils.getTimeNow() - incomingMessage.getMessagePublishedTime());
-        return Single.just(this);
     }
 
     @Override

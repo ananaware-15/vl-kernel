@@ -131,7 +131,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
         Whitebox.setInternalState(vertical, "policyVerifier", PowerMockito.mock(PolicyVerifier.class));
-        Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
+        Whitebox.setInternalState(vertical, "pipelineManagerRegistry", MPFMessagePipelineManagerRegistry.getInstance());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);

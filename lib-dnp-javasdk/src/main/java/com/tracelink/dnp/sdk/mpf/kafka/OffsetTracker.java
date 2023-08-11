@@ -125,16 +125,13 @@ public class OffsetTracker {
      * Update the record with Pair of messageProcessingId and Type
      * @param consumerRecord kafka consumer record
      * @param messageProcessingIdTypePair Pair of messageProcessingId and Type
-     * @return Completable
      */
-    public Completable updateRecordWithMessageId(KafkaConsumerRecord<String, String> consumerRecord,
+    public void updateRecordWithMessageId(KafkaConsumerRecord<String, String> consumerRecord,
                                                  Pair<String, String> messageProcessingIdTypePair) {
-        return Completable.fromRunnable(() -> {
-            contextLogger.debug("MPF_BATCH: Update record {} with value {}" , String.format("%s:%s:%d",
-                    consumerRecord.topic(), consumerRecord.partition(), consumerRecord.offset()),
-                    messageProcessingIdTypePair.toString());
-            tracker.computeIfAbsent(consumerRecord, name -> new MessageTracker(messageProcessingIdTypePair));
-        });
+        contextLogger.debug("MPF_BATCH: Update record {} with value {}" , String.format("%s:%s:%d",
+                consumerRecord.topic(), consumerRecord.partition(), consumerRecord.offset()),
+                messageProcessingIdTypePair.toString());
+        tracker.computeIfAbsent(consumerRecord, name -> new MessageTracker(messageProcessingIdTypePair));
     }
 
     /**

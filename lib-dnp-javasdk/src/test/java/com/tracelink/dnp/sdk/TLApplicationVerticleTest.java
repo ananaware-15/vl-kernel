@@ -230,7 +230,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         verticle.moduleContext = moduleContext;
         verticle.baseLogger = contextLogger;
         verticle.config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());
-        verticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+        verticle.setMessageRegistries(MPFMessagePipelineManagerRegistry.getInstance(), new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = ContextPoolHelper.createConductor();
         Whitebox.setInternalState(verticle, conductor, TLApplicationVerticle.class);

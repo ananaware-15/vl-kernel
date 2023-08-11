@@ -305,7 +305,8 @@ public class SolutionIdCache {
                             });
                 } else {
                     // Otherwise, send validateSolutionId with an empty String for the solution id
-                    // An empty solution id means that validateSolutionId will use network-administration to get the solution id
+                    // An empty solution id means that validateSolutionId will use network-administration
+                    // to get the solution id
                     return validateSolutionId(logger, eventClientRx, appName, ownerId,
                             serviceId, EMPTY, false, false)
                             .map(solutionId -> updateCache(solutionId, serviceId, appName, ownerId, processNetworkId));

@@ -13,4 +13,9 @@ public class MessageHelper {
     public static JsonObject setPublishTimestampNow(JsonObject data) {
         return data.put(PUBLISH_TIMESTAMP, System.currentTimeMillis());
     }
+
+    public static JsonObject removePublishTimestamp(JsonObject data) {
+        data.remove(PUBLISH_TIMESTAMP);
+        return data;
+    }
 }

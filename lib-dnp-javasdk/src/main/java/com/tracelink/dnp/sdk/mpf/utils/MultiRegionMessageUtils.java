@@ -17,8 +17,9 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
 import io.micrometer.core.instrument.Counter;
@@ -232,7 +233,8 @@ public class MultiRegionMessageUtils {
      */
     private static  Single<ForwardingOutboundMpfMessageV1> saveMessageAndCreateOutboundPayload(
             Message multiRegionMessage, ModuleContext moduleContext, MPFS3Helper mpfS3Helper) {
-        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey())
+        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, MessageKeyUtils
+                        .determineS3MessageKey(multiRegionMessage))
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
                 // TODO TL-1282 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
                 .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),

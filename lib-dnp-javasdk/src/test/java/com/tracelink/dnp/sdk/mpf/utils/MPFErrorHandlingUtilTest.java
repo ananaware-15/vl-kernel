@@ -28,9 +28,10 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -52,7 +53,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -68,7 +68,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
@@ -83,7 +82,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_RE
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -163,7 +161,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
         mpfS3Helper = mock(MPFS3Helper.class);
         when(mpfS3Helper.getAndDecodeS3File(eq(MessageUtils.getLatestMessageStackEntry(responseMessage)),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class)))
+                any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
         when(mpfS3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(message));
@@ -672,7 +670,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getCurrentRetryCount())
                 .assertValue(value -> MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getTimerName().contains("pauseDurationTimer-"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
-        verify(mpfS3Helper, times(1)).putObjectAsBytes(eq(multiRegionResponse.createS3TransferMessageKeyForSelf()),
+        verify(mpfS3Helper, times(1)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
                 any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
@@ -697,7 +695,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertError(MPFRetryableException.class)
                 .assertErrorMessage(EXPECTED_ERROR_MESSAGE);
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
-        verify(mpfS3Helper, times(0)).putObjectAsBytes(eq(multiRegionResponse.createS3TransferMessageKeyForSelf()),
+        verify(mpfS3Helper, times(0)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
                 any(), eq(S3TypeEnum.TRANSFER));
         verify(mpfS3Helper, times(0)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
@@ -895,7 +893,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         Message failedMessage = MPFBaseUtil.createMockNotificationMessage(context.log())
                 .withOriginatingTLRegion(OTHER_REGION)
                 .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                        .withPartitionGroupName(PARTITION_GROUP_NAME));
+                        .withPartitionGroupName(PARTITION_GROUP_NAME))
+                .withMessagePublishedTime(0)
+                .withMessageProcessingStartedTime(0);
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
                 new MPFRetryableException("Expected"), mpfS3Helper)
                 .test()
@@ -910,14 +910,16 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getS3MessageFile().equals(failedMessage.getS3MessageFile()))
                 .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime())
-                .assertValue(message -> message.getMessagePublishedTime() > message.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> StringUtils.isEmpty(message.getPartitionGroupConfiguration().getPartitionGroupName()));
     }
 
     @Test
     public void testCreateErrorMessageForDLQOutboundFact() {
         Message multiRegionFactMessage =  MPFBaseUtil.createMockNotificationMessage(context.log())
-                .withDestinationTLRegion(OTHER_REGION);
+                .withDestinationTLRegion(OTHER_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(0);
         Message failedMessage = MPFBaseUtil.createMockNotificationMultiRegionMessage(context.log(),
                multiRegionFactMessage, createMockOutboundAppS3MessagePayload(multiRegionFactMessage));
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
@@ -935,7 +937,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getS3MessageKey().equals(multiRegionFactMessage.getS3MessageKey()))
                 .assertValue(message -> message.getS3MessageFile().equals(multiRegionFactMessage.getS3MessageFile()))
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionFactMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > message.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > multiRegionFactMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionFactMessage.getMessageProcessingStartedTime());
     }
 
@@ -943,7 +945,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQRequestWithNoCaller() {
         Message failedMessage = createMockDeciderMessage(context.log())
                 .withOriginatingTLRegion(OTHER_REGION)
-                .withDestinationTLRegion(CURRENT_TL_REGION);
+                .withDestinationTLRegion(CURRENT_TL_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(0);
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
                         new MPFException("Expected", Map.of()), mpfS3Helper)
                 .test()
@@ -956,7 +960,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > message.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
     }
 
@@ -964,7 +968,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQOutboundRequestWithNoCaller() {
         Message multiRegionMessage = MPFBaseUtil.createMockActivityMultiRegionMessage(context.log())
                 .withOriginatingTLRegion(CURRENT_TL_REGION)
-                .withDestinationTLRegion(OTHER_REGION);
+                .withDestinationTLRegion(OTHER_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(0);
         multiRegionMessage.getStack().clear();
         Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
                 createMockOutboundPresignedFilePayload(multiRegionMessage, mpfS3Helper), context.log());
@@ -982,13 +988,16 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()))
                 .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > message.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
     }
 
     @Test
     public void testCreateErrorMessageForDLQErrorResponse() {
-        Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log());
+        Message failedMessage = MPFBaseUtil.createMockErrorMessage(context.log())
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(1);
+
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
                         new MPFRetryableException("Expected"), mpfS3Helper)
                 .test()
@@ -1005,7 +1014,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > message.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == failedMessage.getMessageProcessingStartedTime());
     }
 
@@ -1013,7 +1022,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testCreateErrorMessageForDLQOutboundErrorResponse() {
         Message multiRegionMessage = MPFBaseUtil.createMockErrorMessage(context.log())
                 .withDestinationTLRegion(OTHER_REGION)
-                .withOriginatingTLRegion(CURRENT_TL_REGION);
+                .withOriginatingTLRegion(CURRENT_TL_REGION)
+                .withMessageProcessingStartedTime(0)
+                .withMessagePublishedTime(1);
         Message failedMessage = createMockActivityOutboundMessage(multiRegionMessage,
                 createMockOutboundAppS3MessagePayload(multiRegionMessage), context.log());
         MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(context.log(), failedMessage,
@@ -1036,7 +1047,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()))
                 .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
-                .assertValue(message -> message.getMessagePublishedTime() > message.getMessageProcessingStartedTime())
+                .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
     }
 }

@@ -12,7 +12,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -166,7 +167,7 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
                 .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(val.getMessageService()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
         verify(mpfs3Helper, times(1))
-                .getMPFMessageFromS3Transfer(eq(message.createS3TransferMessageKeyForSelf()), any(ContextLogger.class));
+                .getMPFMessageFromS3Transfer(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(message)), any(ContextLogger.class));
     }
 
     @Test

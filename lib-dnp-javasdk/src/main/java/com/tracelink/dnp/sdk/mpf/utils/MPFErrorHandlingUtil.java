@@ -27,15 +27,15 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
-import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
@@ -363,11 +363,11 @@ public class MPFErrorHandlingUtil {
                             messageService,
                             currentRetryCount,
                             err);
-                    return mpfS3Helper.getAndDecodeS3File(messageInError.determineS3MessageKey(),
+                    return mpfS3Helper.getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(messageInError),
                                     messageV2.getContextLogger())
                             .onErrorReturn(readErr -> {
                                 messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
-                                        + " with key " + messageInError.determineS3MessageKey()
+                                        + " with key " + MessageKeyUtils.determineS3MessageKey(messageInError)
                                         + ", using s3Details from the version that failed.", readErr);
                                 return messageInError;
                             }).flatMap(latestMessage ->
@@ -513,13 +513,11 @@ public class MPFErrorHandlingUtil {
                                                                           MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
                 .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(), true, messageV2.getContextLogger())
+                                messageV2.getContextLogger())
                         .flatMap(latestParentMessage -> (StringUtils.isBlank(parentMessageEntry.getS3VersionId())
                                 || latestParentMessage.getS3VersionId().equals(parentMessageEntry.getS3VersionId())
                                 ? Single.just(latestParentMessage)
                                 : mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                messageV2.getUpdatedHeader(),
-                                false,
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
@@ -750,7 +748,7 @@ public class MPFErrorHandlingUtil {
                                             errorPayload, messageInError.getContext().getHeaders(),
                                             redisMessageType, originalRequestMessage.getMessageProcessingId(),
                                             originalRequestMessage.getMessageProcessingStartedTime(),
-                                            originalRequestMessage.determineS3MessageKey(),
+                                            MessageKeyUtils.determineS3MessageKey(originalRequestMessage),
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),

@@ -36,9 +36,9 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -1453,7 +1453,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestSuccessTest_getParentFailure() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
                 any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1494,7 +1494,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         // TODO:  remove this after synching from mainline.  The three argument version of this method is now called
         // from within mpfs3Helper.updateChildListForRequestMessage()
-        when(mpfs3Helper.getAndDecodeS3File(any(), anyLong(), any(), any(), any(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(any(), any(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
 
         TimerRequestHolder.Builder builder = new TimerRequestHolder.Builder();

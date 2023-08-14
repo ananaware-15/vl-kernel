@@ -6,6 +6,10 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -39,10 +43,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageErrorDetails;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -202,26 +203,22 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(), anyString()))
                 .thenReturn(Single.just(message.getS3MessageKey()));
 
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentMessage.getMessageProcessingId()), anyLong(),
-                anyString(), anyString(),  nullable(String.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentMessage.getMessageProcessingId()),  nullable(String.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage.withS3VersionId(VERSION_ID)));
         when(mpfs3Helper.getAndDecodeS3File(eq(parentMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
 
-        when(mpfs3Helper.getAndDecodeS3File(eq(message.getMessageProcessingId()), anyLong(),
-                anyString(), anyString(), nullable(String.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(message.getMessageProcessingId()), nullable(String.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(message.withS3VersionId(VERSION_ID)));
         when(mpfs3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(message));
 
-        when(mpfs3Helper.getAndDecodeS3File(eq(grandParentMessage.getMessageProcessingId()), anyLong(),
-                anyString(), anyString(), nullable(String.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(grandParentMessage.getMessageProcessingId()), nullable(String.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(grandParentMessage.withS3VersionId(VERSION_ID)));
         when(mpfs3Helper.getAndDecodeS3File(eq(grandParentMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(grandParentMessage));
 
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
-                anyBoolean(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage));
 
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
@@ -381,8 +378,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         Map<String, String> contextVars = new HashMap<>();
         contextVars.put("errorPositiveReprocessedMessageTest-CVKey", "errorPositiveReprocessedMessageTest-CVVal");
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentMessage.getMessageProcessingId()), anyLong(),
-                anyString(), anyString(), eq(expectedVersionId), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentMessage.getMessageProcessingId()), eq(expectedVersionId), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentMessage.clone()
                         .withContextVariables(contextVars)
                         .withS3VersionId(expectedVersionId)));
@@ -479,14 +475,12 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
         Message legacyParentMessage = MPFBaseUtil.createMockLegacyMessage(parentMessage);
         Message legacyGrandParentMessage = MPFBaseUtil.createMockLegacyMessage(grandParentMessage);
-        when(mpfs3Helper.getAndDecodeS3File(eq(legacyMessage.determineS3MessageKey()), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)), any(ContextLogger.class)))
                 .thenReturn(Single.just(legacyMessage));
-        when(mpfs3Helper.getAndDecodeS3File(eq(legacyParentMessage.determineS3MessageKey()), anyString(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyParentMessage)), any(ContextLogger.class)))
                 .thenReturn(Single.just(legacyParentMessage));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
-                anyBoolean(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(legacyGrandParentMessage));
-
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
@@ -722,10 +716,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         assertEquals(EXCEPTION_CLASS, details.getExceptionClass());
         assertEquals(ERROR_LOCALIZATION_KEY, details.getErrorLocalizationKey());
         Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-        Mockito.verify(mpfs3Helper, times(0)).getAndDecodeS3File(anyString(), anyLong(),
-                anyString(), anyString(), anyString(), any(ContextLogger.class));
-        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class));
+        Mockito.verify(mpfs3Helper, times(0)).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
+        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class));
         Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 
@@ -733,8 +725,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public void errorReadingOriginalMessageTest() {
         String expectedRequestVersionId = "errorReadingOriginalMessageTest-requestVersionId";
         MessageUtils.getLatestMessageStackEntry(message).setS3VersionId(expectedRequestVersionId);
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
-                eq(false), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new RuntimeException()));
 
         when(errorMessageHandlerRx.processMessage(any(), any()))
@@ -748,13 +739,12 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(any(), any());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(any(MessageStackEntry.class),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class));
+                any(ContextLogger.class));
     }
 
     @Test
     public void errorReadingLatestMessageTest() {
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
-                anyBoolean(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class)))
                 .thenReturn(Single.error(new RuntimeException()));
 
         when(errorMessageHandlerRx.processMessage(any(), any()))
@@ -767,8 +757,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(errorMessageHandlerRx, times(0))
                 .processMessage(any(), any());
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
-        verify(mpfs3Helper, times(2)).getAndDecodeS3File(any(MessageStackEntry.class), any(HeadersInternalRequestHeaderV2.class),
-                eq(true), any(ContextLogger.class));
+        verify(mpfs3Helper, times(2)).getAndDecodeS3File(any(MessageStackEntry.class),
+                any(ContextLogger.class));
     }
 
     @Test
@@ -803,10 +793,9 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
         Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-        Mockito.verify(mpfs3Helper, never()).getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(),
-                anyString(), any(ContextLogger.class));
+        Mockito.verify(mpfs3Helper, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
         Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class));
+                any(ContextLogger.class));
         Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 
@@ -826,7 +815,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(any(), any());
         Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
         Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class));
+                any(ContextLogger.class));
         Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 
@@ -846,8 +835,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
         Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class),
-                any(HeadersInternalRequestHeaderV2.class), anyBoolean(), any(ContextLogger.class));
+        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class));
         Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
     }
 

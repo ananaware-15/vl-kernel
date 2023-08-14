@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.apache.commons.lang3.NotImplementedException;
 import org.graalvm.polyglot.HostAccess;

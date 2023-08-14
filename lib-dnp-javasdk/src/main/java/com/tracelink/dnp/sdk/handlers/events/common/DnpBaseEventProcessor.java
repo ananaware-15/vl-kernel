@@ -60,7 +60,6 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
 import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.eventbus.DeliveryOptions;
@@ -83,7 +82,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -108,7 +106,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private final ErrorHandlingUtils exceptionUtils;
     private final String prefix;
     private final ModuleCircuitBreakerRegistry circuitBreakerRegistry;
-    private final AtomicInteger eventsInProgress = new AtomicInteger();
     protected final MetricRegistry metricRegistry;
     protected final VaultKeyLoader vaultKeyLoader;
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -120,7 +117,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private String processEventTimerName;
     private String handleEventTimerName;
     private MessageConsumer<String> messageConsumer;
-    private Disposable consumerDisposable;
     private TLHandler tlHandler;
     private String breakerSubId;
 
@@ -216,7 +212,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         messenger.unsubscribe(breakerSubId);
 
         return Completable.fromAction(this::closeCircuitBreaker)
-                .andThen(Completable.fromAction(this::disposeMessageConsumer))
                 .andThen(Completable.defer(this::unregisterEventConsumer));
     }
 
@@ -320,17 +315,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         return Utils.createLogger(headers, getLoggerName(), moduleContext);
     }
 
-    private void disposeMessageConsumer() {
-        boolean isDisposed = Optional.ofNullable(consumerDisposable)
-                .map(Disposable::isDisposed)
-                .orElse(true);
-
-        if (!isDisposed) {
-            consumerDisposable.dispose();
-            defaultLogger.info("Event handler [{}] consumer disposed", eventTopic);
-        }
-    }
-
     private Completable onCircuitBreakerTransition(JsonObject data) {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
@@ -393,12 +377,10 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     }
 
                     messageConsumer = isLocal ? eventBus.localConsumer(address) : eventBus.consumer(address);
-                    consumerDisposable = messageConsumer
-                            .toFlowable()
+                    messageConsumer.handler(request -> Single.just(request)
                             .observeOn(Schedulers.io())
-                            .flatMap(request -> processRequest(request, eventTopic, replyTopic).toFlowable())
-                            .subscribe(result -> handleOnComplete(messageConsumer),
-                                    ex -> logExceptionForConsumer(ex, messageConsumer));
+                            .flatMapCompletable(req -> processRequest(req, eventTopic, replyTopic))
+                            .subscribe());
 
                     defaultLogger.info("Registered {}event handler [{}] @ [{}]",
                             isLocal ? "local " : "", eventTopic, address);
@@ -411,14 +393,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                     return Try.failure(new InternalServerErrorException(msg, ex));
                 })
                 .toSingle();
-    }
-
-    private void handleOnComplete(MessageConsumer<String> consumer) {
-        defaultLogger.info("Event handler [{}] has completed", consumer.address());
-    }
-
-    private void logExceptionForConsumer(Throwable ex, MessageConsumer<String> consumer) {
-        defaultLogger.error("Something went wrong with handler [" + consumer.address() + "]", ex);
     }
 
     private Maybe<DnpIntermediateRequest<String>> failedExtraction(Message<String> request,
@@ -437,7 +411,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable processRequest(Message<String> request, String topic, String replyTopic) {
-        eventsInProgress.incrementAndGet();
         TLCircuitBreaker circuitBreaker = circuitBreakerRegistry.getCircuitBreaker(topic);
         return circuitBreaker.executeCompletable(() -> {
             var timerStart = Timer.start();
@@ -458,10 +431,6 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 replyEx = ex;
             }
             return replyOnFailure(request, defaultLogger, replyEx, topic, replyTopic);
-        }).doOnEvent(ex -> {
-            if (eventsInProgress.decrementAndGet() == 0 && !messageConsumer.isRegistered()) {
-                disposeMessageConsumer();
-            }
         });
     }
 

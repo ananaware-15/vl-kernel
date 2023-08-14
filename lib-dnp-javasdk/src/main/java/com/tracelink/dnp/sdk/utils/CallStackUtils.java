@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
 

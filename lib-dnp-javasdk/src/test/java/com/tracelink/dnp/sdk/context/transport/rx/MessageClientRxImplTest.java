@@ -39,11 +39,11 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
@@ -582,9 +582,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
     @Test
     public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
+        String messageProcessingId = "Message-Flow-Request-" + Guid.type1();
         String key = MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE);
         when(s3ClientRx.getUnmodeledObjectAsBytes(eq(S3TypeEnum.STATIC), eq(key)))
-                .thenReturn(Maybe.error(new NotFoundException("Not Found")));
+                .thenReturn(Maybe.empty());
         TLObject tlObject = new HelloRequest();
         spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))
@@ -596,7 +597,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), eq(true));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(s3ClientRx, times(2)).getUnmodeledObjectAsBytes(any(), any());
+        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), eq(key));
+        String legacyKey = MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE);
+        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), eq(legacyKey));
     }
 
     @Test
@@ -647,7 +650,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(adapter, never()).uploadMessageToS3(
                 any(MPFPayloadBase.class), any(S3ClientRx.class), any(MPFS3Helper.class), anyBoolean());
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(s3ClientRx, times(1)).getUnmodeledObjectAsBytes(any(), any());
+        verify(s3ClientRx, times(2)).getUnmodeledObjectAsBytes(any(), any());
     }
 
     @Test

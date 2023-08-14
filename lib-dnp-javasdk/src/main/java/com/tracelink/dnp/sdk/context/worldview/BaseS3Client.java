@@ -2347,11 +2347,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             ArrayNode nesAttribute = (ArrayNode) typedefNode.get(JsonAttributes.ATTRIBUTES);
             parent = parent + "/" + attribute.get(JsonAttributes.NAME).asText();
             for (JsonNode nesNesAttribute : nesAttribute) {
-                boolean nestedParentDataMeshFlag = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                boolean nestedParentDataMeshFlag = false;
+                if (attribute.get(JsonAttributes.IS_DATA_MESH_FACT) != null) {
+                    nestedParentDataMeshFlag = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                }
                 generateAttributeMapForNestedFields(nesNesAttribute, parent, map, nestedParentDataMeshFlag);
             }
         } else {
-            boolean isDatameshFact = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+            boolean isDatameshFact = false;
+            if (attribute.get(JsonAttributes.IS_DATA_MESH_FACT) != null) {
+                isDatameshFact = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+            }
             String path = parent + "/" + attribute.get(JsonAttributes.NAME).asText();
             contextLogger.debug("Adding key to attribute map:" + path);
             if (!parentDataMeshFlag) {

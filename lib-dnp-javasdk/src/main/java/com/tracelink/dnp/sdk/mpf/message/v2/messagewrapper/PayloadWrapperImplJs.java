@@ -122,7 +122,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = long.class, description = "Total message size"))
     @HostAccess.Export
     public long getTotalMessageSize() {
-        return message.getTotalMessageSize();
+        return Objects.isNull(message.getTotalMessageSize()) ? 0 : message.getTotalMessageSize();
     }
 
     @JsFunction(description = "Get the total size (in bytes) of the message payload and any files it references.",
@@ -130,7 +130,11 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = long.class, description = "Total message payload size"))
     @HostAccess.Export
     public long getTotalMessagePayloadSize() {
-        return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
+        if (Objects.isNull(message.getTotalMessageSize())) {
+            return message.getPayload().length();
+        } else {
+            return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
+        }
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",

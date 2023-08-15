@@ -99,7 +99,8 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
             return message.getPayload().length();
         } else {
             return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
-        }    }
+        }
+    }
 
     @Override
     public ResponseType getResponseType() {

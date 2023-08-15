@@ -126,6 +126,11 @@ public class PayloadWrapperImplJs {
                 ? Json.encode(message).length() : message.getTotalMessageSize();
     }
 
+    /**
+     * Get the total size (in bytes) of the message payload and any files it references.
+     *
+     * @return Total message payload size
+     */
     @JsFunction(description = "Get the total size (in bytes) of the message payload and any files it references.",
             parameters = {},
             returnType = @JsReturnType(type = long.class, description = "Total message payload size"))

@@ -89,7 +89,8 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public long getTotalMessageSize() {
-        return Objects.isNull(message.getTotalMessageSize()) ? 0 : message.getTotalMessageSize();
+        return Objects.isNull(message.getTotalMessageSize())
+                ? Json.encode(message).length() : message.getTotalMessageSize();
     }
 
     @Override

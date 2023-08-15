@@ -891,7 +891,7 @@ public class MessageClientBase {
      * @param holder                        Object holding event client for large payload support
      * @return Completable for success of submitting the message
      */
-    private Completable sendKafkaMessage(
+    protected Completable sendKafkaMessage(
             Message message, boolean validatePayload, boolean updatePayloadForPresignedUrls,
             boolean wasMessagePreCreated, EventClientHolder holder) {
         return mpfs3Helper.getS3Client(contextReqs, message)

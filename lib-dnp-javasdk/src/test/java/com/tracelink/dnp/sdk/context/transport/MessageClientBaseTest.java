@@ -1145,7 +1145,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         assertEquals(0, requestMessage.getS3Details().getChildList().size());
 
         // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it.
-        doReturn(Completable.complete()).when(spiedMessageClientBase).sendMessageUnsafe(any(Message.class));
+        doReturn(Completable.complete()).when(spiedMessageClientBase).sendKafkaMessage(any(Message.class),
+                anyBoolean(), anyBoolean(), anyBoolean(), any(EventClientHolder.class));
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(responseMessage.getS3MessageKey()), any(S3ClientRx.class), any(ContextLogger.class))).thenReturn(Single.just(responseMessage));
@@ -1158,7 +1159,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertResult();
 
         // Capture the message passed to the (mocked) sending method.
-        verify(spiedMessageClientBase).sendMessageUnsafe(s3MessageCaptor.capture());
+        verify(spiedMessageClientBase).sendKafkaMessage(s3MessageCaptor.capture(), anyBoolean(), anyBoolean(),
+                anyBoolean(), any(EventClientHolder.class));
         Message replayedMessage = s3MessageCaptor.getValue();
 
         // Verify that the message we are replaying was properly "massaged" prior to replay.

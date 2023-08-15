@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.pubsub;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
@@ -109,8 +108,9 @@ public class VerticleMessenger implements Closeable {
      * @return True if the subscription was removed; false if it was not found
      */
     public boolean unsubscribe(String subscriptionId) {
-        logger.debug("Unsubscribe [{}]", subscriptionId);
-        return Try.ofNullable(consumerInfoMap.remove(subscriptionId))
+        logger.info("Unsubscribe [{}]", subscriptionId);
+        return Try.ofNullable(subscriptionId)
+                .map(consumerInfoMap::remove)
                 .onSuccess(ConsumerInfo::close)
                 .map(info -> true)
                 .orElse(false);

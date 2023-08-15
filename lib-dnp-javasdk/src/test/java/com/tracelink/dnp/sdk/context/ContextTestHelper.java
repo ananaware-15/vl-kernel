@@ -23,6 +23,8 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
+import com.tracelink.dnp.sdk.TLApplicationVerticle;
+import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
@@ -38,12 +40,14 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
+import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
@@ -70,6 +74,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.Context;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
 import io.vertx.micrometer.backends.BackendRegistries;
@@ -92,6 +97,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -162,15 +168,16 @@ public class ContextTestHelper {
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
     @BeforeClass
-    public static void beforeAll() {
+    public static void beforeTestClass() {
         vertx = VertxHelper.init();
         eventBus = Mockito.spy(vertx.eventBus());
+        Mockito.when(vertx.eventBus()).thenReturn(eventBus);
 
         VertxUtils.getInstance().init(vertx);
     }
 
     @AfterClass
-    public static void afterAll() {
+    public static void afterTestClass() {
         VertxHelper.close();
     }
 
@@ -469,6 +476,43 @@ public class ContextTestHelper {
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.initialize(any(DnpContextRxImpl.class)))
                 .thenReturn(Completable.complete());
+    }
+
+    protected TLApplicationVerticle createTLApplicationVerticle() {
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        return createTLApplicationVerticle(moduleContext, messenger);
+    }
+
+    protected TLApplicationVerticle createTLApplicationVerticle(ModuleContext moduleContext,
+                                                                VerticleMessenger messenger) {
+        var verticle = new TLApplicationVerticle();
+        verticle.init(vertx.getDelegate(), Mockito.mock(Context.class));
+        verticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+
+        Whitebox.setInternalState(verticle, moduleContext, TLBaseVerticle.class);
+        Whitebox.setInternalState(verticle, messenger, TLBaseVerticle.class);
+        Whitebox.setInternalState(verticle, contextLogger, TLBaseVerticle.class);
+        Whitebox.setInternalState(verticle, vaultKeyLoader, TLApplicationVerticle.class);
+
+        var config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());
+        Whitebox.setInternalState(verticle, config, TLBaseVerticle.class);
+
+        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
+        Whitebox.setInternalState(verticle, conductor, TLApplicationVerticle.class);
+
+        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
+        Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
+
+        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
+        Whitebox.setInternalState(verticle, prefixLookupManager, TLBaseVerticle.class);
+
+        var metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCircuitBreakerRegistry registry =
+                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, messenger);
+        Whitebox.setInternalState(verticle, registry, TLBaseVerticle.class);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
+
+        return verticle;
     }
 
     protected DnpContextBuilder fillContextBuilder(DnpContextBuilder builder) {

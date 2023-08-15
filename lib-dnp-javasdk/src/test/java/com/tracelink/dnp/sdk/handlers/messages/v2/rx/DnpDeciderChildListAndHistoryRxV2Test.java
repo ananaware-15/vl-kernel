@@ -1510,6 +1510,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(Json.encode(parentDeciderMessage).get()));
         when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage).get(), VERSION_ID)));
+
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
         dnpDeciderProcessorRx

@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -1079,4 +1080,5 @@ public class MPFS3Helper {
         dateFormat.setTimeZone(TimeZone.getTimeZone(UTC_TIMEZONE_ID));
         return dateFormat.format(publishedDate);
     }
+
 }

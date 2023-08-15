@@ -1,10 +1,15 @@
 package com.tracelink.dnp.sdk.pubsub;
 
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -24,6 +29,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
@@ -36,12 +42,25 @@ public class VerticleMessengerTest {
     private final AtomicInteger subCount = new AtomicInteger();
     private final AtomicReference<JsonObject> subData = new AtomicReference<>();
     private VerticleMessenger messenger;
+    private CountDownLatchHelper latchHelper;
+
+    @BeforeClass
+    public static void beforeAll() {
+        VertxHelper.init();
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        VertxHelper.close();
+    }
 
     @Before
     public void beforeEach() {
         subCount.set(0);
         subData.set(null);
-        messenger = new VerticleMessenger();
+        messenger = VerticleMessengerBuilder.builder()
+                .withSubCompleteCallback(() -> latchHelper.countDown())
+                .build(getClass());
     }
 
     @After
@@ -54,16 +73,18 @@ public class VerticleMessengerTest {
         messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::callback);
 
         // Publish a message on the subscription topic, verify it was received
+        latchHelper = new CountDownLatchHelper(1);
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        messenger.waitForPublish();
+        assertTrue(latchHelper.await());
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
 
         // Publish a message on a different topic, verify it was not received
+        latchHelper.reset();
         JsonObject data2 = new JsonObject().put(getClass().getSimpleName(), "AllTheThings");
         messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE, data2);
-        messenger.waitForPublish();
+        assertFalse(latchHelper.await(1, TimeUnit.SECONDS));
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
     }
@@ -73,9 +94,10 @@ public class VerticleMessengerTest {
         String subId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::callback);
 
         // Publish a message on the subscription topic, verify it was received
+        latchHelper = new CountDownLatchHelper(1);
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        messenger.waitForPublish();
+        assertTrue(latchHelper.await());
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
 
@@ -84,8 +106,9 @@ public class VerticleMessengerTest {
         assertThat(unsub, is(true));
 
         // Publish again, should not be received
+        latchHelper.reset();
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        messenger.waitForPublish();
+        assertFalse(latchHelper.await(1, TimeUnit.SECONDS));
         assertThat(subCount.get(), is(1));
 
         // Unsubscribe again should be false
@@ -120,9 +143,10 @@ public class VerticleMessengerTest {
                 .collect(Collectors.toList());
 
         // Publish one message
+        latchHelper = new CountDownLatchHelper(count);
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        messenger.waitForPublish();
+        assertTrue(latchHelper.await());
 
         // Make sure all subscriptions were called
         assertThat(subCount.get(), is(count));

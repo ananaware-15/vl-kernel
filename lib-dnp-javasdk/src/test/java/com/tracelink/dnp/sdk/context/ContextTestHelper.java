@@ -52,10 +52,12 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -77,10 +79,13 @@ import io.vertx.reactivex.core.eventbus.MessageConsumer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.Spy;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -121,6 +126,9 @@ import static org.powermock.api.mockito.PowerMockito.when;
         NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class})
 public class ContextTestHelper {
 
+    protected static Vertx vertx;
+    protected static EventBus eventBus;
+    protected final CountDownLatchHelper verticleMessengerCountDown = new CountDownLatchHelper(1);
     protected JsonObject defaultConfig;
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
@@ -130,15 +138,6 @@ public class ContextTestHelper {
 
     @Mock
     protected ContextLogger contextLogger;
-
-    @Mock
-    protected Vertx vertx;
-
-    @Mock
-    protected io.vertx.core.Vertx coreVertx;
-
-    @Mock
-    protected EventBus eventBus;
 
     @Mock
     protected MessageConsumer<String> messageConsumer;
@@ -162,22 +161,30 @@ public class ContextTestHelper {
     protected ScheduledExecutorService timerClientExecutorService;
     private final AtomicBoolean messageConsumerRegistered = new AtomicBoolean();
 
+    @BeforeClass
+    public static void beforeAll() {
+        vertx = VertxHelper.init();
+        eventBus = Mockito.spy(vertx.eventBus());
+
+        VertxUtils.getInstance().init(vertx);
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        VertxHelper.close();
+    }
+
     @Before
     public void beforeEach() throws Exception {
         System.setProperty("local", "true");
 
         defaultConfig = getDefaultConfig();
         moduleContext = buildModuleContext(defaultConfig);
-        vertx = TestUtils.setupVertxMock();
         TestUtils.setupVertxHttpClientSuccess(vertx);
-        coreVertx = mock(io.vertx.core.Vertx.class);
 
         FileSystem fs = new LocalFileSystem();
-
-        io.vertx.core.Vertx delegate = PowerMockito.mock(io.vertx.core.Vertx.class);
-        when(delegate.fileSystem()).thenReturn(fs);
-        when(vertx.getDelegate()).thenReturn(delegate);
-        VertxUtils.getInstance().init(vertx);
+        io.vertx.core.Vertx vertxDelegate = Mockito.spy(vertx.getDelegate());
+        when(vertxDelegate.fileSystem()).thenReturn(fs);
 
         timerClientExecutorService = Executors.newSingleThreadScheduledExecutor();
         setupVertxTimerMocks(timerClientExecutorService);
@@ -206,16 +213,6 @@ public class ContextTestHelper {
             return Completable.complete();
         });
 
-        eventBus = mock(EventBus.class);
-        when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
-        when(eventBus.registerCodec(any())).thenReturn(eventBus);
-        when(eventBus.consumer(anyString())).thenAnswer(inv -> {
-            messageConsumerRegistered.set(true);
-            return messageConsumer;
-        });
-
-        when(vertx.eventBus()).thenReturn(eventBus);
-
         vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         memcachedClientDelegateMap = Maps.newConcurrentMap();
 
@@ -227,7 +224,8 @@ public class ContextTestHelper {
 
         MPFTestBaseHelper.initMocks();
 
-        var verticleMessenger = new VerticleMessenger();
+        verticleMessengerCountDown.reset();
+        var verticleMessenger = new VerticleMessenger(vertx, moduleContext, verticleMessengerCountDown::countDown);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

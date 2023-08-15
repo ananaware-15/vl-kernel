@@ -139,14 +139,6 @@ public class VerticleMessenger implements Closeable {
         logger.info(() -> String.format("Published to [%s]: %s", address, data));
     }
 
-    /**
-     * Wait for the publish queue to drain.
-     * Used by unit tests only.
-     */
-    public void waitForPublish() {
-        Try.run(() -> Thread.sleep(500));
-    }
-
     private String getAddressForTopic(VerticleTopic topic) {
         return addressPrefix + topic.name();
     }

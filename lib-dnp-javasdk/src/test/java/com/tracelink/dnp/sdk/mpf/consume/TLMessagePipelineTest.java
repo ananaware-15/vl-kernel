@@ -209,7 +209,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        VerticleMessenger messenger = new VerticleMessenger();
+        VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext);
         moduleHealthCheckMonitor = spy(new ModuleHealthCheckMonitor(messenger));
         Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
         ResourceCircuitBreakerMonitor.getInstance().init();

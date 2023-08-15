@@ -45,13 +45,6 @@ public class VerticleMessenger implements Closeable {
 
     /**
      * Construct VerticleMessenger.
-     */
-    public VerticleMessenger() {
-        this(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx), null);
-    }
-
-    /**
-     * Construct VerticleMessenger.
      *
      * @param vertx         - Vertx instance
      * @param moduleContext - Module context

@@ -200,7 +200,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                         .withDataspace(MPFBaseUtil.DATASPACE)));
         List<Message> outboundMessages = new ArrayList<>();
         outboundMessages.add(message);
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

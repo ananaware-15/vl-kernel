@@ -7,6 +7,7 @@ import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -125,7 +126,7 @@ public class DebugControllerImplTest {
     }
 
     private static Completable onDebugConfigChange(JsonObject data) {
-        return Completable.fromAction(() -> debugConfigData = data);
+        return Completable.fromAction(() -> debugConfigData = MessageHelper.removePublishTimestamp(data));
     }
 
     private static class TestJsEntity extends JsEntity {

@@ -80,6 +80,7 @@ import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
@@ -750,23 +751,25 @@ public class MessageClientBase {
         // Massage the message if needed.
         MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
         if (requestDetail != null) {
-            // messageToReplay is a response and not just a notification or fact.
+            // messageToReplay is a response, not a fact.
 
             // copy the nested values from the original reuest back to the top level.
-            message.setMessageType(requestDetail.getRequestMessageType());
-            message.setMessageService(requestDetail.getRequestMessageService());
-            message.setPayloadSchemaName(requestDetail.getRequestPayloadSchemaName());
-            message.setPayload(requestDetail.getRequestPayload());
-            message.setMessageClass(requestDetail.getRequestMessageClass());
-            message.setPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration());
-            message.setContext(requestDetail.getRequestMessageContext());
+            message.withMessageType(requestDetail.getRequestMessageType())
+                    .withMessageService(requestDetail.getRequestMessageService())
+                    .withPayloadSchemaName(requestDetail.getRequestPayloadSchemaName())
+                    .withMessageClass(requestDetail.getRequestMessageClass())
+                    .withPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration())
+                    // Copy the original retrial configuration or instantiate a new one if not available.
+                    .withRetrialConfiguration(createRetrialConfigurationIfNeeded(
+                            requestDetail.getRequestRetrialConfiguration()))
+                    .withContext(requestDetail.getRequestMessageContext())
+                    .withPayload(requestDetail.getRequestPayload())
+                    // the originating and destination region should be flipped
+                    .withDestinationTLRegion(messageToReplay.getOriginatingTLRegion())
+                    .withOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
 
             // nullify the nested object.
             message.getS3Details().withRequestDetails(null);
-
-            // the originating and destination region should be flipped.
-            message.setDestinationTLRegion(messageToReplay.getOriginatingTLRegion());
-            message.setOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
         }
 
         // track the replayed message in its parents child list.

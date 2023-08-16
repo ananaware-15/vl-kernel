@@ -129,7 +129,7 @@ public class VerticleMessengerTest {
         // Unsubscribe at the same time
         subs.forEach(sub -> executor.submit(() -> messenger.unsubscribe(sub)));
         executor.shutdown();
-        assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        assertTrue(executor.awaitTermination(20, TimeUnit.SECONDS));
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")

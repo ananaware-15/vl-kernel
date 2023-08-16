@@ -97,7 +97,7 @@ public class VerticleMessenger implements Closeable {
 
         ConsumerInfo consumerInfo = new ConsumerInfo(consumer);
         consumerInfoMap.put(consumerInfo.getId(), consumerInfo);
-        logger.info("Subscribed to [{}] : [{}]", address, consumerInfo.getId());
+        logger.debug("Subscribed to [{}] : [{}]", address, consumerInfo.getId());
         return consumerInfo.getId();
     }
 
@@ -108,7 +108,7 @@ public class VerticleMessenger implements Closeable {
      * @return True if the subscription was removed; false if it was not found
      */
     public boolean unsubscribe(String subscriptionId) {
-        logger.info("Unsubscribe [{}]", subscriptionId);
+        logger.debug("Unsubscribe [{}]", subscriptionId);
         return Try.ofNullable(subscriptionId)
                 .mapNullable(consumerInfoMap::remove)
                 .onSuccess(ConsumerInfo::close)
@@ -129,7 +129,7 @@ public class VerticleMessenger implements Closeable {
         String address = getAddressForTopic(topic);
         DeliveryOptions deliveryOptions = new DeliveryOptions().setLocalOnly(true);
         vertx.eventBus().publish(address, MessageHelper.setPublishTimestampNow(data).toString(), deliveryOptions);
-        logger.info(() -> String.format("Published to [%s]: %s", address, data));
+        logger.debug(() -> String.format("Published to [%s]: %s", address, data));
     }
 
     private String getAddressForTopic(VerticleTopic topic) {

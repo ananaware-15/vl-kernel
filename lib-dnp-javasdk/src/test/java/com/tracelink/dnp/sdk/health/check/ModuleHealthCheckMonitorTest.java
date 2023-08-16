@@ -139,7 +139,7 @@ public class ModuleHealthCheckMonitorTest {
         assertThat(monitor.isHealthy(), is(true));
 
         // Open one of the breakers
-        LATCH_HELPER.reset(names.size());
+        LATCH_HELPER.reset(names.size() + 1);
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(names.get(0),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);

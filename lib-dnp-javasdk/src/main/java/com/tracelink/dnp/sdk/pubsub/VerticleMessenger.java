@@ -110,7 +110,7 @@ public class VerticleMessenger implements Closeable {
     public boolean unsubscribe(String subscriptionId) {
         logger.info("Unsubscribe [{}]", subscriptionId);
         return Try.ofNullable(subscriptionId)
-                .map(consumerInfoMap::remove)
+                .mapNullable(consumerInfoMap::remove)
                 .onSuccess(ConsumerInfo::close)
                 .map(info -> true)
                 .orElse(false);

@@ -39,10 +39,10 @@ import static org.junit.Assert.assertTrue;
 @PrepareForTest({Schedulers.class})
 public class VerticleMessengerTest {
 
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
     private final AtomicInteger subCount = new AtomicInteger();
     private final AtomicReference<JsonObject> subData = new AtomicReference<>();
     private VerticleMessenger messenger;
-    private CountDownLatchHelper latchHelper;
 
     @BeforeClass
     public static void beforeAll() {
@@ -56,10 +56,11 @@ public class VerticleMessengerTest {
 
     @Before
     public void beforeEach() {
+        LATCH_HELPER.reset();
         subCount.set(0);
         subData.set(null);
         messenger = VerticleMessengerBuilder.builder()
-                .withSubCompleteCallback(() -> latchHelper.countDown())
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
                 .build(getClass());
     }
 
@@ -73,18 +74,17 @@ public class VerticleMessengerTest {
         messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::callback);
 
         // Publish a message on the subscription topic, verify it was received
-        latchHelper = new CountDownLatchHelper(1);
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        assertTrue(latchHelper.await());
+        assertTrue(LATCH_HELPER.await());
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
 
         // Publish a message on a different topic, verify it was not received
-        latchHelper.reset();
+        LATCH_HELPER.reset();
         JsonObject data2 = new JsonObject().put(getClass().getSimpleName(), "AllTheThings");
         messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE, data2);
-        assertFalse(latchHelper.await(1, TimeUnit.SECONDS));
+        assertFalse(LATCH_HELPER.await(1, TimeUnit.SECONDS));
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
     }
@@ -94,10 +94,9 @@ public class VerticleMessengerTest {
         String subId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::callback);
 
         // Publish a message on the subscription topic, verify it was received
-        latchHelper = new CountDownLatchHelper(1);
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        assertTrue(latchHelper.await());
+        assertTrue(LATCH_HELPER.await());
         assertThat(subCount.get(), is(1));
         assertThat(subData.get(), is(data));
 
@@ -106,9 +105,9 @@ public class VerticleMessengerTest {
         assertThat(unsub, is(true));
 
         // Publish again, should not be received
-        latchHelper.reset();
+        LATCH_HELPER.reset();
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        assertFalse(latchHelper.await(1, TimeUnit.SECONDS));
+        assertFalse(LATCH_HELPER.await(1, TimeUnit.SECONDS));
         assertThat(subCount.get(), is(1));
 
         // Unsubscribe again should be false
@@ -143,10 +142,10 @@ public class VerticleMessengerTest {
                 .collect(Collectors.toList());
 
         // Publish one message
-        latchHelper = new CountDownLatchHelper(count);
+        LATCH_HELPER.reset(count);
         JsonObject data = new JsonObject().put(getClass().getSimpleName(), getClass().getName());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, data);
-        assertTrue(latchHelper.await());
+        assertTrue(LATCH_HELPER.await());
 
         // Make sure all subscriptions were called
         assertThat(subCount.get(), is(count));

@@ -4,6 +4,7 @@ import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multimaps;
+import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -92,7 +93,7 @@ public class VerticleMessenger implements Closeable {
     public void publish(VerticleTopic topic, JsonObject data) {
         Objects.requireNonNull(topic);
         Objects.requireNonNull(data);
-        PublishInfo publishInfo = new PublishInfo(topic, data);
+        PublishInfo publishInfo = new PublishInfo(topic, MessageHelper.setPublishTimestampNow(data));
         try {
             publishQueue.putLast(publishInfo);
         } catch (InterruptedException e) {

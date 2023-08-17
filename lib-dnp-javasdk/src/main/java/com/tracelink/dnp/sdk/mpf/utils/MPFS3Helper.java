@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
@@ -27,8 +29,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -150,7 +151,7 @@ public class MPFS3Helper {
     public Single<ResponseBytes<GetObjectResponse>> getMPFMessageFromS3(MessageStackEntry messageStackEntry,
                                                                         MPFS3Client mpfs3Client,
                                                                         ContextLogger logger) {
-        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), mpfs3Client, logger);
+        return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry), mpfs3Client, logger);
     }
 
     /**
@@ -263,7 +264,7 @@ public class MPFS3Helper {
                                 .toSingle()
                                 .onErrorResumeNext(ex -> Single.error(new DecodeException("Failed to decode s3 file to "
                                         + "Message class with key: "
-                                        + messageStackEntry.determineS3MessageKey()
+                                        + MessageKeyUtils.determineS3MessageKey(messageStackEntry)
                                         + ", and version: " + messageStackEntry.getS3VersionId(), ex)))
                                 .map(message -> message.withS3VersionId(versionId));
                     });
@@ -285,12 +286,12 @@ public class MPFS3Helper {
     public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
                                               MPFS3Client mpfS3Client,
                                               ContextLogger logger) {
-        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(),
+        return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry),
                 messageStackEntry.getS3VersionId(), mpfS3Client, logger)
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + messageStackEntry.determineS3MessageKey()
+                                        + " key: " + MessageKeyUtils.determineS3MessageKey(messageStackEntry)
                                         + " and version: " + messageStackEntry.getS3VersionId(), ex)));
     }
 
@@ -315,6 +316,23 @@ public class MPFS3Helper {
                             .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
                                     + " key: " + s3MessageKey, ex));
                 });
+    }
+
+    /**
+     * Retrieves the latest version of an MPF V2 Message from s3.
+     *
+     * @param s3MessageKey  full s3 key of message to get from s3
+     * @param s3Client      the worldview s3 client
+     * @param messageLogger the logger from message being processed
+     * @return json string of object retrieved from s3
+     */
+    public Single<Message> getAndDecodeS3File(String s3MessageKey, S3ClientRx s3Client,
+                                              ContextLogger messageLogger) {
+        return getMPFMessageFromS3(s3MessageKey, s3Client, messageLogger)
+                .map(responseString -> com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString,
+                                Message.class)
+                        .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
+                                + " key: " + s3MessageKey, ex)));
     }
 
     /**
@@ -346,11 +364,11 @@ public class MPFS3Helper {
      */
     public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry, S3ClientRx s3Client,
                                               ContextLogger logger) {
-        return getMPFMessageFromS3(messageStackEntry.determineS3MessageKey(), s3Client, logger)
+        return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry), s3Client, logger)
                 .map(responseString ->
                         com.tracelink.dnp.utils.parser.Json.IMPL.decodeValueRelaxed(responseString, Message.class)
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
-                                        + " key: " + messageStackEntry.determineS3MessageKey(), ex)));
+                                        + " key: " + MessageKeyUtils.determineS3MessageKey(messageStackEntry), ex)));
     }
 
     /**
@@ -500,9 +518,9 @@ public class MPFS3Helper {
                                                     S3TypeEnum bucket) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
-                    String fullMessageKey = message.determineS3MessageKey();
+                    String fullMessageKey = MessageKeyUtils.determineS3MessageKey(message);
                     if (bucket.equals(S3TypeEnum.TRANSFER)) {
-                        fullMessageKey = message.createS3TransferMessageKeyForSelf();
+                        fullMessageKey = MessageKeyUtils.createS3TransferMessageKeyForSelf(message);
                     }
                     String finalFullMessageKey = fullMessageKey;
                     return com.tracelink.dnp.utils.parser.Json.encode(message).toSingle()
@@ -531,7 +549,7 @@ public class MPFS3Helper {
      * @return full s3 key of the object that was stored
      */
     public Single<String> saveMPFMessageToTransferS3(Message message, MPFS3Client mpfs3Client) {
-        return saveMPFMessageToS3(message, message.createS3TransferMessageKeyForSelf(), mpfs3Client,
+        return saveMPFMessageToS3(message, MessageKeyUtils.createS3TransferMessageKeyForSelf(message), mpfs3Client,
                 S3TypeEnum.TRANSFER);
     }
 
@@ -1594,7 +1612,7 @@ public class MPFS3Helper {
          * @return Key relative for the given message file in the given s3 bucket type.
          */
         private static String getMessageKeyRelative(Message message, S3TypeEnum s3TypeEnum) {
-            boolean isLegacyKey = isLegacyMpfS3Location(message.determineS3MessageKey());
+            boolean isLegacyKey = isLegacyMpfS3Location(MessageKeyUtils.determineS3MessageKey(message));
             String messageKey;
             if (isLegacyKey || !MPFConfigRetriever.getInstance().useNewS3Prefix()) {
                 String date = getDateFromEpochTime(message.getMessageProcessingStartedTime());
@@ -1607,8 +1625,8 @@ public class MPFS3Helper {
                         message.getContext().getHeaders().getDataspace());
             } else {
                 messageKey = s3TypeEnum.equals(S3TypeEnum.TRANSFER)
-                        ? message.createS3TransferMessageKeyForSelf()
-                        : message.determineS3MessageKey();
+                        ? MessageKeyUtils.createS3TransferMessageKeyForSelf(message)
+                        : MessageKeyUtils.determineS3MessageKey(message);
             }
             return messageKey;
         }

@@ -13,9 +13,10 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -147,7 +148,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack(),
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                                mpfIntermediateMessage.getMessage().determineS3MessageKey(),
+                                MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage()),
                                 mpfIntermediateMessage.getMessage().getMessageFlow()
                         ))))
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
@@ -185,7 +186,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
      * @return Updated activity message
      */
     private Single<Message> getActivityUpdatedWithLatestHistory(Message message, ContextLogger logger) {
-        return mpfS3Helper.getAndDecodeS3File(message.determineS3MessageKey(), mpfS3Client, logger)
+        return mpfS3Helper.getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(message), mpfS3Client, logger)
                 .onErrorReturn(err -> {
                     logger.warn("Failed to get latest s3Details for request message, will use original s3Details.");
                     return message;

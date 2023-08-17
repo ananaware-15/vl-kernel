@@ -775,28 +775,12 @@ public class MessageClientBase {
      * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
      * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
      * @param holder                        Object holding event client for large payload support
-     * @return Completable for success of submitting the message
-     */
-    private Completable sendKafkaMessage(
-            Message message, boolean validatePayload, boolean updatePayloadForPresignedUrls,
-            boolean wasMessagePreCreated, EventClientHolder holder) {
-        return sendKafkaMessage(message, validatePayload, updatePayloadForPresignedUrls, wasMessagePreCreated, holder);
-    }
-
-    /**
-     * Submits the message to Kafka and S3. V2 implementation.
-     *
-     * @param message                       Message to submit
-     * @param validatePayload               Flag for validating the payload
-     * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
-     * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
-     * @param holder                        Object holding event client for large payload support
      * @param s3Client                      S3 Client
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,
                                          boolean updatePayloadForPresignedUrls, boolean wasMessagePreCreated,
-                                         EventClientHolder holder, S3ClientRx s3Client) {
+                                         EventClientHolder holder) {
         return (validatePayload ? validateMessagePayload(message) : Completable.complete())
                 .andThen(Single.defer(() -> MessageAdapterV2Impl.createUploadMessageAdapter(mpfs3Helper, moduleContext,
                                 contextReqs, logger))

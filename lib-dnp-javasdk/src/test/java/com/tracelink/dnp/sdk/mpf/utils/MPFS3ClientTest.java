@@ -36,6 +36,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -58,6 +59,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.net.URL;
 import java.util.concurrent.CompletableFuture;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.INVALID_VERSION_ID_SPECIFIED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.KEY_RELATIVE_NOT_FOUND;
@@ -178,6 +180,11 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
         mpfs3Client = new MPFS3Client(logger, moduleContext);
+
+        when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(GetObjectAttributesResponse.builder().objectSize(101L).build()));
+        when(s3AsyncClient.copyObject(copyObjectCaptor.capture()))
+                .thenReturn(CompletableFuture.completedFuture(CopyObjectResponse.builder().build()));
     }
 
     @Test
@@ -235,8 +242,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     @Test
     public void testReadV2MessageFromS3TransferSuccess() {
         when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
-                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
-                        AbortableInputStream.createEmpty())));
+                .thenReturn(CompletableFuture.completedFuture(createMockGetObjectResponse("", "1")));
         mpfs3Client.readV2MessageFromS3Transfer(MPF_S3_TRANSFER_URI, logger)
                 .test()
                 .awaitCount(1)

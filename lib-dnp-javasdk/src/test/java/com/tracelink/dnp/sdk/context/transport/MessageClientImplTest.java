@@ -179,7 +179,7 @@ public class MessageClientImplTest extends MPFTestBaseHelper {
         ModuleContext moduleContext = ModuleContext.builder(config).build();
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
         doNothing().when(contextLogger).info(anyString(), any(Object.class));
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

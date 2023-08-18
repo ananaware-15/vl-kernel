@@ -169,7 +169,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

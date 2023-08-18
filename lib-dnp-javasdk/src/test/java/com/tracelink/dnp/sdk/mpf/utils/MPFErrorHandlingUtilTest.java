@@ -133,7 +133,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Before
     public void before() throws Exception {
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

@@ -25,9 +25,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -35,12 +33,8 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.core.Context;
-import io.vertx.core.Vertx;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 
 import org.apache.commons.lang3.StringUtils;
@@ -81,7 +75,6 @@ public class JsVertxTestBase extends JsTestBase {
     protected io.vertx.reactivex.core.Vertx coreVertx;
     protected TLDBClientRxImpl tldbClientRx;
     protected TLApplicationVerticle parentVerticle;
-    private io.vertx.core.Vertx vertx;
 
     @Mock
     protected TLDBDelegator tldbDelegator;
@@ -161,26 +154,9 @@ public class JsVertxTestBase extends JsTestBase {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        parentVerticle = new TLApplicationVerticle();
-        this.vertx = Vertx.vertx();
-        parentVerticle.init(this.vertx, Mockito.mock(Context.class));
-        parentVerticle.moduleContext = moduleContext;
-        parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
-        parentVerticle.config = new JsonObject();
-        parentVerticle.vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
-        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-
-        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
-        Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
-
-        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
-        Whitebox.setInternalState(parentVerticle, policyVerifier, TLApplicationVerticle.class);
-
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        Whitebox.setInternalState(parentVerticle, prefixLookupManager, TLBaseVerticle.class);
-
-        coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
-        TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
+        parentVerticle = createTLApplicationVerticle();
+        coreVertx = new io.vertx.reactivex.core.Vertx(vertx.getDelegate());
+        TLDBDelegatorsCache.getInstance().init(coreVertx);
 
         TLCircuitBreaker tlCircuitBreaker = PowerMockito.mock(TLCircuitBreaker.class);
         TLToggleCircuitBreaker tlToggleCircuitBreaker = PowerMockito.mock(TLToggleCircuitBreaker.class);
@@ -204,17 +180,16 @@ public class JsVertxTestBase extends JsTestBase {
 
     @After
     public void afterEach() {
-        super.afterEach();
         if (jsVerticleDelegate != null) {
             jsVerticleDelegate.onStop()
                     .test()
                     .awaitDone(5, TimeUnit.SECONDS);
+            jsVerticleDelegate = null;
         }
         parentVerticle.rxStop()
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        moduleContext = null;
-        jsVerticleDelegate = null;
+        super.afterEach();
     }
 
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
@@ -270,15 +245,12 @@ public class JsVertxTestBase extends JsTestBase {
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/" + moduleName))
                 .withDeploymentName("testDep")
                 .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withManifestId(uuid())
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)
                 .withConfigMap(moduleConfig.getMap())
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
-    }
-
-    protected String getBasePackage() {
-        return getClass().getPackageName();
     }
 }

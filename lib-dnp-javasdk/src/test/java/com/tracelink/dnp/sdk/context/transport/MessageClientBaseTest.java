@@ -147,7 +147,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,

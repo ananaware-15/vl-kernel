@@ -141,8 +141,10 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
 
     @Test
     public void payloadWrapperTest() {
-        Message message = MPFBaseUtil.createMockV2Message(null);
-        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, new HelloRequest());
+        String messageProcessingId = "messageService-9c137ed7-3d08-11ee-ae54-4157a75603b7";
+        Message message = MPFBaseUtil.createMockV2Message(null)
+                .withMessageProcessingId(messageProcessingId);
+        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, new HelloRequest());
         assertTrue(payloadWrapper.getPayload() instanceof HelloRequest);
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());
@@ -158,7 +160,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getDestinationTLRegion());
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertNull(payloadWrapper.getMessageFlowState());
-        assertEquals("static/dataspace/mpf-system/19700101/ownerId/123456789", payloadWrapper.getMessageS3Key());
+        assertEquals("mpf-system/9c/dataspace=dataspace/ownerid=ownerId/"+messageProcessingId, payloadWrapper.getMessageS3Key());
         assertFalse(payloadWrapper.isPaused());
 
         payloadWrapper.updateMessageFlowState(new TLMessageFlowState().withCurrentBaseState("base")

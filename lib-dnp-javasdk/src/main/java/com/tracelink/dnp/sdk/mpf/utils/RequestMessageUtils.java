@@ -330,7 +330,8 @@ public class RequestMessageUtils {
                                         MessageChildListEntry.convertToChildListEntry(outboundMessage)));
                     }
                     logger.debug("Writing children to s3MessageKey: {}", parentMessage.getS3MessageKey());
-                    return mpfs3Helper.saveMPFMessageToS3(parentMessage, MessageKeyUtils.determineS3MessageKey(parentMessage));
+                    return mpfs3Helper.saveMPFMessageToS3(parentMessage,
+                            MessageKeyUtils.determineS3MessageKey(parentMessage));
                 }).flatMap(ign -> Single.just(outboundMessage));
     }
 

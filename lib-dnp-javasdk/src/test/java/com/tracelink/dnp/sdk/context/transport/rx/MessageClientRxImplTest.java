@@ -1468,7 +1468,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());
 
         // Mock the fetching of parent message from child message message stack.
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
 
         TimerRequestHolder.Builder builder = new TimerRequestHolder.Builder();
         builder.setPartitionGroup(PARTITION_GROUP_NAME);

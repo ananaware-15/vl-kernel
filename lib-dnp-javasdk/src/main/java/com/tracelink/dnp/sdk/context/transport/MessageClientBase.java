@@ -23,8 +23,6 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -59,7 +57,6 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
@@ -486,7 +483,7 @@ public class MessageClientBase {
                                 ? Single.just(updatedMessage)
                                 : createOutboundMessageIfNeeded(updatedMessage, updatedMessage.getOriginatingTLRegion())
                                 .flatMap(outboundMessage -> RequestMessageUtils
-                                        .updateChildListForRequestCreatedFromTimer(logger, message,
+                                        .updateChildListForRequestMessage(logger, message,
                                                 mpfs3Helper, outboundMessage)))
                         .onErrorReturn(err -> {
                             logger.warn("Failed to update child list for parent of message with id "
@@ -729,8 +726,8 @@ public class MessageClientBase {
     private Single<Message> updateParentMessageForReplay(Message replayMessage) {
         return getCurrentRegionFromMessageOrRedis(replayMessage)
                 .flatMap(currentRegion -> createOutboundMessageIfNeeded(replayMessage, currentRegion)
-                        .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestCreatedFromTimer(
-                                logger, replayMessage, mpfs3Helper, outboundMessage)
+                        .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(
+                                        logger, replayMessage, mpfs3Helper, outboundMessage)
                                 .onErrorReturn(err -> {
                                     logger.warn("Failed to update child list for parent of message with key "
                                             + replayMessage.getS3MessageKey(), err);
@@ -825,13 +822,13 @@ public class MessageClientBase {
         return Single.fromCallable(() -> MPFS3Helper
                 .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getAndDecodeS3File(s3KeyRelative, logger)
-                        .doOnError(err -> Single.error(new BadRequestException(
+                        .onErrorResumeNext(throwable -> mpfs3Helper.getAndDecodeS3File(
+                                MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
+                                        ownerId, originalPublishedDate, header.getDataspace()), logger))
+                        .onErrorResumeNext(err -> Single.error(new BadRequestException(
                                 "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
                                         + MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, ownerId,
                                         originalPublishedDate, header.getDataspace()))))
-                        .onErrorResumeNext(mpfs3Helper.getAndDecodeS3File(
-                                MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
-                                        ownerId, originalPublishedDate, header.getDataspace()), logger))
                         .flatMapCompletable(pausedMessageFlow -> {
                             if (Objects.isNull(pausedMessageFlow.getMessageFlow())) {
                                 return Completable.error(new BadRequestException(

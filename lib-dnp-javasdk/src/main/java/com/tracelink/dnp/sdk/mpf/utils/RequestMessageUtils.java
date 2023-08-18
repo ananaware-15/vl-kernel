@@ -304,39 +304,34 @@ public class RequestMessageUtils {
     /**
      * Update the child list for the parent of a request message.
      *
-     * @param logger         context logger
-     * @param requestMessage request message being sent
-     * @param mpfs3Helper    mpf s3 helper
-     * @param outboundMessage   outbound message to save in the history stack
+     * @param logger          context logger
+     * @param requestMessage  request message being sent
+     * @param mpfs3Helper     mpf s3 helper
+     * @param outboundMessage outbound message to save in the history stack
      * @return Single of the request message.
      */
-    public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
-                                                                            Message requestMessage,
-                                                                            MPFS3Helper mpfs3Helper,
-                                                                            Message outboundMessage) {
-        return Single.fromCallable(() -> requestMessage.getStack().isEmpty())
-            .flatMap(isEmpty -> {
-                if (isEmpty) {
-                    return Single.just(outboundMessage);
-                } else {
-                    MessageStackEntry parentMessageStackEntry =
-                            requestMessage.getStack().get(requestMessage.getStack().size() - 1);
-                    return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry, logger)
-                    .flatMap(parentMessage -> {
-                        parentMessage.getS3Details().getChildList()
-                                .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
-                        if (outboundMessage.getPayloadSchemaName().startsWith(
-                                FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
-                            parentMessage.getS3Details().getHistory()
-                                    .add(MessageHistoryEntry.convertToHistoryEntry(
-                                            MessageChildListEntry.convertToChildListEntry(outboundMessage)));
-                        }
-                        logger.debug("Writing children to s3MessageKey: {}", parentMessage.getS3MessageKey());
-                        return mpfs3Helper.saveMPFMessageToS3(parentMessage,
-                                MessageKeyUtils.determineS3MessageKey(parentMessage));
-                    }).flatMap(ign -> Single.just(outboundMessage));
-                }
-            });
+    public static Single<Message> updateChildListForRequestMessage(ContextLogger logger,
+                                                                   Message requestMessage,
+                                                                   MPFS3Helper mpfs3Helper,
+                                                                   Message outboundMessage) {
+        if (requestMessage.getStack().isEmpty()) {
+            return Single.just(outboundMessage);
+        }
+        MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
+        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry, logger)
+                .flatMap(parentMessage -> {
+                    parentMessage.getS3Details().getChildList()
+                            .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+
+                    if (outboundMessage.getPayloadSchemaName().startsWith(
+                            FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
+                        parentMessage.getS3Details().getHistory()
+                                .add(MessageHistoryEntry.convertToHistoryEntry(
+                                        MessageChildListEntry.convertToChildListEntry(outboundMessage)));
+                    }
+                    logger.debug("Writing children to s3MessageKey: {}", parentMessage.getS3MessageKey());
+                    return mpfs3Helper.saveMPFMessageToS3(parentMessage, MessageKeyUtils.determineS3MessageKey(parentMessage));
+                }).flatMap(ign -> Single.just(outboundMessage));
     }
 
     /**

@@ -9,6 +9,9 @@ package com.tracelink.dnp.sdk.context.transport.rx;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -36,9 +39,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -126,7 +126,6 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -538,7 +537,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(anyString(), any());
     }
 
     @Test
@@ -607,7 +605,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(anyString(), any());
     }
 
     @Test
@@ -624,7 +621,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(anyString(), any());
     }
 
     @Test
@@ -642,7 +638,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
         verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper, times(1)).getAndDecodeS3File(anyString(), any());
     }
 
     @Test
@@ -1114,8 +1109,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .awaitDone(5, TimeUnit.SECONDS);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
-        verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
-        verify(mpfs3Helper, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(adapter).uploadMessageToS3(any(MPFPayloadBase.class));
+        verify(mpfs3Helper).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1252,21 +1247,14 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        when(adapter.uploadMessageToS3(updatedMessage.capture()))
-                .thenAnswer(invocation -> Single.just(Pair.of("s3_id", invocation.getArgument(0))));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        Message capturedMessage = updatedMessage.getValue();
-        assertEquals(capturedMessage.getS3Details().getChildList().size(), 1);
-        assertEquals(capturedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(), DECIDER_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE);
+        assertEquals(parentMessage.getS3Details().getChildList().size(), 1);
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(outgoingMessageCaptor.capture());
@@ -1284,10 +1272,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     public void timerPublishRequestNullRegionSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage, null);
-        ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        when(adapter.uploadMessageToS3(updatedMessage.capture()))
-                .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), parentMessage)));
         when(adapter.createKafkaMessage(eq(parentMessage.getMessageProcessingId()), any(Message.class), isNull()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
 
@@ -1296,11 +1281,9 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        Message capturedMessage = updatedMessage.getValue();
-        assertEquals(capturedMessage.getS3Details().getChildList().size(), 1);
-        assertEquals(capturedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageType(), DECIDER_MESSAGE_TYPE);
-        assertEquals(capturedMessage.getS3Details().getChildList().get(0).getMessageService(), DECIDER_MESSAGE_SERVICE);
+
+        assertEquals(parentMessage.getS3Details().getChildList().size(), 1);
+
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(
@@ -1484,10 +1467,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withOriginatingTLRegion(parentMessage.getOriginatingTLRegion())
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());
 
-        // TODO:  remove this after synching from mainline.  The three argument version of this method is now called
-        // from within mpfs3Helper.updateChildListForRequestMessage()
-        when(mpfs3Helper.getAndDecodeS3File(any(), any(), any(ContextLogger.class)))
-                .thenReturn(Single.just(parentMessage));
+        // Mock the fetching of parent message from child message message stack.
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
 
         TimerRequestHolder.Builder builder = new TimerRequestHolder.Builder();
         builder.setPartitionGroup(PARTITION_GROUP_NAME);

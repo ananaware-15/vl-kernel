@@ -462,12 +462,12 @@ public class MPFErrorHandlingUtil {
                                                                           Throwable err, boolean disableTranslate,
                                                                           MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
-                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
+                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry, true,
                                 messageV2.getContextLogger())
                         .flatMap(latestParentMessage -> (StringUtils.isBlank(parentMessageEntry.getS3VersionId())
                                 || latestParentMessage.getS3VersionId().equals(parentMessageEntry.getS3VersionId())
                                 ? Single.just(latestParentMessage)
-                                : mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
+                                : mpfS3Helper.getAndDecodeS3File(parentMessageEntry, false,
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,

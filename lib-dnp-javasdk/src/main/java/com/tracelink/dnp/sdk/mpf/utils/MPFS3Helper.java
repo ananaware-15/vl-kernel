@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -39,7 +38,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
@@ -220,7 +218,7 @@ public class MPFS3Helper {
      * @param logger            the logger from message being processed
      * @return decoded message object retrieved from s3
      */
-    public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
+    private Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
                                               ContextLogger logger) {
         return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry),
                 messageStackEntry.getS3VersionId(), logger)

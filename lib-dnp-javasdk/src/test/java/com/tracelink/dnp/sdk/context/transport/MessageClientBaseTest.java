@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -70,7 +69,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.*;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_V1_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockActivityResponseMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMultiRegionResponseMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -82,13 +100,13 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.atLeastOnce;
@@ -381,7 +399,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .withDestinationRegion(OTHER_REGION);
 
         Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parent));
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
@@ -1010,7 +1028,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(ContextLogger.class))).thenReturn(Single.just(message));
 
         // Simulate getting the decider message as parent
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class))).thenReturn(Single.just(deciderMessage));
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
+                .thenReturn(Single.just(deciderMessage));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)
@@ -1048,7 +1067,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Mock the downloading from S3 logic.
         when(mpfs3Helper.getAndDecodeS3File(eq(responseMessage.getS3MessageKey()), any(ContextLogger.class))).thenReturn(Single.just(responseMessage));
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class))).thenReturn(Single.just(requestMessage));
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class))).thenReturn(Single.just(requestMessage));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(responseMessage.getS3MessageKey())
@@ -1158,7 +1177,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File(eq(s3Key), any(ContextLogger.class))).thenReturn(Single.just(response));
 
         // Simulate failed attempt to get parent message in wrong region.
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
 
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(s3Key)

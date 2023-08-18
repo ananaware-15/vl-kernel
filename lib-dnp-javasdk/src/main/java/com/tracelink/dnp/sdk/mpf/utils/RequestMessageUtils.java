@@ -318,7 +318,7 @@ public class RequestMessageUtils {
             return Single.just(outboundMessage);
         }
         MessageStackEntry parentMessageStackEntry = requestMessage.getStack().get(requestMessage.getStack().size() - 1);
-        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry, logger)
+        return mpfs3Helper.getAndDecodeS3File(parentMessageStackEntry, true, logger)
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));

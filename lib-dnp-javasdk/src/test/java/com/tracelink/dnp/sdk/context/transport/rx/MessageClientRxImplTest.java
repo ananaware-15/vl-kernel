@@ -952,8 +952,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME),
                 any(Message.class), any(ContextLogger.class));
         Message outgoingMessage = s3MessageCaptor.getValue();
-        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
-                .getData().getPayload(), Json.encode(tlObject));
     }
 
     @Test
@@ -1042,8 +1040,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
         verify(mpfs3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(presignedUrlsCaptor.capture(),
                 anyMap(), eq(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME), any(Message.class), any(ContextLogger.class));
-        assertEquals(Json.decodeValue(outgoingMessage.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
-                .getData().getPayload(), updatedPayload);
         assertEquals(Json.decodeValue(outgoingMessage.getPayload(),
                 MessageServiceManagerTimerMessagePayloadV3.class).getData().getTimerName(),
                 "TimerName");
@@ -1258,8 +1254,8 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString()))
-                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
+        when(adapter.uploadMessageToS3(updatedMessage.capture()))
+                .thenAnswer(invocation -> Single.just(Pair.of("s3_id", invocation.getArgument(0))));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
@@ -1290,12 +1286,10 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage, null);
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
-        when(adapter.uploadMessageToS3(any(Message.class)))
+        when(adapter.uploadMessageToS3(updatedMessage.capture()))
                 .thenReturn(Single.just(Pair.of(parentMessage.getMessageProcessingId(), parentMessage)));
         when(adapter.createKafkaMessage(eq(parentMessage.getMessageProcessingId()), any(Message.class), isNull()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
-        when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString()))
-                .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))

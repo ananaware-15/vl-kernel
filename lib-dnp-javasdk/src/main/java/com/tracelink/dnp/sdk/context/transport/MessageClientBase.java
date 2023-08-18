@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -443,9 +444,13 @@ public class MessageClientBase {
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty())
-                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, false,
-                                false, new EventClientHolder())));
+                                Optional.empty(), new AdminMessageOptions()
+                                        .withDestinationRegion(factHolder.getDestinationRegion())
+                                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                                .withPartitionGroupName(factHolder.getPartitionGroup())
+                                        ))
+                        .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
+                                false, new EventClientHolder(context))));
     }
 
     /**

@@ -8,6 +8,9 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -28,9 +31,6 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -114,6 +114,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MPFS3Helper mpfS3Helper;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
+    private static final long TOTAL_MESSAGE_SIZE_DELTA = 5;
 
     @BeforeClass
     public static void beforeClass() {
@@ -177,6 +178,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
                             message.getContext().getHeaders().getDataspace()));
                 });
+        when(mpfS3Helper.putObjectAsBytes(anyString(), any(), eq(S3TypeEnum.TRANSFER)))
+                .thenReturn(Completable.complete());
 
         TransportClientRx clients = mock(TransportClientRx.class);
         EventClientRx eventClient = mock(EventClientRx.class);
@@ -213,7 +216,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getTime() > timeBefore)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("500"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
-                .assertValue(value -> ((Message) value.get(0)).getTotalMessageSize() == 3191L)
+                // Check that totalMessageSize is close to the size of the message since no message size on request
+                .assertValue(value -> Math.abs(((Message) value.get(0)).getTotalMessageSize() -
+                        Json.encode(value.get(0)).get().length()) <= TOTAL_MESSAGE_SIZE_DELTA)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
                         .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
@@ -862,7 +867,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     public void testHandleRequestNoStackError() {
         intermediateMessageV2.getMessage().setStack(Collections.emptyList());
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
-                        moduleContext, true, new MPFRetryableException("Expected", 500),
+                        moduleContext, true, new MPFRetryableException("Expected"),
                         mpfS3Helper)
                 .test()
                 .assertError(MPFRetryableException.class);
@@ -871,7 +876,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleResponseNullStackError() {
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
-                        moduleContext, true, new MPFRetryableException("Expected", 500),
+                        moduleContext, true, new MPFRetryableException("Expected"),
                         mpfS3Helper)
                 .test()
                 .assertError(MPFRetryableException.class);
@@ -882,7 +887,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         parentDeciderMessage.getStack().clear();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
                         responseIntermediateMessageV2.getMessage().getStack(),
-                        moduleContext, true, new MPFRetryableException("Expected", 500),
+                        moduleContext, true, new MPFRetryableException("Expected"),
                         mpfS3Helper)
                 .test()
                 .assertError(MPFRetryableException.class);

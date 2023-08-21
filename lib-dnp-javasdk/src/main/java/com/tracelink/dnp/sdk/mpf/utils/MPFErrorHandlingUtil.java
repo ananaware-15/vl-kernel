@@ -702,7 +702,7 @@ public class MPFErrorHandlingUtil {
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                            /** Error response messages use the default partition group **/
+                                            // Error response messages use the default partition group
                                             new PartitionGroupConfiguration(),
                                             translateClient,
                                             originalRequestMessage.getStack(),
@@ -717,7 +717,7 @@ public class MPFErrorHandlingUtil {
                                     .withStepName(originalRequestMessage.getStepName());
                             String newMessageStr = Json.encode(message).orElse("");
                             // recalculate totalMessageSize for error message.
-                            if (null != messageInError.getTotalMessageSize()) {
+                            if (0 != messageInError.getTotalMessageSize()) {
                                 message.setTotalMessageSize((messageInError.getTotalMessageSize()
                                         - messageInErrorSize) + newMessageStr.length());
                             } else {

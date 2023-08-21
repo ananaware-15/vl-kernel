@@ -26,7 +26,7 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
 import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -187,15 +187,12 @@ public class NotificationMessageUtils {
      * @param payload         - payload
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
-     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending a fact
      */
     public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
-                                                    Optional<TranslateClient> translateClient,
-                                                    boolean useLegacyS3Key) {
-        return createFactMessage(logger, messageType, payload, header, translateClient, new MessageOptions(),
-                useLegacyS3Key);
+                                                    Optional<TranslateClient> translateClient) {
+        return createFactMessage(logger, messageType, payload, header, translateClient, new MessageOptions());
     }
 
     /**
@@ -207,14 +204,12 @@ public class NotificationMessageUtils {
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
      * @param messageOptions  - MessageOptions object
-     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending a fact
      */
     public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
                                                     Optional<TranslateClient> translateClient,
-                                                    MessageOptions messageOptions,
-                                                    boolean useLegacyS3Key) {
+                                                    MessageOptions messageOptions) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                 .onErrorReturn(err -> List.of())
                 .flatMapCompletable(availableTLRegions ->
@@ -226,7 +221,7 @@ public class NotificationMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return createFactMessage(logger, messageType, payload, header, translateClient,
-                            currentRegion, messageOptions, useLegacyS3Key);
+                            currentRegion, messageOptions);
                 });
     }
 
@@ -240,14 +235,12 @@ public class NotificationMessageUtils {
      * @param translateClient - translateClient
      * @param currentRegion   - current region where fact will be sent from
      * @param messageOptions  - message options to use to send fact
-     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending a fact
      */
     private static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                      HeadersInternalRequestHeaderV2 header,
                                                      Optional<TranslateClient> translateClient,
-                                                     String currentRegion, MessageOptions messageOptions,
-                                                     boolean useLegacyS3Key) {
+                                                     String currentRegion, MessageOptions messageOptions) {
         return MessageUtils.getMessageType(messageType)
                 .map(redisMessageType -> {
                             String guid = Guid.type1();
@@ -257,7 +250,7 @@ public class NotificationMessageUtils {
                                     MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                             .orElse(currentRegion), currentRegion,
                                     messageOptions.getPartitionGroupConfiguration(),
-                                    translateClient, new ArrayList<>(), null, useLegacyS3Key);
+                                    translateClient, new ArrayList<>(), null);
                         }
                 );
     }
@@ -269,15 +262,13 @@ public class NotificationMessageUtils {
      * @param messageHeaders         - Message context headers to use for outbound message
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
-     * @param useLegacyS3Key         - Indicate whether the legacy s3 key format should be used
      * @return Outbound message object for sending a multi-region fact
      */
     public static Single<Message> createOutboundMpfFactMessage(ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                HeadersInternalRequestHeaderV2 messageHeaders,
                                                                ContextLogger logger,
-                                                               Optional<TranslateClient> translateClient,
-                                                               boolean useLegacyS3Key) {
+                                                               Optional<TranslateClient> translateClient) {
         return createFactMessage(logger, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, outboundMessagePayload,
-                messageHeaders, translateClient, useLegacyS3Key);
+                messageHeaders, translateClient);
     }
 }

@@ -6,6 +6,8 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -24,8 +26,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -34,7 +34,6 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -264,6 +263,19 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 mpfContextReqsCarrier);
         return client.sendRequestAdminBase(messageType, messageService, payload,
                 populateAdminMessageOptionDefaults(messageOptions), eventClient);
+    }
+
+    /**
+     * Replay a message that is stored in S3.  This can be used to reprocess messages that have gone in DLQ for example.
+     *
+     * @param dnpContextRx DNP Context
+     * @param s3MessageKey the full S3 message key.
+     * @return Completable
+     */
+    @Override
+    public Completable replayMessage(DnpContextRx dnpContextRx, String s3MessageKey) {
+        MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
+        return client.sendUpdatedMessageForReplay(s3MessageKey);
     }
 
     /**
@@ -497,9 +509,5 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
 
     private MessageClientRxImpl getMessageClient(TimerFactHolder timerFactHolder) {
         return (MessageClientRxImpl) (timerFactHolder).getMessageClient();
-    }
-
-    private MessageClientRxImpl getMessageClient(TimerRequestHolder timerRequestHolder) {
-        return (MessageClientRxImpl) (timerRequestHolder).getMessageClient();
     }
 }

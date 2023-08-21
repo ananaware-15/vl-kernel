@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.context.solution;
 
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -21,7 +19,7 @@ public class SolutionClientImpl implements SolutionClient {
 
     private final String solutionId;
     private final String dataspace;
-    private boolean ignoreSolutionIdLookupException;
+    private boolean s3SolutionIdFallback;
     private EventClient eventClient;
     private EventClientRx eventClientRx;
     private final ContextLogger logger;
@@ -32,14 +30,14 @@ public class SolutionClientImpl implements SolutionClient {
      * @param dataspace                         - dataspace
      * @param eventClientRx                     - Rx eventClient
      * @param logger                            - Context Logger
-     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
+     * @param s3SolutionIdFallback   - IgnoreSolutionIdLookupException
      */
 
     public SolutionClientImpl(String solutionId, String dataspace, EventClientRx eventClientRx,
-                              ContextLogger logger, Boolean ignoreSolutionIdLookupException) {
+                              ContextLogger logger, Boolean s3SolutionIdFallback) {
         this.solutionId = solutionId;
         this.dataspace = dataspace;
-        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
+        this.s3SolutionIdFallback = s3SolutionIdFallback;
         this.eventClientRx = eventClientRx;
         this.logger = logger;
     }
@@ -50,19 +48,19 @@ public class SolutionClientImpl implements SolutionClient {
      * @param dataspace                         - dataspace
      * @param eventClient                       - nonRxEventClient
      * @param logger                            - Context Logger
-     * @param ignoreSolutionIdLookupException   - IgnoreSolutionIdLookupException
+     * @param s3SolutionIdFallback   - IgnoreSolutionIdLookupException
      */
     public SolutionClientImpl(String solutionId, String dataspace, EventClient eventClient,
-                              ContextLogger logger, Boolean ignoreSolutionIdLookupException) {
+                              ContextLogger logger, Boolean s3SolutionIdFallback) {
         this.solutionId = solutionId;
         this.dataspace = dataspace;
-        this.ignoreSolutionIdLookupException = ignoreSolutionIdLookupException;
+        this.s3SolutionIdFallback = s3SolutionIdFallback;
         this.eventClient = eventClient;
         this.logger = logger;
     }
 
-    public boolean isIgnoreSolutionIdLookupException() {
-        return ignoreSolutionIdLookupException;
+    public boolean isS3SolutionIdFallback() {
+        return s3SolutionIdFallback;
     }
 
     /**
@@ -95,14 +93,14 @@ public class SolutionClientImpl implements SolutionClient {
         if (Objects.nonNull(eventClientRx)) {
             return ScheduledRxUtils.tryFromSingle(SolutionIdCache
                             .getSolutionId(serviceId, dataspace, eventClientRx,
-                                    logger, ignoreSolutionIdLookupException))
+                                    logger, s3SolutionIdFallback))
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))
                     .orElse(StringUtils.EMPTY);
         } else if (Objects.nonNull(eventClient)) {
             return SolutionIdCache.getSolutionId(serviceId, dataspace, eventClient,
-                    logger, ignoreSolutionIdLookupException)
+                    logger, s3SolutionIdFallback)
                     .onFailure(exception -> logger
                             .error("Error occurred when fetching solutionId for serviceID: {}, with {}",
                                     serviceId, exception))

@@ -30,13 +30,14 @@ import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextImpl;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -53,6 +54,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -87,6 +89,7 @@ import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -100,7 +103,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 @PrepareForTest({PojoSchemaUtils.class, Schedulers.class, JsonSchemaManager.class,
-        DnpApplicationVerticleDelegateJs.class, RedisClientHolder.class})
+        DnpApplicationVerticleDelegateJs.class, RedisClientHolder.class, Utils.class})
 public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     private static final String APP_NAME = "qe";
     private static final String MODULE_NAME = "module-qe";
@@ -198,7 +201,11 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     }
 
     @Test
-    public void registerApplicationModulesAndHandlers() {
+    public void registerApplicationModulesAndHandlers() throws Exception {
+        PowerMockito.mockStatic(Utils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(contextLogger)
+                .when(Utils.class, "createLogger", anyString(), anyString(), anyString(), anyString(), any(), any());
+
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
         Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", contextLogger);
 
@@ -519,7 +526,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     @Test
@@ -553,7 +560,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     private MPFIntermediateMessageV1 registerMessageHandlersAndCreateDeciderInputMessage(String messagePayloadName) {
@@ -662,7 +669,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 anyMap(), anyString(), any(Message.class),
                 any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class));
+                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
     }
 
     @Test

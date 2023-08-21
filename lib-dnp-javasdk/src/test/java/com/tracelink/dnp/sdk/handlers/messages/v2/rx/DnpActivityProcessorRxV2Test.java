@@ -35,12 +35,13 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -172,7 +173,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -228,7 +229,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
         Mockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                        anyString(), any(MPFS3Client.class)))
+                        anyString(), any(MPFS3Client.class), anyBoolean()))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
         Mockito.when(mpfS3Helper.saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> {
@@ -238,10 +239,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         Mockito.when(mpfS3Helper.saveMPFMessageToTransferS3(s3TransferMessageCaptor.capture(), any(MPFS3Client.class)))
                 .thenAnswer(invocation -> {
                     Message message = invocation.getArgument(0);
-                    return Single.fromCallable(() -> MPFS3Helper.generateS3KeyForV2Message(message.getMessageProcessingId(),
-                            message.getContext().getHeaders().getContext().getOwnerId(),
-                            message.getMessageProcessingStartedTime(), message.getContext().getHeaders().getDataspace(),
-                            S3TypeEnum.TRANSFER));
+                    return Single.fromCallable(() -> MPFS3Helper.generateTransferS3KeyForV2Message(message.getMessageProcessingId(),
+                            message.getContext().getHeaders().getContext().getOwnerId(), message.getMessageProcessingStartedTime(),
+                            message.getContext().getHeaders().getDataspace()));
                 });
         Mockito.when(mpfS3Helper.getAndDecodeS3File(eq(multiRegionMessage.getS3MessageKey()), any(MPFS3Client.class),
                 any(ContextLogger.class))).thenReturn(Single.just(multiRegionMessage));
@@ -419,7 +419,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageProcessingId(),
                         legacyMessage.getMessageProcessingId()))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getS3MessageKey(),
-                        legacyMessage.determineS3MessageKey()))
+                        MessageKeyUtils.determineS3MessageKey(legacyMessage)))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getS3MessageFile(),
                         legacyMessage.getMessageProcessingId()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime() ==
@@ -789,7 +789,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .withResponsePayload(presignedUrlPayload);
 
         PowerMockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class)))
+                anyString(), any(MPFS3Client.class), anyBoolean()))
                 .thenReturn(Single.just(io.vertx.core.json.Json.encode(presignedUrlPayload)));
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         Mockito.when(activityMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
@@ -807,7 +807,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, atLeastOnce()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
         verify(mpfS3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class));
+                anyString(), any(MPFS3Client.class), anyBoolean());
         assertEquals(singleMessageCaptor.getValue().getPayload(), presignedUrlPayload);
     }
 
@@ -961,7 +961,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                        anyString(), any(MPFS3Client.class)))
+                        anyString(), any(MPFS3Client.class), anyBoolean()))
                 .thenReturn(Single.just(io.vertx.core.json.Json.encode(mockPresignedUrlPayloads.get(0))))
                 .thenReturn(Single.just(io.vertx.core.json.Json.encode(mockPresignedUrlPayloads.get(1))))
                 .thenReturn(Single.just(io.vertx.core.json.Json.encode(mockPresignedUrlPayloads.get(2))))
@@ -977,7 +977,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
         verify(mpfS3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
-                .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), any(MPFS3Client.class));
+                .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), any(MPFS3Client.class),
+                        anyBoolean());
         assertEquals(singleMessageCaptor.getAllValues().stream().map(SingleMessage::getPayload)
                 .collect(Collectors.toList()), mockPresignedUrlPayloads);
         ArgumentCaptor<MPFIntermediateMessageV2> failedMessageCaptor =

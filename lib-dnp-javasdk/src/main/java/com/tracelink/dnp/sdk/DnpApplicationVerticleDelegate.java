@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.handlers.events.DnpEventHandler;
 import com.tracelink.dnp.api.module.DnpApplicationModule;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
@@ -53,11 +54,13 @@ final class DnpApplicationVerticleDelegate extends DnpBaseApplicationVerticleDel
     }
 
     @Override
-    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext, JsonObject configMapAsJsonObject) {
+    protected Maybe<TLContext> createStartupContext(ModuleContext moduleContext,
+                                                    JsonObject configMapAsJsonObject,
+                                                    ContextLogger logger) {
         return DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.NON_RX)
                 .withVertx(getVertex())
                 .withConfig(configMapAsJsonObject)
-                .withLogger(defaultLogger)
+                .withLogger(logger)
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())

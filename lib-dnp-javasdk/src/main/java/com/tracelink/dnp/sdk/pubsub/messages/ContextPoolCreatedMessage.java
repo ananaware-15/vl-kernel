@@ -8,7 +8,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
-import javax.print.attribute.standard.MediaSize;
 import java.util.Map;
 
 public class ContextPoolCreatedMessage extends JsonObject {

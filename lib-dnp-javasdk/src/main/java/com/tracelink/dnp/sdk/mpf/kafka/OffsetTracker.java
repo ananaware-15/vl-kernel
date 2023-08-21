@@ -14,7 +14,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.wv.common.util.Guid;
@@ -52,7 +52,7 @@ public class OffsetTracker {
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
     private final Lock pausePartitionsLock = new ReentrantLock();
-    private static final int TRACKER_PAUSE_SIZE = 50; // TODO: TL-5056 Make this value configurable
+    private static final int TRACKER_PAUSE_SIZE = 10; // TODO: TL-5056 Make this value configurable
     private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
@@ -266,11 +266,24 @@ public class OffsetTracker {
                                 commitPointer.offset()));
 
                 var currentMessage = tracker.firstKey();
+                var firstMessage = currentMessage;
                 var commitCounter = 0;
                 moveCommitPointerLock.lock();
+
+                if (tracker.get(firstMessage) == null) {
+                    contextLogger.debug("MPF_BATCH: Another thread already processing {}. "
+                                    + "Exiting executePreCommitHookAndCommitRecords",
+                            String.format("%s:%s:%d", firstMessage.topic(), firstMessage.partition(),
+                                    firstMessage.offset()));
+                    moveCommitPointerLock.unlock();
+                    contextLogger.debug("MPF_BATCH: releasing moveCommitPointer lock by Thread {}",
+                            Thread.currentThread().getName());
+                    return Pair.of(messageHandlers, consumerRecords);
+                }
                 contextLogger.debug("moveCommitPointerLock start executePreCommitHookAndCommitRecords");
                 contextLogger.debug("MPF_BATCH: acquiring moveCommitPointer lock by Thread {}",
                         Thread.currentThread().getName());
+
                 try {
                     while (commitCounter < batchMaxSize) {
                         var messageProcessingIdTypePair = tracker.get(currentMessage).getMessageProcessingIdTypePair();

@@ -55,7 +55,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
 import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -69,6 +69,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.common.util.AwsUtils;
 import com.tracelink.wvcache.utils.RedisWrapper;
@@ -86,6 +87,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -104,6 +106,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.*;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -120,7 +123,10 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         MultiRegionMessageUtils.class
 })
 public class MPFTestBaseHelper {
+    protected static final Vertx VERTX = VertxHelper.init();
     protected static ModuleContext moduleContext = ModuleContext.builder()
+            .withApplicationId(uuid())
+            .withManifestId(uuid())
             .withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
     protected static RegionUtils regionUtils;
@@ -141,6 +147,10 @@ public class MPFTestBaseHelper {
        public Map<String, String> keyValues = new HashMap<>();
     }
 
+    @AfterClass
+    public static void afterAll() {
+        VertxHelper.close();
+    }
 
     @Before
     public void init() {

@@ -7,6 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -25,11 +30,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
@@ -302,20 +303,20 @@ public class RequestMessageUtils {
     }
 
     /**
-     * Update the child list for the parent of a request message that was delayed using an MPF timer.
+     * Update the child list for the parent of a request message.
      *
-     * @param logger            context logger
-     * @param requestMessage    request message being sent
-     * @param mpfs3Helper       mpf s3 helper
-     * @param s3Client          worldview s3 client
-     * @param outboundMessage   outbound message to save in the history stack
+     * @param logger          context logger
+     * @param requestMessage  request message being sent
+     * @param mpfs3Helper     mpf s3 helper
+     * @param s3Client        worldview s3 client
+     * @param outboundMessage outbound message to save in the history stack
      * @return Single of the request message.
      */
-    public static Single<Message> updateChildListForRequestCreatedFromTimer(ContextLogger logger,
-                                                                            Message requestMessage,
-                                                                            MPFS3Helper mpfs3Helper,
-                                                                            S3ClientRx s3Client,
-                                                                            Message outboundMessage) {
+    public static Single<Message> updateChildListForRequestMessage(ContextLogger logger,
+                                                                   Message requestMessage,
+                                                                   MPFS3Helper mpfs3Helper,
+                                                                   S3ClientRx s3Client,
+                                                                   Message outboundMessage) {
         if (requestMessage.getStack().isEmpty()) {
             return Single.just(outboundMessage);
         }
@@ -324,13 +325,14 @@ public class RequestMessageUtils {
                 .flatMap(parentMessage -> {
                     parentMessage.getS3Details().getChildList()
                             .add(MessageChildListEntry.convertToChildListEntry(requestMessage));
+
                     if (outboundMessage.getPayloadSchemaName().startsWith(
                             FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)) {
                         parentMessage.getS3Details().getHistory()
                                 .add(MessageHistoryEntry.convertToHistoryEntry(
                                         MessageChildListEntry.convertToChildListEntry(outboundMessage)));
                     }
-                    logger.debug("Writing children to messageProcessingId: {}", parentMessage.getMessageProcessingId());
+                    logger.debug("Writing children to s3MessageKey: {}", parentMessage.getS3MessageKey());
                     return mpfs3Helper.saveMPFMessageToS3(parentMessage, true, s3Client);
                 }).flatMap(ign -> Single.just(outboundMessage));
     }
@@ -391,7 +393,7 @@ public class RequestMessageUtils {
                         .getHeaders().getContextualOwner()))
                 .withApplicationOwnerId(processedMessage.getContext().getHeaders().getContext().getOwnerId())
                 .withDataspace(processedMessage.getContext().getHeaders().getDataspace())
-                .withS3MessageKey(processedMessage.determineS3MessageKey())
+                .withS3MessageKey(MessageKeyUtils.determineS3MessageKey(processedMessage))
                 .withOriginatingApplication(mpfIntermediateMessage.getUpdatedHeader().getContext()
                         .getAppName())
                 .withOriginatingTLRegion(processedMessageDestinationTLRegion));
@@ -427,7 +429,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions(), null, false);
+                translateClient, new ArrayList<>(), new MessageOptions(), null);
     }
 
 
@@ -448,7 +450,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions, null, false);
+                translateClient, new ArrayList<>(), messageOptions, null);
     }
 
     /**
@@ -463,15 +465,13 @@ public class RequestMessageUtils {
      * @param stack           - message stack to persist
      * @param messageOptions  - Message config options
      * @param messageFlow     - Message flow info
-     * @param useLegacyS3Key  - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow,
-                                                       boolean useLegacyS3Key) {
+                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow) {
         return MultiRegionMessageUtils.getAvailableTLRegions(logger)
                         .onErrorReturn(err -> List.of())
                         .flatMapCompletable(availableTlRegions ->
@@ -492,7 +492,7 @@ public class RequestMessageUtils {
                                                 MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                         .orElse(currentRegion), currentRegion,
                                                 messageOptions.getPartitionGroupConfiguration(),
-                                                translateClient, stack, messageFlow, useLegacyS3Key)
+                                                translateClient, stack, messageFlow)
                                         .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                                     }
                             );
@@ -506,20 +506,18 @@ public class RequestMessageUtils {
      * @param outboundMessagePayload - Outbound message payload containing message to send cross-region
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
-     * @param useLegacyS3Key         - Indicate whether the legacy s3 key format should be used
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createOutboundMpfRequestMessage(Message message,
                                                                   ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                   ContextLogger logger,
-                                                                  Optional<TranslateClient> translateClient,
-                                                                  boolean useLegacyS3Key) {
+                                                                  Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger,
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
                 outboundMessagePayload, message.getContext().getHeaders(), translateClient,
                 message.getStack(),
                 new MessageOptions().withRetrialConfiguration(getRetrialConfigForOutboundRequest(message)),
-                message.getMessageFlow(), useLegacyS3Key);
+                message.getMessageFlow());
     }
 
     /**
@@ -554,8 +552,8 @@ public class RequestMessageUtils {
         return Completable.fromAction(() -> parentMessage.getS3Details().getHistory().add(MessageHistoryEntry
                 .convertToHistoryEntry(MessageChildListEntry.convertToChildListEntry(childMessage))))
                 .andThen(Single.defer(() ->
-                        mpfS3Helper.saveMPFMessageToS3(parentMessage, parentMessage.determineS3MessageKey(),
-                                mpfS3Client)))
+                        mpfS3Helper.saveMPFMessageToS3(parentMessage,
+                                MessageKeyUtils.determineS3MessageKey(parentMessage), mpfS3Client)))
                 .ignoreElement()
                 .onErrorResumeNext(err -> {
                     logger.warn("Failed to save history entry for outbound request message", err);

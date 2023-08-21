@@ -818,14 +818,14 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<Message>> createAllOutgoingOutboundMessages(
             List<Message> outgoingMessages, MPFIntermediateMessageV2 mpfIntermediateMessageV2) {
+        MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
                                     moduleContext, mpfIntermediateMessageV2.getContextLogger(),
                                     disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                    mpfS3Helper, mpfS3Client,
-                                ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
+                                    mpfS3Helper, mpfS3Client, metricRegistry))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

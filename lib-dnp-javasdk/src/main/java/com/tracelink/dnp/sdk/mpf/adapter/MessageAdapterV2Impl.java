@@ -68,7 +68,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Constructor for V2 message adapter.
      *
-     * @param vertx           vertx instance
      * @param incomingMessage Incoming message from Kafka
      * @param moduleContext   module context
      * @param contextLogger   context logger
@@ -112,9 +111,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
                                                        TLMessagePipelineManager pipelineManager) {
-        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
-                pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                pipelineManager.getContextReqs());
+        return Single.fromCallable(() -> {
+            MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
+                    pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                    pipelineManager.getContextReqs());
 
             messageAdapter.messageLogger = Utils.createLogger(
                     GlobalConstants.STARTUP_DATASPACE,
@@ -374,11 +374,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return Completable
      */
     private Completable retrievePayloadS3() {
+        String messageKey = MessageKeyUtils.determineS3MessageKey(incomingMessage);
         messageLogger.info("Retrieving message from s3 with object id: "
-                + incomingMessage.determineS3MessageKey());
+                + messageKey);
 
-        return mpfS3Helper.getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(incomingMessage),
-                        incomingMessage.getS3VersionId(), messageLogger)
+        return mpfS3Helper.getAndDecodeS3File(messageKey, incomingMessage.getS3VersionId(), messageLogger)
                         .flatMapCompletable(decodedValue -> {
                             incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
                                             .withS3VersionId(incomingMessage.getS3VersionId());

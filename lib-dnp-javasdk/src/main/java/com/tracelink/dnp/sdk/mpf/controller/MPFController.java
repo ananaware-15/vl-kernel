@@ -292,7 +292,7 @@ public class MPFController {
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
-                .flatMapSingle(messageAdapter::uploadMessagesToS3)
+                .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));

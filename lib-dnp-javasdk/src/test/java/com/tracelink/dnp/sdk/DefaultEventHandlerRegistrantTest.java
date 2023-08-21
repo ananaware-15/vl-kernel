@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk;
 
-import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.TLContext;
@@ -27,7 +26,9 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
@@ -52,9 +53,11 @@ import org.powermock.reflect.Whitebox;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.utils.TestUtils.setupThreading;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
@@ -101,13 +104,21 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         ContextTestHelper.mockAWSClientRx();
         ContextTestHelper.mockSecretClientRx();
 
+        Map<String, Object> configMap = Map.of(
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
+                "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
+
         logger = UnitTestUtils.createUnitTestLogger(getClass());
         moduleContext = ModuleContext.builder()
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withModuleName(getClass().getSimpleName())
                 .withDeployedAt(".")
-                .withConfigMap(Maps.newHashMap())
+                .withConfigMap(configMap)
                 .build();
 
-        VerticleMessenger verticleMessenger = new VerticleMessenger();
+        VerticleMessenger verticleMessenger =
+                VerticleMessengerBuilder.builder().withModuleContext(moduleContext).build(getClass());
         var metricRegistry = new MetricRegistry(moduleContext);
         circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
         ModuleCollection.addItems(moduleContext,
@@ -123,6 +134,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         vertical.init(vertx, context);
+        vertical.rxStart().test().assertNoErrors();
 
         io.vertx.core.json.JsonObject verticleConfig = new io.vertx.core.json.JsonObject();
 

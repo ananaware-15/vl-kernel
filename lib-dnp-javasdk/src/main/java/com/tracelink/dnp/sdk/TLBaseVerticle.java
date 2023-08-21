@@ -62,7 +62,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
     protected ModuleContext moduleContext;
-    private final VerticleMessenger verticleMessenger = new VerticleMessenger();
+    private VerticleMessenger verticleMessenger;
     private PrefixLookupManager prefixLookupManager;
     private ModuleCircuitBreakerRegistry circuitBreakerRegistry;
     private MetricRegistry metricRegistry;
@@ -133,6 +133,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         }
 
         // Register items with the module collection
+        verticleMessenger = new VerticleMessenger(vertx, moduleContext);
         metricRegistry = new MetricRegistry(moduleContext);
         circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
 

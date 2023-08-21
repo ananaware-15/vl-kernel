@@ -15,8 +15,11 @@ import io.reactivex.Completable;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
+
+import static com.tracelink.dnp.sdk.pubsub.messages.MessageHelper.getPublishTimestamp;
 
 abstract class BaseCircuitBreakerRegistry {
 
@@ -65,8 +68,13 @@ abstract class BaseCircuitBreakerRegistry {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
             synchronized (transitionMessages) {
-                transitionMessages.put(message.getCircuitBreakerName(), message);
-                getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+                CircuitBreakerTransitionMessage existing = transitionMessages.get(message.getCircuitBreakerName());
+                boolean notify = Objects.isNull(existing)
+                        || (getPublishTimestamp(message) >= getPublishTimestamp(existing));
+                if (notify) {
+                    transitionMessages.put(message.getCircuitBreakerName(), message);
+                    getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+                }
             }
         });
     }

@@ -44,9 +44,9 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -836,19 +836,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      *
      * @param outgoingMessages         Outgoing messages
      * @param mpfIntermediateMessageV2 Incoming intermediate message
-     * @param mpfS3helper              Helper for s3 ops
+     * @param mpfS3Helper              Helper for s3 ops
      * @return Single list of outgoing outbound messages.
      */
     protected Single<List<Message>> createAllOutgoingOutboundMessages(
             List<Message> outgoingMessages, MPFIntermediateMessageV2 mpfIntermediateMessageV2,
-                MPFS3Helper mpfS3helper) {
+                MPFS3Helper mpfS3Helper) {
+        MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
-                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
-                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                mpfS3helper, ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
+                                    moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                    disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                    mpfS3Helper, metricRegistry))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

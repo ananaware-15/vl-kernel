@@ -16,6 +16,8 @@ import org.jetbrains.annotations.NotNull;
 import java.util.HashMap;
 import java.util.Map;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
+
 /**
  * Test Util calss for config
  *
@@ -66,6 +68,8 @@ public class ConfigUtilsForTest {
                 .withProvider("tracelink")
                 .withModuleName("module1")
                 .withAppName("app1")
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
                 .withConfigMap(cofigMap)
                 .withModuleClassLoader(ownerClass.getClassLoader())
                 .build();

@@ -10,7 +10,6 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -24,7 +23,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
-import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -46,7 +44,6 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V2;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V3;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -108,8 +105,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null, new MessageOptions(), contextLogger)
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V2.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v2.json".equals(val.getPayloadSchemaName()));
     }
 
     @Test
@@ -120,8 +117,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
         MessageTimerUtils.createTimerMessageForReplay(mpfIntermediateMessage, 6000L, false, null)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V2.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v2.json".equals(val.getPayloadSchemaName()));
     }
 
     @Test
@@ -133,7 +130,7 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v2.json".equals(val.getPayloadSchemaName()));
     }
 
     @Test
@@ -147,8 +144,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                         Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.get(0).getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V2.equals(val.get(0).getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v1.json".equals(val.get(0).getPayloadSchemaName()));
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.get(0).getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v2.json".equals(val.get(0).getPayloadSchemaName()));
     }
 
     @Test

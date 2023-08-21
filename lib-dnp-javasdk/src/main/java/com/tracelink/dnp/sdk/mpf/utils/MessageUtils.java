@@ -34,13 +34,13 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -398,7 +398,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        return message.populateS3MessageKeyForSelf();
+        return MessageKeyUtils.populateS3MessageKeyForSelf(message);
     }
 
     /**
@@ -430,7 +430,7 @@ public class MessageUtils {
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                .map(currentRegion -> new Message()
+                .map(currentRegion -> MessageKeyUtils.populateS3MessageKeyForSelf(new Message()
                         .withS3MessageFile(messageProcessingId)
                         .withSchemaVersion("2")
                         .withStack(finalStack)
@@ -460,8 +460,8 @@ public class MessageUtils {
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
-                        .populateS3MessageKeyForSelf());
+                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                );
     }
 
     /**
@@ -926,8 +926,8 @@ public class MessageUtils {
                                         .withData(forwardingPayload.getData()
                                                 .withAppS3Message(updatedMsg)))).toSingle()
                                 : Json.encode(message.withPayload(updatedPayload)).toSingle()
-                                .flatMapCompletable(messageStr -> mpfS3Helper.putObjectAsBytes(message
-                                                .createS3TransferMessageKeyForSelf(),
+                                .flatMapCompletable(messageStr -> mpfS3Helper
+                                        .putObjectAsBytes(MessageKeyUtils.createS3TransferMessageKeyForSelf(message),
                                         messageStr.getBytes(),
                                         S3TypeEnum.TRANSFER))
                                 .andThen(Single.defer(() -> Json.encode(forwardingPayload).toSingle()))));

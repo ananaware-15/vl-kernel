@@ -6,13 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.wv.utils.util.Guid;
@@ -143,9 +143,10 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
 
     @Test
     public void payloadWrapperTest() {
-        Message message = MPFBaseUtil.createMockV2Message(null).withMessageProcessingId("message-processing-id-"
-                + Guid.type1());
-        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, new HelloRequest());
+        String messageProcessingId = "messageService-9c137ed7-3d08-11ee-ae54-4157a75603b7";
+        Message message = MPFBaseUtil.createMockV2Message(null)
+                .withMessageProcessingId(messageProcessingId);
+        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, new HelloRequest());
         assertTrue(payloadWrapper.getPayload() instanceof HelloRequest);
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());
@@ -161,8 +162,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getDestinationTLRegion());
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertNull(payloadWrapper.getMessageFlowState());
-        assertEquals("mpf-system/" + MessageUtils.getGuidFirst2CharsFromId(message.getMessageProcessingId())
-                + "/dataspace=dataspace/ownerid=ownerId/" + message.getMessageProcessingId(), payloadWrapper.getMessageS3Key());
+        assertEquals("mpf-system/9c/dataspace=dataspace/ownerid=ownerId/"+messageProcessingId, payloadWrapper.getMessageS3Key());
         assertFalse(payloadWrapper.isPaused());
 
         payloadWrapper.updateMessageFlowState(new TLMessageFlowState().withCurrentBaseState("base")

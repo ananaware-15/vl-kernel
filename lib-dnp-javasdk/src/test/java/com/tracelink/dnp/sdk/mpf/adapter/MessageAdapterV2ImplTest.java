@@ -37,8 +37,9 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -511,6 +512,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setS3Details(null);
         String incomingVersion = "incomingS3VersionId";
         incomingMessage.setS3VersionId(incomingVersion);
+        when(mpfs3HelperImpl.getMPFMessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(incomingMessage)), anyString(),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(com.tracelink.dnp.utils.parser.Json.encode(incomingMessage).get()));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
                 .createAdapter(incomingMessage, pipelineManager).blockingGet());
         try {
@@ -525,7 +529,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getAndDecodeS3File(anyString(), eq(incomingVersion),
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), eq(incomingVersion),
                 any(ContextLogger.class));
         verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
     }
@@ -537,8 +541,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setPayload(null);
         incomingMessage.setS3Details(null);
         incomingMessage.setS3VersionId(null);
-        when(mpfs3HelperImpl.getAndDecodeS3File(anyString(), isNull(), any(ContextLogger.class)))
-                .thenReturn(Single.just(messageWithAdditionalFields));
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), isNull(),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(com.tracelink.dnp.utils.parser.Json.encode(messageWithAdditionalFields).get()));
         spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
                 .createAdapter(incomingMessage, pipelineManager).blockingGet());
         try {
@@ -553,7 +558,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getAndDecodeS3File(anyString(), isNull(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), isNull(), any(ContextLogger.class));
     }
 
     @Test

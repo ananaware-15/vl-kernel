@@ -110,7 +110,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
 
-        this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())

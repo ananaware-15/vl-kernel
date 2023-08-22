@@ -543,7 +543,7 @@ public class MPFS3Helper {
                 MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message)
                 : localKey;
         String url = (String) payload.get(fieldNames.get(0));
-        logger.info(() -> "Replacing pre-signed URL " + url + " for field: ["
+        logger.info(() -> "Replacing pre-signed URL for field: ["
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);
 
@@ -646,6 +646,7 @@ public class MPFS3Helper {
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, finalKey,
                             contentLength, logger);
+                    message.increaseTotalMessageSize(contentLength);
                     payload.put(fieldNames.get(0), finalKey);
                 }).ignoreElement();
     }

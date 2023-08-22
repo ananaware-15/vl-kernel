@@ -6,13 +6,21 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Test class for MPFMessagePipelineManagerRegistry.
@@ -36,6 +44,24 @@ public class MPFMessagePipelineManagerRegistryTest {
         System.out.println("*************************************************************");
         System.out.printf("**** End Test %s%n", MPFMessagePipelineManagerRegistryTest.class);
         System.out.println("*************************************************************");
+    }
+
+    @Test
+    public void getTlMessagePipelineManagerTest() {
+        String appName = "test-app";
+        try {
+            MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager(appName);
+            fail();
+        } catch (IllegalStateException e) {
+            assertEquals("No TLMessagePipelineManager found for app: " + appName, e.getMessage());
+        }
+
+        ModuleContext moduleContext = mock(ModuleContext.class);
+        when(moduleContext.getAppName()).thenReturn(appName);
+        MPFMessagePipelineManagerRegistry.getInstance().addPipelineManagerForApp(moduleContext,
+                mock(ContextLogger.class), mock(Vertx.class), mock(TLMessageHandlerRegistry.class));
+
+        assertNotNull(MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager(appName));
     }
 
     @Test

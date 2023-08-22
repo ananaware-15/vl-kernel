@@ -39,12 +39,13 @@ import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -461,7 +462,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     public void deciderResponseTest_legacyMessage() {
         Message legacyMessage = MPFBaseUtil.createMockLegacyMessage(message);
         MPFIntermediateMessageV2 legacyIntermediateMessage = new MPFIntermediateMessageV2(legacyMessage, contextReqs);
-        when(mpfs3Helper.getAndDecodeS3File(eq(legacyMessage.determineS3MessageKey()),
+        when(mpfs3Helper.getAndDecodeS3File(eq(MessageKeyUtils.determineS3MessageKey(legacyMessage)),
                 any(MPFS3Client.class), any(ContextLogger.class))).thenReturn(Single.just(legacyMessage));
 
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
@@ -486,7 +487,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(legacyMessage.getMessageProcessingId()))
                 .assertValue(value -> ((Message) value.get(0)).getMessageProcessingStartedTime()
                         == legacyMessage.getMessageProcessingStartedTime())
-                .assertValue(value -> ((Message) value.get(0)).getS3MessageKey().equals(legacyMessage.determineS3MessageKey()))
+                .assertValue(value -> ((Message) value.get(0)).getS3MessageKey().equals(MessageKeyUtils.determineS3MessageKey(legacyMessage)))
                 .assertValue(value -> ((Message) value.get(0)).getS3MessageFile().equals(legacyMessage.getMessageProcessingId()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageContext()
                         .equals(legacyMessage.getContext()));
@@ -997,7 +998,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Message parentDeciderMessage = MPFBaseUtil.createMockLegacyMessage(MPFBaseUtil
                 .createMockParentDeciderMessage(context.log(), legacyResponseMessage, false));
 
-        when(mpfs3Helper.getMPFMessageFromS3(eq(parentDeciderMessage.determineS3MessageKey()),
+        when(mpfs3Helper.getMPFMessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(parentDeciderMessage)),
                 any(MPFS3Client.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(parentDeciderMessage), VERSION_ID)));
 

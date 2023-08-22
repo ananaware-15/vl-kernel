@@ -316,29 +316,30 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     }
 
     private Completable onCircuitBreakerTransition(JsonObject data) {
-        return Completable.fromAction(() -> {
-            CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
-            if (message.getCircuitBreakerName().equals(eventTopic)) {
-                CircuitBreaker.State fromState = message.getPreviousState();
-                CircuitBreaker.State toState = message.getCurrentState();
+        Completable result = Completable.complete();
+        CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
+        if (message.getCircuitBreakerName().equals(eventTopic)) {
+            CircuitBreaker.State fromState = message.getPreviousState();
+            CircuitBreaker.State toState = message.getCurrentState();
 
-                boolean registered = Optional.ofNullable(messageConsumer)
-                        .map(MessageConsumer::isRegistered)
-                        .orElse(false);
+            boolean registered = Optional.ofNullable(messageConsumer)
+                    .map(MessageConsumer::isRegistered)
+                    .orElse(false);
 
-                if (CircuitBreakerUtils.isOpenState(toState)) {
-                    if (registered) {
-                        defaultLogger.warn("Circuit breaker [{}] {}, closing consumer", eventTopic, toState);
-                        unregisterEventConsumer().subscribeOn(Schedulers.io()).subscribe();
-                    }
-                } else if (CircuitBreakerUtils.isOpenState(fromState)) {
-                    if (!registered) {
-                        defaultLogger.info("Circuit breaker [{}] {}, starting consumer", eventTopic, toState);
-                        registerEventConsumer(false).subscribeOn(Schedulers.io()).subscribe();
-                    }
+            if (CircuitBreakerUtils.isOpenState(toState)) {
+                if (registered) {
+                    defaultLogger.warn("Circuit breaker [{}] {}, closing consumer", eventTopic, toState);
+                    result = unregisterEventConsumer().onErrorComplete();
+                }
+            } else if (CircuitBreakerUtils.isOpenState(fromState)) {
+                if (!registered) {
+                    defaultLogger.info("Circuit breaker [{}] {}, starting consumer", eventTopic, toState);
+                    result = registerEventConsumer(false).ignoreElement().onErrorComplete();
                 }
             }
-        });
+        }
+
+        return result;
     }
 
     private Completable unregisterEventConsumer() {

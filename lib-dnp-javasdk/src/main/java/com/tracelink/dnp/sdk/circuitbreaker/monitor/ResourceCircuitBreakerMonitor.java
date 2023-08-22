@@ -1,14 +1,17 @@
 package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ResourceCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 import java.util.Map;
@@ -18,8 +21,8 @@ import java.util.stream.Collectors;
 public class ResourceCircuitBreakerMonitor {
     private static final ResourceCircuitBreakerMonitor INSTANCE = new ResourceCircuitBreakerMonitor();
 
+    private final VerticleMessenger messenger;
     private final AtomicBoolean initialized = new AtomicBoolean();
-    private final VerticleMessenger messenger = new VerticleMessenger();
     private final Map<String, Boolean> circuitBreakerOpenMap = Maps.newConcurrentMap();
 
     /**
@@ -38,6 +41,12 @@ public class ResourceCircuitBreakerMonitor {
     }
 
     private ResourceCircuitBreakerMonitor() {
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withApplicationId("opus")
+                .withManifestId("runtime")
+                .withModuleName("resources")
+                .build();
+        messenger = new VerticleMessenger(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx), moduleContext);
     }
 
     /**

@@ -168,11 +168,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
-                MessageKeyUtils.determineS3MessageKey(uploadMessage));
-        return s3IdSingle.map(id -> Pair.of(id, message));
+        return Json.encode(message).toSingle()
+                .map(encodedMsg -> {
+                    uploadMessage.increaseTotalMessageSize((long) encodedMsg.length());
+                    return message;
+                })
+                .flatMap(updatedMsg -> isErrorMessageForDLQ(uploadMessage)
+                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                        MessageKeyUtils.determineS3MessageKey(uploadMessage)))
+                .map(id -> Pair.of(id, message));
     }
 
     /**
@@ -216,7 +221,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             int messageSize = Json.encode(message).get().length();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
-            messageLogger.debug(() -> "Message size: " + messageSize);
+            messageLogger.info(() -> "Message size: " + messageSize);
+            messageLogger.info(() -> "Total Message size: " + outgoingMessage.getTotalMessageSize());
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");

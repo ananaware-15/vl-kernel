@@ -777,7 +777,6 @@ public class MessageClientBase {
      * @param updatePayloadForPresignedUrls Flag for updating payload presignedUrl fields
      * @param wasMessagePreCreated          Flag for whether message was created before invoking the message client
      * @param holder                        Object holding event client for large payload support
-     * @param s3Client                      S3 Client
      * @return Completable for success of submitting the message
      */
     private Completable sendKafkaMessage(Message message, boolean validatePayload,

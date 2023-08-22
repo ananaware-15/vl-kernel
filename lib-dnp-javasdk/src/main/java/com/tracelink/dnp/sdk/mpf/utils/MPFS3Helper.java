@@ -542,7 +542,8 @@ public class MPFS3Helper {
         String finalKey = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
                 MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message)
                 : localKey;
-        logger.debug(() -> "Replacing pre-signed URL for field: ["
+        String url = (String) payload.get(fieldNames.get(0));
+        logger.info(() -> "Replacing pre-signed URL " + url + " for field: ["
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);
 
@@ -551,6 +552,8 @@ public class MPFS3Helper {
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKey,
                             contentLength, logger);
+                    logger.info("Increasing total message size from {} by {} for message {}",
+                            message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                     message.increaseTotalMessageSize(contentLength);
                 })
                 .flatMapCompletable(contentLength -> {
@@ -643,7 +646,6 @@ public class MPFS3Helper {
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, finalKey,
                             contentLength, logger);
-                    message.increaseTotalMessageSize(contentLength);
                     payload.put(fieldNames.get(0), finalKey);
                 }).ignoreElement();
     }
@@ -659,7 +661,7 @@ public class MPFS3Helper {
      */
     private Completable replaceUrlWithUri(List<String> fieldNames, Map<String, Object> payload, ContextLogger logger,
                                    Message message, String uri) {
-        logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
+        logger.info(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's s3. Replacing with URI: " + uri);
         payload.put(fieldNames.get(0), uri);
         return mpfs3Client.getObjectAttributes(uri, S3TypeEnum.STATIC)

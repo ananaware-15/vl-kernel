@@ -717,7 +717,7 @@ public class MPFErrorHandlingUtil {
                                     .withStepName(originalRequestMessage.getStepName());
                             String newMessageStr = Json.encode(message).orElse("");
                             // recalculate totalMessageSize for error message.
-                            if (null != messageInError.getTotalMessageSize()) {
+                            if (0 >= messageInError.getTotalMessageSize()) {
                                 message.setTotalMessageSize((messageInError.getTotalMessageSize()
                                         - messageInErrorSize) + newMessageStr.length());
                             } else {

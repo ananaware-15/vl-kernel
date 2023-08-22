@@ -393,7 +393,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     if (isOutboundMessageWithPresignedS3) {
                         ForwardingOutboundMpfMessageV1 outboundMessagePayload =
                                 (ForwardingOutboundMpfMessageV1) imMessage.getDecodedPayload();
-                        return Single.just(imMessage.withDecodedPayload(outboundMessagePayload
+                        return Single.fromCallable(() -> imMessage.withDecodedPayload(outboundMessagePayload
                                         .withData(outboundMessagePayload.getData()
                                                 .withPresignedS3MessageFile(mpfs3Helper
                                                         .generatePresignedUrlTransfer(outboundMessagePayload.getData()
@@ -439,8 +439,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                         .getPreSignedUrlFields(new EventClientHolder(mpfIntermediateMessageV2.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMap(urlFields -> mapAndUpdatePayloadWithUrls(payloadToUpdateAndSchemaName.getLeft(),
-                                payloadToUpdateAndSchemaName.getRight(), urlFields,
-                                MultiRegionMessageUtils.isOutgoingMessageMultiRegion(incomingMessage), mpfs3Helper))
+                                payloadToUpdateAndSchemaName.getRight(), urlFields, false, mpfs3Helper))
                         .flatMap(updatedInnerPayload ->
                                 MessageUtils.updateNestedPayloadForMessage(incomingMessage.getPayload(),
                                         incomingMessage.getPayloadSchemaName(), updatedInnerPayload)))

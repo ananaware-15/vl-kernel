@@ -667,7 +667,7 @@ public class MPFS3Helper {
         payload.put(fieldNames.get(0), uri);
         return mpfs3Client.getObjectAttributes(uri, S3TypeEnum.STATIC)
                 .flatMapCompletable(attrResp -> {
-                    message.increaseTotalMessageSize(attrResp.objectSize());
+                    message.increaseTotalMessageSize(attrResp.objectSize() == null ? 0L : attrResp.objectSize());
                     return Completable.complete();
                 });
     }

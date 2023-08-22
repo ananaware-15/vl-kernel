@@ -397,7 +397,8 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                .withTotalMessageSize(0L);
         return MessageKeyUtils.populateS3MessageKeyForSelf(message);
     }
 
@@ -519,7 +520,8 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                .withTotalMessageSize(0L);
     }
 
     /**

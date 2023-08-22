@@ -25,7 +25,6 @@ import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
@@ -71,14 +70,11 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             memcachedClientDelegateMap = Maps.newConcurrentMap();
 
     private DnpApplicationVerticleDelegateRx rxDelegate;
-    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = null;
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private ContextPoolConductor contextPoolConductor;
     private ModuleStartupMonitor moduleStartupMonitor;
 
-    public void setMessageRegistries(MPFMessagePipelineManagerRegistry pipelineManagerRegis,
-                                     TLMessageHandlerRegistry messageHandlerRegis) {
-        pipelineManagerRegistry = pipelineManagerRegis;
+    public void setMessageRegistries(TLMessageHandlerRegistry messageHandlerRegis) {
         messageHandlerRegistry = messageHandlerRegis;
     }
 

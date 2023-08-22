@@ -186,13 +186,6 @@ public interface MessageAdapter {
     Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor);
 
     /**
-     * Gets the total message size for the incoming message including files referenced by pre-signed URLs.
-     *
-     * @return long payload size in bytes
-     */
-    long getTotalMessageSize();
-
-    /**
      * Retrieve the message payload from s3 and assigns it to a member variable on the adapter.
      *
      * @return Completable

@@ -134,7 +134,6 @@ public class MPFController {
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
                     + MessageUtils.censorAuthZToken(consumerRecord.value()));
             messageAdapter.captureKafkaThrottleMetric();
-            ;
         })
         .observeOn(Schedulers.io())
         .andThen(getApplicationHaveMessageFlowService(RedisClientHolder

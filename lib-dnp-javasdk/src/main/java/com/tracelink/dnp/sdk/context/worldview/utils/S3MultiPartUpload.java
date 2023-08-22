@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.ibm.icu.impl.Pair;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -155,7 +156,7 @@ public class S3MultiPartUpload {
                             .copySource(bucketName + "/" + objectKey)
                             .destinationBucket(bucketName)
                             .destinationKey(objectKey)
-                            .metadata(metadata)
+                            .metadata(Utils.convertMetadataKeysToSnakeCase(metadata))
                             .metadataDirective(MetadataDirective.REPLACE)
                             .build();
 

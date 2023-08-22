@@ -425,7 +425,7 @@ public class MPFTestBaseHelper {
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
-        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString())).thenReturn(true);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
 
         prefixLookupManager = mock(PrefixLookupManager.class);

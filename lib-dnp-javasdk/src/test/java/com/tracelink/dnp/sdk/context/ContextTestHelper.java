@@ -488,7 +488,7 @@ public class ContextTestHelper {
                                                                 VerticleMessenger messenger) {
         var verticle = new TLApplicationVerticle();
         verticle.init(vertx.getDelegate(), Mockito.mock(Context.class));
-        verticle.setMessageRegistries(MPFMessagePipelineManagerRegistry.getInstance(), new TLMessageHandlerRegistry());
+        verticle.setMessageRegistries(new TLMessageHandlerRegistry());
 
         Whitebox.setInternalState(verticle, moduleContext, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, messenger, TLBaseVerticle.class);

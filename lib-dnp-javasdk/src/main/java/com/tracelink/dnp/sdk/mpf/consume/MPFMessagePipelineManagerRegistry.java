@@ -32,6 +32,11 @@ public class MPFMessagePipelineManagerRegistry {
 
     private MPFMessagePipelineManagerRegistry() {}
 
+    /**
+     * Get the singleton instance of the Pipeline Manager Registry.
+     *
+     * @return INSTANCE
+     */
     public static MPFMessagePipelineManagerRegistry getInstance() {
         return INSTANCE;
     }
@@ -187,26 +192,27 @@ public class MPFMessagePipelineManagerRegistry {
      * @param messageProcessingId Message Processing ID
      */
     public void removeMessageFromQueue(String messageProcessingId) {
-        System.out.println("Removing from queue: " + messageProcessingId);
         messageToMemoryConsumed.remove(messageProcessingId);
     }
 
     /**
      * Check if adding the payload to the queue would exceed the configured capacity.
      *
-     * @param payloadSize Message payload size
-     * @param key format 's3VersionId-applicationName'
+     * @param payloadSize   Message payload size
+     * @param key           format 's3VersionId-applicationName'
+     * @param logger        ContextLogger
      * @return true if there is room for the payload, false if there is not
      */
-    public synchronized boolean checkAndUpdateSize(long payloadSize, String key) {
+    public synchronized boolean checkAndUpdateSize(long payloadSize, String key, ContextLogger logger) {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
         double maxMemory = Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
-        System.out.println("Payload size: " + payloadSize);
-        System.out.println("Current memory limit: " + maxMemory);
-        System.out.println("Computed payload and current allocation: " + totalSize);
+        logger.info("Payload size: " + payloadSize);
+        logger.info("Current memory limit: " + maxMemory);
+        logger.info("Computed payload and current allocation: " + totalSize);
+
         if (totalSize > maxMemory) {
-            System.out.println("Payload of size: " + payloadSize + " is too big for current memory allocation");
+            logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation");
             return false;
         }
         messageToMemoryConsumed.put(key, payloadSize);

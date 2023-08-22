@@ -82,7 +82,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
-        this.incomingMessage.getTotalMessageSize();
     }
 
     /**
@@ -502,10 +501,5 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
 
-    }
-
-    @Override
-    public long getTotalMessageSize() {
-        return incomingMessage.getTotalMessageSize();
     }
 }

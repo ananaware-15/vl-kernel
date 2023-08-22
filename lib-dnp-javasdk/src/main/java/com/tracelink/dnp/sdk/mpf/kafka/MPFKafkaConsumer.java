@@ -478,8 +478,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
         return pairs.stream().collect(Collectors.groupingBy(pair -> {
             Message message = (Message) pair.getRight().getMessage();
-            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(pair.getRight()
-                            .getTotalMessageSize(), getMemoryMapKey(message))) {
+            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(((Message) pair.getRight()
+                            .getMessage()).getTotalMessageSize(), getMemoryMapKey(message), contextLogger)) {
                 contextLogger.info("There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else {
@@ -489,6 +489,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }));
     }
 
+    /**
+     * Get the key to be used in the memory map for the given message.
+     * Format: s3VersionId + - + appName
+     *
+     * @param message Message to get key for
+     * @return String key
+     */
     private String getMemoryMapKey(Message message) {
         return String.format("%s-%s", message.getS3VersionId(), pipelineManager.getModuleContext().getAppName());
     }

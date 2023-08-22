@@ -542,7 +542,6 @@ public class MPFS3Helper {
         String finalKey = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
                 MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message)
                 : localKey;
-        String url = (String) payload.get(fieldNames.get(0));
         logger.info(() -> "Replacing pre-signed URL for field: ["
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);

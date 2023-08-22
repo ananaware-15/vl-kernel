@@ -445,7 +445,8 @@ public class MPFBaseUtil {
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get())
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())
-                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount()));
+                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount()))
+                .withTotalMessageSize(0L);
         MessageKeyUtils.populateS3MessageKeyForSelf(message)
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();

@@ -717,7 +717,7 @@ public class MPFErrorHandlingUtil {
                                     .withStepName(originalRequestMessage.getStepName());
                             String newMessageStr = Json.encode(message).orElse("");
                             // recalculate totalMessageSize for error message.
-                            if (0 != messageInError.getTotalMessageSize()) {
+                            if (0L != messageInError.getTotalMessageSize()) {
                                 message.setTotalMessageSize((messageInError.getTotalMessageSize()
                                         - messageInErrorSize) + newMessageStr.length());
                             } else {
@@ -752,7 +752,8 @@ public class MPFErrorHandlingUtil {
                         .withMessagePublishedTime(MessageUtils.getTimeNow())
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
                         .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
-                                translateClient)));
+                                translateClient))
+                        .withTotalMessageSize(0L));
     }
 
     /**

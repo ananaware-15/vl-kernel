@@ -457,7 +457,7 @@ public class MPFS3Client {
                                                              String destinationKey) {
         return copyObjectFromUri(sourceS3Type, sourceKey, destinationS3Type, destinationKey, contextLogger)
                 .flatMap(response -> getObjectAttributes(destinationKey, destinationS3Type))
-                .map(attrResp -> attrResp.objectSize() == null ? 0 : attrResp.objectSize());
+                .map(attrResp -> attrResp.objectSize() == null ? 0L : attrResp.objectSize());
     }
 
     /**

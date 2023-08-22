@@ -14,13 +14,14 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.core.eventbus.EventBus;
 import org.apache.commons.io.FileUtils;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
@@ -45,8 +46,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -64,7 +67,8 @@ public class HotReloadControllerImplTest {
     private static final Path FAIL_SCRIPT_LOCATION = Path.of("src/test/resources/js/hotreload/failure.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
-    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(2);
+    private static VerticleMessenger messenger;
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
@@ -80,12 +84,16 @@ public class HotReloadControllerImplTest {
         BackendRegistries.setupBackend(options);
 
         Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
+        messenger = VerticleMessengerBuilder.builder()
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
+                .build(HotReloadControllerImplTest.class);
     }
 
     @AfterClass
     public static void afterAll() {
         FileUtils.deleteQuietly(new File(TARGET_DIRECTORY));
-        MESSENGER.close();
+        messenger.close();
+        VertxHelper.close();
     }
 
     @SuppressWarnings("unchecked")
@@ -94,7 +102,7 @@ public class HotReloadControllerImplTest {
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
-        //TestUtils.setupThreading();
+        LATCH_HELPER.reset();
         onChangeCount.set(0);
         noopCount.set(0);
         fileContentsChange.set(0);
@@ -124,25 +132,19 @@ public class HotReloadControllerImplTest {
         GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
         PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
 
-        EventBus eventBus = PowerMockito.mock(EventBus.class);
-        PowerMockito.when(eventBus.registerCodec(any())).thenReturn(eventBus);
-        PowerMockito.when(eventBus.unregisterCodec(anyString())).thenReturn(eventBus);
-        Vertx vertx = PowerMockito.mock(Vertx.class);
-        PowerMockito.when(vertx.eventBus()).thenReturn(eventBus);
-
         ApplicationCoordinator coordinator = ApplicationCoordinator.builder()
                 .withFileSystem(new RestrictedFileSystem(logger, Path.of(TARGET_DIRECTORY)))
                 .withLogger(logger)
-                .withMessenger(new VerticleMessenger())
+                .withMessenger(messenger)
                 .withModuleContext(ModuleContext.builder().build())
-                .withVertx(vertx)
+                .withVertx(VertxHelper.getVertx())
                 .build()
                 .get();
 
         controller = HotReloadControllerImpl.builder()
                 .withContext(contextJs)
                 .withJsEntities(jsEntities)
-                .withMessenger(MESSENGER)
+                .withMessenger(messenger)
                 .withRootDirectory(TARGET_DIRECTORY)
                 .withApplicationCoordinator(coordinator)
                 .withPoolSupplier(name -> pool)
@@ -150,7 +152,7 @@ public class HotReloadControllerImplTest {
                 .get();
         controller.enable(true);
 
-        subId = MESSENGER.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, data ->
+        subId = messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, data ->
                 Completable.fromAction(() -> {
                     FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
                     fileContentsChange.getAndIncrement();
@@ -161,7 +163,7 @@ public class HotReloadControllerImplTest {
     @After
     public void afterEach() {
         controller.shutdown();
-        MESSENGER.unsubscribe(subId);
+        messenger.unsubscribe(subId);
     }
 
     @Test
@@ -303,7 +305,7 @@ public class HotReloadControllerImplTest {
     }
 
     private void verifyOnFileChange(Path target, boolean expectNoop) {
-        MESSENGER.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         assertThat(fileContentsChange.get(), is(1));
         assertThat(fileContentsChangeName.get(), is(target.toString()));

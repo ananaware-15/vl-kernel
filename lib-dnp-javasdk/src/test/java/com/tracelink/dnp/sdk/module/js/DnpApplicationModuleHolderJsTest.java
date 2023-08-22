@@ -26,6 +26,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 
@@ -41,13 +42,16 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         super.beforeEach();
         context = ContextPoolHelper.borrowContext();
         moduleContext = ModuleContext.builder(moduleContext)
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withModuleName(getClass().getSimpleName())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module1"))
                 .build();
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
                 .withModuleContext(moduleContext)
-                .withMessenger(new VerticleMessenger())
+                .withMessenger(new VerticleMessenger(vertx, moduleContext))
                 .withFileSystem(fileSystem)
                 .withLogger(contextLogger)
                 .build()

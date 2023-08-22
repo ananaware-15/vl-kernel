@@ -63,15 +63,17 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     public void beforeEach() {
         super.beforeEach();
 
-        verticleMessenger = new VerticleMessenger();
-
         Map<String, Object> config = Map.of("jsPoolOptions", Map.of("maxTotal", 5));
         ModuleContext moduleContext = ModuleContext.builder()
                 .withAppName(getClass().getName())
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
                 .withModuleName(moduleName)
                 .withBuildName("unit-test")
                 .withConfigMap(config)
                 .build();
+
+        verticleMessenger = new VerticleMessenger(vertx, moduleContext);
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)

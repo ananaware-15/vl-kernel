@@ -292,12 +292,10 @@ public class SolutionIdCache {
                     // Using null is fine here. Since I am only creating this to get the key.
                     SolutionIdUtils solutionIdUtils = new SolutionIdUtils(null);
                     String key = solutionIdUtils.generateS3Key(appName);
-                    startupContextRx.log().error(appName + " configmap misconfigured."
+                    startupContextRx.log().warn(appName + " configmap misconfigured."
                             + " s3SolutionIdFallback: true, TL_2564_REDIS_SOLUTION_ID:false."
                             + " Recommended action is to turn on TL_2564_REDIS_SOLUTION_ID");
                     return getSolutionIdFromS3(startupContextRx, logger, key)
-                            .doOnSuccess(solutionId ->
-                                    startupContextRx.log().info("Received solution id from S3: " + solutionId))
                             .onErrorResumeNext(error -> {
                                 startupContextRx.log().error("Failed to obtain solution id from S3. "
                                         + "App will be use empty solution id", error);
@@ -365,12 +363,10 @@ public class SolutionIdCache {
             // Using null is fine here. Since I am only creating this to get the key.
             SolutionIdUtils solutionIdUtils = new SolutionIdUtils(null);
             String key = solutionIdUtils.generateS3Key(appName);
-            startupContextRx.log().error(appName + " configmap misconfigured."
+            startupContextRx.log().warn(appName + " configmap misconfigured."
                     + " s3SolutionIdFallback: true, TL_2564_REDIS_SOLUTION_ID:false."
                     + " Recommended action is to turn on TL_2564_REDIS_SOLUTION_ID");
             return getSolutionIdFromS3(startupContextRx, logger, key)
-                    .doOnSuccess(solutionId ->
-                            startupContextRx.log().info("Received solution id from S3: " + solutionId))
                     .onErrorResumeNext(error -> {
                         startupContextRx.log().error("Failed to obtain solution id from S3. "
                                 + "App will be use empty solution id", error);
@@ -484,7 +480,7 @@ public class SolutionIdCache {
                                                         String appName,
                                                         String ownerId,
                                                         TLRedisClient tlRedisClient) {
-        logger.info("Getting solution id from redis with serviceId: " + serviceId
+        logger.debug("Getting solution id from redis with serviceId: " + serviceId
                 + ", appName+Owner: " + appName + ownerId
                 + ", processNetworkId: " + processNetworkId
                 + ", dataspace: " + dataspace);
@@ -573,7 +569,7 @@ public class SolutionIdCache {
                                                    TLContext tlContext,
                                                    String appName,
                                                    TLRedisClient tlRedisClient) {
-        logger.warn("Received Error From Redis: " + err.getMessage());
+        logger.debug("Received Error From Redis: " + err.getMessage());
         SolutionIdUtils solutionIdUtils = new SolutionIdUtils(tlRedisClient);
         if (s3SolutionIdFallback) {
             String key = solutionIdUtils.generateS3Key(appName);
@@ -601,7 +597,7 @@ public class SolutionIdCache {
     }
 
     protected static Single<String> getSolutionIdFromS3(TLContext tlContext, ContextLogger logger, String key) {
-        logger.info("Getting solution id via S3 with relativeKey " + key);
+        logger.debug("Getting solution id via S3 with relativeKey " + key);
         String targetApp = "network-administration";
         if (tlContext instanceof DnpContextRxImpl) {
             DnpContextRxImpl dnpContextRx = ((DnpContextRxImpl) tlContext);
@@ -666,8 +662,6 @@ public class SolutionIdCache {
                         .onErrorResumeNext(ex -> Single.error(new SolutionIdLookupException(
                                 "Failed to get solution id from NOS. Reason: " + ex.getMessage() , ex)));
             } else {
-                // If we did go to redis, or this is a base app return an empty solution id
-                logger.info("SolutionId was empty. s3Fallback:" + s3SolutionIdFallback);
                 return Single.just(EMPTY);
             }
         } else { // We got something back from Redis

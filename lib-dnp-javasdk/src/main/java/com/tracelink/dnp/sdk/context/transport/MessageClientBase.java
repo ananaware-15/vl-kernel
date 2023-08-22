@@ -342,8 +342,8 @@ public class MessageClientBase {
         })
         .flatMapCompletable(payloadObject -> NotificationMessageUtils.validateFact(messageType, payloadObject)
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
-                        ? Completable.error(new IllegalArgumentException("Message options is only compatible with "
-                        + "V2 messages"))
+                        ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
+                        + redisMessageType.getMessageTypeFqn()))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
                                 Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
@@ -436,8 +436,8 @@ public class MessageClientBase {
     protected Completable timerPublishFactBase(TimerFactHolder factHolder) {
         return NotificationMessageUtils.validateFact(factHolder.getMessageType(), factHolder.getPayload())
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
-                        ? Completable.error(new IllegalArgumentException("Message options is only compatible with V2 "
-                        + "messages"))
+                        ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
+                        + redisMessageType.getMessageTypeFqn()))
                         : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),

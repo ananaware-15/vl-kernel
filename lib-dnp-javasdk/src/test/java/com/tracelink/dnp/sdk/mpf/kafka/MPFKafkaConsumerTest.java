@@ -375,7 +375,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void startPollTrueSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+                .thenReturn(Single.just(false));
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
@@ -416,7 +417,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void stopPollSuccessTest() {
+    public void stopPollSuccessTest() throws Exception {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         spiedMpfKafkaConsumer.startPoll(true)
@@ -424,6 +425,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .assertResult()
                 .awaitCount(1);
+
+        Thread.sleep(1000);
 
         assertTrue(spiedMpfKafkaConsumer.isShuttingDown());
         verify(kafkaConsumer, times(1)).rxClose();

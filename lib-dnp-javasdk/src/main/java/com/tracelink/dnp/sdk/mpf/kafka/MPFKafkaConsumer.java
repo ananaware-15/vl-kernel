@@ -394,7 +394,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Single<List<KafkaConsumerRecord<String, String>>>
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
         return Completable.fromAction(() -> {
-            contextLogger.info("process() called with " + pairs.size() + " records");
+            contextLogger.info("processPoll() called with " + pairs.size() + " records");
         }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)))
         .map(records -> pairs.stream().map(Pair::getLeft)
                 .collect(Collectors.toList()));
@@ -434,13 +434,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                         pair.getRight(), offsetTracker)
                                         : mpfController.processConsumerRecord(pair.getLeft(), pair.getRight()),
                                 messageProcessingTimer)
-                                .flatMap(hasProcessed -> {
+                                .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
                                     contextLogger.info("Finished processing message with key: {}",
                                             message.getS3MessageKey());
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
-                                    return Single.just(hasProcessed);
                                 })
                                 .subscribeOn(Schedulers.io())
                                 .map(hasProcessed -> pair.getLeft())).toList();

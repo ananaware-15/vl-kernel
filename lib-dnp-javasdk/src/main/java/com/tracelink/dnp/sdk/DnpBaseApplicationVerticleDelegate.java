@@ -34,6 +34,7 @@ import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
@@ -87,9 +88,9 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         MPFPartitionGroupInfoRetriever.getInstance().init(getVertex());
         MPFPayloadScanner.init(parent.moduleContext);
         MPFKafkaProducer.init(getVertex(), parent.moduleContext);
-        parent.getPipelineManagerRegistry().addPipelineManagerForApp(parent.moduleContext, parent.baseLogger,
+        MPFMessagePipelineManagerRegistry.getInstance().addPipelineManagerForApp(parent.moduleContext, parent.baseLogger,
                 getVertex(), parent.getMessageHandlerRegistry());
-        messagePipelineManager = parent.getPipelineManagerRegistry()
+        messagePipelineManager = MPFMessagePipelineManagerRegistry.getInstance()
                 .getTlMessagePipelineManager(parent.moduleContext.getAppName());
     }
 
@@ -414,7 +415,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withPipelineManager(parent.getPipelineManagerRegistry()
+                .withPipelineManager(MPFMessagePipelineManagerRegistry.getInstance()
                         .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx().flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())
                             .doOnComplete(() -> errorMessageProcessors.add(proc)))
@@ -446,7 +447,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withPipelineManager(parent.getPipelineManagerRegistry()
+                .withPipelineManager(MPFMessagePipelineManagerRegistry.getInstance()
                         .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext,
@@ -501,7 +502,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withPipelineManager(parent.getPipelineManagerRegistry()
+                .withPipelineManager(MPFMessagePipelineManagerRegistry.getInstance()
                         .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                 .buildRx()
                 .flatMapCompletable(proc -> proc.register(startupContext, parent.getMessageHandlerRegistry())

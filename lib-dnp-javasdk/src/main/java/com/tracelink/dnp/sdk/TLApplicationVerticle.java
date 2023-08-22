@@ -121,15 +121,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     }
 
     /**
-     * Getter for pipelineManagerRegistry.
-     *
-     * @return Value of pipelineManagerRegistry
-     */
-    public MPFMessagePipelineManagerRegistry getPipelineManagerRegistry() {
-        return pipelineManagerRegistry;
-    }
-
-    /**
      * Getter for messageHandlerRegistry.
      *
      * @return Value of messageHandlerRegistry

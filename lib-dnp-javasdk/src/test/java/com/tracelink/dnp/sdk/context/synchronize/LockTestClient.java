@@ -23,7 +23,7 @@ public class LockTestClient implements LockClientRx {
     }
 
     @Override
-    public Single<LockClientRx> tryAcquire(int waitTime, TimeUnit waitTimeUnit) {
+    public Single<LockClientRx> tryAcquire(long waitTime, long leaseTime, TimeUnit timeUnits) {
         return doAcquire
                 ? Single.just(this)
                 : Single.error(new TimeoutException("Timeout waiting for lock " + name));

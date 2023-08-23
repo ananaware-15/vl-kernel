@@ -1150,12 +1150,12 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
      * @param parentMessage               the parent message (e.g. the request if message is a response), may be null
      *                                    for facts and requests
      * @param expectMultiRegionForwarding should the test expect the message to be forwarded to another region?
-     * @param canDownloadParent           should the test assume that the parent message is accessible in the current region?
+     * @param parentInOtherRegion         should the test assume that the parent message is accessible in the current region?
      */
     private void runReplayTest(Message message,
                                Message parentMessage,
                                boolean expectMultiRegionForwarding,
-                               boolean canDownloadParent) {
+                               boolean parentInOtherRegion) {
         // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it
         // *AFTER* all validations have been applied.
         doReturn(Completable.complete()).when(spiedMessageClientBase).sendKafkaMessage(any(Message.class),
@@ -1167,7 +1167,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         // Mock getting the parent message from S3 using stack entry
         if (parentMessage != null) {
-            if (canDownloadParent) {
+            if (parentInOtherRegion) {
                 // Simulate failed attempt to get parent message in wrong region.
                 when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), any(S3ClientRx.class),
                         any(ContextLogger.class))).thenReturn(Single.error(new Throwable()));
@@ -1226,7 +1226,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         }
 
         // verify that the request child list is updated
-        if (parentMessage != null && !canDownloadParent) {
+        if (parentMessage != null && !parentInOtherRegion) {
             assertEquals(1, parentMessage.getS3Details().getChildList().size());
         }
 

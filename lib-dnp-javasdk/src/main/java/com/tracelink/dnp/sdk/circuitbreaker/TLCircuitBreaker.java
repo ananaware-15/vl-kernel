@@ -194,6 +194,9 @@ public class TLCircuitBreaker implements Closeable {
                     .orElse(0);
 
             int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
+            logger.info(() -> String.format(
+                    "Circuit Breaker [%s] Notify state change, state=%s stateIdx=%d depStateIdx=%d msg=%s states=%s",
+                    getName(), getState(), currentStateIndex, maxDependencyStateIndex, message, dependencyStates));
             if ((maxDependencyStateIndex > currentStateIndex) || (getState() == CircuitBreaker.State.FORCED_OPEN)) {
                 setStateSafe(STATES.get(maxDependencyStateIndex), name);
             }

@@ -43,11 +43,16 @@ public class ElasticsearchIndexUtils {
      *
      * @param restHighLevelClient Elasticsearch restHighLevelClient
      * @param esIndexType         Elasticsearch index type
+     * @param elasticsearchEndpoint ES endpoint
+     * @param ultrawarmAvailable  ultrawarmAvailable
      */
     public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
-                                             ESIndexTypeEnum esIndexType) {
+                                             ESIndexTypeEnum esIndexType,
+                                             String elasticsearchEndpoint,
+                                             boolean ultrawarmAvailable) {
 
-        createIndexAndAliases(restHighLevelClient, esIndexType, false);
+        createIndexAndAliases(restHighLevelClient, esIndexType, false, elasticsearchEndpoint,
+                ultrawarmAvailable);
     }
 
     /**
@@ -56,10 +61,14 @@ public class ElasticsearchIndexUtils {
      * @param restHighLevelClient Elasticsearch restHighLevelClient
      * @param esIndexType         Elasticsearch index type
      * @param isInitialIndex      Does this index use rollover
+     * @param elasticsearchEndpoint ES endpoint
+     * @param ultrawarmAvailable  ultrawarmAvailable
      */
     public static void createIndexAndAliases(RestHighLevelClient restHighLevelClient,
                                              ESIndexTypeEnum esIndexType,
-                                             boolean isInitialIndex) {
+                                             boolean isInitialIndex,
+                                             String elasticsearchEndpoint,
+                                             boolean ultrawarmAvailable) {
         String indexName;
         String indexAltName;
 
@@ -74,7 +83,12 @@ public class ElasticsearchIndexUtils {
                 ElasticsearchActionType.WRITE);
         String readIndexAlias = BaseElasticsearchClient.getIndexAliasByTypeAndAction(esIndexType,
                 ElasticsearchActionType.READ);
-
+        String componentType;
+        if (!ultrawarmAvailable) {
+            componentType = "policy_id_no_uw";
+        } else {
+            componentType = "policy_id";
+        }
         skipWhenExists(() -> {
             GetIndexRequest indexGetRequest = new GetIndexRequest(indexName);
             boolean indexExists = restHighLevelClient.indices().exists(indexGetRequest, RequestOptions.DEFAULT);
@@ -82,6 +96,9 @@ public class ElasticsearchIndexUtils {
             if (!indexExists) {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
+            } else {
+                String updatePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/change_policy/" + indexName;
+                updatePolicyForIndex(esIndexType, componentType , updatePolicyUrl);
             }
         }, indexName);
 
@@ -92,6 +109,9 @@ public class ElasticsearchIndexUtils {
             if (!indexAltExists) {
                 CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
                 restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
+            } else {
+                String updatePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/change_policy/" + indexAltName;
+                updatePolicyForIndex(esIndexType, componentType , updatePolicyUrl);
             }
         }, indexName);
 
@@ -213,7 +233,8 @@ public class ElasticsearchIndexUtils {
                     ultrawarmAvailable);
 
             // create mutable index
-            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+            createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint,
+                    ultrawarmAvailable);
 
         }).andFinally(() -> {
             final Properties props = System.getProperties();
@@ -321,7 +342,7 @@ public class ElasticsearchIndexUtils {
                 }
             }
         }
-        createIndexAndAliases(restHighLevelClient, indexType, true);
+        createIndexAndAliases(restHighLevelClient, indexType, true, elasticsearchEndpoint, ultrawarmAvailable);
     }
 
     protected static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,
@@ -354,6 +375,38 @@ public class ElasticsearchIndexUtils {
                         })
                         .orElseThrow(ex -> new ElasticsearchInitializationException(
                                 "Cannot create Elasticsearch " + componentType, ex)));
+    }
+
+    protected static void updatePolicyForIndex(ESIndexTypeEnum indexType,
+                                                          String componentType,
+                                                          String componentUrl) {
+        getElasticsearchFile(indexType, componentType)
+                .map(componentDef ->
+                        Try.of(() -> HttpRequest.newBuilder()
+                                        .header("Content-Type", "application/json")
+                                        .uri(new URI(componentUrl))
+                                        .POST(HttpRequest.BodyPublishers.ofString(componentDef))
+                                        .build())
+                                .orElseThrow(ex -> new ElasticsearchInitializationException(
+                                        "Cannot find policy Id " + componentType, ex)))
+                .map(request -> Try.of(() -> HttpClient.newBuilder()
+                                .build()
+                                .send(request, HttpResponse.BodyHandlers.ofString()))
+                        .map(httpResponse -> {
+                            if (httpResponse.statusCode() / 100 == 2) {
+                                staticLogger.debug("Update policy successful for {} index with url {}",
+                                        componentType, componentUrl);
+                                return httpResponse;
+                            } else {
+                                throw new ElasticsearchInitializationException(String.format(
+                                        "Cannot update policy for %s: Http Code %s: %s",
+                                        componentType,
+                                        httpResponse.statusCode(),
+                                        httpResponse.body()));
+                            }
+                        })
+                        .orElseThrow(ex -> new ElasticsearchInitializationException(
+                                "Cannot update policy for " + componentType, ex)));
     }
 
     private static void deleteElasticsearchISMComponent(String componentType, String componentUrl) {

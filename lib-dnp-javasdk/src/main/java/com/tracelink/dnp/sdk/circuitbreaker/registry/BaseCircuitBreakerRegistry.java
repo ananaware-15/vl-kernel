@@ -32,6 +32,7 @@ abstract class BaseCircuitBreakerRegistry {
     protected final ContextLogger logger;
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
     private final ConcurrentMap<String, CircuitBreakerTransitionMessage> transitionMessages = Maps.newConcurrentMap();
+    private final Object creatingBreakerLock = new Object();
     private final MetricRegistry metricRegistry;
 
     BaseCircuitBreakerRegistry(ModuleContext moduleContext, MetricRegistry metricRegistry) {
@@ -58,15 +59,19 @@ abstract class BaseCircuitBreakerRegistry {
                                                  TLCircuitBreakerConfig config,
                                                  TLCircuitBreakerType breakerType) {
         return circuitBreakerMap.computeIfAbsent(breakerName, ign -> {
-            TLCircuitBreaker breaker = CircuitBreakerFactory
-                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType, metricRegistry,
-                            (cb) -> removeCircuitBreaker(breakerName));
-            return initializeCircuitBreaker(breaker);
+            synchronized (creatingBreakerLock) {
+                TLCircuitBreaker breaker = CircuitBreakerFactory
+                        .createCircuitBreaker(breakerName, targetInterface, config, breakerType, metricRegistry,
+                                (cb) -> removeCircuitBreaker(breakerName));
+                return initializeCircuitBreaker(breaker);
+            }
         });
     }
 
     private void removeCircuitBreaker(String breakerName) {
-        circuitBreakerMap.remove(breakerName);
+        synchronized (creatingBreakerLock) {
+            circuitBreakerMap.remove(breakerName);
+        }
     }
 
     protected Collection<TLCircuitBreaker> getAllBreakers() {

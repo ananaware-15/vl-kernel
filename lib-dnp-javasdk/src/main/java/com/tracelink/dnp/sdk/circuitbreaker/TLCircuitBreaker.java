@@ -185,20 +185,22 @@ public class TLCircuitBreaker implements Closeable {
     public void notifyStateChange(CircuitBreakerTransitionMessage message) {
         String name = message.getCircuitBreakerName();
         if (dependsOn.contains(name)) {
-            dependencyStates.put(name, message.getCurrentState());
+            synchronized (dependencyStates) {
+                dependencyStates.put(name, message.getCurrentState());
 
-            int maxDependencyStateIndex = Lists.newArrayList(dependencyStates.values()).stream()
-                    .map(STATES::indexOf)
-                    .mapToInt(Integer::intValue)
-                    .max()
-                    .orElse(0);
+                int maxDependencyStateIndex = Lists.newArrayList(dependencyStates.values()).stream()
+                        .map(STATES::indexOf)
+                        .mapToInt(Integer::intValue)
+                        .max()
+                        .orElse(0);
 
-            int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
-            logger.info(() -> String.format(
-                    "Circuit Breaker [%s] Notify state change, state=%s stateIdx=%d depStateIdx=%d msg=%s states=%s",
-                    getName(), getState(), currentStateIndex, maxDependencyStateIndex, message, dependencyStates));
-            if ((maxDependencyStateIndex > currentStateIndex) || (getState() == CircuitBreaker.State.FORCED_OPEN)) {
-                setStateSafe(STATES.get(maxDependencyStateIndex), name);
+                int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
+                logger.info(() -> String.format("Circuit Breaker [%s] Notify state change, "
+                                + "state=%s stateIdx=%d depStateIdx=%d msg=%s states=%s",
+                        getName(), getState(), currentStateIndex, maxDependencyStateIndex, message, dependencyStates));
+                if ((maxDependencyStateIndex > currentStateIndex) || (getState() == CircuitBreaker.State.FORCED_OPEN)) {
+                    setStateSafe(STATES.get(maxDependencyStateIndex), name);
+                }
             }
         }
     }

@@ -549,7 +549,7 @@ public class MPFS3Helper {
         return mpfs3Client.copyPresignedUrl(presSignedUrl, localKey,
                         message.getContext().getPublishingOwnerId())
                 .doOnSuccess(contentLength -> {
-                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), false, localKey,
+                    logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
                             contentLength, logger);
                     message.increaseTotalMessageSize(contentLength);
                 })
@@ -557,7 +557,7 @@ public class MPFS3Helper {
                     if (isMultiRegion) {
                         return mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
                                         finalKey, contextLogger)
-                                .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getMessageProcessingId(),
+                                .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getS3MessageKey(),
                                         true, finalKey, contentLength, logger)).ignoreElement();
                     } else {
                         return Completable.complete();

@@ -77,6 +77,7 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                     metadata.clear();
                 }
                 metadata.put(OWNER_ID, ownerId);
+                appendSchemaPrefixToMetadata();
                 jsonGenerator.flush();
                 jsonGenerator.close();
 

@@ -46,7 +46,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -67,7 +66,8 @@ public class HotReloadControllerImplTest {
     private static final Path FAIL_SCRIPT_LOCATION = Path.of("src/test/resources/js/hotreload/failure.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
-    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(2);
+    private static final CountDownLatchHelper FILE_CONTENTS_LATCH_HELPER = new CountDownLatchHelper(1);
+    private static final CountDownLatchHelper ENTITY_LATCH_HELPER = new CountDownLatchHelper(ENTITY_COUNT);
     private static VerticleMessenger messenger;
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
@@ -84,9 +84,7 @@ public class HotReloadControllerImplTest {
         BackendRegistries.setupBackend(options);
 
         Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
-        messenger = VerticleMessengerBuilder.builder()
-                .withSubCompleteCallback(LATCH_HELPER::countDown)
-                .build(HotReloadControllerImplTest.class);
+        messenger = VerticleMessengerBuilder.builder().build(HotReloadControllerImplTest.class);
     }
 
     @AfterClass
@@ -102,7 +100,8 @@ public class HotReloadControllerImplTest {
         PowerMockito.mockStatic(FeatureToggleClient.class);
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
-        LATCH_HELPER.reset();
+        FILE_CONTENTS_LATCH_HELPER.reset();
+        ENTITY_LATCH_HELPER.reset();
         onChangeCount.set(0);
         noopCount.set(0);
         fileContentsChange.set(0);
@@ -157,6 +156,7 @@ public class HotReloadControllerImplTest {
                     FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
                     fileContentsChange.getAndIncrement();
                     fileContentsChangeName.set(message.getFilename());
+                    FILE_CONTENTS_LATCH_HELPER.countDown();
                 }));
     }
 
@@ -305,7 +305,8 @@ public class HotReloadControllerImplTest {
     }
 
     private void verifyOnFileChange(Path target, boolean expectNoop) {
-        assertTrue(LATCH_HELPER.await());
+        assertTrue(FILE_CONTENTS_LATCH_HELPER.await());
+        assertTrue(ENTITY_LATCH_HELPER.await());
 
         assertThat(fileContentsChange.get(), is(1));
         assertThat(fileContentsChangeName.get(), is(target.toString()));
@@ -333,6 +334,7 @@ public class HotReloadControllerImplTest {
         @Override
         public boolean onFileChange(String filename, ContextLogger logger) {
             onChangeCount.incrementAndGet();
+            ENTITY_LATCH_HELPER.countDown();
             return filename.equals(this.name);
         }
 

@@ -150,6 +150,16 @@ public class JsVertxTestBase extends JsTestBase {
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx.getDelegate());
         TLDBDelegatorsCache.getInstance().init(coreVertx);
 
+        ApplicationCoordinator applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(parentVerticle.getRxVertx())
+                .withModuleContext(moduleContext)
+                .withMessenger(parentVerticle.getMessenger())
+                .withFileSystem(fileSystem)
+                .withLogger(contextLogger)
+                .build()
+                .get();
+        parentVerticle.setApplicationCoordinator(applicationCoordinator);
+
         TLCircuitBreaker tlCircuitBreaker = PowerMockito.mock(TLCircuitBreaker.class);
         TLToggleCircuitBreaker tlToggleCircuitBreaker = PowerMockito.mock(TLToggleCircuitBreaker.class);
 

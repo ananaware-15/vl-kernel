@@ -182,7 +182,6 @@ public class MPFMessagePipelineManagerRegistry {
     public long computeTotalUsedPayloadSize() {
         long size = messageToMemoryConsumed.values().stream()
                 .reduce(0L, Long::sum);
-        System.out.println("Total consumed memory is: " + size);
         return size;
     }
 
@@ -207,9 +206,8 @@ public class MPFMessagePipelineManagerRegistry {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
         double maxMemory = Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
-        logger.info("Payload size: " + payloadSize);
-        logger.info("Current memory limit: " + maxMemory);
-        logger.info("Computed payload and current allocation: " + totalSize);
+        logger.info(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
+                + " Computed payload and current allocation: " + totalSize);
 
         if (totalSize > maxMemory) {
             logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation");

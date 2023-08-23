@@ -6,15 +6,16 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
@@ -23,12 +24,12 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -89,6 +90,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private static final int MS_PER_MIN = 60 * 1000;
     private MPFBatchMetricRegistry mpfMetricRegistry;
     private ContextLogger contextLogger;
+    private Counter waitCycleCounter;
+    private Counter maxWaitCyclesExceededCounter;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -121,6 +124,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
+        waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, "message.wait.cycle");
+        maxWaitCyclesExceededCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+                "message.max.wait.cycle.exceeded");
     }
 
     private void initializeOffsetTracker() {
@@ -336,7 +342,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return th instanceof CommitFailedException
+                    return th instanceof CommitFailedException || th instanceof MPFMaxWaitCyclesExceededException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
@@ -360,7 +366,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return th instanceof CommitFailedException
+                    return th instanceof CommitFailedException || th instanceof MPFMaxWaitCyclesExceededException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
@@ -452,12 +458,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (null != lists.get(false) && !lists.get(false).isEmpty()) {
             int maxWaitCycles = 4; //TODO use config param
             if (waitCycle == maxWaitCycles) {
-                return Single.error(new MPFException(String.format("Max wait cycle limit: %s reached for "
-                        + "message poll. Unable to commit records. Please consider decreasing your "
+                maxWaitCyclesExceededCounter.increment();
+                return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
+                        + "reached for message poll. Unable to commit records. Please consider decreasing your "
                         + "messagePipeline's maxPollRecords or increasing "
                         + "messageMemoryConsumptionPercentage", maxWaitCycles),
                         Collections.emptyMap()));
             } else {
+                waitCycleCounter.increment();
                 return processRecords(lists.get(false), isBatchProcess, waitCycle + 1);
             }
         } else {
@@ -480,7 +488,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             Message message = (Message) pair.getRight().getMessage();
             if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(((Message) pair.getRight()
                             .getMessage()).getTotalMessageSize(), getMemoryMapKey(message), contextLogger)) {
-                contextLogger.info("There is enough memory to consume key: " + message.getS3MessageKey());
+                contextLogger.info(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else {
                 contextLogger.warn("Not enough memory to consume message with key: " + message.getS3MessageKey());

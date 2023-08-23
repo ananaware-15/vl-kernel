@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -19,7 +20,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,12 +32,16 @@ import static org.mockito.Mockito.when;
  */
 public class MPFMessagePipelineManagerRegistryTest {
 
+    private static ContextLogger contextLogger;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
         System.out.printf("**** Begin Test %s%n", MPFMessagePipelineManagerRegistryTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+
+        contextLogger = UnitTestUtils.createUnitTestLogger(MPFMessagePipelineManagerRegistryTest.class);
     }
 
     @AfterClass
@@ -68,12 +72,12 @@ public class MPFMessagePipelineManagerRegistryTest {
     @Test
     public void checkAndUpdateSizeTest() {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
-        boolean processRecord = registry.checkAndUpdateSize(500, "version1-app", any(ContextLogger.class));
+        boolean processRecord = registry.checkAndUpdateSize(500, "version1-app", contextLogger);
         assertTrue(processRecord);
         assertEquals(500, registry.computeTotalUsedPayloadSize());
-        processRecord = registry.checkAndUpdateSize(Runtime.getRuntime().maxMemory(), "version2-app", any(ContextLogger.class));
+        processRecord = registry.checkAndUpdateSize(Runtime.getRuntime().maxMemory(), "version2-app", contextLogger);
         assertFalse(processRecord);
-        processRecord = registry.checkAndUpdateSize(5000, "version3-app", any(ContextLogger.class));
+        processRecord = registry.checkAndUpdateSize(5000, "version3-app", contextLogger);
         assertTrue(processRecord);
         assertEquals(5500, registry.computeTotalUsedPayloadSize());
         registry.removeMessageFromQueue("version1-app");

@@ -97,8 +97,28 @@ public class ElasticsearchIndexUtils {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             } else {
-                String updatePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/change_policy/" + indexName;
-                updatePolicyForIndex(esIndexType, componentType , updatePolicyUrl);
+                String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + indexName;
+                var request = HttpRequest.newBuilder()
+                        .uri(new URI(deletePolicyUrl))
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .build();
+
+                var httpResponse = HttpClient.newBuilder()
+                        .build()
+                        .send(request, HttpResponse.BodyHandlers.ofString());
+
+                if (httpResponse.statusCode() / 100 == 2) {
+                    staticLogger.debug("Successfully deleted the policy from index {}",
+                             indexName);
+                    String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + indexName;
+                    addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
+                } else {
+                    throw new ElasticsearchInitializationException(String.format(
+                            "Cannot delete Policy from index %s: Http Code %s: %s",
+                            indexName,
+                            httpResponse.statusCode(),
+                            httpResponse.body()));
+                }
             }
         }, indexName);
 
@@ -110,8 +130,29 @@ public class ElasticsearchIndexUtils {
                 CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
                 restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
             } else {
-                String updatePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/change_policy/" + indexAltName;
-                updatePolicyForIndex(esIndexType, componentType , updatePolicyUrl);
+
+                String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + indexAltName;
+                var request = HttpRequest.newBuilder()
+                        .uri(new URI(deletePolicyUrl))
+                        .POST(HttpRequest.BodyPublishers.noBody())
+                        .build();
+
+                var httpResponse = HttpClient.newBuilder()
+                        .build()
+                        .send(request, HttpResponse.BodyHandlers.ofString());
+
+                if (httpResponse.statusCode() / 100 == 2) {
+                    staticLogger.debug("Successfully deleted the policy from index {}",
+                             indexName);
+                    String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + indexAltName;
+                    addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
+                } else {
+                    throw new ElasticsearchInitializationException(String.format(
+                            "Cannot delete Policy from index %s: Http Code %s: %s",
+                            indexName,
+                            httpResponse.statusCode(),
+                            httpResponse.body()));
+                }
             }
         }, indexName);
 
@@ -377,7 +418,7 @@ public class ElasticsearchIndexUtils {
                                 "Cannot create Elasticsearch " + componentType, ex)));
     }
 
-    protected static void updatePolicyForIndex(ESIndexTypeEnum indexType,
+    protected static void addPolicyForIndex(ESIndexTypeEnum indexType,
                                                           String componentType,
                                                           String componentUrl) {
         getElasticsearchFile(indexType, componentType)
@@ -394,12 +435,12 @@ public class ElasticsearchIndexUtils {
                                 .send(request, HttpResponse.BodyHandlers.ofString()))
                         .map(httpResponse -> {
                             if (httpResponse.statusCode() / 100 == 2) {
-                                staticLogger.debug("Update policy successful for {} index with url {}",
-                                        componentType, componentUrl);
+                                staticLogger.debug("Added policy with url {}",
+                                        componentUrl);
                                 return httpResponse;
                             } else {
                                 throw new ElasticsearchInitializationException(String.format(
-                                        "Cannot update policy for %s: Http Code %s: %s",
+                                        "Cannot add policy to index: Http Code %s: %s",
                                         componentType,
                                         httpResponse.statusCode(),
                                         httpResponse.body()));

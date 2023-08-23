@@ -811,7 +811,6 @@ public class MPFS3Helper {
      *
      * @param sourceS3Key S3 location to generate pre-signedurl for.
      * @return Generated pre-signed url.
-     * @throws URISyntaxException If generated a bad presigned url
      */
     public Single<String> generatePresignedUrlTransfer(String sourceS3Key) {
         return mpfs3Client.generatePresignedUrlTransfer(sourceS3Key, contextLogger);

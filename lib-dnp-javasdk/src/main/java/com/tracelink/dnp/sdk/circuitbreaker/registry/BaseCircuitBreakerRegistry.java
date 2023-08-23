@@ -69,13 +69,13 @@ abstract class BaseCircuitBreakerRegistry {
     }
 
     private void removeCircuitBreaker(String breakerName) {
-        synchronized (creatingBreakerLock) {
-            circuitBreakerMap.remove(breakerName);
-        }
+        circuitBreakerMap.remove(breakerName);
     }
 
     protected Collection<TLCircuitBreaker> getAllBreakers() {
-        return Lists.newArrayList(circuitBreakerMap.values());
+        synchronized (creatingBreakerLock) {
+            return Lists.newArrayList(circuitBreakerMap.values());
+        }
     }
 
     protected Completable onBreakerTransition(JsonObject data) {

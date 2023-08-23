@@ -7,10 +7,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.ContextKeys;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.utils.functional.Try;
-
-import org.apache.commons.lang3.StringUtils;
-
 import io.vertx.core.json.JsonObject;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -81,6 +79,28 @@ public class Utils {
 
         return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
                 .createLogger(className);
+    }
+
+    /**
+     * Create context logger.
+     *
+     * @param dataspace     - dataspace for the context
+     * @param eventName     - Event logger is in context for
+     * @param ownerId       - Owner logger is in context for
+     * @param loggerName    - Logger name
+     * @param licensePlate  - License plate to create with logger
+     * @param moduleContext - Module context
+     * @return Logger
+     */
+    public static ContextLogger createLogger(String dataspace,
+                                             String eventName,
+                                             String ownerId,
+                                             String loggerName,
+                                             String licensePlate,
+                                             ModuleContext moduleContext) {
+
+        return createBuilder(dataspace, eventName, moduleContext.getAppName(), ownerId, licensePlate, moduleContext)
+                .createLogger(loggerName);
     }
 
     /**

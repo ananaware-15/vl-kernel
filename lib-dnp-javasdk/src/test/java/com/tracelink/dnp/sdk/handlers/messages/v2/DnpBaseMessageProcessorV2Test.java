@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
@@ -29,8 +31,6 @@ import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -40,19 +40,14 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
-import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -73,10 +68,11 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.contains;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -87,9 +83,6 @@ import static org.mockito.Mockito.when;
 @PrepareForTest({PojoSchemaUtils.class, JsonSchemaManager.class, MultiRegionMessageUtils.class,
         NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
-
-    @Mock
-    private Vertx vertx;
 
     private final Message message = new Message();
     private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
@@ -126,7 +119,12 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         PowerMockito.mockStatic(RequestMessageUtils.class);
         ForwardingOutboundMpfMessageV1 outboundMpfMessageV1 = new ForwardingOutboundMpfMessageV1();
         PowerMockito.doReturn(Single.just(outboundMpfMessageV1)).when(MultiRegionMessageUtils.class, "saveMessageAndCreateOutboundPayload", any(), any(), any(), any());
-        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any(), anyBoolean());
+        PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any());
+    }
+
+    @After
+    public void afterEach() {
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test
@@ -183,7 +181,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Test
     public void testPopulateLoggerJs() {
-        moduleContext = ConfigUtilsForTest.getGeneralModuleContextJs(this.getClass());
         DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
         processor.populateLogger(intermediateMessageV2)
                 .doOnSuccess(msg -> {
@@ -197,13 +194,12 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Test
     public void testCreateAllOutboundMessages() {
-        moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
         Message message = intermediateMessageV2.getMessage().withContext(new MessageContext()
                 .withPublishingOwnerId(OWNER_ID).withHeaders(new HeadersInternalRequestHeaderV2()
                         .withDataspace(MPFBaseUtil.DATASPACE)));
         List<Message> outboundMessages = new ArrayList<>();
         outboundMessages.add(message);
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -328,7 +324,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         DnpMessageProcessorV2Builder messageProcessorBuilder =
             (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                 .withMessageHandler(messageHandler)
-                .withVertx(vertx)
+                .withVertx(VERTX)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withLicensePlate("lp")
@@ -350,7 +346,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(messageHandler)
-                        .withVertx(vertx)
+                        .withVertx(VERTX)
                         .withModuleConfig(new JsonObject())
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")

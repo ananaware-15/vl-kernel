@@ -12,6 +12,7 @@ import com.tracelink.wv.utils.schema.SchemaValidator;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 
+import java.util.Objects;
 import java.util.Set;
 
 import static java.util.Objects.isNull;
@@ -97,6 +98,30 @@ public abstract class BaseClientBuilder<T extends BaseClientBuilder<T>> {
         try {
             for (String f : getRequiredFields()) {
                 fname = f;
+                Object object = FieldUtils.readField(this, f, true);
+                if (isNull(object)) {
+                    return false;
+                }
+            }
+        } catch (IllegalAccessException e) {
+            throw new RuntimeException("Unable to access field %s".format(fname));
+        }
+        return true;
+    }
+
+    /**
+     * Returns true if all requiredFields are non-null, else false.
+     *
+     * @return true if the builder has non-null references for all required fields
+     */
+    public Boolean isReadyNoPolicyClient() {
+        String fname = null;
+        try {
+            for (String f : getRequiredFields()) {
+                fname = f;
+                if (f.equals("policyClient") || f.equals("policyClientRx")) {
+                    continue;
+                }
                 Object object = FieldUtils.readField(this, f, true);
                 if (isNull(object)) {
                     return false;

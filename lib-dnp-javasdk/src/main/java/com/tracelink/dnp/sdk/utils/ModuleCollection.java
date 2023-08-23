@@ -54,12 +54,12 @@ public class ModuleCollection {
      */
     public static void removeAll(ModuleContext moduleContext) {
         Map<Class<?>, Object> moduleMap = COLLECTION.remove(moduleContext.moduleHash());
-        Try.ofNullable(moduleMap)
-                .map(Map::values)
-                .forEach(obj -> {
-                    if (obj instanceof Closeable) {
-                        Try.run(((Closeable) obj)::close);
-                    }
-                });
+        if (moduleMap != null) {
+            moduleMap.values().forEach(obj -> {
+                if (obj instanceof Closeable) {
+                    Try.run(((Closeable) obj)::close);
+                }
+            });
+        }
     }
 }

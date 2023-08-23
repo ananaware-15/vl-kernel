@@ -4,9 +4,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.models.js.JsGeneric;
+import com.tracelink.dnp.sdk.models.js.JsEmptyCallbackToAny;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -42,7 +41,7 @@ public class TimerJs extends MeterJs {
 
     @JsFunction(description = "Executes the callback and records the time taken.",
             parameters = {
-                    @JsParameter(type = TimerCallbackJs.class,
+                    @JsParameter(type = JsEmptyCallbackToAny.class,
                             name = "callback",
                             description = "Function to execute and measure the execution time")
             },
@@ -92,9 +91,5 @@ public class TimerJs extends MeterJs {
 
     Timer getDelegate() {
         return delegate;
-    }
-
-    @JsClass(displayName = "() => any")
-    private static class TimerCallbackJs {
     }
 }

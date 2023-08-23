@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv1.DatameshPipelineManagerDataMeshFactV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -228,7 +229,7 @@ public class MessageClientBase {
                                         .flatMapCompletable(this::sendKafkaMessage);
                             } else {
                                 response = NotificationMessageUtils.createFactMessage(logger, messageType,
-                                                payload, header, Optional.empty(), false)
+                                                payload, header, Optional.empty())
                                         .flatMapCompletable(this::sendKafkaMessage);
                             }
                             return response;
@@ -289,7 +290,7 @@ public class MessageClientBase {
                                 new IllegalArgumentException(String.format(MESSAGE_CLASS_MISSING, messageType)));
                     } else {
                         return NotificationMessageUtils.createFactMessage(logger, messageType, payload,
-                                        header, Optional.empty(), messageOptions, false);
+                                header, Optional.empty(), messageOptions);
                     }
                 });
     }
@@ -382,7 +383,7 @@ public class MessageClientBase {
                                 MessageUtils.createDNPMessageHeader(header), messageType, payload)
                         .flatMapCompletable(messageInternal -> sendKafkaMessage(messageInternal, false))
                         : NotificationMessageUtils.createFactMessage(logger, messageType, payloadObject, header,
-                                Optional.empty(), messageOptions, false)
+                                Optional.empty(), messageOptions)
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true, false,
                                 holder))));
     }
@@ -481,9 +482,12 @@ public class MessageClientBase {
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
                                 Optional.empty(),
-                                // TODO TL-3727 Add partitionGroupConfiguration for timer published fact
                                 new AdminMessageOptions()
-                                        .withDestinationRegion(factHolder.getDestinationRegion()), false)
+                                        .withDestinationRegion(factHolder.getDestinationRegion())
+                                        .withPartitionGroupConfiguration(
+                                                new PartitionGroupConfiguration()
+                                                        .withPartitionGroupName(factHolder.getPartitionGroup())
+                                        ))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }
@@ -730,7 +734,7 @@ public class MessageClientBase {
         return mpfs3Helper.getS3Client(contextReqs, header)
                 .flatMapCompletable(s3client ->
                         mpfs3Helper.getAndDecodeS3File(s3MessageKey, s3client, logger)
-                                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay, s3client))
+                                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay))
                                 .flatMapCompletable(outboundMessage -> sendMessageUnsafe(outboundMessage))
                 );
     }
@@ -741,10 +745,9 @@ public class MessageClientBase {
      * on the new message.
      *
      * @param messageToReplay the message which needs to be massaged.
-     * @param s3client        the s3 client to use
      * @return the newly created outbound message which can be used to replay the original failed message.
      */
-    private Single<Message> createMessageForReplay(Message messageToReplay, S3ClientRx s3client) {
+    private Single<Message> createMessageForReplay(Message messageToReplay) {
         // Clone the original.
         Message message = messageToReplay.clone();
 
@@ -773,7 +776,8 @@ public class MessageClientBase {
         }
 
         // track the replayed message in its parents child list.
-        return updateParentMessageForReplay(message, s3client);
+        return mpfs3Helper.getS3Client(contextReqs, header)
+                .flatMap(s3client -> updateParentMessageForReplay(message, s3client));
     }
 
     /**
@@ -954,16 +958,16 @@ public class MessageClientBase {
                                                          String originalPublishedDate, String ownerId,
                                                          EventClientHolder holder) {
         return Single.fromCallable(() -> MPFS3Helper
-                .generateKeyForS3ClientRx(messageProcessingId, ownerId, originalPublishedDate))
+                        .generateStaticNewS3KeyForV2Message(messageProcessingId, ownerId, header.getDataspace()))
                 .flatMapCompletable(s3KeyRelative -> mpfs3Helper.getS3Client(contextReqs, header)
                         .flatMapCompletable(client -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC, s3KeyRelative)
-                                .onErrorResumeNext(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
-                                        MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                .switchIfEmpty(Maybe.defer(() -> client.getUnmodeledObjectAsBytes(S3TypeEnum.STATIC,
+                                        MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId,
+                                                ownerId, originalPublishedDate, header.getDataspace()))))
                                 .switchIfEmpty(Single.error(new BadRequestException(
                                         "Message being unpaused does not exist for " + s3KeyRelative + " or legacy key "
-                                                + MPFS3Helper.generateLegacyKeyForS3ClientRx(messageProcessingId,
-                                                ownerId, originalPublishedDate))))
+                                                + MPFS3Helper.generateStaticLegacyS3Key(messageProcessingId, ownerId,
+                                                originalPublishedDate, header.getDataspace()))))
                                 .flatMap(bytes -> {
                                     String responseString = new String(bytes);
                                     logger.debug(() -> "Response string from s3: "
@@ -1070,9 +1074,9 @@ public class MessageClientBase {
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message, s3ClientRx)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty(), false)
+                                message.getContext().getHeaders(), logger, Optional.empty())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
-                                outboundMessagePayload, logger, Optional.empty(), false))
+                                outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));
     }
 

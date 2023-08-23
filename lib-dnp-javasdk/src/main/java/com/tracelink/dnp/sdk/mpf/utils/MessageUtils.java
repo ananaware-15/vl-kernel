@@ -40,7 +40,7 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -752,7 +752,6 @@ public class MessageUtils {
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param messageFlow                 - messageFlow information
-     * @param useLegacyKey                - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
@@ -762,7 +761,7 @@ public class MessageUtils {
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
+                                        TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -785,9 +784,7 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        return useLegacyKey
-                ? MessageKeyUtils.populateLegacyS3MessageKeyForSelf(message)
-                : MessageKeyUtils.populateS3MessageKeyForSelf(message);
+        return MessageKeyUtils.populateS3MessageKeyForSelf(message);
     }
 
     /**
@@ -816,7 +813,6 @@ public class MessageUtils {
                                                             TimerRequestHolder timerHolder,
                                                             TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-        // TODO: TL-3727 Add partitionGroupConfiguration to message published from timer
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
@@ -849,7 +845,9 @@ public class MessageUtils {
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                        ));
+                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                );
     }
 
     /**
@@ -949,11 +947,16 @@ public class MessageUtils {
     /**
      * Populate the retry configuration with default values if none are specified.
      *
-     * @param messageOptions message options object to set defaults on
+     * @param messageOptions message options object to set defaults on, allowed to be null.
+     * @return the original messageOptions object or a newly instantiated one if input was null.
      */
-    public static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+    public static MessageOptions populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (messageOptions == null) {
+            messageOptions = new MessageOptions();
+        }
         messageOptions.setRetrialConfiguration(createRetrialConfigurationIfNeeded(
                 messageOptions.getRetrialConfiguration()));
+        return messageOptions;
     }
 
     /**
@@ -1100,6 +1103,19 @@ public class MessageUtils {
     }
 
     /**
+     * Validate the messageOptions object is not null and does not have an invalid destination region.
+     *
+     * @param messageOptions Config options for message
+     * @param logger         Context Logger
+     * @return Completable
+     */
+    public static Completable validateMessageOptions(MessageOptions messageOptions, ContextLogger logger) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .flatMapCompletable(regions -> Completable.fromAction(() ->
+                        validateMessageOptions(messageOptions, regions, logger)));
+    }
+
+    /**
      * Get the payload to update for presigned urls for an outgoing message.
      * This may be a nested/encoded field, such as for timers.
      *
@@ -1108,7 +1124,7 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .toSingle()
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
@@ -1161,7 +1177,7 @@ public class MessageUtils {
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .flatMap(timerPayload -> {
                     timerPayload.getData().setPayload(updatedInnerPayload);
                     return Json.encode(timerPayload);
@@ -1327,5 +1343,16 @@ public class MessageUtils {
         return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
                 : initiatingMessageType;
+    }
+
+    /**
+     * Get the first 2 characters from the GUID portion of a message processing ID.
+     *
+     * @param messageProcessingId ID to get characters from. GUID is always last 36 characters of the ID
+     * @return String GUID
+     */
+    public static String getGuidFirst2CharsFromId(String messageProcessingId) {
+        int strLength = messageProcessingId.length();
+        return StringUtils.substring(messageProcessingId, strLength - 36, strLength - 34);
     }
 }

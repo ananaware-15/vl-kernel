@@ -176,7 +176,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() throws Exception {
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -212,8 +212,15 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         mockStatic(MPFS3Helper.class);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
-        when(MPFS3Helper.generateS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
                 .thenCallRealMethod();
+        when(MPFS3Helper.generateStaticS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyString(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.generateTransferS3KeyForV2Message(anyString(), anyString(), anyLong(), anyString()))
+                .thenCallRealMethod();
+        when(MPFS3Helper.getDateFromEpochTime(anyLong())).thenCallRealMethod();
 
         Producer<Object, String> producer = mock(Producer.class);
         doNothing().when(producer).sendOffsetsToTransaction(any(Map.class), anyString());
@@ -952,7 +959,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                anyString(), any(MPFS3Client.class))).thenReturn(Single.just(encodedPresignedUrlPayload));
+                anyString(), any(MPFS3Client.class), anyBoolean())).thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
                         anyMap(), anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(mpfS3Payload));

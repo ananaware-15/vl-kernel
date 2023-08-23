@@ -55,6 +55,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
@@ -64,7 +65,6 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
-import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -873,20 +873,23 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return String representation of S3 key path
      */
     protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative, Boolean isCacheKey) {
-        ArrayList<String> s3PathComponents = new ArrayList<>(
-                List.of(s3TypeEnum.toString().toLowerCase(),
-                        dataspace,
-                        application));
-        //In case of cache key - OwnerId must be part of key.
-        //In case of s3 key, OwnerId should be added conditionally.
-        if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
-            if (!application.equals(MPF_SYSTEM_NAME)) {
+        List<String> s3PathComponents;
+        if (!application.equals(MPF_SYSTEM_NAME)) {
+            s3PathComponents = new ArrayList<>(
+                    List.of(s3TypeEnum.toString().toLowerCase(),
+                            dataspace,
+                            application));
+            //In case of cache key - OwnerId must be part of key.
+            //In case of s3 key, OwnerId should be added conditionally.
+            if (isCacheKey || !s3FileToBeCheckedOnOldPath.containsKey(keyRelative)) {
                 s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
             }
-        }
 
-        if (StringUtils.isNotEmpty(keyRelative)) {
-            s3PathComponents.add(keyRelative);
+            if (StringUtils.isNotEmpty(keyRelative)) {
+                s3PathComponents.add(keyRelative);
+            }
+        } else {
+            s3PathComponents = List.of(keyRelative);
         }
 
         String delimiter = "/";
@@ -897,6 +900,36 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected String generateKey(S3TypeEnum s3TypeEnum, String keyRelative) {
         return this.generateKey(s3TypeEnum, keyRelative, false);
+    }
+
+    /**
+     * Generates Full S3 Path/Key
+     *
+     * @param s3TypeEnum  Bucket Compartment Type
+     * @param keyRelative Suffix
+     * @return String representation of S3 key path
+     */
+    protected String generateKeyForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                     String keyRelative,
+                                                     String targetApplication) {
+        // Here is where the dataspace, appName and ownerId come from.
+        // When we save/ read from S3
+        ArrayList<String> s3PathComponents = new ArrayList<>(
+                List.of(s3TypeEnum.toString().toLowerCase(),
+                        dataspace,
+                        targetApplication));
+
+        s3PathComponents.add(PARTITION_BY_OWNER_ID + ownerId);
+
+
+        if (StringUtils.isNotEmpty(keyRelative)) {
+            s3PathComponents.add(keyRelative);
+        }
+
+        String delimiter = "/";
+        String s3Path = String.join(delimiter, s3PathComponents);
+        contextLogger.debug("GenerateKey - s3Path : {}", s3Path);
+        return s3Path;
     }
 
     protected Single<String> getPresignedUrlInternal(
@@ -1281,6 +1314,36 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     protected Single<ResponseBytes<GetObjectResponse>> getObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getObjectInternal(s3TypeEnum, keyRelative, null);
+    }
+
+    /**
+     * internal implementation to get object as bytes
+     *
+     * @param s3TypeEnum  s3TypeEnum
+     * @param keyRelative keyRelative
+     * @param versionId   versionId
+     * @param application targetApplication name
+     * @return GetObjectResponse
+     */
+    public Single<ResponseBytes<GetObjectResponse>> getObjectInternalForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                                                             String keyRelative,
+                                                                                             String versionId,
+                                                                                             String application) {
+        String bucket = getBucketByType(s3TypeEnum);
+        String fullKey = generateKeyForTargetApplication(s3TypeEnum, keyRelative, application);
+        contextLogger.debug("FullKey: " + fullKey);
+        GetObjectRequest.Builder builder = GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(fullKey);
+
+        if (StringUtils.isNotEmpty(versionId)) {
+            builder.versionId(versionId);
+        }
+
+        CompletableFuture<ResponseBytes<GetObjectResponse>> completableFuture =
+                s3AsyncClient.getObject(builder.build(), AsyncResponseTransformer.toBytes());
+
+        return ScheduledRxUtils.singleFromFuture(completableFuture);
     }
 
     /**
@@ -1989,11 +2052,17 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             ArrayNode nesAttribute = (ArrayNode) typedefNode.get(JsonAttributes.ATTRIBUTES);
             parent = parent + "/" + attribute.get(JsonAttributes.NAME).asText();
             for (JsonNode nesNesAttribute : nesAttribute) {
-                boolean nestedParentDataMeshFlag = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                boolean nestedParentDataMeshFlag = false;
+                if (attribute.get(JsonAttributes.IS_DATA_MESH_FACT) != null) {
+                    nestedParentDataMeshFlag = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+                }
                 generateAttributeMapForNestedFields(nesNesAttribute, parent, map, nestedParentDataMeshFlag);
             }
         } else {
-            boolean isDatameshFact = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+            boolean isDatameshFact = false;
+            if (attribute.get(JsonAttributes.IS_DATA_MESH_FACT) != null) {
+                isDatameshFact = attribute.get(JsonAttributes.IS_DATA_MESH_FACT).booleanValue();
+            }
             String path = parent + "/" + attribute.get(JsonAttributes.NAME).asText();
             contextLogger.debug("Adding key to attribute map:" + path);
             if (!parentDataMeshFlag) {
@@ -2141,7 +2210,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected Maybe handleExceptionMaybe(Throwable ex, S3TypeEnum s3Type, String keyRelative) {
         if (ex instanceof NoSuchKeyException
                 || (ex.getMessage() != null && ex.getMessage().contains("NoSuchKeyException"))) {
-            contextLogger.debug("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
+            contextLogger.warn("Trying to access s3Type: {}, keyRelative: {} : NoSuchKeyException."
                     + "Returning Maybe.empty()", s3Type, keyRelative, ex);
             return Maybe.empty();
         }

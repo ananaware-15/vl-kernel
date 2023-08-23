@@ -492,7 +492,7 @@ public class MPFS3Helper {
                                 // Copy non-MPF static URLs to MPF S3 locations
                                 return copyPreSignedUrlFile(fieldNames, fieldPathKey, payload,
                                         MessageKeyUtils.determineS3MessageKey(message), index,
-                                        logger, message, currentFieldValue);
+                                        logger, message, currentFieldValue, isMultiRegion);
                             } else if (isMpfS3Location || isLegacyS3Location) {
                                 // Replace MPF-static URLs with URIs, copy to transfer if multi-region,
                                 // and update message size
@@ -531,14 +531,14 @@ public class MPFS3Helper {
      * @param logger        Context Logger
      * @param message       Message to copy pre-signed URL files for
      * @param presSignedUrl Pre-signed URL extracted from field
+     * @param isMultiRegion true if multiregion, false otherwise.
      * @return Completable
      */
     private Completable copyPreSignedUrlFile(List<String> fieldNames, String fieldPathKey, Map<String, Object> payload,
                                              String messageKey, int index, ContextLogger logger, Message message,
-                                             String presSignedUrl) {
+                                             String presSignedUrl, boolean isMultiRegion) {
         String fileName = getFileName(fieldPathKey, index);
         String localKey = generateDestinationS3KeyForPresignedUrl(fileName, messageKey, message);
-        boolean isMultiRegion = MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message);
         String finalKey = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
                 MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message)
                 : localKey;
@@ -569,17 +569,17 @@ public class MPFS3Helper {
      * Print success log for copy operation.
      *
      * @param fieldPath             Path to the field in the payload
-     * @param messageProcessingId   Message processing ID
+     * @param s3MessageKey          s3 key of message
      * @param isMultiRegion         indicate if the copy was to the static or transfer bucket
      * @param uri                   URI file was saved at
      * @param contentLength         Content length of file
      * @param logger                Context Logger
      */
-    private void logCopySuccess(String fieldPath, String messageProcessingId, boolean isMultiRegion, String uri,
+    private void logCopySuccess(String fieldPath, String s3MessageKey, boolean isMultiRegion, String uri,
                                 long contentLength, ContextLogger logger) {
-        logger.debug(() -> String.format("Successfully copied file at path %s for message with messageProcessingId %s "
+        logger.debug(() -> String.format("Successfully copied file at path %s for message with message key %s "
                         + " and URI: %s and contentLength: %s to the %s bucket",
-                fieldPath, messageProcessingId, uri, contentLength, isMultiRegion ? "TRANSFER" : "STATIC"));
+                fieldPath, s3MessageKey, uri, contentLength, isMultiRegion ? "TRANSFER" : "STATIC"));
     }
 
     /**
@@ -587,6 +587,7 @@ public class MPFS3Helper {
      *
      * @param fieldNames             List of field names representing the path to the field within the payload structure
      * @param fileName               Target file name for copied files
+     * @param fieldPathkey           String representation of the fields path to the fields in the payload structure
      * @param payload                Payload to update field on
      * @param logger                 Context logger
      * @param uri                    URI for MPF S3 location to set on payload
@@ -636,12 +637,12 @@ public class MPFS3Helper {
                 + "] is already in MPF's STATIC s3, but the message is multi region, so the"
                 + " file will be copied into the TRANSFER bucket");
         String finalKey = generateDestinationS3KeyForPresignedUrl(fileName,
-                MessageKeyUtils.determineS3MessageKey(message), message);
+                MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message);
         Timer.Sample sample = Timer.start();
         return mpfs3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, uri, S3TypeEnum.TRANSFER, finalKey)
                 .doOnEvent((ign, ex) -> sample.stop(multiRegionTransferCopyTimer))
                 .doOnSuccess(contentLength -> {
-                    logCopySuccess(fieldPathKey, message.getMessageProcessingId(), true, finalKey,
+                    logCopySuccess(fieldPathKey, message.getS3MessageKey(), true, finalKey,
                             contentLength, logger);
                     message.increaseTotalMessageSize(contentLength);
                     payload.put(fieldNames.get(0), finalKey);
@@ -812,8 +813,8 @@ public class MPFS3Helper {
      * @return Generated pre-signed url.
      * @throws URISyntaxException If generated a bad presigned url
      */
-    public String generatePresignedUrlTransfer(String sourceS3Key) throws URISyntaxException {
-        return mpfs3Client.generatePresignedUrlTransfer(sourceS3Key, contextLogger).map(resp -> resp).toString();
+    public Single<String> generatePresignedUrlTransfer(String sourceS3Key) {
+        return mpfs3Client.generatePresignedUrlTransfer(sourceS3Key, contextLogger);
     }
 
     /**
@@ -981,9 +982,8 @@ public class MPFS3Helper {
                                         .collect(Collectors.toList()),
                                 payload, payloadSchemaName, isMultiRegion)
                                 .doOnEvent(resp -> sample.stop(s3GeneratePresignedUrlTimer)))
-                .onErrorResumeNext(err -> Completable.error(new MPFBadRequestException(String.format(
-                        PRESIGNED_URL_GENERATE_FAILED,
-                        sourcePresignedUrlFieldPath, payloadSchemaName), err)));
+                .doOnError(err -> contextLogger.error(String.format(PRESIGNED_URL_GENERATE_FAILED,
+                        sourcePresignedUrlFieldPath, payloadSchemaName), err));
     }
 
     /**

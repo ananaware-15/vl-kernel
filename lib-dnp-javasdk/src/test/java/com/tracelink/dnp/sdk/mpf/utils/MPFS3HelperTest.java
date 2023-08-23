@@ -696,8 +696,6 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
-        verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
-                eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
     }
 
     private void compareUris(String updatedPayloadString, boolean isResponse, String destinationS3Key,
@@ -1013,8 +1011,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message.getPayloadSchemaName(), false)
                 .doOnError(err -> System.out.println(err.getMessage()))
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(PRESIGNED_URL_GENERATE_FAILED,
-                        presignedUrls.get(0), message.getPayloadSchemaName()));
+                .assertFailureAndMessage(IllegalArgumentException.class, "Invalid presignedUrl");
     }
 
     private boolean checkPresignedUrlFieldsForUpdatedPayload(PresignedUrlTestClass originalPayload,

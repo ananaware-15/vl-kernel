@@ -115,8 +115,8 @@ public class ElasticsearchIndexUtils {
                     addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
                 } else {
                     throw new ElasticsearchInitializationException(String.format(
-                            "Cannot delete Policy from index %s: Http Code %s: %s",
-                            indexName,
+                            "Cannot delete Policy from index type %s: Http Code %s: %s",
+                            alias,
                             httpResponse.statusCode(),
                             httpResponse.body()));
                 }
@@ -149,8 +149,8 @@ public class ElasticsearchIndexUtils {
                     addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
                 } else {
                     throw new ElasticsearchInitializationException(String.format(
-                            "Cannot delete Policy from index %s: Http Code %s: %s",
-                            indexName,
+                            "Cannot delete Policy from index type %s: Http Code %s: %s",
+                            alias,
                             httpResponse.statusCode(),
                             httpResponse.body()));
                 }
@@ -419,6 +419,12 @@ public class ElasticsearchIndexUtils {
                                 "Cannot create Elasticsearch " + componentType, ex)));
     }
 
+    /**
+     * Adds policy to existing indexes
+     * @param indexType indexType - write_once/mat/mutable
+     * @param componentType file name which contains polic_id
+     * @param componentUrl url to add policy to index
+     */
     protected static void addPolicyForIndex(ESIndexTypeEnum indexType,
                                                           String componentType,
                                                           String componentUrl) {

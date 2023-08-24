@@ -206,7 +206,7 @@ public class MPFMessagePipelineManagerRegistry {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
         double maxMemory = Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
-        logger.info(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
+        logger.debug(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
                 + " Computed payload and current allocation: " + totalSize);
 
         if (totalSize > maxMemory) {

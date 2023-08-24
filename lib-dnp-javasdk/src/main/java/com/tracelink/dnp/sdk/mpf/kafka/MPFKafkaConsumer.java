@@ -431,6 +431,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         });
     }
 
+    /**
+     * Process a list of records that have been determined to be under the memory allocation limit.
+     *
+     * @param isBatchProcess    boolean indicating whether this is batch processing
+     * @param lists             Map containing list of records that there is room to process (true) and records there
+     *                          is not room to process (false)
+     * @return Single List of processed records
+     */
     private Single<List<KafkaConsumerRecord<String, String>>> processRecords(boolean isBatchProcess, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         return Observable.fromIterable(lists.get(true))
@@ -451,6 +459,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .map(hasProcessed -> pair.getLeft())).toList();
     }
 
+    /**
+     * Attempt to process the remaining records that were not processed because it was determined there was not enough
+     * memory.
+     *
+     * @param pairs             List of pairs containing KafkaConsumerRecords and their corresponding messageAdapters
+     * @param isBatchProcess    Indicate if this is a batch process
+     * @param waitCycle         Wait cycle of current iteration
+     * @param lists             Map containing list of records that there is room to process (true) and records there
+     * @return Single list of processed records and their adapters
+     */
     private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
             processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
                             boolean isBatchProcess, int waitCycle, Map<Boolean,

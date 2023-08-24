@@ -222,8 +222,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             int messageSize = Json.encode(message).get().length();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
-            messageLogger.info(() -> "Message size: " + messageSize);
-            messageLogger.info(() -> "Total Message size: " + outgoingMessage.getTotalMessageSize());
+            messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
+                    + outgoingMessage.getTotalMessageSize());
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");

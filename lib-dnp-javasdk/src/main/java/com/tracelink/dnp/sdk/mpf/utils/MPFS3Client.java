@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.s3.DynamicS3;
@@ -34,12 +35,10 @@ import io.micrometer.core.instrument.Timer;
 import io.netty.channel.ChannelOption;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.nio.netty.NettyNioAsyncHttpClient;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -345,13 +344,11 @@ public class MPFS3Client {
      *
      * @param fullKey       Full key of object
      * @param inputStream   the object as an input stream
-     * @param contentLength length of content in inputStream
      * @param contentType   type of content in inputStream
      * @param metadata      metadata to put with object
      * @return the result of the PutObject operation
      */
-    private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream,
-                                                            long contentLength, String contentType,
+    private Maybe<PutObjectResponse> putObjectAsInputStream(String fullKey, InputStream inputStream, String contentType,
                                                             Map<String, String> metadata) {
         // build the put object request
         PutObjectRequest.Builder builderRequest = PutObjectRequest.builder()
@@ -365,15 +362,12 @@ public class MPFS3Client {
             builderRequest.metadata(metadata);
         }
 
-        // using a sync client to get the input stream of the object (stream not available in async client)
-        // since it is a blocking call, executing it with a different thread
-        return Vertx.vertx().rxExecuteBlocking(promise ->
-                        Try.of(() -> s3Client.putObject(builderRequest.build(),
-                                        RequestBody.fromInputStream(inputStream, contentLength)))
-                                .onSuccess(putObjectResponse -> Try.run(inputStream::close)
-                                        .andFinally(() -> promise.complete(putObjectResponse)).get())
-                                .onFailure(promise::fail))
-                .map(o -> (PutObjectResponse) o);
+        return new SimpleS3MultiPartUpload(staticBucketName,
+                fullKey,
+                metadata,
+                s3AsyncClient,
+                inputStream,
+                contextLogger).execute();
     }
 
     /**
@@ -409,9 +403,10 @@ public class MPFS3Client {
             Map<String, String> metadata = new HashMap<>();
             metadata.put("owner_id", ownerId);
 
-            return putObjectAsInputStream(destinationFullKey, httpResponse.body(), contentLength,
-
-                    contentType.orElse(""), metadata).map(ign -> contentLength).toSingle();
+            return putObjectAsInputStream(destinationFullKey, httpResponse.body(),
+                    contentType.orElse(""),
+                    metadata)
+                    .map(ign -> contentLength).toSingle();
         });
     }
 

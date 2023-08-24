@@ -218,7 +218,7 @@ public class MPFS3Helper {
      * @param logger            the logger from message being processed
      * @return decoded message object retrieved from s3
      */
-    private Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
+    public Single<Message> getAndDecodeS3File(MessageStackEntry messageStackEntry,
                                               ContextLogger logger) {
         return getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(messageStackEntry),
                 messageStackEntry.getS3VersionId(), logger)

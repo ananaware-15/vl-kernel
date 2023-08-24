@@ -11,6 +11,11 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -560,7 +565,6 @@ public class MessageUtils {
     }
 
 
-
     /**
      * Populate the retry configuration with default values if none are specified.
      *
@@ -571,18 +575,30 @@ public class MessageUtils {
         if (messageOptions == null) {
             messageOptions = new MessageOptions();
         }
-        if (null == messageOptions.getRetrialConfiguration()) {
-            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
-        }
-        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
+        messageOptions.setRetrialConfiguration(createRetrialConfigurationIfNeeded(
+                messageOptions.getRetrialConfiguration()));
         return messageOptions;
+    }
+
+    /**
+     * Create and adjust the passed retrial configuration, setting default values and correcting out of bounds values
+     * as needed.
+     *
+     * @param retrialConfiguration the retrial configuration object to adjust, may be null
+     * @return the adjusted retrial configuration
+     */
+    public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
+                                                                                         retrialConfiguration) {
+        if (null == retrialConfiguration) {
+            retrialConfiguration = new MessageRetrialConfiguration();
+        }
+        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
+            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        }
+        if (retrialConfiguration.getMaxRetryCount() <= 0) {
+            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        }
+        return retrialConfiguration;
     }
 
     /**

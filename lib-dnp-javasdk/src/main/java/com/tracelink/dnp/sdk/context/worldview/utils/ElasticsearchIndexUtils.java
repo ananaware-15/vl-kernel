@@ -97,7 +97,8 @@ public class ElasticsearchIndexUtils {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             } else {
-                String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + indexName;
+                String alias = indexName + "_write";
+                String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + alias;
                 var request = HttpRequest.newBuilder()
                         .uri(new URI(deletePolicyUrl))
                         .POST(HttpRequest.BodyPublishers.noBody())
@@ -108,9 +109,9 @@ public class ElasticsearchIndexUtils {
                         .send(request, HttpResponse.BodyHandlers.ofString());
 
                 if (httpResponse.statusCode() / 100 == 2) {
-                    staticLogger.debug("Successfully deleted the policy from index {}",
-                             indexName);
-                    String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + indexName;
+                    staticLogger.debug("Successfully deleted the policy from index  {}",
+                             alias);
+                    String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + alias;
                     addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
                 } else {
                     throw new ElasticsearchInitializationException(String.format(
@@ -130,8 +131,8 @@ public class ElasticsearchIndexUtils {
                 CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
                 restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
             } else {
-
-                String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + indexAltName;
+                String alias = indexName + "_write";
+                String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + alias;
                 var request = HttpRequest.newBuilder()
                         .uri(new URI(deletePolicyUrl))
                         .POST(HttpRequest.BodyPublishers.noBody())
@@ -143,8 +144,8 @@ public class ElasticsearchIndexUtils {
 
                 if (httpResponse.statusCode() / 100 == 2) {
                     staticLogger.debug("Successfully deleted the policy from index {}",
-                             indexName);
-                    String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + indexAltName;
+                             alias);
+                    String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + alias;
                     addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
                 } else {
                     throw new ElasticsearchInitializationException(String.format(

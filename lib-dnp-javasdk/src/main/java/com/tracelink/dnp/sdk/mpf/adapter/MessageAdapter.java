@@ -140,12 +140,6 @@ public interface MessageAdapter {
     String getS3ObjectId();
 
     /**
-     * Setter for consumed time.
-     * Time the message started processing.
-     */
-    void setConsumedTime();
-
-    /**
      * Clones the message payload.
      *
      * @return cloned message payload

@@ -365,9 +365,12 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Completable retrievePayload() {
-        return Single.fromCallable(() -> (incomingMessage.getPayload() != null
-                        && incomingMessage.getS3Details() != null)
-                        || StringUtils.isBlank(incomingMessage.getS3MessageFile()))
+        return Single.fromCallable(() -> {
+                    setConsumedTime();
+                    return (incomingMessage.getPayload() != null
+                            && incomingMessage.getS3Details() != null)
+                            || StringUtils.isBlank(incomingMessage.getS3MessageFile());
+                })
                 .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
                         ? Completable.complete()
                         : retrievePayloadS3());
@@ -441,8 +444,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return MessageKeyUtils.determineS3MessageKey(incomingMessage);
     }
 
-    @Override
-    public void setConsumedTime() {
+    private void setConsumedTime() {
         incomingMessage.getS3Details().getSubscribingApps()
                 .add(new MessageSubscribingAppEntry()
                         .withAppName(moduleContext.getAppName())

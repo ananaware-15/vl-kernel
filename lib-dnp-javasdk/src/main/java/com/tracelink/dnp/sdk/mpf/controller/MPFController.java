@@ -153,7 +153,6 @@ public class MPFController {
                                         + " message to kafka with s3 object id: {}",
                                 messageAdapter.getS3ObjectId()));
             } else {
-                messageAdapter.setConsumedTime();
                 return messageAdapter.retrievePayload()
                         .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
                         null)
@@ -223,7 +222,6 @@ public class MPFController {
                                                 + "committed message to kafka with s3 object id: {}",
                                         messageAdapter.getS3ObjectId()));
             } else {
-                messageAdapter.setConsumedTime();
                 return messageAdapter.retrievePayload()
                         .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
                         offsetTracker)

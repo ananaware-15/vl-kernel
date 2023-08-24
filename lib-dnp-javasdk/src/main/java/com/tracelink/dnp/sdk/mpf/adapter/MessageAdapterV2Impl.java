@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -43,6 +44,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -365,15 +367,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Completable retrievePayload() {
-        return Single.fromCallable(() -> {
-            setConsumedTime();
-            return (incomingMessage.getPayload() != null
-                    && incomingMessage.getS3Details() != null)
-                    || StringUtils.isBlank(incomingMessage.getS3MessageFile());
-        })
+        return Single.fromCallable(() -> (incomingMessage.getPayload() != null
+                        && incomingMessage.getS3Details() != null)
+                        || StringUtils.isBlank(incomingMessage.getS3MessageFile()))
         .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
                 ? Completable.complete()
-                : retrievePayloadS3());
+                : retrievePayloadS3())
+                .andThen(Completable.fromAction(this::setConsumedTime));
     }
 
     /**
@@ -445,6 +445,9 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     private void setConsumedTime() {
+        if (Objects.isNull(incomingMessage.getS3Details())) {
+            incomingMessage.setS3Details(new MessageS3Detail().withSubscribingApps(new ArrayList<>()));
+        }
         incomingMessage.getS3Details().getSubscribingApps()
                 .add(new MessageSubscribingAppEntry()
                         .withAppName(moduleContext.getAppName())

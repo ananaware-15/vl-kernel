@@ -366,14 +366,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Completable retrievePayload() {
         return Single.fromCallable(() -> {
-                    setConsumedTime();
-                    return (incomingMessage.getPayload() != null
-                            && incomingMessage.getS3Details() != null)
-                            || StringUtils.isBlank(incomingMessage.getS3MessageFile());
-                })
-                .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
-                        ? Completable.complete()
-                        : retrievePayloadS3());
+            setConsumedTime();
+            return (incomingMessage.getPayload() != null
+                    && incomingMessage.getS3Details() != null)
+                    || StringUtils.isBlank(incomingMessage.getS3MessageFile());
+        })
+        .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
+                ? Completable.complete()
+                : retrievePayloadS3());
     }
 
     /**

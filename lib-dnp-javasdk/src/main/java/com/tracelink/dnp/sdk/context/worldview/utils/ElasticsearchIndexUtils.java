@@ -97,7 +97,7 @@ public class ElasticsearchIndexUtils {
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(indexName);
                 restHighLevelClient.indices().create(indexCreateRequest, RequestOptions.DEFAULT);
             } else {
-                String alias = indexName + "_write";
+                String alias = BaseElasticsearchClient.getIndexByType(esIndexType) + "_write";
                 String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + alias;
                 var request = HttpRequest.newBuilder()
                         .uri(new URI(deletePolicyUrl))
@@ -131,7 +131,7 @@ public class ElasticsearchIndexUtils {
                 CreateIndexRequest indexAltCreateRequest = new CreateIndexRequest(indexAltName);
                 restHighLevelClient.indices().create(indexAltCreateRequest, RequestOptions.DEFAULT);
             } else {
-                String alias = indexName + "_write";
+                String alias = BaseElasticsearchClient.getIndexByType(esIndexType) + "_write";
                 String deletePolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/remove/" + alias;
                 var request = HttpRequest.newBuilder()
                         .uri(new URI(deletePolicyUrl))

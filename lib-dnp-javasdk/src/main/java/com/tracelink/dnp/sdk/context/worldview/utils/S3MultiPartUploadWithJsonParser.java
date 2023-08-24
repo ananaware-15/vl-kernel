@@ -151,7 +151,7 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
     }
 
     /**
-     * Calculate nesting level
+     * Copy current JsonParser to json generator
      * @param jsonParser current value of jsonparser
      * @param jsonGenerator current value of jsonGenerator
      * @throws IOException expection is thrown is jsonparser cannot be read
@@ -160,6 +160,22 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                                 JsonGenerator jsonGenerator) throws IOException {
         jsonGenerator.copyCurrentEvent(jsonParser);
         jsonGenerator.flush();
+    }
+
+    /**
+     * Copy current JsonParser to json generator with metadata
+     * @param jsonParser current value of jsonparser
+     * @param jsonGenerator current value of jsonGenerator
+     * @throws IOException expection is thrown is jsonparser cannot be read
+     */
+    private void copyJsonParserWithMetadata(JsonParser jsonParser,
+                                JsonGenerator jsonGenerator) throws IOException {
+        copyJsonParser(jsonParser, jsonGenerator);
+        var fieldName = jsonParser.getCurrentName();
+        jsonParser.nextToken();
+        copyJsonParser(jsonParser, jsonGenerator);
+        var value = jsonParser.getValueAsString();
+        metadata.put(fieldName, value);
     }
 
     /**
@@ -183,7 +199,6 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                 nestingLevel = getCurrentNestingLevel(jsonParser, jsonGenerator, nestingLevel);
                 continue;
             }
-
             if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
                     && OWNER_ID.equals(jsonParser.getCurrentName())) {
                 uploadInputStreamInPartsHelper(OWNER_ID, ownerId, jsonParser, jsonGenerator,
@@ -194,18 +209,12 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                     uploadInputStreamInPartsHelper(PROCESS_NETWORK_ID, processNetworkId,
                             jsonParser, jsonGenerator, metadata);
                 } else {
-                    uploadInputStreamInPartsHelper(PROCESS_NETWORK_ID, processNetworkId,
-                            jsonParser, jsonGenerator, metadata);
+                    copyJsonParserWithMetadata(jsonParser, jsonGenerator);
                 }
 
             } else if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME
                     && PARTNER_NETWORK_NODE_ID.equals(jsonParser.getCurrentName())) {
-                copyJsonParser(jsonParser, jsonGenerator);
-                var fieldName = jsonParser.getCurrentName();
-                jsonParser.nextToken();
-                copyJsonParser(jsonParser, jsonGenerator);
-                var value = jsonParser.getValueAsString();
-                metadata.put(fieldName, value);
+                copyJsonParserWithMetadata(jsonParser, jsonGenerator);
             } else if (nestingLevel == 1) {
 
                 if (jsonParser.getCurrentToken() == JsonToken.FIELD_NAME) {

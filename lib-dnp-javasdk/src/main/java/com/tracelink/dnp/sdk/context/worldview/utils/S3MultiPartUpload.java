@@ -221,12 +221,12 @@ public class S3MultiPartUpload {
         Map<String, String> copyMetadata = metadata.entrySet().stream()
                 .collect(Collectors.toMap(
                         entry -> {
-                            String orignalKey = entry.getKey();
+                            String originalKey = entry.getKey();
                             if (!BaseWorldviewClient.INTERNALLY_POPULATED_METADATA_FIELDS
-                                    .contains(orignalKey)) {
-                                return BaseS3Client.SCHEMA_PREFIX + orignalKey;
+                                    .contains(originalKey)) {
+                                return BaseS3Client.SCHEMA_PREFIX + originalKey;
                             } else {
-                                return orignalKey;
+                                return originalKey;
                             }
                         },
                         Map.Entry::getValue

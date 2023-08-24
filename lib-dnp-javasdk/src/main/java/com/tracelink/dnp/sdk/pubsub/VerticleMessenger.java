@@ -129,7 +129,7 @@ public class VerticleMessenger implements Closeable {
         String address = getAddressForTopic(topic);
         DeliveryOptions deliveryOptions = new DeliveryOptions().setLocalOnly(true);
         vertx.eventBus().publish(address, MessageHelper.setPublishTimestampNow(data).toString(), deliveryOptions);
-        logger.debug(() -> String.format("Published to [%s]: %s", address, data));
+        logger.info(() -> String.format("Published to [%s]: %s", address, data));
     }
 
     private String getAddressForTopic(VerticleTopic topic) {

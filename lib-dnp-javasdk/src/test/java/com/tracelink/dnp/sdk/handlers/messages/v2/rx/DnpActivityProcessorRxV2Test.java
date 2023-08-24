@@ -482,7 +482,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
 
         ArgumentCaptor<SingleMessage<TLObject>> argumentCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         String presignedS3MessageFile = "presignedS3MessageFile";
-        Mockito.when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        Mockito.when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(Single.just(presignedS3MessageFile));
         Mockito.when(mpfS3Helper.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
                 .thenReturn(Completable.complete());
         String messageAsStringWithAdditionalFields =

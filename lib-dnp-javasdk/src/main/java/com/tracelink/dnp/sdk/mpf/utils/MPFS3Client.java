@@ -552,10 +552,6 @@ public class MPFS3Client {
         }
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
-                    // handle empty fullS3Key
-                    if (isEmpty(fullS3Key)) {
-                        return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-                    }
                     GetObjectRequest.Builder builder = GetObjectRequest.builder()
                             .bucket(transferBucketName)
                             .key(fullS3Key);

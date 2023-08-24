@@ -405,7 +405,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         String presignedS3MessageFile = "presignedS3MessageFile";
 
-        when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(presignedS3MessageFile);
+        when(mpfS3Helper.generatePresignedUrlTransfer(any())).thenReturn(Single.just(presignedS3MessageFile));
 
         when(notificationMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
                 .thenReturn(Single.just(returnSuccess));

@@ -1313,10 +1313,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
 
-        // TODO:  This is getting called twice currently because of wrong handling of multi region
-        // which is fixed in mainline.  Set this back to 1 after synching from mainline
         verify(mpfs3Helper, times(2)).saveMPFMessageToS3(any(Message.class), anyString());
-        //verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(
                 any(KafkaOutboundMessageWrapper.class));
         verify(adapter, times(1)).uploadMessageToS3(

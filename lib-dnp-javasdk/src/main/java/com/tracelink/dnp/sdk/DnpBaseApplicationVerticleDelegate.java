@@ -267,6 +267,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return Flowable.fromIterable(scanRecords)
                 .parallel(HANDLER_REGISTER_PARALLELISM)
                 .runOn(Schedulers.io())
+                .filter(record -> {
+                    MessageHandler handler = ((MessageScanRecord) record).getHandlerInfo();
+                    boolean doRegister = true;
+                    if (handler.getHandlerVersion() == 1) {
+                        defaultLogger.warn("V1 message handlers are no longer supported and should be removed from "
+                                + "your code base. V1 Handler message type: {} and message service {}",
+                                handler.getHandlerType(), handler.getMessageService());
+                        doRegister = false;
+                    }
+                    return doRegister;
+                })
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(messageProcessors::add)
                         .doOnSuccess(proc -> defaultLogger.debug("Created {} message handler [{}]",

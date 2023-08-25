@@ -23,7 +23,6 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -107,7 +106,7 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withLicensePlate(defaultLogger.getLicensePlate())
                                 .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                                 .withScanRecord(scanRecord)
-                                .withPipelineManager(MPFMessagePipelineManagerRegistry.getInstance()
+                                .withPipelineManager(parent.getPipelineManagerRegistry()
                                         .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                                 .buildRx());
     }

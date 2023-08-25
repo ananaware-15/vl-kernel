@@ -190,7 +190,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/shutdown").handler(this::performShutdown);
 
-        router.put("/trigger-runtime-startup-complete").handler(this::triggerRuntimeStartupComplete);
+        router.post("/trigger-runtime-startup-complete").handler(this::triggerRuntimeStartupComplete);
 
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
@@ -286,18 +286,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private void triggerRuntimeStartupComplete(RoutingContext routingContext) {
         String msg = runtimeStartupCompleteMsg.get();
         if (StringUtils.isNotEmpty(msg)) {
+            String status = "Successfully published runtime startup complete message";
             sendRuntimeDeploymentMessageAsync(msg)
                     .andThen(Completable.defer(() -> routingContext.response()
-                            .setStatusMessage("Successfully published runtime startup complete message")
+                            .setStatusMessage(status)
                             .setStatusCode(200)
-                            .rxEnd()))
+                            .rxEnd(status)))
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
+            String status = "Startup never completed, unable to publish runtime startup complete message";
             routingContext.response()
-                    .setStatusMessage("Startup never completed, unable to publish runtime startup complete message")
+                    .setStatusMessage(status)
                     .setStatusCode(500)
-                    .rxEnd()
+                    .rxEnd(status)
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         }

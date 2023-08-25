@@ -738,7 +738,7 @@
             <plugin>
                 <groupId>com.tracelink</groupId>
                 <artifactId>dnpplugin-maven-plugin</artifactId>
-                <version>3.21.0</version>
+                <version>3.22.0-CB-PR-266-STAGED-SNAPSHOT</version>
                 <configuration>
                     <sourceDirectory>${basedir}</sourceDirectory>
                     <schemas>

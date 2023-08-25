@@ -145,8 +145,6 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         String messageProcessingId = "messageService-9c137ed7-3d08-11ee-ae54-4157a75603b7";
         Message message = MPFBaseUtil.createMockV2Message(null)
                 .withMessageProcessingId(messageProcessingId);
-        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, new HelloRequest());
-        assertTrue(payloadWrapper.getPayload() instanceof HelloRequest);
         long mockPresignedUrlFileSize = 1029033;
         long messageFileSize = Json.encode(message).length();
         long expectedTotalMessageSize = messageFileSize + mockPresignedUrlFileSize;

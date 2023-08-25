@@ -19,11 +19,6 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private static final String HANDLER_TYPE_ERROR = "error";
     private static final String HANDLER_TYPE_MESSAGE_FLOW = "messageFlow";
 
-    private static final Map<String, MessageHandlerType> HANDLER_TYPES_NONRX = Map.of(
-            HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_NONRX,
-            HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_NONRX,
-            HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_NONRX);
-
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_RX = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,
             HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_RX,
@@ -38,7 +33,6 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
             HANDLER_TYPE_ERROR, MessageHandlerType.ERROR_JS);
 
     private static final Map<HandlerStyle, Map<String, MessageHandlerType>> HANDLER_TYPES = Map.of(
-            HandlerStyle.NON_RX, HANDLER_TYPES_NONRX,
             HandlerStyle.RX, HANDLER_TYPES_RX,
             HandlerStyle.JS, HANDLER_TYPES_JS);
 

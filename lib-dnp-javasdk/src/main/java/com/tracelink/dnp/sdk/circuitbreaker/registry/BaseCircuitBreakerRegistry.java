@@ -33,11 +33,13 @@ abstract class BaseCircuitBreakerRegistry {
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
     private final ConcurrentMap<String, CircuitBreakerTransitionMessage> transitionMessages = Maps.newConcurrentMap();
     private final MetricRegistry metricRegistry;
+    private final CircuitBreakerFactory circuitBreakerFactory;
 
     BaseCircuitBreakerRegistry(ModuleContext moduleContext, MetricRegistry metricRegistry) {
         this.logger = Utils.createLogger(STARTUP_DATASPACE, "circuit-breaker-transition", LOGGER_OWNER_ID,
                 getClass(), INITIAL_LP, moduleContext);
         this.metricRegistry = metricRegistry;
+        this.circuitBreakerFactory = new CircuitBreakerFactory(moduleContext, metricRegistry);
     }
 
     public MetricRegistry getMetricRegistry() {
@@ -58,8 +60,8 @@ abstract class BaseCircuitBreakerRegistry {
                                                  TLCircuitBreakerConfig config,
                                                  TLCircuitBreakerType breakerType) {
         return circuitBreakerMap.computeIfAbsent(breakerName, ign -> {
-            TLCircuitBreaker breaker = CircuitBreakerFactory
-                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType, metricRegistry,
+            TLCircuitBreaker breaker = circuitBreakerFactory
+                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType,
                             (cb) -> removeCircuitBreaker(breakerName));
             return initializeCircuitBreaker(breaker);
         });

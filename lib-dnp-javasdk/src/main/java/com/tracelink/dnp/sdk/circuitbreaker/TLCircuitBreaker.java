@@ -103,6 +103,7 @@ public class TLCircuitBreaker implements Closeable {
         circuitBreakerMetrics.close();
         closeCallback.accept(this);
         isClosed = true;
+        logger.info("Closed circuit breaker [{}]", getName());
     }
 
     /**

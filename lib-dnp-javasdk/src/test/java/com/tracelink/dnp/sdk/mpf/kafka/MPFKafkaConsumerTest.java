@@ -865,6 +865,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Runtime.getRuntime().maxMemory() * 0.2);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class)))
                 // First iteration one is let through, one is not
                 .thenReturn(false)
@@ -906,6 +907,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2))
                 .thenReturn(Observable.empty());
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Runtime.getRuntime().maxMemory() * 0.2);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -927,6 +929,37 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
+        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(kafkaConsumer, never()).rxCommit();
+    }
+
+    @Test
+    public void throttleMessageTooBigForAllocationTest() throws Exception {
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable)
+                .thenReturn(Observable.empty());
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1.0);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(false);
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        Thread.sleep(1000);
+
+        spiedMpfKafkaConsumer.stopPoll();
+
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
+                any(ContextLogger.class));
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaConsumer, never()).rxCommit();
     }

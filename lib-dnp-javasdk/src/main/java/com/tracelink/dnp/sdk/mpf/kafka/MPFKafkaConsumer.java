@@ -40,6 +40,7 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
@@ -92,6 +93,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private ContextLogger contextLogger;
     private Counter waitCycleCounter;
     private Counter maxWaitCyclesExceededCounter;
+    private Counter messageTooBigForMemoryAllocationCounter;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -127,6 +129,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, "message.wait.cycle");
         maxWaitCyclesExceededCounter = metricRegistry.counter(MPFKafkaConsumer.class,
                 "message.max.wait.cycle.exceeded");
+        messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+                "message.over.memory.limit");
     }
 
     private void initializeOffsetTracker() {
@@ -382,7 +386,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(String recordValue) {
         return Completable.fromAction(() -> {
-            contextLogger.info("Decoding input record: {}", recordValue);
+            contextLogger.debug("Decoding input record: {}", MessageUtils.censorAuthZToken(recordValue));
         }).andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
                 .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage, pipelineManager))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
@@ -400,7 +404,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Single<List<KafkaConsumerRecord<String, String>>>
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
         return Completable.fromAction(() -> {
-            contextLogger.info("processPoll() called with " + pairs.size() + " records");
+            contextLogger.debug("processPoll() called with " + pairs.size() + " records");
         }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)))
         .map(records -> pairs.stream().map(Pair::getLeft)
                 .collect(Collectors.toList()));
@@ -422,7 +426,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             return filterList(pairs);
         })
         .flatMap(lists -> {
-            if (Objects.nonNull(lists.get(true)) && !lists.get(true).isEmpty()) {
+            if (CollectionUtils.isNotEmpty(lists.get(true))) {
                 return processRecords(isBatchProcess, lists)
                         .flatMap(records -> processRemainingRecords(pairs, isBatchProcess, waitCycle, lists));
             } else {
@@ -450,8 +454,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messageProcessingTimer)
                                 .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
-                                    contextLogger.info("Finished processing message with key: {}",
-                                            message.getS3MessageKey());
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })
@@ -473,7 +475,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
                             boolean isBatchProcess, int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
-        if (null != lists.get(false) && !lists.get(false).isEmpty()) {
+        if (CollectionUtils.isNotEmpty(lists.get(false))) {
             int maxWaitCycles = 4; //TODO use config param
             if (waitCycle == maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
@@ -504,10 +506,20 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
         return pairs.stream().collect(Collectors.groupingBy(pair -> {
             Message message = (Message) pair.getRight().getMessage();
-            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(((Message) pair.getRight()
-                            .getMessage()).getTotalMessageSize(), getMemoryMapKey(message), contextLogger)) {
+            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
+                    getMemoryMapKey(message), contextLogger)) {
                 contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
+            } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()
+                    .getMaxConfiguredMemory()) {
+                messageTooBigForMemoryAllocationCounter.increment();
+                String errMsg = String.format("Message with totalMessageSize %s and key %s is too large for current "
+                                + "memory allocation %s. Messages in poll cannot be committed",
+                        message.getTotalMessageSize(),
+                        message.getS3MessageKey(),
+                        MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory());
+                contextLogger.error(errMsg);
+                throw new RuntimeException(errMsg);
             } else {
                 contextLogger.warn("Not enough memory to consume message with key: " + message.getS3MessageKey());
                 return false;

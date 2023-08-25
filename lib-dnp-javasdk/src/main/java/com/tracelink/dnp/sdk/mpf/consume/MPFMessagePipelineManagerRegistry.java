@@ -188,10 +188,10 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Remove a message from the memoryAllocationQueue.
      *
-     * @param messageProcessingId Message Processing ID
+     * @param key format 's3VersionId-applicationName'
      */
-    public void removeMessageFromQueue(String messageProcessingId) {
-        messageToMemoryConsumed.remove(messageProcessingId);
+    public void removeMessageFromQueue(String key) {
+        messageToMemoryConsumed.remove(key);
     }
 
     /**
@@ -205,7 +205,7 @@ public class MPFMessagePipelineManagerRegistry {
     public synchronized boolean checkAndUpdateSize(long payloadSize, String key, ContextLogger logger) {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
-        double maxMemory = Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
+        double maxMemory = getMaxConfiguredMemory();
         logger.debug(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
                 + " Computed payload and current allocation: " + totalSize);
 
@@ -215,5 +215,14 @@ public class MPFMessagePipelineManagerRegistry {
         }
         messageToMemoryConsumed.put(key, payloadSize);
         return true;
+    }
+
+    /**
+     * Get the max configured memory for MPF.
+     *
+     * @return max memory
+     */
+    public double getMaxConfiguredMemory() {
+        return Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
     }
 }

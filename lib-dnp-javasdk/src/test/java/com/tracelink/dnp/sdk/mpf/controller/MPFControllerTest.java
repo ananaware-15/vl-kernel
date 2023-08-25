@@ -56,9 +56,9 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -608,7 +608,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        verify(adapterV2, never()).getMessage();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
@@ -624,7 +623,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        verify(adapterV2, never()).getMessage();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
@@ -660,7 +658,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        verify(adapterV2, never()).getMessage();
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
@@ -679,7 +676,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(true);
 
-        verify(adapterV2, never()).getMessage();
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),

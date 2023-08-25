@@ -25,10 +25,9 @@ import com.tracelink.dnp.sdk.models.s3.S3BucketConfiguration;
 import com.tracelink.dnp.sdk.models.s3.S3Configuration;
 import com.tracelink.dnp.sdk.models.s3.StaticS3;
 import com.tracelink.dnp.sdk.models.s3.TransferS3;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -458,7 +457,7 @@ public class MPFS3Client {
                                                              String destinationKey) {
         return copyObjectFromUri(sourceS3Type, sourceKey, destinationS3Type, destinationKey, contextLogger)
                 .flatMap(response -> getObjectAttributes(destinationKey, destinationS3Type))
-                .flatMap(attrResp -> Single.just(attrResp.objectSize()));
+                .map(attrResp -> attrResp.objectSize() == null ? 0L : attrResp.objectSize());
     }
 
     /**
@@ -553,10 +552,6 @@ public class MPFS3Client {
         }
         return Single.fromCallable(Timer::start)
                 .flatMap(sample -> {
-                    // handle empty fullS3Key
-                    if (isEmpty(fullS3Key)) {
-                        return Single.error(new IllegalArgumentException("fullS3Key cannot be empty"));
-                    }
                     GetObjectRequest.Builder builder = GetObjectRequest.builder()
                             .bucket(transferBucketName)
                             .key(fullS3Key);

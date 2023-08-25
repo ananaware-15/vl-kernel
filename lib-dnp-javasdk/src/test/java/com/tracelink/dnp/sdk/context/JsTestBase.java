@@ -16,7 +16,7 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -108,17 +108,13 @@ public class JsTestBase extends ContextTestHelper {
                 .thenReturn(message);
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(message);
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyLong(), anyString(), anyString(), anyString(),
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
                 any(ContextLogger.class))).thenReturn(message);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
                 any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        Mockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        any(Message.class), any(ContextLogger.class)))
-                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
         when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString())).thenReturn(Single.just("s3_id"));
-        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean()),
-                        any(Message.class), any(ContextLogger.class))
+        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean()))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);

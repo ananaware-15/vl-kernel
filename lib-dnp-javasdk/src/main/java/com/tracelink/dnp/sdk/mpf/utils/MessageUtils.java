@@ -11,6 +11,11 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -34,13 +39,13 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -397,8 +402,9 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        return message.populateS3MessageKeyForSelf();
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                .withTotalMessageSize(0L);
+        return MessageKeyUtils.populateS3MessageKeyForSelf(message);
     }
 
     /**
@@ -430,7 +436,7 @@ public class MessageUtils {
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                .map(currentRegion -> new Message()
+                .map(currentRegion -> MessageKeyUtils.populateS3MessageKeyForSelf(new Message()
                         .withS3MessageFile(messageProcessingId)
                         .withSchemaVersion("2")
                         .withStack(finalStack)
@@ -460,8 +466,8 @@ public class MessageUtils {
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
-                        .populateS3MessageKeyForSelf());
+                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                );
     }
 
     /**
@@ -519,7 +525,8 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                .withTotalMessageSize(0L);
     }
 
     /**
@@ -558,7 +565,6 @@ public class MessageUtils {
     }
 
 
-
     /**
      * Populate the retry configuration with default values if none are specified.
      *
@@ -569,18 +575,30 @@ public class MessageUtils {
         if (messageOptions == null) {
             messageOptions = new MessageOptions();
         }
-        if (null == messageOptions.getRetrialConfiguration()) {
-            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
-        }
-        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
+        messageOptions.setRetrialConfiguration(createRetrialConfigurationIfNeeded(
+                messageOptions.getRetrialConfiguration()));
         return messageOptions;
+    }
+
+    /**
+     * Create and adjust the passed retrial configuration, setting default values and correcting out of bounds values
+     * as needed.
+     *
+     * @param retrialConfiguration the retrial configuration object to adjust, may be null
+     * @return the adjusted retrial configuration
+     */
+    public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
+                                                                                         retrialConfiguration) {
+        if (null == retrialConfiguration) {
+            retrialConfiguration = new MessageRetrialConfiguration();
+        }
+        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
+            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        }
+        if (retrialConfiguration.getMaxRetryCount() <= 0) {
+            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        }
+        return retrialConfiguration;
     }
 
     /**
@@ -926,8 +944,8 @@ public class MessageUtils {
                                         .withData(forwardingPayload.getData()
                                                 .withAppS3Message(updatedMsg)))).toSingle()
                                 : Json.encode(message.withPayload(updatedPayload)).toSingle()
-                                .flatMapCompletable(messageStr -> mpfS3Helper.putObjectAsBytes(message
-                                                .createS3TransferMessageKeyForSelf(),
+                                .flatMapCompletable(messageStr -> mpfS3Helper
+                                        .putObjectAsBytes(MessageKeyUtils.createS3TransferMessageKeyForSelf(message),
                                         messageStr.getBytes(),
                                         S3TypeEnum.TRANSFER))
                                 .andThen(Single.defer(() -> Json.encode(forwardingPayload).toSingle()))));

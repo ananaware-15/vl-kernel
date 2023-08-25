@@ -4,7 +4,10 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.schedulers.Schedulers;
@@ -36,6 +39,7 @@ import static org.junit.Assert.assertTrue;
 @PrepareForTest({Schedulers.class})
 public class ResourceCircuitBreakerMonitorTest {
 
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
     private static final String BREAKER_NAME = "TestBreaker";
     private VerticleMessenger verticleMessenger;
 
@@ -49,6 +53,8 @@ public class ResourceCircuitBreakerMonitorTest {
 
     @AfterClass
     public static void afterAll() {
+        VertxHelper.close();
+
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + ResourceCircuitBreakerMonitorTest.class.getSimpleName());
         System.out.println("*************************************************************");
@@ -57,6 +63,7 @@ public class ResourceCircuitBreakerMonitorTest {
     @Before
     public void beforeEach() {
         TestUtils.setupThreading();
+        LATCH_HELPER.reset();
 
         // Reset initialization back to false
         ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
@@ -64,7 +71,9 @@ public class ResourceCircuitBreakerMonitorTest {
         initialized.set(false);
 
         // Use our own messenger instead of the one created by the monitor
-        verticleMessenger = new VerticleMessenger();
+        verticleMessenger = VerticleMessengerBuilder.builder()
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
+                .build(getClass());
         Try.run(() -> Whitebox.setInternalState(monitor, VerticleMessenger.class, verticleMessenger))
                 .orElseThrow(RuntimeException::new);
 
@@ -87,15 +96,16 @@ public class ResourceCircuitBreakerMonitorTest {
         // Send a breaker open event
         CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        verticleMessenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // State should now be unhealthy
         assertFalse(monitor.isHealthy());
 
         // Transition the breaker to HALF_OPEN
+        LATCH_HELPER.reset();
         message = generateMessage(CircuitBreaker.State.HALF_OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        verticleMessenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should be healthy again
         assertTrue(monitor.isHealthy());
@@ -113,7 +123,7 @@ public class ResourceCircuitBreakerMonitorTest {
         // Send a breaker open event
         CircuitBreakerTransitionMessage message = generateMessage(CircuitBreaker.State.OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        verticleMessenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // List should contain breaker name
         unhealthy = monitor.getUnhealthy();
@@ -122,9 +132,10 @@ public class ResourceCircuitBreakerMonitorTest {
         assertThat(unhealthy.get(0), is(BREAKER_NAME));
 
         // Transition the breaker to HALF_OPEN
+        LATCH_HELPER.reset();
         message = generateMessage(CircuitBreaker.State.HALF_OPEN);
         verticleMessenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        verticleMessenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // List should be emtpy again
         unhealthy = monitor.getUnhealthy();

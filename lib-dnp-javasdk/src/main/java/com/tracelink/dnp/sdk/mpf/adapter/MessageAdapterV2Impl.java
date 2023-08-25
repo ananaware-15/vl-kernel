@@ -21,10 +21,11 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -36,7 +37,6 @@ import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -59,7 +59,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 public class MessageAdapterV2Impl implements MessageAdapter {
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
-
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
     private ContextLogger messageLogger;
@@ -75,7 +74,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
      */
-    private MessageAdapterV2Impl(Vertx vertx, Message incomingMessage, ModuleContext moduleContext,
+    private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
@@ -113,7 +112,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
                                                        TLMessagePipelineManager pipelineManager) {
-        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(pipelineManager.getVertx(), incomingMessage,
+        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
                 pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
                 pipelineManager.getContextReqs());
 
@@ -168,11 +167,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
         Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(uploadMessage.determineS3MessageKey())
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, uploadMessage.determineS3MessageKey());
+                ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                MessageKeyUtils.determineS3MessageKey(uploadMessage));
         return s3IdSingle.map(id -> Pair.of(id, message));
     }
-
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects
@@ -370,15 +369,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * @return this message adapter to allow processing to continue
      */
     private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
+        messageLogger.info("Retrieving message from s3 with object id: "
+                + MessageKeyUtils.determineS3MessageKey(incomingMessage));
 
-        return mpfS3Helper.getAndDecodeS3File(incomingMessage.determineS3MessageKey(),
+        return mpfS3Helper.getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(incomingMessage),
                         incomingMessage.getS3VersionId(), messageLogger)
-                        .flatMap(decodedValue -> {
-                            incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
-                                            .withS3VersionId(incomingMessage.getS3VersionId());
-                            return Single.just(this);
-                        });
+                .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
+                        .map(decodedValue -> incomingMessage =
+                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
+                                        .withS3VersionId(incomingMessage.getS3VersionId())))
+                .map(ign -> this);
     }
 
     /**
@@ -431,7 +431,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public String getS3ObjectId() {
-        return incomingMessage.determineS3MessageKey();
+        return MessageKeyUtils.determineS3MessageKey(incomingMessage);
     }
 
     @Override
@@ -493,5 +493,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+
     }
 }

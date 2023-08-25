@@ -11,7 +11,8 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.tuple.Pair;
@@ -89,17 +90,12 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public long getTotalMessageSize() {
-        return Objects.isNull(message.getTotalMessageSize())
-                ? Json.encode(message).length() : message.getTotalMessageSize();
+        return message.getTotalMessageSize();
     }
 
     @Override
     public long getTotalMessagePayloadSize() {
-        if (Objects.isNull(message.getTotalMessageSize())) {
-            return message.getPayload().length();
-        } else {
-            return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
-        }
+        return (message.getTotalMessageSize() - Json.encode(message).length()) + message.getPayload().length();
     }
 
     @Override
@@ -185,6 +181,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      * @return S3 File Key
      */
     public String getMessageS3Key() {
-        return message.determineS3MessageKey();
+        return MessageKeyUtils.determineS3MessageKey(message);
     }
 }

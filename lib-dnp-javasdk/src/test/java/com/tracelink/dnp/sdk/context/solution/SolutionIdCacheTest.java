@@ -32,11 +32,8 @@ import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-
-
 import org.apache.commons.collections4.MapUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -1181,8 +1178,8 @@ public class SolutionIdCacheTest {
             when(solutionIdUtils.getSolutionIdFromProcessNetworkId(any(), anyString(), anyString(), anyString(), anyString()))
                     .thenReturn(Single.just(EMPTY));
         }
-        PowerMockito.when(FeatureToggleClient.check(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
-                .thenReturn(useRedis);
+        PowerMockito.when(FeatureToggleClient.checkRx(eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(Single.just(useRedis));
 
         when(MapUtils.getBoolean(any(), eq(USE_REDIS_FOR_SOLUTION_ID_LOOKUP), eq(true)))
                 .thenReturn(useRedis);

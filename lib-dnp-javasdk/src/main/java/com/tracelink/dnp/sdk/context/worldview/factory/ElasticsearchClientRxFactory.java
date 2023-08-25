@@ -65,12 +65,23 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return RestHighLevelClient
      */
     public RestHighLevelClient getElasticsearchRxClient() {
+        return this.getElasticsearchRxClient(false);
+    }
+
+    /**
+     * Get Elasticsearch rx client
+     *
+     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
+     * @return RestHighLevelClient
+     */
+    public RestHighLevelClient getElasticsearchRxClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(RestHighLevelClient.class));
+                Arrays.asList(RestHighLevelClient.class),
+                createNewClient);
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
     }
 
@@ -80,12 +91,23 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return org.elasticsearch.client.RestHighLevelClient
      */
     public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient() {
+        return this.getElasticsearchClient(false);
+    }
+
+    /**
+     * Get Elasticsearch non-rx client
+     *
+     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
+     * @return org.elasticsearch.client.RestHighLevelClient
+     */
+    public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class));
+                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class),
+                createNewClient);
         return (org.elasticsearch.client.RestHighLevelClient) coreClients
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
     }

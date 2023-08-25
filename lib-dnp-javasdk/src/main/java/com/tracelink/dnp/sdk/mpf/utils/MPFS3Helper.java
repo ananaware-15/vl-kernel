@@ -28,7 +28,6 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -542,7 +541,7 @@ public class MPFS3Helper {
         String finalKey = isMultiRegion ? generateDestinationS3KeyForPresignedUrl(fileName,
                 MessageKeyUtils.createS3TransferMessageKeyForSelf(message), message)
                 : localKey;
-        logger.info(() -> "Replacing pre-signed URL for field: ["
+        logger.debug(() -> "Replacing pre-signed URL for field: ["
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);
 
@@ -551,7 +550,7 @@ public class MPFS3Helper {
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
                             contentLength, logger);
-                    logger.info("Increasing total message size from {} by {} for message {}",
+                    logger.debug("Increasing total message size from {} by {} for message {}",
                             message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                     message.increaseTotalMessageSize(contentLength);
                 })
@@ -662,7 +661,7 @@ public class MPFS3Helper {
      */
     private Completable replaceUrlWithUri(List<String> fieldNames, Map<String, Object> payload, ContextLogger logger,
                                    Message message, String uri) {
-        logger.info(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
+        logger.debug(() -> "Pre-signed URL for field: [" + fieldNames.get(0)
                 + "] is already in MPF's s3. Replacing with URI: " + uri);
         payload.put(fieldNames.get(0), uri);
         return mpfs3Client.getObjectAttributes(uri, S3TypeEnum.STATIC)

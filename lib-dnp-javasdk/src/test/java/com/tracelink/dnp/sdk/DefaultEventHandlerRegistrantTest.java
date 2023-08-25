@@ -132,6 +132,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Context context = PowerMockito.mock(Context.class);
 
         TLApplicationVerticle vertical = new TLApplicationVerticle();
+        vertical.setMessageRegistries(new TLMessageHandlerRegistry());
         vertical.init(vertx, context);
         vertical.rxStart().test().assertNoErrors();
 

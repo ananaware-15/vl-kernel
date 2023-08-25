@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -33,9 +35,13 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
@@ -81,7 +87,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         ModuleContext moduleContext = createModuleContext(deployedAt);
         VerticleMessenger messenger = VerticleMessengerBuilder.builder()
                 .withModuleContext(moduleContext).build(getClass());
-        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext, messenger));
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),
@@ -116,7 +122,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         ModuleContext moduleContext = createModuleContext(deployedAt);
         VerticleMessenger messenger = VerticleMessengerBuilder.builder()
                 .withModuleContext(moduleContext).build(getClass());
-        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext, messenger));
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),
@@ -131,12 +137,36 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     }
 
     @Test
+    public void testFailToStartNoPipelineManagerForApp() {
+        MPFMessagePipelineManagerRegistry registry = spy(MPFMessagePipelineManagerRegistry.class);
+        doNothing().when(registry).addPipelineManagerForApp(any(ModuleContext.class), any(ContextLogger.class),
+                any(io.vertx.reactivex.core.Vertx.class), isNull());
+        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
+        ModuleContext moduleContext = createModuleContext(deployedAt);
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass());
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
+        verticle.setMessageRegistries(new TLMessageHandlerRegistry());
+        ModuleCollection.addItems(moduleContext,
+                new MetricRegistry(moduleContext),
+                verticle.getMessenger(),
+                verticle.getCircuitBreakerRegistry());
+        Whitebox.setInternalState(verticle, "messageHandlerRegistry", (TLMessageHandlerRegistry) null);
+        try {
+            DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
+            fail();
+        } catch (IllegalStateException e) {
+            assertEquals("No TLMessagePipelineManager found for app: qe", e.getMessage());
+        }
+    }
+
+    @Test
     public void testErrorRetrievingMessageFlowServiceFromRedis() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
         VerticleMessenger messenger = VerticleMessengerBuilder.builder()
                 .withModuleContext(moduleContext).build(getClass());
-        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext, messenger));
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),

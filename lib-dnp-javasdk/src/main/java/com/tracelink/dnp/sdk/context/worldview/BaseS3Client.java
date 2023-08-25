@@ -2325,14 +2325,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             .getString(CREATED_BY_USER_ID, "")));
             if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
                 putIntoMetadataAndJsonObject(metadata, jsonObject, Pair.of(CREATION_DATE_TIME,
-                        objectFromStore.getLong(CREATION_DATE_TIME).toString()));
+                        objectFromStore.getLong(CREATION_DATE_TIME)));
             }
             putIntoMetadataAndJsonObject(metadata, jsonObject,
-                    Pair.of(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow())));
+                    Pair.of(LAST_UPDATED_DATE_TIME, DnpUtils.utcNow()));
         } else {
             putIntoMetadataAndJsonObject(metadata, jsonObject,
                     Pair.of(CREATED_BY_USER_ID, getUserId()),
-                    Pair.of(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow())));
+                    Pair.of(CREATION_DATE_TIME, DnpUtils.utcNow()));
         }
 
         if (!hasAccess(keyRelative, metadata, update)) {
@@ -2349,9 +2349,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param pairs      Pairs of key and value
      */
     private void putIntoMetadataAndJsonObject(Map<String, String> metaData, JsonObject jsonObject,
-                                              Pair<String, String>... pairs) {
-        for (Pair<String, String> pair : pairs) {
-            metaData.put(pair.getLeft(), pair.getRight());
+                                              Pair<String, Object>... pairs) {
+        for (Pair<String, Object> pair : pairs) {
+            metaData.put(pair.getLeft(), pair.getRight().toString());
             jsonObject.put(pair.getLeft(), pair.getRight());
         }
     }

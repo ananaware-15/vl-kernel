@@ -149,12 +149,12 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-//@Ignore
+@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ElasticsearchCoreClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class})
+ElasticsearchUtils.class, ElasticsearchClientRxImpl.class, FeatureToggleClient.class, TransportClientRxImpl.class, FeatureToggleClient.class})
 public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
     @Rule

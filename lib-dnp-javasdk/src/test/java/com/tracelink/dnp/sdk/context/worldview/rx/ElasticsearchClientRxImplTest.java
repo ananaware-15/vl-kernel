@@ -74,6 +74,7 @@ import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.apache.http.util.EntityUtils;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -148,7 +149,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 /**
  * Tests for the {@link ElasticsearchClientRxImpl} class
  */
-@Ignore
+//@Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
@@ -2622,6 +2623,60 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .assertValue(response -> response.getItems()[0].getId().equals("dummyDocId"))
                 .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.INDEX);
         verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
+    }
+
+    /**
+     * Tests the various Elasticsearch operations' response action.
+     *
+     * This test method covers indexing, updating, deleting, creating, and updating
+     * operations on Elasticsearch data.
+     *
+     * @throws Exception If there's an exception during the test.
+     */
+    @Test
+    public void testOpenSearchMPFBatchResponseAction() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // To mock static check method of FeatureToggleClient class
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.check(any(String.class), any(Boolean.class), any(DnpContextRx.class)))
+                .thenReturn(true);
+
+        // To mock the publishFact on MessageClientRx
+        when(dnpContextRx.transport()).thenReturn(mock(TransportClientRx.class));
+        when(dnpContextRx.transport().messages()).thenReturn(mock(MessageClientRx.class));
+        when(dnpContextRx.transport().messages().publishFact(any(), any())).thenReturn(Completable.complete());
+
+        // Perform indexing operation
+        String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");
+        List<String> indexPayload = List.of(dnpUserData);
+        Single<BulkResponse> indexAsCreateResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, indexPayload);
+        BulkResponse bulkResponse = indexAsCreateResponse.blockingGet();
+        assertTrue(bulkResponse.getItems()[0].getResponse().getResult() == DocWriteResponse.Result.CREATED);
+
+        // Perform updating operation through index api
+        // Please note that in this case, it will still return action as created. With OS-manager implementation,
+        // this response is dummy now. WV team will revisit this in future if needed.
+        String dnpUserUpdateData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.update.data.json");
+        List<String> updatePayload = List.of(dnpUserUpdateData);
+        Single<BulkResponse> indexAsUpdateResponse = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, updatePayload);
+        bulkResponse = indexAsUpdateResponse.blockingGet();
+        assertTrue(bulkResponse.getItems()[0].getResponse().getResult() == DocWriteResponse.Result.CREATED);
+
+        // Perform deleting operation
+        Single<BulkResponse> DeleteResponse = defaultElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of(compartmentPrefix + "dnpUser_123"));
+        bulkResponse = DeleteResponse.blockingGet();
+        assertTrue(bulkResponse.getItems()[0].getResponse().getResult() == DocWriteResponse.Result.DELETED);
+
+        // Perform creating operation
+        Single<BulkResponse> createResponse = defaultElasticsearchClientRx.create(ESIndexTypeEnum.MUTABLE, indexPayload);
+        bulkResponse = createResponse.blockingGet();
+        assertTrue(bulkResponse.getItems()[0].getResponse().getResult() == DocWriteResponse.Result.CREATED);
+
+        // Perform updating operation
+        Single<BulkResponse> updateResponse = defaultElasticsearchClientRx.update(ESIndexTypeEnum.MUTABLE, updatePayload);
+        bulkResponse = updateResponse.blockingGet();
+        assertTrue(bulkResponse.getItems()[0].getResponse().getResult() == DocWriteResponse.Result.UPDATED);
     }
 
     private BulkResponse deleteData(ElasticsearchClientRx elasticsearchClientRx, List<String> keys) {

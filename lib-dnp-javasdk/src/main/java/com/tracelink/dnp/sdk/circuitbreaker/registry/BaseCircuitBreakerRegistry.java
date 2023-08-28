@@ -18,7 +18,6 @@ import io.reactivex.Completable;
 
 import java.util.Collection;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
@@ -78,14 +77,15 @@ abstract class BaseCircuitBreakerRegistry {
     protected Completable onBreakerTransition(JsonObject data) {
         return Completable.fromAction(() -> {
             CircuitBreakerTransitionMessage message = CircuitBreakerTransitionMessage.fromData(data);
+            ContextLogger childLogger = logger.createChildLogger();
             synchronized (transitionMessages) {
                 CircuitBreakerTransitionMessage existing = transitionMessages.get(message.getCircuitBreakerName());
-                boolean notify = Objects.isNull(existing)
-                        || (getPublishTimestamp(message) >= getPublishTimestamp(existing));
-                logger.info("Circuit Breaker Transition [{}] : {}", notify, data);
+                boolean notify = getPublishTimestamp(message) >= getPublishTimestamp(existing);
+                childLogger.info("Circuit Breaker Transition [{}] : t0:{} t1:{} {}",
+                        notify, getPublishTimestamp(existing), getPublishTimestamp(message), data);
                 if (notify) {
                     transitionMessages.put(message.getCircuitBreakerName(), message);
-                    getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
+                    getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message, childLogger));
                 }
             }
         });

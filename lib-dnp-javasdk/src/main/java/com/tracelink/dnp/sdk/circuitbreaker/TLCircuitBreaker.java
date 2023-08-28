@@ -184,6 +184,16 @@ public class TLCircuitBreaker implements Closeable {
      * @param message - Transition message
      */
     public void notifyStateChange(CircuitBreakerTransitionMessage message) {
+        notifyStateChange(message, logger);
+    }
+
+    /**
+     * Notify the CircuitBreaker of a transition event.
+     *
+     * @param message       - Transition message
+     * @param contextLogger - Context logger to use
+     */
+    public void notifyStateChange(CircuitBreakerTransitionMessage message, ContextLogger contextLogger) {
         String name = message.getCircuitBreakerName();
         if (dependsOn.contains(name)) {
             synchronized (dependencyStates) {
@@ -196,7 +206,7 @@ public class TLCircuitBreaker implements Closeable {
                         .orElse(0);
 
                 int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
-                logger.info(() -> String.format("Circuit Breaker [%s] Notify state change, "
+                contextLogger.info(() -> String.format("Circuit Breaker [%s] Notify state change, "
                                 + "state=%s stateIdx=%d depStateIdx=%d msg=%s states=%s",
                         getName(), getState(), currentStateIndex, maxDependencyStateIndex, message, dependencyStates));
                 if ((maxDependencyStateIndex > currentStateIndex) || (getState() == CircuitBreaker.State.FORCED_OPEN)) {

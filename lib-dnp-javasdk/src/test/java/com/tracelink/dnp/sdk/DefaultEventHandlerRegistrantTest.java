@@ -20,7 +20,6 @@ import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -133,6 +132,7 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Context context = PowerMockito.mock(Context.class);
 
         TLApplicationVerticle vertical = new TLApplicationVerticle();
+        vertical.setMessageRegistries(new TLMessageHandlerRegistry());
         vertical.init(vertx, context);
         vertical.rxStart().test().assertNoErrors();
 
@@ -143,7 +143,6 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
         Whitebox.setInternalState(vertical, "moduleContext", moduleContext);
         Whitebox.setInternalState(vertical, "vaultKeyLoader", TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER);
         Whitebox.setInternalState(vertical, "policyVerifier", PowerMockito.mock(PolicyVerifier.class));
-        Whitebox.setInternalState(vertical, "pipelineManagerRegistry", new MPFMessagePipelineManagerRegistry());
         Whitebox.setInternalState(vertical, "messageHandlerRegistry", new TLMessageHandlerRegistry());
 
         ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);

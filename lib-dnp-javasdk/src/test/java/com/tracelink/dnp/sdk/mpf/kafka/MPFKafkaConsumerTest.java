@@ -865,7 +865,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
-        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Runtime.getRuntime().maxMemory() * 0.2);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class)))
                 // First iteration one is let through, one is not
                 .thenReturn(false)
@@ -907,7 +907,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2))
                 .thenReturn(Observable.empty());
-        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Runtime.getRuntime().maxMemory() * 0.2);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -938,7 +938,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable)
                 .thenReturn(Observable.empty());
-        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1.0);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());

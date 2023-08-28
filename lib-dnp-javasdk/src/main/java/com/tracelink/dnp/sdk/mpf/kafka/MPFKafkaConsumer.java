@@ -427,7 +427,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
             int waitCycle) {
         return Single.fromCallable(() -> {
-            contextLogger.info("processRecords() called with {} messages to process", pairs.size());
+            contextLogger.debug("processRecords() called with {} messages to process", pairs.size());
             return filterList(pairs);
         })
         .flatMap(lists -> {

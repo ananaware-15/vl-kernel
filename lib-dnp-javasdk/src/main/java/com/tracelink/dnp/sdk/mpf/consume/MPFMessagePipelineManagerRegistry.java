@@ -205,7 +205,7 @@ public class MPFMessagePipelineManagerRegistry {
     public synchronized boolean checkAndUpdateSize(long payloadSize, String key, ContextLogger logger) {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
-        double maxMemory = getMaxConfiguredMemory();
+        long maxMemory = getMaxConfiguredMemory();
         logger.debug(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
                 + " Computed payload and current allocation: " + totalSize);
 
@@ -222,7 +222,7 @@ public class MPFMessagePipelineManagerRegistry {
      *
      * @return max memory
      */
-    public double getMaxConfiguredMemory() {
-        return Runtime.getRuntime().maxMemory() * 0.2; //Todo use param
+    public long getMaxConfiguredMemory() {
+        return Math.round(Runtime.getRuntime().maxMemory() * 0.2); //Todo use param
     }
 }

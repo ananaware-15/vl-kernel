@@ -28,7 +28,6 @@ import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
@@ -551,6 +550,8 @@ public class MPFS3Helper {
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
                             contentLength, logger);
+                    logger.debug("Increasing total message size from {} by {} for message {}",
+                            message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                     message.increaseTotalMessageSize(contentLength);
                 })
                 .flatMapCompletable(contentLength -> {

@@ -11,7 +11,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -40,9 +39,9 @@ import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -82,22 +81,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessageInternal;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -128,8 +118,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3Helper mpfs3HelperImpl;
-    private static MPFS3Client mpfs3Client;
-    private static S3ClientRx s3ClientRx;
 
     private static Vertx vertx;
 
@@ -138,6 +126,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private static MessageAdapterV2Impl spiedMessageAdapter;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
     private static MPFContextReqsCarrier contextReqs;
+    private static TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -216,7 +205,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
 
         TLDeciderTest handler = new TLDeciderTest();
-        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        pipelineManager = mock(TLMessagePipelineManager.class);
         PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
         DnpMessageProcessorV2Builder messageProcessorBuilder =
@@ -233,7 +222,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         dnpBaseDeciderProcessor = spy(new DeciderTestProcessorV2(messageProcessorBuilder,
                 PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
         doReturn(Single.just(List.of(outgoingMessage))).when(dnpBaseDeciderProcessor)
-                .processMessage(any(MPFIntermediateMessageBase.class));
+                .processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
 
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
@@ -253,24 +242,24 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         mpfs3HelperImpl = mock(MPFS3Helper.class);
-        mpfs3Client = mock(MPFS3Client.class);
-        s3ClientRx = mock(S3ClientRx.class);
         incomingMessage = createMockDeciderMessage(contextLogger);
 
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString()))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), nullable(Boolean.class), any(S3ClientRx.class)))
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString()))
                 .thenReturn(Single.just(getS3IdForMessage()));
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), anyString(), any(MPFS3Client.class),
-                any(ContextLogger.class))).thenReturn(Single.just(Json.encode(outgoingMessage)));
+        when(mpfs3HelperImpl.saveMPFMessageToS3(any(Message.class), anyString()))
+                .thenReturn(Single.just(getS3IdForMessage()));
+        when(mpfs3HelperImpl.getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(outgoingMessage));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3HelperImpl);
 
         contextReqs = new MPFContextReqsCarrier(mock(VaultKeyLoader.class), prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
-        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(incomingMessage, pipelineManager).blockingGet());
 
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
     }
@@ -283,40 +272,37 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertResult(Map.of(getS3IdForMessage(), outgoingMessage))
                 .assertValue(val -> ((Message) val.get(getS3IdForMessage())).getS3VersionId().equals(VERSION_ID));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(MPFS3Client.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test
     public void testUploadToS3FromMessageClient() {
-        spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, false)
+        spiedMessageAdapter.uploadMessageToS3(outgoingMessage)
                 .test()
                 .awaitCount(1)
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage))
                 .assertValue(val -> ((Message) val.getRight()).getS3VersionId().equals(VERSION_ID));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), eq(false), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(S3ClientRx.class),
-                any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test
     public void testUploadPreCreatedMessageToS3FromMessageClient() {
-        spiedMessageAdapter.uploadMessageToS3(outgoingMessage, s3ClientRx, mpfs3HelperImpl, true)
+        spiedMessageAdapter.uploadMessageToS3(outgoingMessage)
                 .test()
                 .awaitCount(1)
                 .assertResult(Pair.of(getS3IdForMessage(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
-        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), isNull(), any(S3ClientRx.class));
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3HelperImpl, never()).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(S3ClientRx.class), any(ContextLogger.class));
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test
@@ -327,8 +313,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString(), any(MPFS3Client.class));
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -345,7 +331,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult(List.of(outgoingMessage));
 
-        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class));
+        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
     }
 
     @Test
@@ -491,39 +477,26 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testErrorV1Message() {
-        spiedMessageAdapter.processMessage(createMockDeciderMessageInternal(contextLogger), dnpBaseDeciderProcessor)
-                .test()
-                .assertError(MPFBadRequestException.class)
-                .assertErrorMessage("V2 Message handler invoked with a non-V2 message."
-                        + " Message handler FQN is " + "prefixapp-name:decider-service:v1:app-name:decider:v1"
-                        + ", incoming message type is " + "app-name:decider:v1");
-    }
-
-    @Test
     public void testInitFromMessage() {
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
     }
 
     @Test
     public void testInitFromMessageNoS3File() {
         incomingMessage.setS3MessageFile("");
         incomingMessage.setS3Details(null);
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
-        verify(mpfs3HelperImpl, never()).getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
     }
 
     @Test
@@ -532,53 +505,53 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setS3Details(null);
         String incomingVersion = "incomingS3VersionId";
         incomingMessage.setS3VersionId(incomingVersion);
-        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(incomingMessage)), anyString(),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(com.tracelink.dnp.utils.parser.Json.encode(incomingMessage).get()));
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(incomingMessage, pipelineManager).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
             fail();
         }
 
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertResult(spiedMessageAdapter);
 
         verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), eq(incomingVersion),
-                any(MPFS3Client.class), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(),
-                anyMap(), anyString(), any(MPFS3Client.class), anyBoolean());
+                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, never()).generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
     }
 
     @Test
     public void testInitFromS3WithAdditionalFields() {
-        String messageStringWithAdditionalFields =
-                MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage);
+        Message messageWithAdditionalFields =
+                com.tracelink.dnp.utils.parser.Json.decodeValueRelaxed(MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(incomingMessage), Message.class).get();
         incomingMessage.setPayload(null);
         incomingMessage.setS3Details(null);
         incomingMessage.setS3VersionId(null);
-        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), isNull(), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenReturn(Single.just(messageStringWithAdditionalFields));
-        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                moduleContext, contextLogger, contextReqs, mpfs3Client).blockingGet());
+        when(mpfs3HelperImpl.getMPFMessageFromS3(anyString(), isNull(),
+                any(ContextLogger.class)))
+                .thenReturn(Single.just(com.tracelink.dnp.utils.parser.Json.encode(messageWithAdditionalFields).get()));
+        spiedMessageAdapter = spy((MessageAdapterV2Impl) MessageAdapterV2Impl
+                .createAdapter(incomingMessage, pipelineManager).blockingGet());
         try {
             whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(spiedMessageAdapter);
         } catch (Exception ex) {
             fail();
         }
 
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage,
-                        moduleContext, contextLogger, contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertResult(spiedMessageAdapter)
                 .assertValue(messageAdapter -> Objects.nonNull(((Message) messageAdapter.getMessage()).getS3Details()));
 
-        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), isNull(), any(MPFS3Client.class),
-                any(ContextLogger.class));
+        verify(mpfs3HelperImpl, atLeastOnce()).getMPFMessageFromS3(anyString(), isNull(), any(ContextLogger.class));
     }
 
     @Test
@@ -587,8 +560,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         List<MessageStackEntry> newMessageStack = incomingMessage.getStack();
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(OWNER_ID_2);
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(newMessageStack), moduleContext, contextLogger,
-                        contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -596,24 +568,21 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .equals(OWNER_ID_2));
 
         newMessageStack.get(newMessageStack.size() - 1).setApplicationOwnerId(null);
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(newMessageStack), moduleContext, contextLogger,
-                        contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(newMessageStack), pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(new ArrayList<>()), moduleContext, contextLogger,
-                        contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(new ArrayList<>()), pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
 
-        MessageAdapterV2Impl.createAdapter(vertx, incomingMessage.withStack(null), moduleContext, contextLogger,
-                        contextReqs, mpfs3Client)
+        MessageAdapterV2Impl.createAdapter(incomingMessage.withStack(null), pipelineManager)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

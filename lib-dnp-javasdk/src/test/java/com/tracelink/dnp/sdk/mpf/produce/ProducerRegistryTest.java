@@ -6,13 +6,14 @@
 
 package com.tracelink.dnp.sdk.mpf.produce;
 
+import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -41,7 +42,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({KafkaProducer.class})
+@PrepareForTest({KafkaProducer.class, DefaultMetricRegistry.class})
 public class ProducerRegistryTest {
 
     public static final String BOOTSTRAP_SERVER_ADDRESS = "BootstrapServerAddress";
@@ -65,6 +66,7 @@ public class ProducerRegistryTest {
 
     @Before
     public void beforeEach() {
+        MPFTestBaseHelper.initMetricsMocks();
         kafkaProducer = mock(KafkaProducer.class);
         when(kafkaProducer.initTransactions()).thenReturn(kafkaProducer);
 
@@ -72,8 +74,7 @@ public class ProducerRegistryTest {
         when(KafkaProducer.create(any(Vertx.class), anyMap())).thenReturn(kafkaProducer);
     }
 
-    @Test @Ignore
-    //TODO: Revisit to account for bootstrap address caching
+    @Test
     public void initTest() {
         assertFalse(ProducerRegistry.getInstance().isInitialized());
 
@@ -85,8 +86,7 @@ public class ProducerRegistryTest {
         ProducerRegistry.getInstance().deInit();
     }
 
-    @Test @Ignore
-    //TODO: Revisit to account for bootstrap address caching
+    @Test
     public void getKafkaProducerSuccessTest() {
         assertFalse(ProducerRegistry.getInstance().isInitialized());
         ProducerRegistry.getInstance().init(Vertx.vertx());
@@ -102,8 +102,7 @@ public class ProducerRegistryTest {
         ProducerRegistry.getInstance().deInit();
     }
 
-    @Test @Ignore
-    //TODO: Revisit to account for bootstrap address caching
+    @Test
     public void getKafkaProducerNotInitializedTest() {
         assertFalse(ProducerRegistry.getInstance().isInitialized());
 

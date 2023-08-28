@@ -6,18 +6,17 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
-import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
-import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.api.messages.TLMessageErrorType;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -27,10 +26,7 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboun
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -53,8 +49,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -84,71 +78,6 @@ public class MPFErrorHandlingUtil {
      */
     public static String getMPFDeciderErrorMessageTypeFQN() {
         return StringUtils.joinWith(COLON_DELIMITER, MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION);
-    }
-
-    /**
-     * Create the corresponding DnpException according to the TLMessageErrorResponse
-     *
-     * @param errorResponse - TLMessageErrorResponse from the error message return
-     * @return DnpException
-     */
-    public static DnpException createDnpExceptionFromTLMessageErrorResponse(TLMessageErrorResponse errorResponse) {
-
-        if (errorResponse == null) {
-            return new MPFBadRequestException("ErrorReturn has an empty ErrorResponse");
-        }
-
-        if (errorResponse.getType() == null) {
-            return new MPFBadRequestException("ErrorReturn has an empty TLMessageErrorType");
-        }
-
-        int errCode = errorResponse.getErrorCode();
-
-        if (errCode < 400 || errCode > 599) {
-            return new MPFBadRequestException("Invalid code, error code must be in range of [400, 599]");
-        }
-
-        TLMessageErrorType errorType = errorResponse.getType();
-        String errInfo = errorResponse.getErrorInfo();
-
-        return new MessageProcessException(errInfo, errCode, errorType);
-    }
-
-    /**
-     * A retry function to handle the retry logic for all different types of message handlers
-     *
-     * @param logger - context logger
-     * @return A Publish to control retry or not
-     * @deprecated This function has been deprecated. Please use the new mpfRetryFunctionV2
-     */
-    @Deprecated
-    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunction(ContextLogger logger) {
-        AtomicInteger counter = new AtomicInteger(1);
-        return errors -> errors
-                .flatMap(err -> {
-                    logger.error("Failure response count:{} ex:{}",
-                            counter.get(), err.getClass().getSimpleName());
-                    if (MPFErrorHandlingUtil.shouldRetryMpfException(err, counter)) {
-                        // Below can be easily changed to exponential retry if we want
-                        return Flowable.timer(counter.get(), TimeUnit.MILLISECONDS);
-                    } else {
-                        return Flowable.error(err);
-                    }
-                });
-    }
-
-    @Deprecated
-    public static boolean shouldRetryMpfException(Throwable throwable, AtomicInteger count) {
-        return isRetryAbleMpfException(throwable)
-                && count.incrementAndGet() <= EnvironmentUtils.getMessageRetries();
-    }
-
-    @Deprecated
-    private static boolean isRetryAbleMpfException(Throwable throwable) {
-        if (throwable instanceof MessageProcessException) {
-            return ((MessageProcessException) throwable).getErrorType() == TLMessageErrorType.TRANSIENT_ERROR;
-        }
-        return false;
     }
 
     /**
@@ -241,53 +170,51 @@ public class MPFErrorHandlingUtil {
      * @param disableTranslate           Disable translate for handler
      * @param err                        encountered Throwable
      * @param mpfS3Helper                MPF s3 helper
-     * @param mpfS3Client                MPF s3 client
      * @return Error message to be published or Single error of the passed in Throwable.
      */
     public static Single<List<MPFPayloadBase>> handleMessageError(MPFIntermediateMessageV2 messageV2,
                                                                   List<MessageStackEntry> messageInErrorMessageStack,
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
-                                                                  MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+                                                                  MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",
                     messageV2.getMessage().getS3MessageKey(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
-        }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Client, messageV2.getContextLogger()))
+        }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Helper, messageV2.getContextLogger()))
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-                return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, mpfS3Client);
-            } else if (DeciderMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
-                return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, mpfS3Client);
+                return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
+            } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
+                return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else {
                 return Single.error(err);
             }
-        }).flatMap(errorResponseMessage -> handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, mpfS3Client,
-                errorResponseMessage))
-        .map(errorResponseMessage -> {
-            Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
-                    messageV2.getMessage().getDestinationTLRegion());
-            messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
-                            + "destination region {}", message.getOriginatingTLRegion(),
-                    message.getDestinationTLRegion());
-            return message;
-        })
-        .flatMap(errorResponseMessage -> {
-            if (MultiRegionMessageUtils
-                    .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                messageV2.getContextLogger().debug("Message is multi-region, updating the history "
-                        + "with outbound message");
-                return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
-                        disableTranslate, mpfS3Helper, mpfS3Client);
-            } else {
-                messageV2.getContextLogger().debug("Message is not multi-region, no updates "
-                        + "to pre-signed urls and payload needed.");
-                return Single.just(errorResponseMessage);
-            }
-        })
-        .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
-                messageV2.getMessage()))
-        .map(List::of);
+        }).flatMap(errorResponseMessage -> handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
+                .map(errorResponseMessage -> {
+                    Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                            messageV2.getMessage().getDestinationTLRegion());
+                    messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
+                                    + "destination region {}", message.getOriginatingTLRegion(),
+                            message.getDestinationTLRegion());
+                    return message;
+                })
+                .flatMap(errorResponseMessage -> {
+                    if (MultiRegionMessageUtils
+                            .isOutgoingMessageMultiRegion(errorResponseMessage)) {
+                        messageV2.getContextLogger().debug("Message is multi-region, updating the history "
+                                + "with outbound message");
+                        return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
+                                disableTranslate, mpfS3Helper);
+                    } else {
+                        messageV2.getContextLogger().debug("Message is not multi-region, no updates "
+                                + "to pre-signed urls and payload needed.");
+                        return Single.just(errorResponseMessage);
+                    }
+                })
+                .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
+                        messageV2.getMessage()))
+                .map(List::of);
     }
 
     /**
@@ -296,18 +223,17 @@ public class MPFErrorHandlingUtil {
      *
      * @param messageV2             Message that caused the error
      * @param mpfS3Helper           MPF S3 Helper
-     * @param mpfS3Client           MPF S3 Client
      * @param errorResponseMessage  Error response message
      * @return Single of errorResponseMessage
      */
     private static Single<Message> handlePayloadUpdateIfNeeded(MPFIntermediateMessageV2 messageV2,
-                                                               MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client,
+                                                               MPFS3Helper mpfS3Helper,
                                                                Message errorResponseMessage) {
         return Single.fromCallable(() -> Objects.isNull(messageV2.getContext()))
                 .flatMap(contextIsNull -> {
                     if (!contextIsNull) {
                         return MessageUtils.updateMessagePayloadForOutgoingMessage(errorResponseMessage,
-                                messageV2.getContext(), mpfS3Helper, mpfS3Client);
+                                messageV2.getContext(), mpfS3Helper);
                     } else {
                         messageV2.getContextLogger().warn("Context is null on message in error with key {} No "
                                 + "pre-signed URLs will be replaced", messageV2.getMessage().getS3MessageKey());
@@ -345,21 +271,19 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext         module context to use
      * @param disableTranslate      true is translate is disabled
      * @param mpfS3Helper           s3 helper to use
-     * @param mpfS3Client           s3 client to use
      * @return Single of the outbound message.
      */
     private static Single<Message> createOutboundMessageForError(MPFIntermediateMessageV2 messageV2,
                                                                  Message errorResponseMessage,
                                                                  ModuleContext moduleContext,
                                                                  boolean disableTranslate,
-                                                                 MPFS3Helper mpfS3Helper,
-                                                                 MPFS3Client mpfS3Client) {
+                                                                 MPFS3Helper mpfS3Helper) {
         return MultiRegionMessageUtils.createOutboundMessage(
                         errorResponseMessage, moduleContext, messageV2.getContextLogger(),
                         MPFErrorHandlingUtil.getTranslateClient(messageV2, disableTranslate),
-                        mpfS3Helper, mpfS3Client, ModuleCollection.getItem(moduleContext, MetricRegistry.class))
+                        mpfS3Helper, ModuleCollection.getItem(moduleContext, MetricRegistry.class))
                 .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(
-                        errorResponseMessage, outboundMessage, mpfS3Helper, mpfS3Client, messageV2.getContextLogger())
+                        errorResponseMessage, outboundMessage, mpfS3Helper, messageV2.getContextLogger())
                         .toSingleDefault(outboundMessage));
     }
 
@@ -372,13 +296,12 @@ public class MPFErrorHandlingUtil {
      * @param err              encountered Throwable
      * @param disableTranslate disable translate for the handler
      * @param mpfS3Helper      helper for s3 ops
-     * @param mpfS3Client      MPF S3 client
      * @return Single error message to be published or Single error of the passed in Throwable.
      */
     private static Single<Message> handleRequestError(MPFIntermediateMessageV2 messageV2,
                                                       Message messageInError,
                                                       Throwable err, boolean disableTranslate,
-                                                      MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+                                                      MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> messageInError.getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     String messageService = MessageUtils.getMessageServiceFromStack(messageInError);
@@ -392,7 +315,7 @@ public class MPFErrorHandlingUtil {
                             currentRetryCount,
                             err);
                     return mpfS3Helper.getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(messageInError),
-                                    mpfS3Client, messageV2.getContextLogger())
+                                    messageV2.getContextLogger())
                             .onErrorReturn(readErr -> {
                                 messageV2.getContextLogger().warn("Failed to read latest s3Details for message"
                                         + " with key " + MessageKeyUtils.determineS3MessageKey(messageInError)
@@ -415,12 +338,11 @@ public class MPFErrorHandlingUtil {
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
-     * @param mpfS3Client      MPF s3 client
      * @return Single error response message
      */
-    private static Single<Message> handleResponseError(MPFIntermediateMessageV2 messageV2, Message message,
-                                                       Throwable err, boolean disableTranslate,
-                                                       MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+    private static Single<Message>  handleResponseError(MPFIntermediateMessageV2 messageV2, Message message,
+                                                                    Throwable err, boolean disableTranslate,
+                                                                    MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> {
             messageV2.getContextLogger()
                     .debug(() -> "Found messageInError with s3MessageKey "
@@ -434,10 +356,9 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getS3MessageKey());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
-                return handleOutboundErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper,
-                        mpfS3Client);
+                return handleOutboundErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper);
             } else {
-                return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, mpfS3Client);
+                return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper);
             }
         });
     }
@@ -450,12 +371,11 @@ public class MPFErrorHandlingUtil {
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
-     * @param mpfS3Client      MPF s3 client
      * @return Single timer message for retry or single error if retries exhausted.
      */
     private static Single<Message> handleOutboundErrorForResponse(MPFIntermediateMessageV2 messageV2, Message message,
                                                                   Throwable err, boolean disableTranslate,
-                                                                  MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+                                                                  MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
@@ -476,7 +396,7 @@ public class MPFErrorHandlingUtil {
                                 + ". Will submit an MPF timer to replay the outbound request message for retry number "
                                 + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
                         // Create timer message for replay
-                        return updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper, mpfS3Client)
+                        return updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
                                 .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
                                         waitIntervalSecs, disableTranslate));
                     }
@@ -493,20 +413,20 @@ public class MPFErrorHandlingUtil {
      */
     private static Single<Message> updateMessagePayloadForOutboundRequestRetry(
             MPFIntermediateMessageV2 outboundIntermediateMessage, Message multiRegionResponseMessage,
-            MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
+            MPFS3Helper mpfS3Helper) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(multiRegionResponseMessage)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(new EventClientHolder(outboundIntermediateMessage.getContext()),
                                 payloadToUpdateAndSchemaName.getRight())
                         .flatMapCompletable(urlFields -> mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
                                 payloadToUpdateAndSchemaName.getLeft(), payloadToUpdateAndSchemaName.getRight(),
-                                multiRegionResponseMessage, mpfS3Client,
+                                multiRegionResponseMessage,
                                 outboundIntermediateMessage.getContextLogger()))
                         .andThen(Single.defer(() -> Json.encode(payloadToUpdateAndSchemaName.getLeft()).toSingle()))
                         .flatMap(updatedInnerPayload -> MessageUtils.getUpdatedPayloadForForwardingMessage(
                                 outboundIntermediateMessage.getMessage().getPayload(),
                                 outboundIntermediateMessage.getMessage().getPayloadSchemaName(), updatedInnerPayload,
-                                mpfS3Client, outboundIntermediateMessage.getContextLogger())))
+                                outboundIntermediateMessage.getContextLogger(), mpfS3Helper)))
                 .map(updatedForwardingPayload ->
                         outboundIntermediateMessage.getMessage().withPayload(updatedForwardingPayload))
                 .doOnError(err -> outboundIntermediateMessage.getContextLogger().error("Failed to copy presigned "
@@ -536,21 +456,18 @@ public class MPFErrorHandlingUtil {
      * @param err              Encountered error
      * @param disableTranslate Disable translate for handler
      * @param mpfS3Helper      MPF s3 helper
-     * @param mpfS3Client      MPF s3 client
      * @return Single error response message
      */
     private static Single<Message> getAndUpdateParentMessage(MPFIntermediateMessageV2 messageV2,
                                                                           Throwable err, boolean disableTranslate,
-                                                                          MPFS3Helper mpfS3Helper,
-                                                                          MPFS3Client mpfS3Client) {
+                                                                          MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> MessageUtils.getLatestMessageStackEntry(messageV2.getMessage()))
-                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                true, mpfS3Client, messageV2.getContextLogger())
+                .flatMap(parentMessageEntry -> mpfS3Helper.getAndDecodeS3File(parentMessageEntry, true,
+                                messageV2.getContextLogger())
                         .flatMap(latestParentMessage -> (StringUtils.isBlank(parentMessageEntry.getS3VersionId())
                                 || latestParentMessage.getS3VersionId().equals(parentMessageEntry.getS3VersionId())
                                 ? Single.just(latestParentMessage)
-                                : mpfS3Helper.getAndDecodeS3File(parentMessageEntry,
-                                false, mpfS3Client,
+                                : mpfS3Helper.getAndDecodeS3File(parentMessageEntry, false,
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
@@ -703,14 +620,14 @@ public class MPFErrorHandlingUtil {
      * @param logger         ContextLogger
      * @param messageInError Message that errored
      * @param error          Throwable error encountered
-     * @param mpfS3Client    MPF S3 client
+     * @param mpfs3Helper    MPF S3 helper
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessageForDLQ(ContextLogger logger,
                                                               Message messageInError,
                                                               Throwable error,
-                                                              MPFS3Client mpfS3Client) {
-        return unwrapMessageIfOutbound(messageInError, mpfS3Client, logger)
+                                                              MPFS3Helper mpfs3Helper) {
+        return unwrapMessageIfOutbound(messageInError, mpfs3Helper, logger)
                 .flatMap(unwrappedMessage -> {
                     Single<Message> errorMessage;
                     if (unwrappedMessage.getMessageClass() == MPFMessageClass.FACT) {
@@ -770,6 +687,9 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
+        String messageStr = Json.encode(messageInError).orElse("");
+        long messageInErrorSize = messageStr.length();
+        logger.debug("MessageInError Size: " + messageInErrorSize);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {
@@ -782,7 +702,7 @@ public class MPFErrorHandlingUtil {
                                             getOriginatingTLRegionFromStack(originalRequestMessage.getStack())
                                                     .orElse(currentTLRegion.orElse(null)),
                                             currentTLRegion.orElse(originalRequestMessage.getDestinationTLRegion()),
-                                            /** Error response messages use the default partition group **/
+                                            // Error response messages use the default partition group
                                             new PartitionGroupConfiguration(),
                                             translateClient,
                                             originalRequestMessage.getStack(),
@@ -790,10 +710,20 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getMessageFlow())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
+                                    .withTotalMessageSize(messageInError.getTotalMessageSize())
                                     .withMessageError(messageError);
-                            return message.withS3Details(latestRequestMessage.getS3Details()
+                            message = message.withS3Details(latestRequestMessage.getS3Details()
                                             .withRequestDetails(message.getS3Details().getRequestDetails()))
                                     .withStepName(originalRequestMessage.getStepName());
+                            String newMessageStr = Json.encode(message).orElse("");
+                            // recalculate totalMessageSize for error message.
+                            if (0L != messageInError.getTotalMessageSize()) {
+                                message.setTotalMessageSize((messageInError.getTotalMessageSize()
+                                        - messageInErrorSize) + newMessageStr.length());
+                            } else {
+                                message.setTotalMessageSize((long) newMessageStr.length());
+                            }
+                            return message;
                         }));
     }
 
@@ -822,7 +752,8 @@ public class MPFErrorHandlingUtil {
                         .withMessagePublishedTime(MessageUtils.getTimeNow())
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
                         .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
-                                translateClient)));
+                                translateClient))
+                        .withTotalMessageSize(0L));
     }
 
     /**

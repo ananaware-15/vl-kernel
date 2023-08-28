@@ -2,12 +2,15 @@ package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.build.CircuitBreakerFactory;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.event.CircuitBreakerOnStateTransitionEvent;
@@ -20,14 +23,21 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
 import static com.tracelink.dnp.sdk.pubsub.messages.MessageHelper.getPublishTimestamp;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 
 abstract class BaseCircuitBreakerRegistry {
 
+    protected final ContextLogger logger;
     private final ConcurrentMap<String, TLCircuitBreaker> circuitBreakerMap = Maps.newConcurrentMap();
     private final ConcurrentMap<String, CircuitBreakerTransitionMessage> transitionMessages = Maps.newConcurrentMap();
+    private final Object creatingBreakerLock = new Object();
     private final MetricRegistry metricRegistry;
 
-    BaseCircuitBreakerRegistry(MetricRegistry metricRegistry) {
+    BaseCircuitBreakerRegistry(ModuleContext moduleContext, MetricRegistry metricRegistry) {
+        this.logger = Utils.createLogger(STARTUP_DATASPACE, "circuit-breaker-transition", LOGGER_OWNER_ID,
+                getClass(), INITIAL_LP, moduleContext);
         this.metricRegistry = metricRegistry;
     }
 
@@ -49,10 +59,12 @@ abstract class BaseCircuitBreakerRegistry {
                                                  TLCircuitBreakerConfig config,
                                                  TLCircuitBreakerType breakerType) {
         return circuitBreakerMap.computeIfAbsent(breakerName, ign -> {
-            TLCircuitBreaker breaker = CircuitBreakerFactory
-                    .createCircuitBreaker(breakerName, targetInterface, config, breakerType, metricRegistry,
-                            (cb) -> removeCircuitBreaker(breakerName));
-            return initializeCircuitBreaker(breaker);
+            synchronized (creatingBreakerLock) {
+                TLCircuitBreaker breaker = CircuitBreakerFactory
+                        .createCircuitBreaker(breakerName, targetInterface, config, breakerType, metricRegistry,
+                                (cb) -> removeCircuitBreaker(breakerName));
+                return initializeCircuitBreaker(breaker);
+            }
         });
     }
 
@@ -61,7 +73,9 @@ abstract class BaseCircuitBreakerRegistry {
     }
 
     protected Collection<TLCircuitBreaker> getAllBreakers() {
-        return Lists.newArrayList(circuitBreakerMap.values());
+        synchronized (creatingBreakerLock) {
+            return Lists.newArrayList(circuitBreakerMap.values());
+        }
     }
 
     protected Completable onBreakerTransition(JsonObject data) {
@@ -71,6 +85,7 @@ abstract class BaseCircuitBreakerRegistry {
                 CircuitBreakerTransitionMessage existing = transitionMessages.get(message.getCircuitBreakerName());
                 boolean notify = Objects.isNull(existing)
                         || (getPublishTimestamp(message) >= getPublishTimestamp(existing));
+                logger.info("Circuit Breaker Transition [{}] : {}", notify, data);
                 if (notify) {
                     transitionMessages.put(message.getCircuitBreakerName(), message);
                     getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message));
@@ -102,6 +117,7 @@ abstract class BaseCircuitBreakerRegistry {
                         breaker.getType(),
                         transition.getFromState(),
                         transition.getToState());
+        logger.info("Transition for Circuit Breaker [{}] : {}", breaker.getName(), changeMessage);
         publishMessage(changeMessage);
 
         breaker.getMetrics().recordStateTransition(transition.getFromState(), transition.getToState());

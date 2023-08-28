@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
-import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
@@ -347,9 +346,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return th instanceof CommitFailedException
-                            || th instanceof MPFMaxWaitCyclesExceededException
-                            || th instanceof MPFMessageTooLargeException
+                    return th instanceof CommitFailedException || th instanceof MPFMaxWaitCyclesExceededException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
@@ -373,9 +370,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return th instanceof CommitFailedException
-                            || th instanceof MPFMaxWaitCyclesExceededException
-                            || th instanceof MPFMessageTooLargeException
+                    return th instanceof CommitFailedException || th instanceof MPFMaxWaitCyclesExceededException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
@@ -524,7 +519,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         message.getS3MessageKey(),
                         MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory());
                 contextLogger.error(errMsg);
-                throw new MPFMessageTooLargeException(errMsg);
+                throw new RuntimeException(errMsg);
             } else {
                 contextLogger.warn("Not enough memory to consume message with key: " + message.getS3MessageKey());
                 return false;

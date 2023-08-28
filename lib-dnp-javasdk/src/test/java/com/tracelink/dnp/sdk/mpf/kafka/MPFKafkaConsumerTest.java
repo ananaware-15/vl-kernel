@@ -959,7 +959,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
-        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
         verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaConsumer, never()).rxCommit();
     }

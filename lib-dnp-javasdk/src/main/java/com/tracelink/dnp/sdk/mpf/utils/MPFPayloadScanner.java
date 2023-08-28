@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.lock.DistributedLockClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -258,20 +259,21 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Single<MetadataManagerGetModelObjectTreeResponseV3>
             sendGetModelObjectTreeEvent(EventClientHolder eventClient, MetadataManagerGetModelObjectTreeV3 request) {
-        return Single.fromCallable(eventClient::clientExists)
-                .flatMap(clientExists -> {
-                    contextLogger.debug(() -> "Calling SMDM for schema " + request.getSchemaId());
-                    if (!clientExists) {
-                        return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
-                                + "instantiated event client"));
-                    } else if (eventClient.rxClientExists()) {
-                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
-                                request, MetadataManagerGetModelObjectTreeResponseV3.class);
-                    } else {
-                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
-                                request, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
-                    }
-                });
+//        return Single.fromCallable(eventClient::clientExists)
+//                .flatMap(clientExists -> {
+//                    contextLogger.debug(() -> "Calling SMDM for schema " + request.getSchemaId());
+//                    if (!clientExists) {
+//                        return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
+//                                + "instantiated event client"));
+//                    } else if (eventClient.rxClientExists()) {
+//                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+//                                request, MetadataManagerGetModelObjectTreeResponseV3.class);
+//                    } else {
+//                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+//                                request, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
+//                    }
+//                });
+        return Json.decodeValue(json, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
     }
 
     /**
@@ -308,4 +310,162 @@ public class MPFPayloadScanner implements TLCache {
             }
         });
     }
+
+    String json = "{\n" +
+            "        \"isDataMeshFact\": false,\n" +
+            "        \"displayName\": \"MPF Test Payload Type Definition\",\n" +
+            "        \"modelVersion\": 2,\n" +
+            "        \"isAudited\": false,\n" +
+            "        \"attributes\": [\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"id\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"ownerId\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"contextualOwnerId\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"dataVersion\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"schemaVersion\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"schemaId\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"objectType\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"createdByUserId\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"creationDateTime\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"lastUpdatedByUserId\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"lastUpdatedDateTime\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"currentBaseState\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"currentSubState\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"subWorkflowName\"\n" +
+            "            },\n" +
+            "            {\n" +
+            "                \"foreignKeyObjects\": [],\n" +
+            "                \"name\": \"data\",\n" +
+            "                \"typedef\": {\n" +
+            "                    \"attributes\": [\n" +
+            "                        {\n" +
+            "                            \"isDataMeshFact\": false,\n" +
+            "                            \"displayName\": \"Payload S3 File Presigned URL\",\n" +
+            "                            \"isAudited\": false,\n" +
+            "                            \"dataType\": \"string\",\n" +
+            "                            \"foreignKeyObjects\": [],\n" +
+            "                            \"name\": \"testPresignedUrl\",\n" +
+            "                            \"format\": \"\",\n" +
+            "                            \"displayIdentity\": false\n" +
+            "                        },\n" +
+            "                        {\n" +
+            "                            \"isDataMeshFact\": false,\n" +
+            "                            \"displayName\": \"MPF Test Payload URLs\",\n" +
+            "                            \"isAudited\": false,\n" +
+            "                            \"foreignKeyObjects\": [],\n" +
+            "                            \"name\": \"mpfTestPayloadUrlsList\",\n" +
+            "                            \"typedef\": {\n" +
+            "                                \"attributes\": [\n" +
+            "                                    {\n" +
+            "                                        \"isDataMeshFact\": false,\n" +
+            "                                        \"displayName\": \"Payload S3 File Presigned URL\",\n" +
+            "                                        \"isAudited\": false,\n" +
+            "                                        \"dataType\": \"string\",\n" +
+            "                                        \"foreignKeyObjects\": [],\n" +
+            "                                        \"name\": \"testPresignedUrl\",\n" +
+            "                                        \"format\": \"\",\n" +
+            "                                        \"displayIdentity\": false\n" +
+            "                                    }\n" +
+            "                                ]\n" +
+            "                            }\n" +
+            "                        },\n" +
+            "                        {\n" +
+            "                            \"isDataMeshFact\": false,\n" +
+            "                            \"displayName\": \"MPF Test Payload URLs\",\n" +
+            "                            \"isAudited\": false,\n" +
+            "                            \"foreignKeyObjects\": [],\n" +
+            "                            \"name\": \"mpfTestPayloadUrls\",\n" +
+            "                            \"typedef\": {\n" +
+            "                                \"attributes\": [\n" +
+            "                                    {\n" +
+            "                                        \"isDataMeshFact\": false,\n" +
+            "                                        \"displayName\": \"Payload S3 File Presigned URL\",\n" +
+            "                                        \"isAudited\": false,\n" +
+            "                                        \"dataType\": \"string\",\n" +
+            "                                        \"foreignKeyObjects\": [],\n" +
+            "                                        \"name\": \"testPresignedUrl\",\n" +
+            "                                        \"format\": \"\",\n" +
+            "                                        \"displayIdentity\": false\n" +
+            "                                    }\n" +
+            "                                ]\n" +
+            "                            }\n" +
+            "                        },\n" +
+            "                        {\n" +
+            "                            \"isDataMeshFact\": false,\n" +
+            "                            \"displayName\": \"MPF Test Payload Inner URLs\",\n" +
+            "                            \"isAudited\": false,\n" +
+            "                            \"foreignKeyObjects\": [],\n" +
+            "                            \"name\": \"mpfTestPayloadInnerUrls\",\n" +
+            "                            \"typedef\": {\n" +
+            "                                \"attributes\": [\n" +
+            "                                    {\n" +
+            "                                        \"isDataMeshFact\": false,\n" +
+            "                                        \"displayName\": \"MPF Test Payload URLs\",\n" +
+            "                                        \"isAudited\": false,\n" +
+            "                                        \"foreignKeyObjects\": [],\n" +
+            "                                        \"name\": \"testMpfTestPayloadUrlTypeDef\",\n" +
+            "                                        \"typedef\": {\n" +
+            "                                            \"attributes\": [\n" +
+            "                                                {\n" +
+            "                                                    \"isDataMeshFact\": false,\n" +
+            "                                                    \"displayName\": \"Payload S3 File Presigned URL\",\n" +
+            "                                                    \"isAudited\": false,\n" +
+            "                                                    \"dataType\": \"string\",\n" +
+            "                                                    \"foreignKeyObjects\": [],\n" +
+            "                                                    \"name\": \"testPresignedUrl\",\n" +
+            "                                                    \"format\": \"\",\n" +
+            "                                                    \"displayIdentity\": false\n" +
+            "                                                }\n" +
+            "                                            ]\n" +
+            "                                        }\n" +
+            "                                    }\n" +
+            "                                ]\n" +
+            "                            }\n" +
+            "                        }\n" +
+            "                    ]\n" +
+            "                }\n" +
+            "            }\n" +
+            "        ],\n" +
+            "        \"schemaName\": \"mpfTestPayloadTypeDefinition\"\n" +
+            "    }";
 }

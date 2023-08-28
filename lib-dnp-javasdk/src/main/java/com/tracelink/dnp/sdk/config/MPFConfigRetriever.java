@@ -19,7 +19,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.sdk.cache.TLCache;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.common.BootstrapServerCache;
 import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
@@ -109,13 +108,14 @@ public class MPFConfigRetriever implements TLCache {
             throw new IllegalArgumentException("MPFConfigRetriever must have instantiated TLContext to run feature "
                     + "flag check");
         }
-        if (tlContext instanceof DnpContextRx) {
-            return useNewS3Prefix((DnpContextRx) tlContext);
-        } else if (tlContext instanceof DnpContextJs) {
-            return useNewS3Prefix(((DnpContextJs) tlContext).contextRx());
-        } else {
-            return useNewS3Prefix((DnpContext) tlContext);
-        }
+//        if (tlContext instanceof DnpContextRx) {
+//            return useNewS3Prefix((DnpContextRx) tlContext);
+//        } else if (tlContext instanceof DnpContextJs) {
+//            return useNewS3Prefix(((DnpContextJs) tlContext).contextRx());
+//        } else {
+//            return useNewS3Prefix((DnpContext) tlContext);
+//        }
+        return true;
     }
 
     private boolean useNewS3Prefix(DnpContextRx context) {

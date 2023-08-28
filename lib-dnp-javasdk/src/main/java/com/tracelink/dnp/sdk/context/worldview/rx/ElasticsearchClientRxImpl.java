@@ -146,7 +146,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 return true; // Retry with a new client.
             }
         }
-        contextLogger.error("OPENSEARCH: Error when storing S3 object", err);
+        contextLogger.error("OPENSEARCH: Error other than token expiry", err);
         return false; // Do not retry.
     }
 

@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
+import com.tracelink.dnp.adminutils.region.RegionUtils;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
@@ -49,6 +50,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -99,6 +101,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -106,6 +109,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.*;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
@@ -117,9 +122,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
-import static org.powermock.api.mockito.PowerMockito.mock;
-import static org.powermock.api.mockito.PowerMockito.spy;
-import static org.powermock.api.mockito.PowerMockito.when;
+import static org.powermock.api.mockito.PowerMockito.*;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -129,7 +132,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
-        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class})
+        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class})
 public class ContextTestHelper {
 
     protected static Vertx vertx;

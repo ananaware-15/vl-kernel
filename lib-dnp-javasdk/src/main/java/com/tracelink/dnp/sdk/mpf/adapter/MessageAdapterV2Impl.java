@@ -373,7 +373,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
                 ? Completable.complete()
                 : retrievePayloadS3())
-                .andThen(Completable.fromAction(this::setConsumedTime));
+                .andThen(Completable.defer(() -> Completable.fromAction(this::setConsumedTime)));
     }
 
     /**

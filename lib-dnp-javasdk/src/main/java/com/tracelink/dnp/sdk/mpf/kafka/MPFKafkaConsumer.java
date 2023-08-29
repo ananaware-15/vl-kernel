@@ -486,7 +486,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             MpfConfigurationSettingTypeDefinition mpfConfig = pipelineManager.getModuleContext()
                     .getKernelConfiguration().getMpfConfigurationSetting();
             // Not sure if mpfConfig can be null but let's be safe.
-            int maxWaitCycles = mpfConfig == null ? DEFAULT_MAX_WAIT_CYCLES : mpfConfig.getMaxWaitCycles();
+            int maxWaitCycles = (mpfConfig != null && mpfConfig.getMaxWaitCycles() != null)
+                    ? mpfConfig.getMaxWaitCycles()
+                    : DEFAULT_MAX_WAIT_CYCLES;
             if (waitCycle == maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
                 return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "

@@ -186,7 +186,6 @@ public class BaseElasticsearchClientTest {
 
         ElasticsearchClientRxImplTest.mockCustomizationFromRedis(defaultElasticsearchClientRx, schemaValidator);
 
-        PowerMockito.when(defaultElasticsearchClientRx, "initialize").thenReturn(Completable.complete());
         PowerMockito.mockStatic(AwsHub.class);
         BDDMockito.given(AwsHub.getInstance(vertx, moduleContext, contextLogger))
                 .willReturn(Mockito.mock(AwsHub.class));

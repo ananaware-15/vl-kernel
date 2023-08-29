@@ -12,6 +12,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.redisclient.leader.LeaderElectRegistry;
 import com.tracelink.redisclient.lock.LockRegistry;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -53,8 +54,11 @@ public class SynchronizationClientRxImpl implements SynchronizationClientRx {
      */
     @Override
     public LockClientRx lock(String lockName, EnumSet<Uniqueness> lockUniqueness) {
+        System.out.printf("LOCK : SynchronizationClientRxImpl 1 lock(%s, %s)\n", lockName, lockUniqueness);
         String name = getClientName(lockName, lockUniqueness);
+        System.out.printf("LOCK : SynchronizationClientRxImpl 2 %s\n", name);
         String fullName = moduleContext.getAppName() + "." + name;
+        System.out.printf("LOCK : SynchronizationClientRxImpl 3 %s\n", fullName);
         return LockRegistry.getProvider().getClient(fullName);
     }
 

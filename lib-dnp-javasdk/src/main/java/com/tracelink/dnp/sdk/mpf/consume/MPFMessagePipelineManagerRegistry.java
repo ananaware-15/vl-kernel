@@ -35,7 +35,7 @@ public class MPFMessagePipelineManagerRegistry implements Closeable {
     private MpfConfigurationSettingTypeDefinition mpfConfig;
     private final String kernelConfigRegistrationId;
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
-    private static final double DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 0.2;
+    private static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
 
     private MPFMessagePipelineManagerRegistry() {
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
@@ -237,17 +237,11 @@ public class MPFMessagePipelineManagerRegistry implements Closeable {
      * @return max memory
      */
     public long getMaxConfiguredMemory() {
-        long percent;
-        if (mpfConfig != null) {
-            percent = mpfConfig.getMessageMemoryConsumptionPercentage();
-        } else {
-            // Not sure if this can happen or not, but let's be safe.
-            percent = Math.round(Runtime.getRuntime().maxMemory() * DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);
-        }
-        percent = Math.max(percent, 0);
-        percent = Math.min(percent, 100);
-        return percent;
-
+        long percent = (mpfConfig != null && mpfConfig.getMessageMemoryConsumptionPercentage() != null)
+                ? mpfConfig.getMessageMemoryConsumptionPercentage()
+                : DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
+        percent = Math.min(Math.max(percent, 0), 100);
+        return Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
     }
 
     private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {

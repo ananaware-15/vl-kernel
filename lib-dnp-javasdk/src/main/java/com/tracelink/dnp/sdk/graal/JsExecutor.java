@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
@@ -219,7 +218,7 @@ public class JsExecutor {
     private static Object wrapObject(JsWrapper jsWrapper, Object obj) {
         if (Objects.isNull(obj)) {
             return null;
-        } else if (obj instanceof DnpContextJs || obj instanceof MPFContextJs) {
+        } else if (obj instanceof DnpContextJs) {
             return obj;
         } else {
             return jsWrapper.wrapForJavaScript(obj);

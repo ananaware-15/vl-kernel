@@ -266,7 +266,7 @@ public class VerticleDeployer {
         return fromFuture(p.future())
                 .map(Callable::call)
                 .map(verticle -> (TLApplicationVerticle) verticle)
-                .doOnSuccess(verticle -> verticle.setMessageRegistries(pipelineManagerRegistry, messageHandlerRegistry))
+                .doOnSuccess(verticle -> verticle.setMessageRegistries(messageHandlerRegistry))
                 .flatMap(verticle -> vertx.rxDeployVerticle(verticle, dd.getDeploymentOptions())
                         .doOnSuccess(s -> dd.withDeployedVerticle(verticle)))
                 .doOnSuccess(id -> {

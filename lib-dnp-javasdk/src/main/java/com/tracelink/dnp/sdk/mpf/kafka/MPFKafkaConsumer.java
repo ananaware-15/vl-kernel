@@ -523,7 +523,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @param pairs List of KafkaConsumerRecords and their corresponding MessageAdapters
      * @return Map where key == true is a list of records that there is enough memory to process
-     * key == false is a list of records that there is not enough memory to process
+     *     key == false is a list of records that there is not enough memory to process
      */
     private Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
             filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {

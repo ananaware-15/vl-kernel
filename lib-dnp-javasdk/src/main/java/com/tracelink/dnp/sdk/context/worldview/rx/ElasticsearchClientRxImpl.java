@@ -900,14 +900,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         );
     }
 
-    protected Completable initialize() {
-        return Completable.fromAction(() -> {
-                    restHighLevelClient = factory.getElasticsearchClient();
-                    restHighLevelClientRx = factory.getElasticsearchRxClient();
-                }
-        );
-    }
-
     protected Single<BulkResponse> sendBulkRequests(BulkRequest bulkRequest,
                                                     List<OpensearchPayload> opensearchPayloads,
                                                     DocWriteRequest.OpType opType) {

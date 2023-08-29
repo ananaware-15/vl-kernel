@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
@@ -483,12 +484,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             boolean isBatchProcess, int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
-            MpfConfigurationSettingTypeDefinition mpfConfig = pipelineManager.getModuleContext()
-                    .getKernelConfiguration().getMpfConfigurationSetting();
-            // Not sure if mpfConfig can be null but let's be safe.
-            int maxWaitCycles = (mpfConfig != null && mpfConfig.getMaxWaitCycles() != null)
-                    ? mpfConfig.getMaxWaitCycles()
-                    : DEFAULT_MAX_WAIT_CYCLES;
+            int maxWaitCycles = getMaxWaitCycles();
             if (waitCycle == maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
                 return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
@@ -505,6 +501,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
     }
 
+    private int getMaxWaitCycles() {
+        KernelConfigurationSettingsTypeDefinition kernelConfig = pipelineManager.getModuleContext()
+                .getKernelConfiguration();
+        if (kernelConfig == null) {
+            return DEFAULT_MAX_WAIT_CYCLES;
+        }
+
+        MpfConfigurationSettingTypeDefinition mpfConfig = kernelConfig.getMpfConfigurationSetting();
+        if (mpfConfig == null) {
+            return DEFAULT_MAX_WAIT_CYCLES;
+        }
+
+        return mpfConfig.getMaxWaitCycles() == null ? DEFAULT_MAX_WAIT_CYCLES : mpfConfig.getMaxWaitCycles();
+    }
+
     /**
      * Filter a list of records into ones there is enough memory to process and ones that there is not enough memory.
      * If there is enough memory to process a record, it is put into the MPFMessagePipelineManagerRegistry's map
@@ -512,7 +523,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @param pairs List of KafkaConsumerRecords and their corresponding MessageAdapters
      * @return Map where key == true is a list of records that there is enough memory to process
-     *                   key == false is a list of records that there is not enough memory to process
+     * key == false is a list of records that there is not enough memory to process
      */
     private Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
             filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {

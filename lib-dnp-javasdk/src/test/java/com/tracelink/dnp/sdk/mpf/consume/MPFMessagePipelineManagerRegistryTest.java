@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import io.vertx.reactivex.core.Vertx;
@@ -37,7 +38,7 @@ import static org.mockito.Mockito.when;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class})
+@PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class, KernelConfigMonitor.class})
 public class MPFMessagePipelineManagerRegistryTest {
 
     private static ContextLogger contextLogger;
@@ -107,22 +108,24 @@ public class MPFMessagePipelineManagerRegistryTest {
         when(runtime.maxMemory()).thenReturn(maxMemory);
         PowerMockito.when(Runtime.getRuntime()).thenReturn(runtime);
 
+        PowerMockito.mockStatic(KernelConfigMonitor.class);
+
         // Assert default max memory percentage is 20.
         assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it remains 20 if kernelConfig.mpfConfig.messageMemoryConsumptionPercentage is null.
-        registry.handleKernelConfigChange(new KernelConfigurationSettingsTypeDefinition()
+        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()));
         assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it takes its value from mfpConfig.
-        registry.handleKernelConfigChange(new KernelConfigurationSettingsTypeDefinition()
+        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
                         .withMessageMemoryConsumptionPercentage(40)));
         assertEquals((long) (maxMemory * (40 / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it is limited to a max of 100 percent.
-        registry.handleKernelConfigChange(new KernelConfigurationSettingsTypeDefinition()
+        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
                         .withMessageMemoryConsumptionPercentage(110)));
         assertEquals(maxMemory, registry.getMaxConfiguredMemory());

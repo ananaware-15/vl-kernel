@@ -16,7 +16,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.vertx.reactivex.core.Vertx;
 
-import java.io.Closeable;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,17 +27,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Class to provide a TLMessagePipelineManager per application,
  * one application can only have one TLMessagePipelineManager
  */
-public class MPFMessagePipelineManagerRegistry implements Closeable {
+public class MPFMessagePipelineManagerRegistry {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
-    private MpfConfigurationSettingTypeDefinition mpfConfig;
-    private final String kernelConfigRegistrationId;
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
     static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
 
     private MPFMessagePipelineManagerRegistry() {
-        this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
     }
 
     /**
@@ -48,11 +44,6 @@ public class MPFMessagePipelineManagerRegistry implements Closeable {
      */
     public static MPFMessagePipelineManagerRegistry getInstance() {
         return INSTANCE;
-    }
-
-    @Override
-    public void close() {
-        KernelConfigMonitor.unregister(kernelConfigRegistrationId);
     }
 
     /**
@@ -237,15 +228,24 @@ public class MPFMessagePipelineManagerRegistry implements Closeable {
      * @return max memory
      */
     public long getMaxConfiguredMemory() {
-        long percent = (mpfConfig != null && mpfConfig.getMessageMemoryConsumptionPercentage() != null)
-                ? mpfConfig.getMessageMemoryConsumptionPercentage()
-                : DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
-        percent = Math.min(Math.max(percent, 0), 100);
+        int percent = getMessageMemoryConsumptionPercentage();
         return Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
     }
 
-    Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
-        this.mpfConfig = kernelConfig.getMpfConfigurationSetting();
-        return Completable.complete();
+    private int getMessageMemoryConsumptionPercentage() {
+        KernelConfigurationSettingsTypeDefinition kernelConfig = KernelConfigMonitor.getCurrentConfig();
+        if (kernelConfig == null) {
+            return DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
+        }
+        MpfConfigurationSettingTypeDefinition mpfConfig = kernelConfig.getMpfConfigurationSetting();
+        if (mpfConfig == null) {
+            return DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
+        }
+        if (mpfConfig.getMessageMemoryConsumptionPercentage() == null) {
+            return DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
+        }
+        int percent = mpfConfig.getMessageMemoryConsumptionPercentage();
+        percent = Math.min(Math.max(percent, 0), 100);
+        return percent;
     }
 }

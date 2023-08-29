@@ -232,6 +232,12 @@ public class MPFMessagePipelineManagerRegistry {
         return Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
     }
 
+    /**
+     * Get the max percentage of memory that may be devoted to message processing.  This will either come from the mpf
+     * configuration settings inside the kernel configuration or a default value of 20 will be used.
+     *
+     * @return The max percentage of memory that may be devoted to message processing.
+     */
     private int getMessageMemoryConsumptionPercentage() {
         KernelConfigurationSettingsTypeDefinition kernelConfig = KernelConfigMonitor.getCurrentConfig();
         if (kernelConfig == null) {

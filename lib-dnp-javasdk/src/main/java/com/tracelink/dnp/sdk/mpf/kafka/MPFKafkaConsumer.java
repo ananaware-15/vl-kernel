@@ -501,18 +501,22 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
     }
 
+    /**
+     * Get the max wait cycles.  This will either come from the mpf configuration settings inside the module
+     * context or a default value of 4 will be used.
+     *
+     * @return The max number of cycles to wait.
+     */
     private int getMaxWaitCycles() {
         KernelConfigurationSettingsTypeDefinition kernelConfig = pipelineManager.getModuleContext()
                 .getKernelConfiguration();
         if (kernelConfig == null) {
             return DEFAULT_MAX_WAIT_CYCLES;
         }
-
         MpfConfigurationSettingTypeDefinition mpfConfig = kernelConfig.getMpfConfigurationSetting();
         if (mpfConfig == null) {
             return DEFAULT_MAX_WAIT_CYCLES;
         }
-
         return mpfConfig.getMaxWaitCycles() == null ? DEFAULT_MAX_WAIT_CYCLES : mpfConfig.getMaxWaitCycles();
     }
 

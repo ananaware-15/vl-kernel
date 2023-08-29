@@ -7,12 +7,16 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.vertx.reactivex.core.Vertx;
 
+import java.io.Closeable;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,13 +28,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Class to provide a TLMessagePipelineManager per application,
  * one application can only have one TLMessagePipelineManager
  */
-public class MPFMessagePipelineManagerRegistry {
+public class MPFMessagePipelineManagerRegistry implements Closeable {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
+    private MpfConfigurationSettingTypeDefinition mpfConfig;
+    private final String kernelConfigRegistrationId;
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+    private static final double DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 0.2;
 
-    private MPFMessagePipelineManagerRegistry() {}
+    private MPFMessagePipelineManagerRegistry() {
+        this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);
+    }
 
     /**
      * Get the singleton instance of the Pipeline Manager Registry.
@@ -39,6 +48,11 @@ public class MPFMessagePipelineManagerRegistry {
      */
     public static MPFMessagePipelineManagerRegistry getInstance() {
         return INSTANCE;
+    }
+
+    @Override
+    public void close() {
+        KernelConfigMonitor.unregister(kernelConfigRegistrationId);
     }
 
     /**
@@ -223,6 +237,21 @@ public class MPFMessagePipelineManagerRegistry {
      * @return max memory
      */
     public long getMaxConfiguredMemory() {
-        return Math.round(Runtime.getRuntime().maxMemory() * 0.2); //Todo use param
+        long percent;
+        if (mpfConfig != null) {
+            percent = mpfConfig.getMessageMemoryConsumptionPercentage();
+        } else {
+            // Not sure if this can happen or not, but let's be safe.
+            percent = Math.round(Runtime.getRuntime().maxMemory() * DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);
+        }
+        percent = Math.max(percent, 0);
+        percent = Math.min(percent, 100);
+        return percent;
+
+    }
+
+    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
+        this.mpfConfig = kernelConfig.getMpfConfigurationSetting();
+        return Completable.complete();
     }
 }

@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -90,6 +91,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
+    private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
     private MPFBatchMetricRegistry mpfMetricRegistry;
     private ContextLogger contextLogger;
     private Counter waitCycleCounter;
@@ -481,7 +483,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             boolean isBatchProcess, int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
-            int maxWaitCycles = 4; //TODO use config param
+            MpfConfigurationSettingTypeDefinition mpfConfig = pipelineManager.getModuleContext()
+                    .getKernelConfiguration().getMpfConfigurationSetting();
+            // Not sure if mpfConfig can be null but let's be safe.
+            int maxWaitCycles = mpfConfig == null ? DEFAULT_MAX_WAIT_CYCLES : mpfConfig.getMaxWaitCycles();
             if (waitCycle == maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
                 return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "

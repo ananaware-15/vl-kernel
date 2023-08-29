@@ -1,12 +1,13 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.ResourceConfigurationCollection;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -15,6 +16,9 @@ import io.reactivex.Completable;
 
 import java.util.List;
 import java.util.Optional;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
 /**
  * Circuit Breaker Registry for Resources
@@ -26,7 +30,7 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     private final ResourceConfigurationCollection resourceConfigCollection = new ResourceConfigurationCollection();
 
     private ResourceCircuitBreakerRegistry() {
-        super(new MetricRegistry());
+        super(createModuleContext(), new MetricRegistry());
 
         // Parse the current config
         Optional.ofNullable(KernelConfigMonitor.getCurrentConfig()).ifPresent(resourceConfigCollection::updateConfig);
@@ -89,5 +93,13 @@ public class ResourceCircuitBreakerRegistry extends BaseCircuitBreakerRegistry {
     @Override
     protected void publishMessage(CircuitBreakerTransitionMessage message) {
         messengers.forEach(messenger -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message));
+    }
+
+    private static ModuleContext createModuleContext() {
+        return ModuleContext.builder()
+                .withApplicationId(DNP_RUNTIME_APP_NAME)
+                .withAppName(DNP_RUNTIME_APP_NAME)
+                .withModuleName(DNP_RUNTIME_MODULE_NAME)
+                .build();
     }
 }

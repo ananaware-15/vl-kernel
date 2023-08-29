@@ -77,7 +77,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
      */
     @Override
     public Completable publishFact(String messageType, TLObject payload) {
-        return super.publishFactBase(messageType, payload)
+        return super.publishFactBase(messageType, payload, new MessageOptions())
                 .doOnError(err -> logger.error("Fail to publish fact", err));
     }
 
@@ -112,8 +112,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     }
 
     /**
-     * Cannot be called from message handlers.
-     * Publish a message to start a message processing in the current environment.
+     * This method is no longer implemented
      *
      * @param messageType    Message Type of payload
      * @param payload        Payload to publish
@@ -123,13 +122,11 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Deprecated
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload, String messageService) {
-        return super.startProcessingBase(messageType, payload, messageService)
-                .doOnError(err -> logger.error("Fail to send start processing message", err));
+        return super.startProcessingBase();
     }
 
     /**
-     * Cannot be called from message handlers.
-     * Publish a message to start a message processing to the specified environment.
+     * This method is no longer implemented
      *
      * @param messageType    Message Type of payload
      * @param payload        Payload to publish
@@ -141,8 +138,7 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
     @Override
     public Completable startMessageProcessing(String messageType, TLObject payload,
                                               String messageService, String environment) {
-        logger.error(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED);
-        return Completable.error(new NotImplementedException(CROSS_REGION_HAS_NOT_BEEN_IMPLEMENTED));
+        return startProcessingBase();
     }
 
     /**

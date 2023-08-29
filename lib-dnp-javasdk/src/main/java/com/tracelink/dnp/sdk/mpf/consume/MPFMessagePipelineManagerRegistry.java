@@ -244,7 +244,7 @@ public class MPFMessagePipelineManagerRegistry implements Closeable {
         return Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
     }
 
-    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
+    Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
         this.mpfConfig = kernelConfig.getMpfConfigurationSetting();
         return Completable.complete();
     }

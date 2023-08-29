@@ -85,8 +85,11 @@ public class SynchronizationClientJs {
                     description = "Lock client"))
     @HostAccess.Export
     public LockClientJs lock(String lockName, String... lockUniqueness) {
+        System.out.printf("LOCK : SynchronizationClientJs 1 lock(%s, %s)\n", lockName, Arrays.toString(lockUniqueness));
         EnumSet<Uniqueness> uniqueness = convertUniqueness(lockUniqueness);
+        System.out.printf("LOCK : SynchronizationClientJs 2 lock(%s, %s)\n", lockName, uniqueness);
         LockClientRx client = delegate.lock(lockName, uniqueness);
+        System.out.printf("LOCK : SynchronizationClientJs 3 delegate.lock()=%s\n", client);
         return new LockClientJs(client, jsJava);
     }
 

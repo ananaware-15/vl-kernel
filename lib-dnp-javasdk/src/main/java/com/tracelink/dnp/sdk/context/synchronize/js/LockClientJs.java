@@ -108,6 +108,8 @@ public class LockClientJs {
 
     /**
      * Release the lock.
+     *
+     * @return Promise
      */
     @JsFunction(description = "Release the lock",
             parameters = {},

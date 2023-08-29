@@ -35,7 +35,7 @@ public class MPFMessagePipelineManagerRegistry implements Closeable {
     private MpfConfigurationSettingTypeDefinition mpfConfig;
     private final String kernelConfigRegistrationId;
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
-    private static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
+    static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
 
     private MPFMessagePipelineManagerRegistry() {
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);

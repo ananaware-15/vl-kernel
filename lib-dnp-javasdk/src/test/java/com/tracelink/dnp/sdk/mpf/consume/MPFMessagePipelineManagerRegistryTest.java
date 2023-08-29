@@ -99,29 +99,32 @@ public class MPFMessagePipelineManagerRegistryTest {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
 
         // Mock the fetching of runtime memory total
+        final long maxMemory = 1000l;
+        final int defaultPercent = MPFMessagePipelineManagerRegistry.DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
+
         PowerMockito.mockStatic(Runtime.class);
         Runtime runtime = mock(Runtime.class);
-        when(runtime.maxMemory()).thenReturn(1000L);
+        when(runtime.maxMemory()).thenReturn(maxMemory);
         PowerMockito.when(Runtime.getRuntime()).thenReturn(runtime);
 
         // Assert default max memory percentage is 20.
-        assertEquals(200, registry.getMaxConfiguredMemory());
+        assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it remains 20 if kernelConfig.mpfConfig.messageMemoryConsumptionPercentage is null.
         registry.handleKernelConfigChange(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()));
-        assertEquals(200, registry.getMaxConfiguredMemory());
+        assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it takes its value from mfpConfig.
         registry.handleKernelConfigChange(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
                         .withMessageMemoryConsumptionPercentage(40)));
-        assertEquals(400, registry.getMaxConfiguredMemory());
+        assertEquals((long) (maxMemory * (40 / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it is limited to a max of 100 percent.
         registry.handleKernelConfigChange(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
                         .withMessageMemoryConsumptionPercentage(110)));
-        assertEquals(1000, registry.getMaxConfiguredMemory());
+        assertEquals(maxMemory, registry.getMaxConfiguredMemory());
     }
 }

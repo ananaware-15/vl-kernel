@@ -19,6 +19,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
@@ -39,6 +40,8 @@ import static org.mockito.Mockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class, KernelConfigMonitor.class})
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class MPFMessagePipelineManagerRegistryTest {
 
     private static ContextLogger contextLogger;

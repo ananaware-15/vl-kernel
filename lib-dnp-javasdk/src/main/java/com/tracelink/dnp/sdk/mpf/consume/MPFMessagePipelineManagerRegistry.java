@@ -239,19 +239,10 @@ public class MPFMessagePipelineManagerRegistry {
      * @return The max percentage of memory that may be devoted to message processing.
      */
     private int getMessageMemoryConsumptionPercentage() {
-        KernelConfigurationSettingsTypeDefinition kernelConfig = KernelConfigMonitor.getCurrentConfig();
-        if (kernelConfig == null) {
-            return DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
-        }
-        MpfConfigurationSettingTypeDefinition mpfConfig = kernelConfig.getMpfConfigurationSetting();
-        if (mpfConfig == null) {
-            return DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
-        }
-        if (mpfConfig.getMessageMemoryConsumptionPercentage() == null) {
-            return DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
-        }
-        int percent = mpfConfig.getMessageMemoryConsumptionPercentage();
-        percent = Math.min(Math.max(percent, 0), 100);
-        return percent;
+        return Optional.ofNullable(KernelConfigMonitor.getCurrentConfig())
+                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
+                .map(percent -> Math.min(Math.max(percent, 0), 100))
+                .orElse(DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);
     }
 }

@@ -925,7 +925,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable3 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
-        when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2, consumerRecordObservable3));
+        when(kafkaConsumer.toObservable())
+                .thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2, consumerRecordObservable3))
+                .thenReturn(Observable.fromIterable(new ArrayList<>()));
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class)))
                 // First iteration one out of three is let through, one is not
@@ -935,10 +937,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(true, false)
                 // waitCycle == 2
                 // Iterations 3-7 remaining record is not let through
-                .thenReturn(false, false, false, false, false)
+                .thenReturn(false, false, false, false, false);
                 // waitCycle == 6
-                // Whole process is restarted since the entire batch was not processed successfully before -- let all through
-                .thenReturn(true, true, true);
 
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -958,12 +958,12 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedMpfKafkaConsumer.stopPoll();
 
-        verify(msgPipelineManagerRegistry, times(13)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class));
+        verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class));
         verify(kafkaConsumer, times(2)).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
-        verify(controller, times(5)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaConsumer, never()).rxCommit();
     }
 

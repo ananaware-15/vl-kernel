@@ -1124,6 +1124,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
             assertEquals(requestDetails.getRequestPayload(), replayedMessage.getPayload());
             assertEquals(requestDetails.getRequestMessageClass(), replayedMessage.getMessageClass());
             assertEquals(requestDetails.getRequestPartitionGroupConfiguration(), replayedMessage.getPartitionGroupConfiguration());
+            assertEquals(requestDetails.getRequestTotalMessageSize(), replayedMessage.getTotalMessageSize());
             assertTrue(new ReflectionEquals(requestDetails.getRequestMessageContext()).matches(replayedMessage.getContext())); // missing a proper equals method
             assertNull(replayedMessage.getS3Details().getRequestDetails());
 

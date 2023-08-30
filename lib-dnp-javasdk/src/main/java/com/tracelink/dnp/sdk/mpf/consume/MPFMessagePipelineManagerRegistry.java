@@ -7,6 +7,9 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import io.reactivex.Completable;
@@ -29,8 +32,10 @@ public class MPFMessagePipelineManagerRegistry {
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+    static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
 
-    private MPFMessagePipelineManagerRegistry() {}
+    private MPFMessagePipelineManagerRegistry() {
+    }
 
     /**
      * Get the singleton instance of the Pipeline Manager Registry.
@@ -223,6 +228,21 @@ public class MPFMessagePipelineManagerRegistry {
      * @return max memory
      */
     public long getMaxConfiguredMemory() {
-        return Math.round(Runtime.getRuntime().maxMemory() * 0.2); //Todo use param
+        int percent = getMessageMemoryConsumptionPercentage();
+        return Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
+    }
+
+    /**
+     * Get the max percentage of memory that may be devoted to message processing.  This will either come from the mpf
+     * configuration settings inside the kernel configuration or a default value of 20 will be used.
+     *
+     * @return The max percentage of memory that may be devoted to message processing.
+     */
+    private int getMessageMemoryConsumptionPercentage() {
+        return Optional.ofNullable(KernelConfigMonitor.getCurrentConfig())
+                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
+                .map(percent -> Math.min(Math.max(percent, 0), 100))
+                .orElse(DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);
     }
 }

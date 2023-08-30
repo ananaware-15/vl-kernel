@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -43,6 +44,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,7 +70,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Constructor for V2 message adapter.
      *
-     * @param vertx           vertx instance
      * @param incomingMessage Incoming message from Kafka
      * @param moduleContext   module context
      * @param contextLogger   context logger
@@ -103,8 +104,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     /**
-     * Initialization of the message adapter. Retrieves the payload from the message if available,
-     * and from s3 if not available.
+     * Initialization of the message adapter.
      *
      * @param pipelineManager Pipeline manager for app
      * @param incomingMessage Incoming message from Kafka
@@ -112,18 +112,21 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     public static Single<MessageAdapter> createAdapter(Message incomingMessage,
                                                        TLMessagePipelineManager pipelineManager) {
-        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
-                pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
-                pipelineManager.getContextReqs());
+        return Single.fromCallable(() -> {
+            MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
+                    pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                    pipelineManager.getContextReqs());
 
-        messageAdapter.messageLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.STARTUP_EVENTNAME,
-                GlobalConstants.LOGGER_OWNER_ID,
-                MessageAdapterV2Impl.class,
-                incomingMessage.getContext().getHeaders().getLicensePlate(),
-                pipelineManager.getModuleContext());
-        return messageAdapter.retrievePayload();
+            messageAdapter.messageLogger = Utils.createLogger(
+                    GlobalConstants.STARTUP_DATASPACE,
+                    GlobalConstants.STARTUP_EVENTNAME,
+                    GlobalConstants.LOGGER_OWNER_ID,
+                    MessageAdapterV2Impl.class,
+                    incomingMessage.getContext().getHeaders().getLicensePlate(),
+                    pipelineManager.getModuleContext());
+
+            return messageAdapter;
+        });
     }
 
     /**
@@ -166,11 +169,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
-                MessageKeyUtils.determineS3MessageKey(uploadMessage));
-        return s3IdSingle.map(id -> Pair.of(id, message));
+        return Json.encode(message).toSingle()
+                .map(encodedMsg -> {
+                    uploadMessage.increaseTotalMessageSize((long) encodedMsg.length());
+                    return message;
+                })
+                .flatMap(updatedMsg -> isErrorMessageForDLQ(uploadMessage)
+                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                        MessageKeyUtils.determineS3MessageKey(uploadMessage)))
+                .map(id -> Pair.of(id, message));
     }
 
     /**
@@ -214,7 +222,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             int messageSize = Json.encode(message).get().length();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
-            messageLogger.debug(() -> "Message size: " + messageSize);
+            messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
+                    + outgoingMessage.getTotalMessageSize());
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
@@ -354,43 +363,44 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Retrieves the payload and stores the value no this adapter.
      * Retrieves the payload from the input kafka message, if it exists, or from s3.
      *
-     * @return this message adapter to allow processing to continue
+     * @return Completable
      */
-    private Single<MessageAdapter> retrievePayload() {
-        return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
-                || StringUtils.isBlank(incomingMessage.getS3MessageFile())
-                ? Single.just(this)
-                : retrievePayloadS3();
+    @Override
+    public Completable retrievePayload() {
+        return Single.fromCallable(() -> (incomingMessage.getPayload() != null
+                        && incomingMessage.getS3Details() != null)
+                        || StringUtils.isBlank(incomingMessage.getS3MessageFile()))
+        .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
+                ? Completable.complete()
+                : retrievePayloadS3())
+                .andThen(Completable.defer(() -> Completable.fromAction(this::setConsumedTime)));
     }
 
     /**
      * Retrieves the payload from s3.
      *
-     * @return this message adapter to allow processing to continue
+     * @return Completable
      */
-    private Single<MessageAdapter> retrievePayloadS3() {
+    private Completable retrievePayloadS3() {
+        String messageKey = MessageKeyUtils.determineS3MessageKey(incomingMessage);
         messageLogger.info("Retrieving message from s3 with object id: "
-                + MessageKeyUtils.determineS3MessageKey(incomingMessage));
+                + messageKey);
 
-        return mpfS3Helper.getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(incomingMessage),
-                        incomingMessage.getS3VersionId(), messageLogger)
-                .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
-                        .map(decodedValue -> incomingMessage =
-                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
-                                        .withS3VersionId(incomingMessage.getS3VersionId())))
-                .map(ign -> this);
+        return mpfS3Helper.getAndDecodeS3File(messageKey, incomingMessage.getS3VersionId(), messageLogger)
+                        .flatMapCompletable(decodedValue -> {
+                            incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
+                                            .withS3VersionId(incomingMessage.getS3VersionId());
+                            return Completable.complete();
+                        });
     }
 
     /**
      * Captures the kafka throttle metric. How long it took to process the kafka message.
      * Processing end time - processing start time.
-     *
-     * @return this message adapter to allow processing to continue
      */
     @Override
-    public Single<MessageAdapter> captureKafkaThrottleMetric() {
+    public void captureKafkaThrottleMetric() {
         kafkaMetricThrottle.record(MessageUtils.getTimeNow() - incomingMessage.getMessagePublishedTime());
-        return Single.just(this);
     }
 
     @Override
@@ -434,8 +444,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return MessageKeyUtils.determineS3MessageKey(incomingMessage);
     }
 
-    @Override
-    public void setConsumedTime() {
+    private void setConsumedTime() {
+        if (Objects.isNull(incomingMessage.getS3Details())) {
+            incomingMessage.setS3Details(new MessageS3Detail().withSubscribingApps(new ArrayList<>()));
+        }
         incomingMessage.getS3Details().getSubscribingApps()
                 .add(new MessageSubscribingAppEntry()
                         .withAppName(moduleContext.getAppName())

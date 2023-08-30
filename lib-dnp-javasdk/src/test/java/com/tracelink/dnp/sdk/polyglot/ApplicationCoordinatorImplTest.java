@@ -1,13 +1,16 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.vertx.micrometer.MicrometerMetricsOptions;
@@ -31,13 +34,14 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 
 public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
 
-    private final String moduleName = getClass().getSimpleName();
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
     private final String filename = "main.js";
     private VerticleMessenger verticleMessenger;
     private ApplicationCoordinator applicationCoordinator;
@@ -62,18 +66,13 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     @Before
     public void beforeEach() {
         super.beforeEach();
+        TestUtils.setupMicrometerMetrics();
 
-        Map<String, Object> config = Map.of("jsPoolOptions", Map.of("maxTotal", 5));
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withAppName(getClass().getName())
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .withModuleName(moduleName)
-                .withBuildName("unit-test")
-                .withConfigMap(config)
-                .build();
-
-        verticleMessenger = new VerticleMessenger(vertx, moduleContext);
+        verticleMessenger = VerticleMessengerBuilder.builder()
+                .withVertx(vertx)
+                .withModuleContext(moduleContext)
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
+                .build(getClass());
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
@@ -83,6 +82,8 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
                 .withLogger(logger)
                 .build()
                 .get();
+
+        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
     }
 
     @Test
@@ -207,10 +208,9 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
     }
 
     private void publishMessage(VerticleTopic topic, JsonObject data) {
+        LATCH_HELPER.reset();
         verticleMessenger.publish(topic, data);
-
-        // Publish happens on a background thread so wait a bit for it
-        TestUtils.sleep(500);
+        assertTrue(LATCH_HELPER.await());
     }
 
     @SuppressWarnings("unchecked")

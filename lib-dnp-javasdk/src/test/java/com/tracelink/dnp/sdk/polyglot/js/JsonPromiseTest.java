@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 
 public class JsonPromiseTest extends PromiseTestBase<String> {
@@ -41,7 +42,7 @@ public class JsonPromiseTest extends PromiseTestBase<String> {
                 .assertNoErrors();
 
         List<String> logs = captureLogs(2, FUNC);
-        assertThat(logs.get(0), is(String.format("Success: %d %s %s", value.id, value.name, value)));
+        assertThat(logs.get(0), startsWith(String.format("Success: %d %s", value.id, value.name)));
     }
 
     @Test

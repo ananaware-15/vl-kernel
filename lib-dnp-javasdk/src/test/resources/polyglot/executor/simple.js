@@ -1,5 +1,5 @@
 function handleEvent(ctx, event) {
-    ctx.log(`*** Enter handleEvent: ${JSON.stringify(event)}`);
+    ctx.log(`*** Enter handleEvent|${JSON.stringify(event)}`);
 
     return {
         id: event.id,

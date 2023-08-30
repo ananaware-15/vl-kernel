@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotTestBase;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -16,6 +17,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
+import java.util.Set;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
@@ -109,7 +111,8 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         Value value = interop.toGuestObject(result);
         assertThat(value, is((notNullValue())));
         assertFalse(value.isNull());
-        assertThat(value.toString(), is(String.format("{id: %d, name: \"%s\"}", result.id, result.name)));
+        assertTrue(value.isProxyObject());
+        assertThat(JsonObject.fromJson(value.toString()).get(), is(JsonObject.mapFrom(result).get()));
     }
 
     @Test
@@ -118,7 +121,8 @@ public class JavaScriptInteropTest extends PolyglotTestBase {
         Value value = interop.toGuestObjectFromJson(result.toString());
         assertThat(value, is((notNullValue())));
         assertFalse(value.isNull());
-        assertThat(value.toString(), is(String.format("{id: %d, name: \"%s\"}", result.id, result.name)));
+        assertTrue(value.isProxyObject());
+        assertThat(JsonObject.fromJson(value.toString()).get(), is(JsonObject.mapFrom(result).get()));
     }
 
     @Test

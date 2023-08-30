@@ -1,5 +1,5 @@
 function handleEvent(ctx, event) {
-    ctx.log(`*** Enter handleEvent: ${JSON.stringify(event)}`);
+    ctx.log(`*** Enter handleEvent`);
 
     const data = event.data;
     const arrayMap = data.values.filter((num) => num % 2 == 0).map((num) => num + 100);

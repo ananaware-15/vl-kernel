@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -17,6 +18,7 @@ import org.mockito.Mockito;
 
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.Map;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -47,15 +49,19 @@ public class PolyglotTestBase {
 
     @Before
     public void beforeEach() {
+        TestUtils.setupMicrometerMetrics();
+
         this.logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         this.fileSystem = Mockito.spy(new RestrictedFileSystem(logger, rootDirectory, NPM_DIRECTORY));
 
+        Map<String, Object> config = Map.of("jsPoolOptions", Map.of("maxTotal", 5));
         this.moduleContext = ModuleContext.builder()
                 .withAppName(getClass().getName())
                 .withApplicationId(uuid())
                 .withManifestId(uuid())
                 .withModuleName(getClass().getSimpleName())
                 .withDeployedAt(rootDirectory.toString())
+                .withConfigMap(config)
                 .build();
 
         MetricRegistry metricRegistry = new MetricRegistry(moduleContext);

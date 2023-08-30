@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import com.google.common.base.Stopwatch;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -18,7 +17,6 @@ import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import org.graalvm.polyglot.Value;
 
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;

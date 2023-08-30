@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot.js;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchJsonMapper;
 import com.tracelink.dnp.sdk.graal.TLProxyArray;
+import com.tracelink.dnp.sdk.graal.TLProxyObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInteropBuilder;
@@ -207,7 +208,7 @@ public class JavaScriptInterop implements PolyglotInterop {
     }
 
     private Value toProxy(Map<String, Object> map) {
-        return Value.asValue(ProxyObject.fromMap(map));
+        return Value.asValue(new TLProxyObject(map));
     }
 
     private Value toProxy(List<Object> list) {

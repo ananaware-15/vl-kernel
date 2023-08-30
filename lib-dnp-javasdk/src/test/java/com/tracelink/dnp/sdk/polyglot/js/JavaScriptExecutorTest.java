@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -96,7 +97,10 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger).debug(debugMsg.capture());
-        assertThat(debugMsg.getValue(), is("*** Enter handleEvent: " + Json.encode(testEvent).orElse("")));
+        String evt = debugMsg.getValue().split("\\|")[1];
+
+        assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|" ));
+        assertThat(JsonObject.fromJson(evt).get(), is(JsonObject.mapFrom(testEvent).get()));
     }
 
     @Test
@@ -120,7 +124,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
                     assertThat(resp.get("arrayMap"), is(arrayMap));
                     assertThat(resp.get("arrayStr"), is(arrayStr));
-                    assertThat(resp.get("objKeys"), is(List.of("id", "documents", "values")));
+                    assertThat((List<String>) resp.get("objKeys"), containsInAnyOrder("id", "documents", "values"));
                     assertThat(resp.get("hasOwnId"), is(testData.getId()));
                     return resp;
                 })
@@ -131,7 +135,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.times(6)).debug(debugMsg.capture());
         List<String> logs = debugMsg.getAllValues();
-        assertThat(logs.get(0), is("*** Enter handleEvent: " + Json.encode(testEvent).orElse("")));
+        assertThat(logs.get(0), is("*** Enter handleEvent"));
         for (int i = 0; i < docCount; i++) {
             SimpleTestEvent doc = testData.getDocuments().get(i);
             assertThat(logs.get(i + 1),
@@ -284,7 +288,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger).debug(debugMsg.capture());
-        assertThat(debugMsg.getValue(), is("*** Enter handleEvent: " + Json.encode(testEvent).orElse("")));
+        assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|"));
     }
 
     private void testAsyncSuccess(String filename) {

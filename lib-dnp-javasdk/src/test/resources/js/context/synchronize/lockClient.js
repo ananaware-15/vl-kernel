@@ -10,6 +10,8 @@ async function handleEvent(context, event) {
     switch (event.testName) {
         case 'testAcquire':
             return await testAcquire(context, event);
+        case 'testAcquirePromise':
+            return testAcquirePromise(context, event);
         default:
             throw new Error(`Invalid test ${event.testName}`);
     }
@@ -31,4 +33,26 @@ async function testAcquire(context, event) {
             'error': ex.message
         };
     }
+}
+
+function testAcquirePromise(context, event) {
+    let logger = context.log();
+    let client = context.synchronization().lock(event.lockName);
+
+    return client.tryAcquire()
+        .then((c) => {
+            logger.info('Lock acquired');
+            return c.release();
+        })
+        .then(() => {
+            logger.info('Lock released');
+            return {};
+        })
+        .catch((ex) => {
+            logger.error('Failed to acquire lock', ex);
+            return {
+                'error-name': ex.name,
+                'error': ex.message
+            };
+        });
 }

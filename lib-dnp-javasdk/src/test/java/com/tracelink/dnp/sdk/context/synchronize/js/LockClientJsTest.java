@@ -93,6 +93,60 @@ public class LockClientJsTest extends JsTestBase {
         assertThat(errEx.getValue().getMessage(), startsWith("Timeout waiting for lock "));
     }
 
+    @Test
+    public void testAcquirePromise() {
+        String testName = "testAcquirePromise";
+        String lockName = ":true";
+        Single.fromCallable(() -> createEvent(testName, lockName))
+                .flatMap(event -> jsEntity.asyncExecute(event))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    if (!res.isEmpty()) {
+                        fail(res.getString("error"));
+                    }
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Verify logging
+        ArgumentCaptor<String> infoMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(2)).info(infoMsg.capture());
+        List<String> values = infoMsg.getAllValues();
+        assertThat(values.get(0), is("Lock acquired"));
+        assertThat(values.get(1), is("Lock released"));
+    }
+
+    @Test
+    public void testAcquirePromiseFail() {
+        String testName = "testAcquirePromise";
+        String lockName = ":false";
+        Single.fromCallable(() -> createEvent(testName, lockName))
+                .flatMap(event -> jsEntity.asyncExecute(event))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .map(res -> {
+                    assertThat(res.containsKey("error-name"), is(true));
+                    assertThat(res.containsKey("error"), is(true));
+                    assertThat(res.getString("error-name"), is("Error"));
+                    assertThat(res.getString("error"), startsWith("Timeout waiting for lock "));
+                    return res;
+                })
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Verify logging
+        Mockito.verify(contextLogger, Mockito.never()).info(anyString());
+        ArgumentCaptor<String> errMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> errEx = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(contextLogger, Mockito.atLeast(1)).error(errMsg.capture(), errEx.capture());
+        assertThat(errMsg.getValue(), is("Failed to acquire lock"));
+        assertThat(errEx.getValue().getMessage(), startsWith("Timeout waiting for lock "));
+    }
+
     private String createEvent(String testName, String lockName) {
         Map<String, Object> event = Map.of(
                 "testName", testName,

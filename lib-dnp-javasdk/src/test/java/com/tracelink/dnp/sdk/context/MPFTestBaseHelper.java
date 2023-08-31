@@ -131,6 +131,7 @@ public class MPFTestBaseHelper {
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
     protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
+    protected static MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry;
     protected static MPFKafkaProducer mpfKafkaProducer;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
     private static final String DETAILED_KEY_2 = "incident.farewellMessage";
@@ -422,7 +423,9 @@ public class MPFTestBaseHelper {
         when(messagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString())).thenReturn(Completable.complete());
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
-        MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
+        msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
+        when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
 
         prefixLookupManager = mock(PrefixLookupManager.class);

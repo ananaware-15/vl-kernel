@@ -853,8 +853,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             } else {
                 IntStream.range(0, opensearchPayloads.size())
                         .forEach(idx -> {
+                            boolean isCreatedOp = (opType == DocWriteRequest.OpType.CREATE
+                                    || opType == DocWriteRequest.OpType.INDEX);
                             var docWriteResponse = new IndexResponse(new ShardId("noOpsIndex", "noOpsUUID", 0),
-                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, true);
+                                    "noOpsType", opensearchPayloads.get(idx).getDocId(), 0, 0, 0, isCreatedOp);
                             bulkItemResponses[idx] = new BulkItemResponse(idx, opType, docWriteResponse);
                         });
             }

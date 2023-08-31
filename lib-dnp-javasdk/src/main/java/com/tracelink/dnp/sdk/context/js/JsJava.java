@@ -11,8 +11,6 @@ import io.reactivex.Single;
 import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
-import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * class for transforming java objects to Javascript objects.
@@ -56,6 +54,18 @@ public class JsJava {
     public Value createPromise(JsPromise jsPromise) {
         verifyContextInitialization();
         return createPromiseFunction.execute(jsPromise);
+    }
+
+    /**
+     * Converts {@code Single<T>} result to Value.
+     *
+     * @param result - Rx API result
+     * @param <T>    - Object type
+     * @return Encoded javascript promise
+     */
+    public <T> Value toPromise(Single<T> result) {
+        JsPromiseAny<T> executor = new JsPromiseAny<>(result, context, logger);
+        return this.createPromise(executor);
     }
 
     /**

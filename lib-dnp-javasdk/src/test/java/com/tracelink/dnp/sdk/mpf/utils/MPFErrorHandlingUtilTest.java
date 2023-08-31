@@ -217,9 +217,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getTime() > timeBefore)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getErrorCode().equals("500"))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
-                // Check that totalMessageSize is close to the size of the message since no message size on request
-                .assertValue(value -> Math.abs(((Message) value.get(0)).getTotalMessageSize() -
-                        Json.encode(value.get(0)).get().length()) <= TOTAL_MESSAGE_SIZE_DELTA)
+                // Check that totalMessageSize is not set until copying urls/uploading to s3.
+                .assertValue(value -> ((Message) value.get(0)).getTotalMessageSize() == 0L)
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
                         .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"))
                 .assertValue(val -> ((Message) val.get(0)).getS3Details().getRequestDetails().getRequestMessageType()

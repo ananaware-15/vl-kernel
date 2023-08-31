@@ -112,7 +112,7 @@ public class ElasticsearchIndexUtils {
                     staticLogger.debug("Successfully deleted the policy from index  {}",
                              alias);
                     String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + alias;
-                    addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
+                    applyPolicyOnIndex(esIndexType, componentType , addPolicyUrl);
                 } else {
                     throw new ElasticsearchInitializationException(String.format(
                             "Cannot delete Policy from index type %s: Http Code %s: %s",
@@ -146,7 +146,7 @@ public class ElasticsearchIndexUtils {
                     staticLogger.debug("Successfully deleted the policy from index {}",
                              alias);
                     String addPolicyUrl = elasticsearchEndpoint + "/_opendistro/_ism/add/" + alias;
-                    addPolicyForIndex(esIndexType, componentType , addPolicyUrl);
+                    applyPolicyOnIndex(esIndexType, componentType , addPolicyUrl);
                 } else {
                     throw new ElasticsearchInitializationException(String.format(
                             "Cannot delete Policy from index type %s: Http Code %s: %s",
@@ -425,7 +425,7 @@ public class ElasticsearchIndexUtils {
      * @param componentType file name which contains polic_id
      * @param componentUrl url to add policy to index
      */
-    protected static void addPolicyForIndex(ESIndexTypeEnum indexType,
+    protected static void applyPolicyOnIndex(ESIndexTypeEnum indexType,
                                                           String componentType,
                                                           String componentUrl) {
         getElasticsearchFile(indexType, componentType)

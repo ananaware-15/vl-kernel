@@ -422,7 +422,8 @@ public class MessageClientBase {
      */
     public Completable sendMessageUnsafe(Message message, EventClientRx eventClient) {
         return MessageUtils.validateMessage(message)
-                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
+                // Reset totalMessageSize since it will be recalculated in sendKafkaMessage
+                .andThen(Completable.defer(() -> sendKafkaMessage(message.withTotalMessageSize(0), false, true, true,
                         new EventClientHolder(eventClient))))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }

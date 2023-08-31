@@ -863,7 +863,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
-        assertEquals(message, outgoingMessage);
+        // totalMessageSize increases are mocked out, so should otherwise be 0.
+        assertEquals(message.withTotalMessageSize(0), outgoingMessage);
     }
 
     @Test
@@ -872,8 +873,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         PresignedUrlTestClass presignedUrlPayload =
                 MPFBaseUtil.createMockTlObjectWithPresignedUrls(newPresignedUrlValue);
         String encodedPresignedUrlPayload = Json.encode(presignedUrlPayload);
-        String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
-                .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString(), anyBoolean())).thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
@@ -891,6 +890,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
+        assertEquals(message.withTotalMessageSize(0), outgoingMessage);
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }

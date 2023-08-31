@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.ibm.icu.impl.Pair;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.reactivex.Maybe;
@@ -209,6 +211,27 @@ public class S3MultiPartUpload {
                 .flatMapSingle(single -> single)
                 .toList();
 
+    }
+
+    /**
+     * Append schema prefix to metadata hashmap.
+     */
+    protected void appendSchemaPrefixToMetadata() {
+        Map<String, String> copyMetadata = metadata.entrySet().stream()
+                .collect(Collectors.toMap(
+                        entry -> {
+                            String originalKey = entry.getKey();
+                            if (!BaseWorldviewClient.INTERNALLY_POPULATED_METADATA_FIELDS
+                                    .contains(originalKey)) {
+                                return BaseS3Client.SCHEMA_PREFIX + originalKey;
+                            } else {
+                                return originalKey;
+                            }
+                        },
+                        Map.Entry::getValue
+                ));
+        metadata.clear();
+        metadata.putAll(copyMetadata);
     }
 
 }

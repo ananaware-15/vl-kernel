@@ -157,15 +157,15 @@ public class MPFPayloadScanner implements TLCache {
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    public Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient, String payloadSchemaName) {
-        return Single.fromCallable(Timer::start).flatMap(sample -> {
+    public Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient,
+                                                                   String payloadSchemaName) {
+        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
                     .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
                     .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
         });
     }
-
 
     /**
      * Determine if cache entry is null. If it is null, send get model object tree event to retrieve payload fields,
@@ -281,7 +281,8 @@ public class MPFPayloadScanner implements TLCache {
      * @param attributes        List of pre-signed URL attributes associated with the schema
      * @return Single list of payload fields
      */
-    private List<String> populateCache(String payloadSchemaName, List<ActionAttributeAuditInfoTypeDef> attributes) {
+    private List<String> populateCache(String payloadSchemaName,
+                                              List<ActionAttributeAuditInfoTypeDef> attributes) {
         List<String> urlPaths = new ArrayList<>();
         traversModeledObject(attributes, "", urlPaths);
         presignedUrlFieldCache.put(payloadSchemaName, urlPaths);

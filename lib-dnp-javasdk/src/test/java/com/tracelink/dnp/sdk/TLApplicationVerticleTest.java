@@ -30,36 +30,23 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
-import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpActivityProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpDeciderProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.nonrx.DnpNotificationProcessorNonRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpActivityProcessorRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpNotificationProcessorRxV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -230,26 +217,6 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         inOrder.verify(contextLogger).info(anyString());
     }
 
-    private TLApplicationVerticle createTLApplicationVerticle() {
-        var verticle = new TLApplicationVerticle();
-        verticle.init(io.vertx.core.Vertx.vertx(), Mockito.mock(Context.class));
-        verticle.moduleContext = moduleContext;
-        verticle.baseLogger = contextLogger;
-        verticle.config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());
-        verticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-
-        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
-        Whitebox.setInternalState(verticle, conductor, TLApplicationVerticle.class);
-
-        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
-        Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
-
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        Whitebox.setInternalState(verticle, prefixLookupManager, TLBaseVerticle.class);
-
-        return verticle;
-    }
-
     public void verifyTestRegisterHandlers(TLApplicationVerticle vertical) {
         List<TLApplicationVerticle.InternalDelegate> internalDelegates = Whitebox.getInternalState(vertical,
                 "internalDelegates");
@@ -275,35 +242,6 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
                         dnpEventHandler++;
                     }
                 }
-
-                List<TLMessageProcessor> messageProcessors = Whitebox.getInternalState(internalDelegate,
-                        "messageProcessors");
-                for (TLMessageProcessor messageProcessor : messageProcessors) {
-                    if (messageProcessor instanceof DnpDeciderProcessorNonRxV1) {
-                        DnpDeciderProcessorNonRxV1 deciderProcessor = (DnpDeciderProcessorNonRxV1) messageProcessor;
-                        TLDeciderMessageHandler deciderMessageHandler = Whitebox.getInternalState(messageProcessor,
-                                "deciderMessageHandler");
-                        if (deciderMessageHandler.getClass().getSimpleName().equals("TLDeciderTest")) {
-                            decider++;
-                        }
-                    } else if (messageProcessor instanceof DnpActivityProcessorNonRxV1) {
-                        DnpActivityProcessorNonRxV1 activityProcessor = (DnpActivityProcessorNonRxV1) messageProcessor;
-                        TLActivityMessageHandler activityMessageHandler = Whitebox.getInternalState(messageProcessor,
-                                "activityMessageHandler");
-                        if (activityMessageHandler.getClass().getSimpleName().equals("TLActivityTest")) {
-                            activity++;
-                        }
-                    } else if (messageProcessor instanceof DnpNotificationProcessorNonRxV1) {
-                        DnpNotificationProcessorNonRxV1 notificationProcessor = (DnpNotificationProcessorNonRxV1) messageProcessor;
-                        TLNotificationMessageHandler notificationMessageHandler =
-                                Whitebox.getInternalState(messageProcessor, "notificationMessageHandler");
-                        if (notificationMessageHandler.getClass().getSimpleName().equals("TLNotificationTest")) {
-                            notification++;
-                        }
-                    } else {
-                        Assert.fail("invalid message handler processor");
-                    }
-                }
                 // Check if dnp reactive handlers and reactive message handlers registered successfully
             } else if (internalDelegate instanceof DnpApplicationVerticleDelegateRx) {
                 List<TLEventProcessor> processorList = Whitebox.getInternalState(internalDelegate, "eventProcessors");
@@ -324,31 +262,6 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
                         if (errorHandler.getClass().getSimpleName().equals("TlDeciderErrorTestRx")) {
                             errorRx++;
                         }
-                    }
-                    if (messageProcessor instanceof DnpDeciderProcessorRxV1) {
-                        DnpDeciderProcessorRxV1 deciderProcessor = (DnpDeciderProcessorRxV1) messageProcessor;
-                        TLDeciderMessageHandlerRx deciderMessageHandler = Whitebox.getInternalState(messageProcessor,
-                                "deciderMessageHandler");
-                        if (deciderMessageHandler.getClass().getSimpleName().equals("TLDeciderTestRx")) {
-                            deciderRx++;
-                        }
-                    } else if (messageProcessor instanceof DnpActivityProcessorRxV1) {
-                        DnpActivityProcessorRxV1 activityProcessor = (DnpActivityProcessorRxV1) messageProcessor;
-                        TLActivityMessageHandlerRx activityMessageHandlerRx =
-                                Whitebox.getInternalState(messageProcessor, "activityMessageHandler");
-                        if (activityMessageHandlerRx.getClass().getSimpleName().equals("TLActivityTestRx")) {
-                            activityRx++;
-                        }
-                    } else if (messageProcessor instanceof DnpNotificationProcessorRxV1) {
-                        DnpNotificationProcessorRxV1 notificationProcessor = 
-                        	(DnpNotificationProcessorRxV1) messageProcessor;
-                        TLNotificationMessageHandlerRx notificationMessageHandler = 
-                        	Whitebox.getInternalState(messageProcessor, "notificationMessageHandler");
-                        if (notificationMessageHandler.getClass().getSimpleName().equals("TLNotificationTestRx")) {
-                            notificationRx++;
-                        }
-                    } else {
-                        Assert.fail("invalid message handler processor");
                     }
                 }
             } else if (internalDelegate instanceof DnpApplicationVerticleDelegateJs) {

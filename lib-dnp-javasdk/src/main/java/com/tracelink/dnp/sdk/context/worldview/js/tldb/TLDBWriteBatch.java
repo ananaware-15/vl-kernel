@@ -238,7 +238,7 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
-    @JsFunction(description = "Adds create operation to batch write",
+    @JsFunction(description = "Adds save operation to batch write",
             parameters = {
                     @JsParameter(type = String.class,
                             name = "json",
@@ -286,7 +286,7 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
-    @JsFunction(description = "Adds update operation to batch write",
+    @JsFunction(description = "Adds save operation to batch write",
             parameters = {
                     @JsParameter(type = String.class,
                             name = "json",

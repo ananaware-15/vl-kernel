@@ -64,9 +64,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenReturn(createIndexResponse);
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
     }
 
     /**
@@ -83,7 +83,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithInitializationError() throws IOException {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new IOException());
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
     }
 
     /**
@@ -102,9 +102,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new ElasticsearchStatusException("resource_already_exists_exception", RestStatus.FOUND));
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
     }
 
     /**
@@ -121,7 +121,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithConflictError() throws IOException {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new ElasticsearchStatusException("resource_conflict", RestStatus.CONFLICT));
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
     }
 
     /**
@@ -140,9 +140,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().exists(any(GetIndexRequest.class), any(RequestOptions.class)))
                 .thenReturn(true);
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
     }
 
     /**
@@ -161,9 +161,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenReturn(createIndexResponse);
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, true);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, true);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
     }
 
 }

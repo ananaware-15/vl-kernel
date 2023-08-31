@@ -5,6 +5,7 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.DataObject;
 import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
@@ -12,6 +13,8 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -40,6 +43,8 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        TestUtils.setupMicrometerMetrics();
+
         context = ContextPoolHelper.borrowContext();
         moduleContext = ModuleContext.builder(moduleContext)
                 .withApplicationId(uuid())
@@ -47,6 +52,9 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
                 .withModuleName(getClass().getSimpleName())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module1"))
                 .build();
+
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)

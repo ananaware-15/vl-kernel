@@ -11,6 +11,8 @@ public class MessageHelperTest {
 
     @Test
     public void testGetSetRemove() {
+        assertThat(MessageHelper.getPublishTimestamp(null), is(0L));
+
         JsonObject data = new JsonObject();
         assertThat(MessageHelper.getPublishTimestamp(data), is(0L));
 

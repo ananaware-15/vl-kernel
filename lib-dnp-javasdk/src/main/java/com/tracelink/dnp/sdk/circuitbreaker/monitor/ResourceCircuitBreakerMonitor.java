@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
+
 public class ResourceCircuitBreakerMonitor {
     private static final ResourceCircuitBreakerMonitor INSTANCE = new ResourceCircuitBreakerMonitor();
 
@@ -42,9 +45,9 @@ public class ResourceCircuitBreakerMonitor {
 
     private ResourceCircuitBreakerMonitor() {
         ModuleContext moduleContext = ModuleContext.builder()
-                .withApplicationId("opus")
-                .withManifestId("runtime")
-                .withModuleName("resources")
+                .withApplicationId(DNP_RUNTIME_APP_NAME)
+                .withManifestId(DNP_RUNTIME_MODULE_NAME)
+                .withModuleName("resource.monitor")
                 .build();
         messenger = new VerticleMessenger(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx), moduleContext);
     }

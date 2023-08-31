@@ -1,7 +1,7 @@
 package com.tracelink.dnp.kernel.configs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
 import com.tracelink.dnp.pojos.kernel.AppsConfig;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;

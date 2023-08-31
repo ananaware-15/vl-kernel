@@ -22,10 +22,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.apache.commons.lang3.StringUtils.defaultString;
 
 /**
  * Class to facilitate asynchronous communication between components on the same Verticle.
@@ -62,7 +65,9 @@ public class VerticleMessenger implements Closeable {
     public VerticleMessenger(Vertx vertx, ModuleContext moduleContext, Action subCompleteCallback) {
         this.vertx = vertx;
         this.addressPrefix = String.format("%s.%s.%s.",
-                moduleContext.getApplicationId(), moduleContext.getManifestId(), moduleContext.getModuleName());
+                defaultString(moduleContext.getApplicationId(), DNP_RUNTIME_APP_NAME),
+                defaultString(moduleContext.getManifestId(), DNP_RUNTIME_MODULE_NAME),
+                defaultString(moduleContext.getModuleName(), "kernel"));
         this.subCompleteCallback = subCompleteCallback;
         this.logger = Utils.createLogger(STARTUP_DATASPACE, "local-pubsub", LOGGER_OWNER_ID,
                 getClass(), INITIAL_LP, moduleContext);

@@ -22,8 +22,10 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -193,6 +195,48 @@ public class DnpOpaInput {
         return findAppMembership(currentAppName, GlobalConstants.PROMETHEUS_OWNER_ID)
                 .map(this::findSpecialPermission)
                 .orElse(false);
+    }
+
+    /**
+     * This method is designed to be a temporary solution to a more complex resolution to an issue where in our system
+     * sometimes system apps can get into a bad solutionId state, and they need certain calls to get back on their feet.
+     * So far this function has found 2 handlers
+     * The reason these apps are involved in activating a new solution, but run into issues when their own
+     * solutionId is being activated.
+     *
+     * 1. network-administration:identity-serviceSolutionAssembly:v1
+     * 2. authorization-manager:active-solution-messageService:network-administration:msg-solution-activated:v2
+     *
+     *
+     * @param enforcementPoint  - the enforcement point to check
+     * @return true if this call should be allowed, regardless of OPA validation
+     */
+    public boolean checkInternalSystemCall(String enforcementPoint) {
+        Map<String, Object> stack = internalHeader.getStack();
+        if (stack.size() < 2) {
+            return false;
+        }
+        logger.info(stack.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue())
+                .collect(Collectors.joining("|")));
+
+        Object currentStackEntry = stack.get(String.valueOf(stack.size() - 1));
+        Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
+
+        logger.info("CurrentStackEntry: " + currentStackEntry.toString());
+        logger.info("PreviousStackEntry: " + previousStackEntry.toString());
+
+        List<String> allowedEnforcementPoints = List.of(
+                "network-administration:query-applicationInstantiatesService:v1",
+                "authorization-manager:active-solution-messageService:"
+                        + "network-administration:msg-solution-activated:v2");
+
+        boolean isEnforcementPointInternalSystem =  allowedEnforcementPoints.stream()
+                .noneMatch(ep -> ep.equals(enforcementPoint));
+        //TODO this isnt enough
+        // I still need to ensure that this call is coming from AuthZ or NOS.
+        // But since I want to validate I get exactly what stack entry I need to be comparing I want to deploy this
+        // with the logs above to make sure I have the stack correct
+        return isEnforcementPointInternalSystem;
     }
 
     private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(

@@ -62,6 +62,19 @@ public class JsJava implements PolyglotInterop {
     }
 
     /**
+     * Converts {@code Single<T>} result to Value.
+     *
+     * @param result - Rx API result
+     * @param <T>    - Object type
+     * @return Encoded javascript promise
+     */
+    @Override
+    public <T> Value toAsyncAny(Single<T> result) {
+        JsPromiseAny<T> executor = new JsPromiseAny<>(result, context, logger);
+        return this.createPromise(executor);
+    }
+
+    /**
      * Converts {@code Single<ByteBuffer>} result to Value.
      *
      * @param result - Rx API result

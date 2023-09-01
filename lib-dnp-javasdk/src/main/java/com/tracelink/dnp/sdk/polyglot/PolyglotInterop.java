@@ -10,6 +10,15 @@ import java.nio.ByteBuffer;
 public interface PolyglotInterop {
 
     /**
+     * Converts {@code Single<T>} result to Value.
+     *
+     * @param result - Rx API result
+     * @param <T>    - Object type
+     * @return Encoded asynchronous result
+     */
+    <T> Value toAsyncAny(Single<T> result);
+
+    /**
      * Converts {@code Single<ByteBuffer>} result to Value.
      *
      * @param result - Rx API result

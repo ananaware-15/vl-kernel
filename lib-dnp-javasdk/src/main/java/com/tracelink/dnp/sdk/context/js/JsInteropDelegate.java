@@ -16,6 +16,11 @@ public class JsInteropDelegate implements PolyglotInterop {
     }
 
     @Override
+    public <T> Value toAsyncAny(Single<T> result) {
+        return delegate.toAsyncAny(result);
+    }
+
+    @Override
     public Value toAsyncArrayBuffer(Single<ByteBuffer> result) {
         return delegate.toAsyncArrayBuffer(result);
     }

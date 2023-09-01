@@ -110,6 +110,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
     private final ThreadPoolExecutor deployExecutor;
     private final Scheduler deployScheduler;
+    private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
 
     /**
      * Construct TLKernelVerticle.
@@ -188,6 +189,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         router.get("/reset-cache").handler(this::resetWVcache);
 
         router.get("/shutdown").handler(this::performShutdown);
+
+        router.post("/trigger-runtime-startup-complete").handler(this::triggerRuntimeStartupComplete);
 
         HttpServer server = vertx.createHttpServer();
         server.requestHandler(router)
@@ -278,6 +281,28 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     TitleBanner.logAlert(kernelLogger, "Shutdown complete");
                     System.exit(0);
                 });
+    }
+
+    private void triggerRuntimeStartupComplete(RoutingContext routingContext) {
+        String msg = runtimeStartupCompleteMsg.get();
+        if (StringUtils.isNotEmpty(msg)) {
+            String status = "Successfully published runtime startup complete message";
+            sendRuntimeDeploymentMessageAsync(msg)
+                    .andThen(Completable.defer(() -> routingContext.response()
+                            .setStatusMessage(status)
+                            .setStatusCode(200)
+                            .rxEnd(status)))
+                    .subscribeOn(Schedulers.io())
+                    .subscribe();
+        } else {
+            String status = "Startup never completed, unable to publish runtime startup complete message";
+            routingContext.response()
+                    .setStatusMessage(status)
+                    .setStatusCode(500)
+                    .rxEnd(status)
+                    .subscribeOn(Schedulers.io())
+                    .subscribe();
+        }
     }
 
     private void getApplications(RoutingContext routingContext) {
@@ -673,8 +698,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void sendRuntimeDeploymentMessage(String payload) {
+        sendRuntimeDeploymentMessageAsync(payload)
+                .doOnComplete(() -> runtimeStartupCompleteMsg.set(payload))
+                .subscribeOn(Schedulers.io())
+                .subscribe();
+    }
+
+    private Completable sendRuntimeDeploymentMessageAsync(String payload) {
         AtomicReference<String> messageType = new AtomicReference<>("");
-        int maxPublishAttempts = 100;
+        int maxPublishAttempts = 10;
 
         ExponentialRetryRx retry = ExponentialRetryRx.builder()
                 .withFixedDelay(10000L)
@@ -684,7 +716,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                 messageType.get(), retryCount, maxPublishAttempts), ex))
                 .build();
 
-        MessageClientRegistry.getProvider().getClient()
+        return MessageClientRegistry.getProvider().getClient()
                 .flatMapCompletable(client ->
                         Completable.defer(() -> {
                             HeaderContextV2 headerContext = new HeaderContextV2()
@@ -697,17 +729,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                     .withDataspace("default")
                                     .withContext(headerContext);
                             messageType.set("environment-manager:msg-runtime-startup-complete:v3");
-                            kernelLogger.info("Runtime startup message [{}] ({}) : {}",
-                                    messageType.get(),
-                                    client.getMpfVersion(),
-                                    payload);
+                            kernelLogger.info("Runtime startup message [{}] : {}", messageType.get(), payload);
                             return client.publishFactUnsafe(header, messageType.get(), payload);
                         })
                         .doOnComplete(() -> kernelLogger.info("Published startup message [{}]", messageType.get()))
                         .retryWhen(retry)
-                )
-                .subscribeOn(Schedulers.io())
-                .subscribe();
+                );
     }
 
     private Single<DeploymentData> getModuleDef(DeploymentData dd) {

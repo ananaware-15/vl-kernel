@@ -2,9 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -140,8 +138,6 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
     private Object convertArg(PolyglotInterop interop, Object obj) {
         if (Objects.isNull(obj)) {
             return null;
-        } else if (obj instanceof DnpContextJs || obj instanceof MPFContextJs) {
-            return obj;
         } else if (obj.getClass().isAnnotationPresent(PolyglotHostObject.class)) {
             return obj;
         } else {

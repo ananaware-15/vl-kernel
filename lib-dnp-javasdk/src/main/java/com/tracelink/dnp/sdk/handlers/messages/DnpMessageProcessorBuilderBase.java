@@ -7,11 +7,9 @@
 package com.tracelink.dnp.sdk.handlers.messages;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -28,7 +26,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 
 import static java.util.Objects.isNull;
@@ -284,9 +281,7 @@ public abstract class DnpMessageProcessorBuilderBase {
      * @return Processor builder
      */
     public static DnpMessageProcessorBuilderBase createMessageProcessorBuilder(Object messageHandler) {
-        return messageHandler instanceof TLMessageHandlerRxV2
-                ? new DnpMessageProcessorV2Builder().withMessageHandler(messageHandler)
-                : new DnpMessageProcessorV1Builder().withMessageHandler(messageHandler);
+        return new DnpMessageProcessorV2Builder().withMessageHandler(messageHandler);
     }
 
     /**
@@ -298,8 +293,6 @@ public abstract class DnpMessageProcessorBuilderBase {
      * @return Processor builder
      */
     public static DnpMessageProcessorBuilderBase createJsMessageProcessorBuilder(MessageHandler handlerInfo) {
-        return Objects.equals(handlerInfo.getHandlerVersion(), 2)
-                ? new DnpMessageProcessorV2Builder().withJsHandlerInfo(handlerInfo)
-                : new DnpMessageProcessorV1Builder().withJsHandlerInfo(handlerInfo);
+        return new DnpMessageProcessorV2Builder().withJsHandlerInfo(handlerInfo);
     }
 }

@@ -54,15 +54,12 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
@@ -118,6 +115,7 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -147,6 +145,7 @@ public class MPFTestBaseHelper {
     protected static MPFContextReqsCarrier contextReqs;
     protected static MPFConfigRetriever mpfConfigRetriever;
     protected static MPFPartitionGroupInfoRetriever mpfPartitionGroupInfoRetriever;
+    protected static MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry;
     protected static MPFKafkaProducer mpfKafkaProducer;
     protected static ApplicationCoordinator applicationCoordinator;
     private static final String DETAILED_KEY_1 = "incident.welcomeMessage";
@@ -176,7 +175,7 @@ public class MPFTestBaseHelper {
         }
     }
 
-    protected void initTranslationMocksV2(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
+    protected void initTranslationMocksV2(MPFIntermediateMessageV2 messageInternal, TLContext context, ContextLogger logger) {
         redisClient = PowerMockito.mock(RedisClient.class);
         RedisWrapper tlRedisClient = PowerMockito.mock(RedisWrapper.class);
         Mockito.doReturn(Single.just(tlRedisClient))
@@ -226,9 +225,7 @@ public class MPFTestBaseHelper {
                         DETAILED_KEY_2, Json.encode(data2)));
         Mockito.doReturn(allKeysAndValues)
                 .when(redisClient).rxGetMultiHashFieldValue(anyString(), anyList());
-        HeadersInternalRequestHeaderV2 headers =
-                MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(), MSG_TYPE,
-                moduleContext, MSG_SERVICE);
+        HeadersInternalRequestHeaderV2 headers = messageInternal.getUpdatedHeader();
         headers.setLocalizationCode("en-US");
         if (context instanceof DnpContextRx) {
             EventClientRx events = PowerMockito.mock(EventClientRx.class);
@@ -256,13 +253,6 @@ public class MPFTestBaseHelper {
                     , events,"en_US","en-US");
             Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
         }
-    }
-
-    protected void initTranslationMocks(MessageInternal messageInternal, TLContext context, ContextLogger logger) {
-        initTranslationMocks(context, logger, MessageUtils.getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal().getInputMessageType(),
-                moduleContext, MSG_SERVICE_AND_TYPE));
     }
 
     protected void initTranslationMocks(Message message, TLContext context, ContextLogger logger) {
@@ -392,6 +382,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV2()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
 
@@ -420,6 +413,12 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getOutboundRequestMessageType()));
         when(mpfConfigRetriever.useNewS3Prefix()).thenReturn(true);
 
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V2))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV2()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.TIMER_MESSAGE_TYPE_V3))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV3()));
+
         when(mpfConfigRetriever.getKafkaBootstrapServerAddress()).thenReturn(Single.just("localhost"));
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
@@ -439,7 +438,9 @@ public class MPFTestBaseHelper {
         when(messagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString())).thenReturn(Completable.complete());
 
         mockStatic(MPFMessagePipelineManagerRegistry.class);
-        MPFMessagePipelineManagerRegistry msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
+        msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
+        when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
@@ -582,13 +583,6 @@ public class MPFTestBaseHelper {
         final TLMessagePipelineManager tlMessagePipelineManager = Mockito.mock(TLMessagePipelineManager.class);
         Mockito.when(tlMessagePipelineManager.start(any(MPFContextReqsCarrier.class), anyString()))
                 .thenReturn(Completable.complete());
-    }
-
-    public void initTLBuilderMock(TLContext context, MPFIntermediateMessageV1 mpfIntermediateMessage) {
-        mpfIntermediateMessage.setContext(context);
-        mpfIntermediateMessage.setContextReqs(contextReqs);
-
-        setContextBuilderMocks(context);
     }
 
     public void initTLBuilderMock(TLContext context, MPFIntermediateMessageV2 mpfIntermediateMessage) {

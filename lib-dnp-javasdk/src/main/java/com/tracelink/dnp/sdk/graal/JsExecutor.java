@@ -6,7 +6,6 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.JsError;
 import com.tracelink.dnp.sdk.context.js.JsPromiseBase;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextJs;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
@@ -278,7 +277,7 @@ public class JsExecutor implements PolyglotExecutor {
     private static Object wrapObject(JsWrapper jsWrapper, Object obj) {
         if (Objects.isNull(obj)) {
             return null;
-        } else if (obj instanceof DnpContextJs || obj instanceof MPFContextJs) {
+        } else if (obj instanceof DnpContextJs) {
             return obj;
         } else {
             return jsWrapper.wrapForJavaScript(obj);

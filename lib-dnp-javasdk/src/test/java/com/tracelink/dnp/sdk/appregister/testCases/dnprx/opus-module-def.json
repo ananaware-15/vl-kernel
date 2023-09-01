@@ -56,7 +56,7 @@
     "messageHandlers": [
       {
         "handlerStyle": "RX",
-        "handlerVersion": 1,
+        "handlerVersion": 2,
         "messageType": "foo:message-type:v1",
         "messageService": "foo:message-service",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.ActivityHandler",
@@ -67,7 +67,7 @@
       },
       {
         "handlerStyle": "RX",
-        "handlerVersion": 1,
+        "handlerVersion": 2,
         "messageType": "foo:message-type:v1",
         "messageService": "foo:message-service",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.DeciderHandler",
@@ -78,7 +78,7 @@
       },
       {
         "handlerStyle": "RX",
-        "handlerVersion": 1,
+        "handlerVersion": 2,
         "messageType": "foo:message-type:v1",
         "messageService": "foo:message-service",
         "handler": "com.tracelink.dnp.sdk.appregister.testCases.dnprx.NotificationHandler",

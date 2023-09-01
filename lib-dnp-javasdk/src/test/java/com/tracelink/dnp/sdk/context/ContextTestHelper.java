@@ -49,6 +49,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
@@ -134,7 +135,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
-        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class})
+        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class})
 public class ContextTestHelper {
 
     protected static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
@@ -514,7 +515,7 @@ public class ContextTestHelper {
                                                                 VerticleMessenger messenger) {
         var verticle = new TLApplicationVerticle();
         verticle.init(vertx.getDelegate(), Mockito.mock(Context.class));
-        verticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+        verticle.setMessageRegistries(new TLMessageHandlerRegistry());
 
         Whitebox.setInternalState(verticle, moduleContext, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, messenger, TLBaseVerticle.class);

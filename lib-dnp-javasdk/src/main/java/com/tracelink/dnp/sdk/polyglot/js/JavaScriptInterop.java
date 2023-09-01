@@ -13,7 +13,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.ObjectUtils;
 import org.graalvm.polyglot.Value;
-import org.graalvm.polyglot.proxy.ProxyObject;
 
 import java.nio.ByteBuffer;
 import java.util.AbstractMap;
@@ -35,6 +34,19 @@ public class JavaScriptInterop implements PolyglotInterop {
     public JavaScriptInterop(PolyglotInteropBuilder builder) {
         this.context = builder.getContext();
         this.logger = builder.getLogger();
+    }
+
+    /**
+     * Converts {@code Single<T>} result to Value.
+     *
+     * @param result - Rx API result
+     * @param <T>    - Object type
+     * @return Encoded javascript promise
+     */
+    @Override
+    public <T> Value toAsyncAny(Single<T> result) {
+        AnyPromise<T> promise = new AnyPromise<>(context, logger, result);
+        return promise.toPromise();
     }
 
     /**

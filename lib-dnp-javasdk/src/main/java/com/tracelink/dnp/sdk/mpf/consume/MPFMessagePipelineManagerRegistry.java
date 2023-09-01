@@ -7,9 +7,11 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.vertx.reactivex.core.Vertx;
@@ -20,7 +22,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.stream.Collectors;
 
 /**
  * Class to provide a TLMessagePipelineManager per application,
@@ -29,6 +30,21 @@ import java.util.stream.Collectors;
 public class MPFMessagePipelineManagerRegistry {
     private Map<String, TLMessagePipelineManager> tlMessagePipelineManagers = new ConcurrentHashMap<>();
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
+    private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
+    private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+    static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
+
+    private MPFMessagePipelineManagerRegistry() {
+    }
+
+    /**
+     * Get the singleton instance of the Pipeline Manager Registry.
+     *
+     * @return INSTANCE
+     */
+    public static MPFMessagePipelineManagerRegistry getInstance() {
+        return INSTANCE;
+    }
 
     /**
      * To get the message pipeline manager.
@@ -161,5 +177,72 @@ public class MPFMessagePipelineManagerRegistry {
             return Observable.fromIterable(tlMessagePipelineManagers.values())
                     .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup);
         });
+    }
+
+    /**
+     * Compute the current total estimated memory consumption for messages.
+     *
+     * @return Estimated total used memory in bytes
+     */
+    public long computeTotalUsedPayloadSize() {
+        long size = messageToMemoryConsumed.values().stream()
+                .reduce(0L, Long::sum);
+        return size;
+    }
+
+    /**
+     * Remove a message from the memoryAllocationQueue.
+     *
+     * @param key format 's3VersionId-applicationName'
+     */
+    public void removeMessageFromQueue(String key) {
+        messageToMemoryConsumed.remove(key);
+    }
+
+    /**
+     * Check if adding the payload to the queue would exceed the configured capacity.
+     *
+     * @param payloadSize   Message payload size
+     * @param key           format 's3VersionId-applicationName'
+     * @param logger        ContextLogger
+     * @return true if there is room for the payload, false if there is not
+     */
+    public synchronized boolean checkAndUpdateSize(long payloadSize, String key, ContextLogger logger) {
+        long currentTotalSize = computeTotalUsedPayloadSize();
+        long totalSize = currentTotalSize + payloadSize;
+        long maxMemory = getMaxConfiguredMemory();
+        logger.debug(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
+                + " Computed payload and current allocation: " + totalSize);
+
+        if (totalSize > maxMemory) {
+            logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation");
+            return false;
+        }
+        messageToMemoryConsumed.put(key, payloadSize);
+        return true;
+    }
+
+    /**
+     * Get the max configured memory for MPF.
+     *
+     * @return max memory
+     */
+    public long getMaxConfiguredMemory() {
+        int percent = getMessageMemoryConsumptionPercentage();
+        return Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
+    }
+
+    /**
+     * Get the max percentage of memory that may be devoted to message processing.  This will either come from the mpf
+     * configuration settings inside the kernel configuration or a default value of 20 will be used.
+     *
+     * @return The max percentage of memory that may be devoted to message processing.
+     */
+    private int getMessageMemoryConsumptionPercentage() {
+        return Optional.ofNullable(KernelConfigMonitor.getCurrentConfig())
+                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
+                .map(percent -> Math.min(Math.max(percent, 0), 100))
+                .orElse(DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);
     }
 }

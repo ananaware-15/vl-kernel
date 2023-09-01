@@ -383,7 +383,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         .build())
                 .map(dlgt -> dlgt.setCacheAdapter(cacheAdapter))
                 // PowerMockito.whenNew will fail if use TLDBClientRxImpl::new, this will fail unit test
-                .map(TLDBClientRxImpl::new)
+                .map(dlgt -> new TLDBClientRxImpl(dlgt))
                 .map(tldb -> tldb.setContext(this))
                 .map(tldb -> tldb.setModuleContext(moduleContext))
                 .map(tldb -> tldb.setRedisClient(redisClient))

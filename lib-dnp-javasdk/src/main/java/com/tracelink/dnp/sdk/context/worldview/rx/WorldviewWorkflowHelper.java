@@ -889,6 +889,8 @@ public class WorldviewWorkflowHelper {
     private static Single<Pair<String, String>> checkRebuildFlag(DnpContextRx context,
                                                                  String workflowVersionKey,
                                                                  Map<String, String> workflowVersionRedisMap) {
+        String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
+                ? WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE : WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2;
         String value = workflowVersionRedisMap.get(REDIS_REBUILD_FLAG);
         if (null != value) {
             switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
@@ -899,16 +901,12 @@ public class WorldviewWorkflowHelper {
                 default:
                     context.log().error("Failed to get workflow version for: " + workflowVersionKey
                             + " Suspending workflow processing while version cache is rebuilt");
-                    String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
-                            ? WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE : WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2;
                     return sendCacheRebuildMessage(context, messageType)
                             .map(ign -> Pair.of("", ""));
             }
         } else {
             context.log().error("Failed to get workflow version for: " + workflowVersionKey
                     + " Suspending workflow processing while version cache is rebuilt");
-            String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
-                    ? WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE : WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2;
             return sendCacheRebuildMessage(context, messageType)
                     .map(ign -> Pair.of("", ""));
         }

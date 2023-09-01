@@ -887,10 +887,10 @@ public class WorldviewWorkflowHelper {
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
     private static Single<Pair<String, String>> checkRebuildFlag(DnpContextRx context,
-                                                   String workflowVersionKey,
-                                                   Map<String, String> workflowVersionRedisMap) {
+                                                                 String workflowVersionKey,
+                                                                 Map<String, String> workflowVersionRedisMap) {
         String value = workflowVersionRedisMap.get(REDIS_REBUILD_FLAG);
-        if ( null != value) {
+        if (null != value) {
             switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
                 case "true":
                     return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));

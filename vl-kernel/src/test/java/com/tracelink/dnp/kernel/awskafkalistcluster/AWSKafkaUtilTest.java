@@ -1,6 +1,6 @@
 package com.tracelink.dnp.kernel.awskafkalistcluster;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.Test;
 
 import static org.hamcrest.Matchers.blankOrNullString;

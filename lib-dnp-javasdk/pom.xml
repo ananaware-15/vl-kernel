@@ -170,7 +170,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.38.0</version>
+            <version>2.39.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>
@@ -432,7 +432,6 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-unit</artifactId>
             <scope>test</scope>
-
         </dependency>
         <dependency>
             <groupId>junit</groupId>
@@ -468,6 +467,12 @@
             <groupId>org.powermock</groupId>
             <artifactId>powermock-module-javaagent</artifactId>
             <version>${powermock.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-test-utils</artifactId>
+            <version>1.4.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>

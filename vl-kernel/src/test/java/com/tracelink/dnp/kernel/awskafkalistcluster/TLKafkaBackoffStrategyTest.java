@@ -1,7 +1,7 @@
 package com.tracelink.dnp.kernel.awskafkalistcluster;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.powermock.api.mockito.PowerMockito;

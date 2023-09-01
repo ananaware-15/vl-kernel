@@ -15,8 +15,6 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import io.vertx.core.json.Json;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.wv.utils.util.Guid;
 import org.apache.commons.lang3.NotImplementedException;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -147,14 +145,16 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         String messageProcessingId = "messageService-9c137ed7-3d08-11ee-ae54-4157a75603b7";
         Message message = MPFBaseUtil.createMockV2Message(null)
                 .withMessageProcessingId(messageProcessingId);
+        HelloRequest payload = new HelloRequest();
+        long messagePayloadSize = Json.encode(payload).length();
+        long payloadDiff = messagePayloadSize - message.getPayload().length();
         long mockPresignedUrlFileSize = 1029033;
         long messageFileSize = Json.encode(message).length();
-        long expectedTotalMessageSize = messageFileSize + mockPresignedUrlFileSize;
-        message.setTotalMessageSize(expectedTotalMessageSize);
+        long expectedTotalMessageSize = messageFileSize + payloadDiff + mockPresignedUrlFileSize;
+        message.setTotalMessageSize(messageFileSize + mockPresignedUrlFileSize);
         messageFileSize = Json.encode(message).length();
-        long messagePayloadSize = message.getPayload().length();
-        long expectedTotalMessagePayloadSize = (expectedTotalMessageSize - messageFileSize) + messagePayloadSize;
-        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, new HelloRequest());
+        long expectedTotalMessagePayloadSize = (message.getTotalMessageSize() - messageFileSize) + messagePayloadSize;
+        PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
         assertNotNull(payloadWrapper.getPayload());
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());
@@ -207,13 +207,16 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     @Test
     public void payloadWrapperJsTest() {
         Message message = MPFBaseUtil.createMockV2Message(null);
-        long messagePayloadSize = message.getPayload().length();
+        GenericTLObject payload = new GenericTLObject();
+        long messagePayloadSize = Json.encode(payload).length();
+
+        long payloadDiff = messagePayloadSize - message.getPayload().length();
         long mockPresignedUrlFileSize = 4020340;
         long messageFileSize = Json.encode(message).length();
-        long expectedTotalMessageSize = messageFileSize + mockPresignedUrlFileSize;
-        message.setTotalMessageSize(expectedTotalMessageSize);
+        long expectedTotalMessageSize = messageFileSize + payloadDiff + mockPresignedUrlFileSize;
+        message.setTotalMessageSize(messageFileSize + mockPresignedUrlFileSize);
         messageFileSize = Json.encode(message).length();
-        long expectedTotalMessagePayloadSize = expectedTotalMessageSize - messageFileSize + messagePayloadSize;
+        long expectedTotalMessagePayloadSize = message.getTotalMessageSize() - messageFileSize + messagePayloadSize;
         PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, new GenericTLObject());
         assertNotNull(payloadWrapper.getPayload());
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());

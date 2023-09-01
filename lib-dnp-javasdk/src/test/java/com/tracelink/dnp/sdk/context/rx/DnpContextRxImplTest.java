@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.rx;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -9,6 +8,7 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.Timer;
 import org.junit.Before;
 import org.junit.Test;

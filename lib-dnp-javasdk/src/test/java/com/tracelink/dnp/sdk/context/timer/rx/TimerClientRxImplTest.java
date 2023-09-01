@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.timer.rx;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
@@ -8,6 +7,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.timer.TimerManager;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.core.Handler;
 import org.junit.Before;
 import org.junit.Test;

@@ -1,8 +1,8 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.wvcache.LockAcquisitionException;
 import io.reactivex.Completable;
 import org.junit.Test;

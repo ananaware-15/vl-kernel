@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.circuitbreaker.build;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
@@ -8,12 +7,15 @@ import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.junit.AfterClass;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -26,6 +28,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.function.Predicate;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
@@ -38,6 +41,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 @PrepareForTest({Utils.class, CircuitBreaker.class})
 public class CircuitBreakerFactoryTest {
+
+    private CircuitBreakerFactory circuitBreakerFactory;
 
     @BeforeClass
     public static void beforeAll() {
@@ -52,6 +57,19 @@ public class CircuitBreakerFactoryTest {
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + CircuitBreakerFactoryTest.class.getSimpleName());
         System.out.println("*************************************************************");
+    }
+
+    @Before
+    public void beforeEach() {
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withApplicationId(uuid())
+                .withAppName(getClass().getName())
+                .withManifestId(uuid())
+                .withModuleName(getClass().getSimpleName())
+                .build();
+
+        MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
+        circuitBreakerFactory = new CircuitBreakerFactory(moduleContext, metricRegistry);
     }
 
     @Test
@@ -169,9 +187,10 @@ public class CircuitBreakerFactoryTest {
         return createCircuitBreaker(breakerName, targetInterface, new TLCircuitBreakerConfig());
     }
 
-    private TLCircuitBreaker createCircuitBreaker(String breakerName, Class<?> targetInterface, TLCircuitBreakerConfig config) {
-        MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
-        return CircuitBreakerFactory.createCircuitBreaker(
-                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, metricRegistry, null);
+    private TLCircuitBreaker createCircuitBreaker(String breakerName,
+                                                  Class<?> targetInterface,
+                                                  TLCircuitBreakerConfig config) {
+        return circuitBreakerFactory.createCircuitBreaker(
+                breakerName, targetInterface, config, TLCircuitBreakerType.RESOURCE, null);
     }
 }

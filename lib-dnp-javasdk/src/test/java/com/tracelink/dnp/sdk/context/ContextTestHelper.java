@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -49,6 +48,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -63,6 +63,7 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
@@ -129,7 +130,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
-        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class})
+        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class})
 public class ContextTestHelper {
 
     protected static Vertx vertx;
@@ -487,7 +488,7 @@ public class ContextTestHelper {
                                                                 VerticleMessenger messenger) {
         var verticle = new TLApplicationVerticle();
         verticle.init(vertx.getDelegate(), Mockito.mock(Context.class));
-        verticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
+        verticle.setMessageRegistries(new TLMessageHandlerRegistry());
 
         Whitebox.setInternalState(verticle, moduleContext, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, messenger, TLBaseVerticle.class);

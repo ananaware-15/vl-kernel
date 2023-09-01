@@ -73,6 +73,17 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds create operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to create"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to create")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch create(String json, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.create(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -87,6 +98,18 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds create operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to create"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to create")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch create(List<String> list, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.create(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -100,6 +123,14 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds update operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to update")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch update(String json) throws Throwable {
         this.batch = batch.update(json).orElseThrow(e -> e);
@@ -113,6 +144,15 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds update operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to update")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch update(List<String> list) throws Throwable {
         this.batch = batch.update(list).orElseThrow(e -> e);
@@ -127,6 +167,17 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds update operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to update"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to update")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch update(String json, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.update(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -141,6 +192,18 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds update operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to create"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to update")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch update(List<String> list, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.update(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -154,6 +217,14 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds save operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to save")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch save(String json) throws Throwable {
         this.batch = batch.save(json).orElseThrow(e -> e);
@@ -167,6 +238,15 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds save operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to save")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch save(List<String> list) throws Throwable {
         this.batch = batch.save(list).orElseThrow(e -> e);
@@ -181,6 +261,17 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds save operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to save"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to save")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch save(String json, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.save(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -195,6 +286,18 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds save operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to save"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to save")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch save(List<String> list, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.save(list, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -208,6 +311,14 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds delete operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to delete")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch delete(String json) throws Throwable {
         this.batch = batch.delete(json).orElseThrow(e -> e);
@@ -221,6 +332,15 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds delete operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to delete")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch delete(List<String> list) throws Throwable {
         this.batch = batch.delete(list).orElseThrow(e -> e);
@@ -235,6 +355,17 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds delete operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            description = "Json of the object to delete"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to delete")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch delete(String json, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.delete(json, writeContext.toWriteOptions()).orElseThrow(e -> e);
@@ -249,6 +380,18 @@ public class TLDBWriteBatch {
      * @return - TLDBWriteBatch
      * @throws Throwable - The throwable error.
      */
+    @JsFunction(description = "Adds delete operation to batch write",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "json",
+                            isArray = true,
+                            description = "Json of the object to delete"),
+                    @JsParameter(type = TLDBWriteContext.class,
+                            name = "writeContext",
+                            description = "writeContext of the object to delete")
+            },
+            returnType = @JsReturnType(type = TLDBWriteBatch.class,
+                    description = "The current instance, for chaining"))
     @HostAccess.Export
     public TLDBWriteBatch delete(List<String> list, TLDBWriteContext writeContext) throws Throwable {
         this.batch = batch.delete(list, writeContext.toWriteOptions()).orElseThrow(e -> e);

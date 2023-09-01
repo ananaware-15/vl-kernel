@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -12,11 +12,11 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.Guid;
 import io.micrometer.core.instrument.Counter;
@@ -243,8 +243,9 @@ public class OffsetTrackerTest {
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
                                      Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
                                      Pair<String, String> messageProcessingIdTypePair) {
-        return offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair).andThen(
-                offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap))
+
+        offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair);
+        return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
     }
 

@@ -120,7 +120,7 @@ public class TLMessagePipelineManager {
         return Single.fromCallable(() -> started.compareAndSet(false, true))
                 .flatMapCompletable(pipelineNotStarted -> {
                     if (pipelineNotStarted) {
-                        contextLogger.debug(() -> "Starting message pipeline for app " + appName);
+                        contextLogger.info(() -> "Starting message pipeline for app " + appName);
                         if (!contextReqs.allNotNull()) {
                             contextLogger.warn(() -> "Starting pipeline manager with missing items: "
                                     + contextReqs.missing());
@@ -135,11 +135,20 @@ public class TLMessagePipelineManager {
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
                                         createMessagePipeline(messagePipeline, deadletterQueueTopicName))
-                                .flatMapCompletable(pipeline -> startAndStoreMessagePipeline(pipeline)
-                                        .doOnError(err -> {
+                                .flatMapCompletable(pipeline -> {
+                                    if (MPFMessagePipelineManagerRegistry.getInstance()
+                                                    .messageConsumptionEnabled()) {
+                                        contextLogger.info("Starting pipeline");
+                                        return startAndStoreMessagePipeline(pipeline).doOnError(err -> {
                                             started.set(false);
                                             contextLogger.error("Fail to start message pipeline", err);
-                                        }))
+                                        });
+                                    } else {
+                                        started.set(false);
+                                        contextLogger.info("Consumption is paused. Not starting pipeline");
+                                        return Completable.complete();
+                                    }
+                                })
                                 .doOnComplete(() -> {
                                     vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
                                             checkAndConfigChange(appName)
@@ -168,6 +177,32 @@ public class TLMessagePipelineManager {
                 .subscribeOn(Schedulers.io())
                 .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
+    }
+
+    /**
+     * Disable the message pipeline temporarily
+     *
+     * @return Completable
+     */
+    public Completable disable() {
+        return Observable.fromIterable(messagePipelines.values())
+                .doOnSubscribe(disposable -> contextLogger.info("Disabling Message Pipeline"))
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline disabling"))
+                .subscribeOn(Schedulers.io())
+                .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+    }
+
+    /**
+     * Enable the message pipeline agter it has been disabled.
+     *
+     * @return Completable
+     */
+    public Completable enable() {
+        return Observable.fromIterable(messagePipelines.values())
+                .doOnSubscribe(disposable -> contextLogger.info("Enabling Message Pipeline"))
+                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline enabling"))
+                .subscribeOn(Schedulers.io())
+                .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
     }
 
     private Maybe<List<ActionFetchAppMessageInfoMessagePipelineTypeDef>> getMessagePipelineConfigs(String appName) {
@@ -217,7 +252,7 @@ public class TLMessagePipelineManager {
      * @param tlMessagePipeline Pipeline to start and store
      * @return Completable
      */
-    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+    Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
         return startAndStoreMessagePipeline(tlMessagePipeline)
                 .andThen(Completable.defer(() -> deploymentInProgress.get()
                         ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
@@ -229,7 +264,7 @@ public class TLMessagePipelineManager {
                 });
     }
 
-    private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+    Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
                 .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
@@ -307,53 +342,57 @@ public class TLMessagePipelineManager {
     }
 
     protected Completable checkAndConfigChange(String appName) {
-        return getMessagePipelineConfigs(appName)
-                .flatMapCompletable(messagePipeConfigs -> {
+        return Single.fromCallable(() -> MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled())
+                .flatMapCompletable(messageConsumptionEnabled -> messageConsumptionEnabled
+                        ? getMessagePipelineConfigs(appName)
+                        .flatMapCompletable(messagePipeConfigs -> {
 
-                    Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs = new HashMap<>();
-                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
-                        latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
-                    }
-
-                    List<TLMessagePipeline> toBeCreate = new ArrayList<>();
-                    List<TLMessagePipeline> toBeDelete = new ArrayList<>();
-                    List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
-                    // Check for delete
-                    for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
-                        if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
-                            toBeDelete.add(tlMessagePipeline);
-                        }
-                    }
-                    // Check for create
-                    for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
-                        String pipelineName = newConfig.getMessagePipelineName();
-                        if (!this.messagePipelines.containsKey(pipelineName)) {
-                            TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
-                                    deadletterQueueTopicName);
-                            toBeCreate.add(messagePipelineToBeAdd);
-                        } else {
-                            ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
-                                    messagePipelines.get(pipelineName).getConfig();
-                            if (!oldConfig.equals(newConfig)) {
-                                toBeUpdate.add(messagePipelines.get(pipelineName));
+                            Map<String, ActionFetchAppMessageInfoMessagePipelineTypeDef> latestConfigs =
+                                    new HashMap<>();
+                            for (ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline : messagePipeConfigs) {
+                                latestConfigs.put(messagePipeline.getMessagePipelineName(), messagePipeline);
                             }
-                        }
-                    }
 
-                    Completable deleteCompletable = Observable.fromIterable(toBeDelete)
-                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+                            List<TLMessagePipeline> toBeCreate = new ArrayList<>();
+                            List<TLMessagePipeline> toBeDelete = new ArrayList<>();
+                            List<TLMessagePipeline> toBeUpdate = new ArrayList<>();
+                            // Check for delete
+                            for (TLMessagePipeline tlMessagePipeline : this.messagePipelines.values()) {
+                                if (!latestConfigs.containsKey(tlMessagePipeline.getName())) {
+                                    toBeDelete.add(tlMessagePipeline);
+                                }
+                            }
+                            // Check for create
+                            for (ActionFetchAppMessageInfoMessagePipelineTypeDef newConfig : latestConfigs.values()) {
+                                String pipelineName = newConfig.getMessagePipelineName();
+                                if (!this.messagePipelines.containsKey(pipelineName)) {
+                                    TLMessagePipeline messagePipelineToBeAdd = createMessagePipeline(newConfig,
+                                            deadletterQueueTopicName);
+                                    toBeCreate.add(messagePipelineToBeAdd);
+                                } else {
+                                    ActionFetchAppMessageInfoMessagePipelineTypeDef oldConfig =
+                                            messagePipelines.get(pipelineName).getConfig();
+                                    if (!oldConfig.equals(newConfig)) {
+                                        toBeUpdate.add(messagePipelines.get(pipelineName));
+                                    }
+                                }
+                            }
 
-                    Completable createCompletable = Observable.fromIterable(toBeCreate)
-                            .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
+                            Completable deleteCompletable = Observable.fromIterable(toBeDelete)
+                                    .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
-                    Completable updateCompletable = Observable.fromIterable(toBeUpdate)
-                            .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+                            Completable createCompletable = Observable.fromIterable(toBeCreate)
+                                    .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
 
-                    return deleteCompletable
-                            .andThen(createCompletable)
-                            .andThen(updateCompletable);
+                            Completable updateCompletable = Observable.fromIterable(toBeUpdate)
+                                    .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
-                });
+                            return deleteCompletable
+                                    .andThen(createCompletable)
+                                    .andThen(updateCompletable);
+
+                        })
+                        : Completable.complete());
     }
 
     /**

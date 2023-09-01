@@ -18,6 +18,7 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,9 +33,41 @@ public class MPFMessagePipelineManagerRegistry {
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+    private MpfConfigurationSettingTypeDefinition mpfConfig;
+    private boolean messageConsumptionEnabled = true;
     static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
 
     private MPFMessagePipelineManagerRegistry() {
+        KernelConfigMonitor.register(this::handleKernelConfigChange);
+    }
+
+    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
+        return Completable.fromAction(() -> this.mpfConfig = kernelConfig.getMpfConfigurationSetting())
+                .andThen(Completable.defer(() -> {
+                    System.out.println("handleKernelConfigChange() current Val: " + messageConsumptionEnabled);
+                    boolean enableMessageConsumption = Optional.ofNullable(mpfConfig)
+                            .map(MpfConfigurationSettingTypeDefinition::getEnableMessageConsumption)
+                            .orElseGet(() -> true);
+                    if (Objects.nonNull(KernelConfigMonitor.getCurrentConfig().getMpfConfigurationSetting())) {
+                        System.out.println("config val: " + KernelConfigMonitor.getCurrentConfig()
+                                .getMpfConfigurationSetting().getEnableMessageConsumption());
+                    }
+                    if (messageConsumptionEnabled && !enableMessageConsumption) {
+                        System.out.println("disabling message consumption");
+                        messageConsumptionEnabled = false;
+                        return disableMessageConsumption();
+                    } else if (!messageConsumptionEnabled && enableMessageConsumption) {
+                        System.out.println("Enabling message consumption");
+                        messageConsumptionEnabled = true;
+                        return enableMessageConsumption();
+                    } else {
+                        return Completable.complete();
+                    }
+                }));
+    }
+
+    public boolean messageConsumptionEnabled() {
+        return messageConsumptionEnabled;
     }
 
     /**
@@ -177,6 +210,26 @@ public class MPFMessagePipelineManagerRegistry {
             return Observable.fromIterable(tlMessagePipelineManagers.values())
                     .flatMapCompletable(TLMessagePipelineManager::resumePipelinesAfterStartup);
         });
+    }
+
+    /**
+     * Disable message consumption when deployment configuration enableMessageConsumption == false.
+     *
+     * @return Completable
+     */
+    private Completable disableMessageConsumption() {
+        return Observable.fromIterable(tlMessagePipelineManagers.values())
+                .flatMapCompletable(TLMessagePipelineManager::disable);
+    }
+
+    /**
+     * Enable message consumption when deployment configuration enableMessageConsumption == true.
+     *
+     * @return Completable
+     */
+    private Completable enableMessageConsumption() {
+        return Observable.fromIterable(tlMessagePipelineManagers.values())
+                .flatMapCompletable(TLMessagePipelineManager::enable);
     }
 
     /**

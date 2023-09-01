@@ -1,11 +1,11 @@
 package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.launchdarkly.shaded.com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.impl.DefaultClaims;
 import io.vertx.reactivex.core.Vertx;

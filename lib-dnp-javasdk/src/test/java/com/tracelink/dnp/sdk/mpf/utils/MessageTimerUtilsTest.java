@@ -6,7 +6,6 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -23,6 +22,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;

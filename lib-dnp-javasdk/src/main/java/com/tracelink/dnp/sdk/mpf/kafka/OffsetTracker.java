@@ -361,7 +361,7 @@ public class OffsetTracker {
                     }
                     return Completable.complete();
                 }).doOnError(err -> {
-                    contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
+                    contextLogger.error("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
                     mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",err).increment(1);
                 })
                 .onErrorResumeNext(err -> Completable.complete())

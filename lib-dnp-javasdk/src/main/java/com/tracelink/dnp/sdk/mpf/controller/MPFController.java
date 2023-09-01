@@ -241,6 +241,7 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
+            mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",err).increment(1);
             return offsetTracker.setHandlers(consumerRecord, Map.of())
                     .flatMapCompletable(procAndPayload ->
                             wrapInMetricsCompletable(offsetTracker

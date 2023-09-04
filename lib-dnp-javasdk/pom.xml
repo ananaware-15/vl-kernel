@@ -200,7 +200,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.27.0-integration-TL-15003-fallback-for-null-query-cache-result-SNAPSHOT</version>
+            <version>1.27.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

@@ -241,7 +241,6 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
-            mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",err).increment(1);
             return offsetTracker.setHandlers(consumerRecord, Map.of())
                     .flatMapCompletable(procAndPayload ->
                             wrapInMetricsCompletable(offsetTracker
@@ -288,6 +287,8 @@ public class MPFController {
                             .ifPresent(Counter::increment);
                     // If exception happened, mark the message with error message type and return message to send to DLQ
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
+                    mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",
+                            err).increment(1);
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))

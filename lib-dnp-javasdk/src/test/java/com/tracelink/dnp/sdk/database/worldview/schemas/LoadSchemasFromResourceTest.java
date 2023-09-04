@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.database.worldview.schemas;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Maybe;
 import io.reactivex.observers.TestObserver;
 import io.vertx.reactivex.core.Vertx;

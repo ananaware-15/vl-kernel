@@ -1,13 +1,13 @@
 package com.tracelink.dnp.sdk.startup.mpf;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.kafka.client.admin.TLKafkaClient;
 import com.tracelink.kafka.client.admin.TLNewTopic;
 import io.reactivex.Completable;
@@ -33,13 +33,13 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.MODULE_MESSAGING_CLUSTER_ADMIN;
-import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_TOPIC_NAME;
-import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_KEY;
-import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_VALUE;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_KEY;
 import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.EM_APP_MESSAGE_INFO_VALUE;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.MODULE_MESSAGING_CLUSTER_ADMIN;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_KEY;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_MESSAGE_2_TYPE_VALUE;
+import static com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer.STARTUP_TOPIC_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static org.junit.Assert.assertEquals;

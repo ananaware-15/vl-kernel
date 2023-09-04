@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -21,6 +20,8 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
@@ -49,6 +50,7 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
@@ -78,7 +80,9 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
@@ -152,6 +156,9 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         MPFController.class, MPFKafkaProducer.class, TLAuthzTokenFactory.class, LivenessManager.class,
         TLLauncher.class, RedisClientHolder.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
+
+    @Rule
+    public TestName name = new TestName();
 
     private static final String PREFIX = "prefix";
     public static final int TIME_TO_SLEEP = 5000;
@@ -233,7 +240,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
-        ModuleContext moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
+        ModuleContext.ModuleContextBuilder builder = ModuleContext.builder(config).withModuleClassLoader(classLoader);
+
+        // Special case
+        if (name.getMethodName().contains("MaxWaitCycles")) {
+            builder = builder.withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition()
+                    .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
+                            .withMaxWaitCycles(6)));
+        }
+        ModuleContext moduleContext = builder.build();
 
         Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap = Maps.newConcurrentMap();
 
@@ -897,6 +912,57 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(kafkaConsumer, never()).rxCommit();
+    }
+
+    /**
+     * Ensure that the throttling respects the configured maxWaitCycles setting which is set to 6 in the above
+     * beforeEach section.
+     */
+    @Test
+    public void throttleSuccessTest_MaxWaitCycles() {
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable3 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable())
+                .thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2, consumerRecordObservable3))
+                .thenReturn(Observable.fromIterable(new ArrayList<>()));
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class)))
+                // First iteration one out of three is let through, one is not
+                .thenReturn(false, true, false)
+                // waitCycle == 1
+                // Second iteration, one out of 2 remaining records is let through
+                .thenReturn(true, false)
+                // waitCycle == 2
+                // Iterations 3-7 remaining record is not let through
+                .thenReturn(false, false, false, false, false);
+                // waitCycle == 6
+
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        try {
+            Thread.sleep(1000);
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
+
+        spiedMpfKafkaConsumer.stopPoll();
+
+        verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class));
+        verify(kafkaConsumer, times(2)).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(2)).rxSubscribe(anySet());
         verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaConsumer, never()).rxCommit();
     }

@@ -11,6 +11,8 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
@@ -90,6 +92,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
+    private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
     private MPFBatchMetricRegistry mpfMetricRegistry;
     private ContextLogger contextLogger;
     private Counter waitCycleCounter;
@@ -481,7 +484,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             boolean isBatchProcess, int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
-            int maxWaitCycles = 4; //TODO use config param
+            int maxWaitCycles = getMaxWaitCycles();
             if (waitCycle == maxWaitCycles) {
                 maxWaitCyclesExceededCounter.increment();
                 return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
@@ -499,13 +502,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Get the max wait cycles.  This will either come from the mpf configuration settings inside the module
+     * context or a default value of 4 will be used.
+     *
+     * @return The max number of cycles to wait.
+     */
+    private int getMaxWaitCycles() {
+
+        return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
+                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                .map(MpfConfigurationSettingTypeDefinition::getMaxWaitCycles)
+                .orElse(DEFAULT_MAX_WAIT_CYCLES);
+    }
+
+    /**
      * Filter a list of records into ones there is enough memory to process and ones that there is not enough memory.
      * If there is enough memory to process a record, it is put into the MPFMessagePipelineManagerRegistry's map
      * tracking total message memory consumption across the pod.
      *
      * @param pairs List of KafkaConsumerRecords and their corresponding MessageAdapters
      * @return Map where key == true is a list of records that there is enough memory to process
-     *                   key == false is a list of records that there is not enough memory to process
+     *     key == false is a list of records that there is not enough memory to process
      */
     private Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
             filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {

@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.JsTestBase;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;

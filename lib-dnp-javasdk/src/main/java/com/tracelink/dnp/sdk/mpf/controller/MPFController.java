@@ -293,7 +293,7 @@ public class MPFController {
                     long time = sample.stop(mpfMetricRegistry
                             .getTimer("message.process.consumer.record.failure"));
                     mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
-                            .record(time, TimeUnit.SECONDS);
+                            .record(time, TimeUnit.NANOSECONDS);
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.events.generic;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -14,6 +13,7 @@ import com.tracelink.dnp.api.exceptions.OptimisticLockingException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import org.junit.Before;
 import org.junit.Test;

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AuthorizationTokenV2;
 import com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership;
@@ -12,6 +11,7 @@ import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;

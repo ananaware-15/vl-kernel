@@ -1,9 +1,9 @@
 package com.tracelink.dnp.sdk.authzclient;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.authzclient.token.LocalAuthzTokenClientFactory;
 import com.tracelink.dnp.sm.VaultClientBase;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.powermock.reflect.Whitebox;

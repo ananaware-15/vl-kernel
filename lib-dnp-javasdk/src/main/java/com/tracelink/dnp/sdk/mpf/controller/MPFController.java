@@ -264,6 +264,7 @@ public class MPFController {
     private Single<Boolean> processRecord(MessageAdapter messageAdapter,
                                           KafkaConsumerRecord<String, String> consumerRecord,
                                           OffsetTracker offsetTracker) {
+        Timer.Sample sample = Timer.start();
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
@@ -289,6 +290,10 @@ public class MPFController {
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
                     mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",
                             err).increment(1);
+                    long time = sample.stop(mpfMetricRegistry
+                            .getTimer("message.process.consumer.record.failure"));
+                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
+                            .record(time, TimeUnit.SECONDS);
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))

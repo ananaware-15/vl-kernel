@@ -213,7 +213,7 @@ public class DnpOpaInput {
      */
     public boolean checkInternalSystemCall(String enforcementPoint) {
         Map<String, Object> stack = internalHeader.getStack();
-        if (stack.size() < 2) {
+        if (Objects.isNull(stack) || stack.size() < 2) {
             return false;
         }
         logger.info(stack.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue())

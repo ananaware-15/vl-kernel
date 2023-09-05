@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.module;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
@@ -8,6 +7,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.metrics.TLCircuitBreakerMetrics;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;

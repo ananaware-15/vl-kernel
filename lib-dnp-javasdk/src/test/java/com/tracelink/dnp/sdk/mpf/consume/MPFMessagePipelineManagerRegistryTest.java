@@ -6,14 +6,22 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -30,6 +38,10 @@ import static org.mockito.Mockito.when;
  *
  * @author astucki
  */
+@RunWith(PowerMockRunner.class)
+@PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class, KernelConfigMonitor.class})
+@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
+        "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class MPFMessagePipelineManagerRegistryTest {
 
     private static ContextLogger contextLogger;
@@ -84,5 +96,41 @@ public class MPFMessagePipelineManagerRegistryTest {
         assertEquals(5000, registry.computeTotalUsedPayloadSize());
         registry.removeMessageFromQueue("version3-app");
         assertEquals(0, registry.computeTotalUsedPayloadSize());
+    }
+
+    @Test
+    public void testGetMaxConfiguredMemory() {
+        MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
+
+        // Mock the fetching of runtime memory total
+        final long maxMemory = 1000l;
+        final int defaultPercent = MPFMessagePipelineManagerRegistry.DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE;
+
+        PowerMockito.mockStatic(Runtime.class);
+        Runtime runtime = mock(Runtime.class);
+        when(runtime.maxMemory()).thenReturn(maxMemory);
+        PowerMockito.when(Runtime.getRuntime()).thenReturn(runtime);
+
+        PowerMockito.mockStatic(KernelConfigMonitor.class);
+
+        // Assert default max memory percentage is 20.
+        assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
+
+        // Assert that it remains 20 if kernelConfig.mpfConfig.messageMemoryConsumptionPercentage is null.
+        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()));
+        assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
+
+        // Assert that it takes its value from mfpConfig.
+        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
+                        .withMessageMemoryConsumptionPercentage(40)));
+        assertEquals((long) (maxMemory * (40 / 100.0)), registry.getMaxConfiguredMemory());
+
+        // Assert that it is limited to a max of 100 percent.
+        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
+                        .withMessageMemoryConsumptionPercentage(110)));
+        assertEquals(maxMemory, registry.getMaxConfiguredMemory());
     }
 }

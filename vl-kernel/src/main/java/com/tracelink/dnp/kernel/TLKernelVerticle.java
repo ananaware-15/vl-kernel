@@ -20,6 +20,7 @@ import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
+import com.tracelink.dnp.pojos.kernel.AppsConfig;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
@@ -73,7 +74,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -584,7 +584,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         List<ModuleContext> moduleContextList = Optional.ofNullable(config)
                 .map(DeployConfigUtil::parseConfig)
                 .filter(DeployConfigUtil::deploymentConfigCheckNull)
-                .map(depConfig -> depConfig.getAppsConfig().getApps()
+                .map(depConfig -> Optional.ofNullable(depConfig.getAppsConfig())
+                        .map(AppsConfig::getApps).orElse(new ArrayList<>())
                         .stream()
                         .filter(DeployConfigUtil::isAppConfigValid)
                         .map(applicationConfig -> DeployConfigUtil.createModuleContexts(applicationConfig,

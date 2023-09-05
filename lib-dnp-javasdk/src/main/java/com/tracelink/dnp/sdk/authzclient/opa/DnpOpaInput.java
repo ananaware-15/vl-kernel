@@ -222,8 +222,13 @@ public class DnpOpaInput {
         Object currentStackEntry = stack.get(String.valueOf(stack.size() - 1));
         Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
 
-        logger.info("CurrentStackEntry: " + currentStackEntry.toString());
-        logger.info("PreviousStackEntry: " + previousStackEntry.toString());
+        if (Objects.nonNull(currentStackEntry)) {
+            logger.info("CurrentStackEntry: " + currentStackEntry);
+        }
+        if (Objects.nonNull(previousStackEntry)) {
+            logger.info("PreviousStackEntry: " + previousStackEntry);
+        }
+
 
         List<String> allowedEnforcementPoints = List.of(
                 "network-administration:query-applicationInstantiatesService:v1",

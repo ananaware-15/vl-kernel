@@ -2330,9 +2330,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             putIntoMetadataAndJsonObject(metadata, jsonObject,
                     Pair.of(LAST_UPDATED_DATE_TIME, DnpUtils.utcNow()));
         } else {
+            var currentTime = DnpUtils.utcNow();
             putIntoMetadataAndJsonObject(metadata, jsonObject,
                     Pair.of(CREATED_BY_USER_ID, getUserId()),
-                    Pair.of(CREATION_DATE_TIME, DnpUtils.utcNow()));
+                    Pair.of(CREATION_DATE_TIME, currentTime));
+            putIntoMetadataAndJsonObject(metadata, jsonObject,
+                    Pair.of(LAST_UPDATED_BY_USER_ID, getUserId()),
+                    Pair.of(LAST_UPDATED_DATE_TIME, currentTime));
         }
 
         if (!hasAccess(keyRelative, metadata, update)) {

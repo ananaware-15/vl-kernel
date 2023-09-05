@@ -231,7 +231,7 @@ public class DnpOpaInput {
                         + "network-administration:msg-solution-activated:v2");
 
         boolean isEnforcementPointInternalSystem =  allowedEnforcementPoints.stream()
-                .noneMatch(ep -> ep.equals(enforcementPoint));
+                .anyMatch(ep -> ep.equals(enforcementPoint));
         //TODO this isnt enough
         // I still need to ensure that this call is coming from AuthZ or NOS.
         // But since I want to validate I get exactly what stack entry I need to be comparing I want to deploy this

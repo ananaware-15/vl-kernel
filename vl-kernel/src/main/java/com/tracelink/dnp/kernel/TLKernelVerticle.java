@@ -73,6 +73,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -389,6 +390,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<ModuleContext> moduleContextList = Optional.of(configChange)
                 .map(ConfigChange::getNewConfiguration)
+                .map(this::notifyAndSetNewConfigChange)
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
@@ -579,28 +581,35 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private List<ModuleContext> getModuleContextList(JsonObject config) {
-
-        List<ModuleContext> moduleContextList =
-                Optional.ofNullable(config)
-                        .map(DeployConfigUtil::parseConfig)
-                        .filter(DeployConfigUtil::deploymentConfigCheckNull)
-                        .map(DeployConfigUtil::processKernelConfig)
-                        .map(deployConfig -> {
-                            deploymentConfig = deployConfig;
-                            return deploymentConfig.getAppsConfig().getApps();
-                        })
+        List<ModuleContext> moduleContextList = Optional.ofNullable(config)
+                .map(DeployConfigUtil::parseConfig)
+                .filter(DeployConfigUtil::deploymentConfigCheckNull)
+                .map(depConfig -> depConfig.getAppsConfig().getApps()
                         .stream()
-                        .flatMap(Collection::stream)
                         .filter(DeployConfigUtil::isAppConfigValid)
                         .map(applicationConfig -> DeployConfigUtil.createModuleContexts(applicationConfig,
-                                deploymentConfig.getDeploymentName()))
+                                depConfig.getDeploymentName()))
                         .flatMap(Collection::stream)
-                        .collect(Collectors.toList());
+                        .collect(Collectors.toList()))
+                .orElse(new ArrayList<>());
 
         if (moduleContextList.isEmpty()) {
             kernelLogger.warn("empty list for module to deploy, something wrong?");
         }
         return moduleContextList;
+    }
+
+    private JsonObject notifyAndSetNewConfigChange(JsonObject config) {
+        Optional.ofNullable(config)
+                .map(DeployConfigUtil::parseConfig)
+                .filter(DeployConfigUtil::deploymentConfigCheckNull)
+                .map(DeployConfigUtil::processKernelConfig)
+                .map(deployConfig -> {
+                    deploymentConfig = deployConfig;
+                    return deploymentConfig;
+                });
+
+        return config;
     }
 
     private void storeDeploymentId(Pair<DeploymentData, String> deploymentAndIsoGroup,

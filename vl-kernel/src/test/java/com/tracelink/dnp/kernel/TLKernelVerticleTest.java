@@ -15,7 +15,6 @@ import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.ArgumentCaptor;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -29,12 +28,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
-import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
-import static org.powermock.api.mockito.PowerMockito.doNothing;
 import static org.powermock.api.mockito.PowerMockito.doReturn;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -71,9 +69,10 @@ public class TLKernelVerticleTest {
      */
     @Test
     public void testPropagateKernelConfigChange() throws Exception {
+        // Setup the instance we are testing.
         TLKernelVerticle verticle = setupVerticle();
 
-        // Spy on DeployConfigUtil.  Skip validation of DeploymentConfig object.  Allow
+        // Spy on DeployConfigUtil.  Skip validation of DeploymentConfig object.
         spy(DeployConfigUtil.class);
         doReturn(true).when(DeployConfigUtil.class, "deploymentConfigCheckNull", any());
 
@@ -96,10 +95,8 @@ public class TLKernelVerticleTest {
 
         // Mock KernelConfigMonitor but remember any values passed to notify(KernelConfigurationSettingsTypeDefinition)
         mockStatic(KernelConfigMonitor.class);
-        ArgumentCaptor<KernelConfigurationSettingsTypeDefinition> kernelConfigCaptor = ArgumentCaptor.forClass(KernelConfigurationSettingsTypeDefinition.class);
-        doNothing().when(KernelConfigMonitor.class, "notify", kernelConfigCaptor.capture());
 
-        // Mock some logging.
+        // Mock some logging done inside DeployConfigUtil::processKernelConfig().
         mockStatic(TitleBanner.class);
 
         // Run the test by simulating a call to onConfigChange.
@@ -110,8 +107,7 @@ public class TLKernelVerticleTest {
 
         // Verify that the expected kernel configuration was propagated via KernelConfigMonitor
         verifyStatic(KernelConfigMonitor.class, times(1));
-        KernelConfigMonitor.notify(any(KernelConfigurationSettingsTypeDefinition.class));
-        assertEquals(kernelConfig, kernelConfigCaptor.getValue());
+        KernelConfigMonitor.notify(eq(kernelConfig));
     }
 
     @Test

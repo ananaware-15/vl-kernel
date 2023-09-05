@@ -497,6 +497,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
+                .doOnSuccess(this::notifyAndSetNewConfigChange)
                 .map(this::getModuleContextList)
                 .doOnSuccess(ign -> {
                     this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",

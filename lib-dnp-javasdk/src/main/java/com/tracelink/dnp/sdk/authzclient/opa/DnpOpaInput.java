@@ -22,8 +22,6 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.tuple.Pair;
-import org.checkerframework.checker.nullness.Opt;
 
 import java.util.Arrays;
 import java.util.List;

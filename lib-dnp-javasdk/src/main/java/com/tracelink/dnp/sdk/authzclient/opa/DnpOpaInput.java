@@ -216,8 +216,6 @@ public class DnpOpaInput {
         if (Objects.isNull(stack) || stack.size() < 2) {
             return false;
         }
-        logger.info(stack.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue())
-                .collect(Collectors.joining("|")));
 
         Object currentStackEntry = stack.get(String.valueOf(stack.size() - 1));
         Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
@@ -271,7 +269,7 @@ public class DnpOpaInput {
         boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller)
                 && previousStackEntrySplit[3].contains(expectedPreviousStackEvent);
         if (!result) {
-            logger.info("EP " + enforcementPoint
+            logger.info("Enforcement point " + enforcementPoint
                     + " did not have valid previous stack entry to allow Internal System passthrough");
         }
         return result;

@@ -72,6 +72,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -127,6 +128,29 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
+     * Checks whether a given error indicates a token expiry issue and updates a retry flag accordingly.
+     *
+     * @param err                    The Throwable error to be checked.
+     * @param isRetryWithNewESClient An AtomicBoolean flag indicating whether a retry with a new Elasticsearch client
+     *                               is required.
+     * @return True if the error indicates token expiry and a retry is set to true, otherwise false.
+     */
+    private boolean isTokenExpiryError(Throwable err, AtomicBoolean isRetryWithNewESClient) {
+        if (!isRetryWithNewESClient.get() && err instanceof org.elasticsearch.ElasticsearchStatusException) {
+            // Check if the error is due to an expired security token.
+            if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
+                    + " in the request is expired")) {
+                isRetryWithNewESClient.set(true);
+                contextLogger.error("OPENSEARCH: The security token is expired. Handle the token"
+                        + " refresh or re-authentication here.", err);
+                return true; // Retry with a new client.
+            }
+        }
+        contextLogger.error("OPENSEARCH: Error other than token expiry", err);
+        return false; // Do not retry.
+    }
+
+    /**
      * This method validates (phase 1) and then indexes(phase 2) each document in the supplied payload.
      * <p/>
      * <b>Validation</b>
@@ -151,8 +175,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      *     the index request.
      */
     public Single<BulkResponse> index(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
-        Single<BulkResponse> action = initialize()
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion));
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.INDEX, apiVersion))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.INDEX);
     }
 
@@ -161,18 +190,30 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<BulkResponse> update(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
-        Single<BulkResponse> action = initialize()
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion));
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.UPDATE, apiVersion))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.UPDATE);
     }
+
+
 
     /**
      * {@inheritDoc}
      */
     @Override
     public Single<BulkResponse> create(ESIndexTypeEnum indexType, List<String> payload, ESApiVersionEnum apiVersion) {
-        Single<BulkResponse> action = initialize()
-                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion));
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+                .andThen(indexInternal(indexType, payload, DocWriteRequest.OpType.CREATE, apiVersion))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
+
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.CREATE);
     }
 
@@ -180,28 +221,36 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     public Single<MultiGetResponse> get(ESIndexTypeEnum indexType, List<String> keys) {
-        Single<MultiGetResponse> action = initialize().toSingle(() -> {
-            var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
-            // if any of the key is not found, use the first index of the alias as the default value for index
-            // param in MultiGetRequest
-            var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
-            MultiGetRequest request = new MultiGetRequest();
-            keys.stream()
-                    .map(key -> new MultiGetRequest.Item(
-                            idToContentMap.getOrDefault(key, idToContentMap.getOrDefault(key, defaultIndexName)), key)
-                            .fetchSourceContext(new FetchSourceContext(
-                                    true,
-                                    new String[]{},
-                                    new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID})))
-                    .forEach(request::add);
-            return request;
-        }).flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT))
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<MultiGetResponse> action = initialize(isRetryWithNewESClient)
+                .toSingle(() -> {
+                    var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
+                    // if any of the key is not found, use the first index of the alias as the default value for index
+                    // param in MultiGetRequest
+                    var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
+                    MultiGetRequest request = new MultiGetRequest();
+                    keys.stream()
+                            .map(key -> new MultiGetRequest.Item(
+                                    idToContentMap.getOrDefault(key, idToContentMap.getOrDefault(key,
+                                            defaultIndexName)), key)
+                                    .fetchSourceContext(new FetchSourceContext(
+                                            true,
+                                            new String[]{},
+                                            new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID})))
+                            .forEach(request::add);
+                    return request;
+                })
+                .flatMap(request -> restHighLevelClientRx.rxMgetAsync(request, RequestOptions.DEFAULT))
                 .map(multiGetResponse -> {
                     var filtered = Arrays.stream(multiGetResponse.getResponses())
                             .filter(multiGetItemResponse -> multiGetItemResponse.getResponse().isExists())
                             .toArray(MultiGetItemResponse[]::new);
+
                     return new MultiGetResponse(filtered);
-                });
+                })
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.GET);
     }
@@ -210,35 +259,41 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * {@inheritDoc}
      */
     public Single<BulkResponse> delete(ESIndexTypeEnum indexType, List<String> keys) {
-        Single<BulkResponse> action = initialize().toSingle(() -> {
-            var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
-            // if any of the key is not found, use the first index of the alias as the default value for index
-            // param in BulkRequest
-            var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
-            BulkRequest request = new BulkRequest();
-            var opensearchPayloads = new ArrayList<OpensearchPayload>();
-            keys.stream()
-                    .map(key -> {
-                        var req = new DeleteRequest(idToContentMap.getOrDefault(key, defaultIndexName), key);
-                        var docMap = new HashMap<String, Object>();
-                        docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                        OpensearchPayload opensearchPayload;
-                        try {
-                            opensearchPayload = new OpensearchPayload()
-                                    .withDocId(key)
-                                    .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
-                                    .withTargetIndex(idToContentMap.getOrDefault(key, defaultIndexName))
-                                    .withOperationType(DocWriteRequest.OpType.DELETE.toString());
-                            return Pair.of(req, opensearchPayload);
-                        } catch (JsonProcessingException e) {
-                            throw new InternalException("Invalid JSON format for ES Document in request", e);
-                        }
-                    }).forEachOrdered(pair -> {
-                        request.add(pair.getLeft());
-                        opensearchPayloads.add(pair.getRight());
-                    });
-            return Pair.of(request, opensearchPayloads);
-        }).flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE));
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<BulkResponse> action = initialize(isRetryWithNewESClient)
+                .toSingle(() -> {
+                    var idToContentMap = validateKeysAndAccessControl(restHighLevelClient, indexType, keys);
+                    // if any of the key is not found, use the first index of the alias as the default value for index
+                    // param in BulkRequest
+                    var defaultIndexName = getIndexNamesForReadAlias(restHighLevelClient, indexType).iterator().next();
+                    BulkRequest request = new BulkRequest();
+                    var opensearchPayloads = new ArrayList<OpensearchPayload>();
+                    keys.stream()
+                            .map(key -> {
+                                var req = new DeleteRequest(idToContentMap.getOrDefault(key, defaultIndexName), key);
+                                var docMap = new HashMap<String, Object>();
+                                docMap.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
+                                OpensearchPayload opensearchPayload;
+                                try {
+                                    opensearchPayload = new OpensearchPayload()
+                                            .withDocId(key)
+                                            .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
+                                            .withTargetIndex(idToContentMap.getOrDefault(key, defaultIndexName))
+                                            .withOperationType(DocWriteRequest.OpType.DELETE.toString());
+                                    return Pair.of(req, opensearchPayload);
+                                } catch (JsonProcessingException e) {
+                                    throw new InternalException("Invalid JSON format for ES Document in request", e);
+                                }
+                            }).forEachOrdered(pair -> {
+                                request.add(pair.getLeft());
+                                opensearchPayloads.add(pair.getRight());
+                            });
+                    return Pair.of(request, opensearchPayloads);
+                })
+                .flatMap(pair -> sendBulkRequests(pair.getLeft(), pair.getRight(), DocWriteRequest.OpType.DELETE))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.DELETE);
     }
@@ -248,12 +303,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        Single<SearchResponse> action = initialize().andThen(buildSearchSourceBuilder(queryObject))
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        Single<SearchResponse> action = initialize(isRetryWithNewESClient)
+                .andThen(buildSearchSourceBuilder(queryObject))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder);
                 })
-                .flatMap(searchRequest -> executeSearchRequest(searchRequest));
+                .flatMap(searchRequest -> executeSearchRequest(searchRequest))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
@@ -669,8 +729,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         DeleteByQueryRequest deleteByQueryRequest =
                 new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
                         .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getAppName()));
-        return initialize()
-                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT));
+
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        return initialize(isRetryWithNewESClient)
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
     /**
@@ -682,8 +747,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         DeleteByQueryRequest deleteByQueryRequest =
                 new DeleteByQueryRequest(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE))
                         .setQuery(new MatchQueryBuilder(APP_NAME, dnpHeaderData.getDataSpace()));
-        return initialize()
-                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT));
+
+        // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
+        AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
+
+        return initialize(isRetryWithNewESClient)
+                .andThen(restHighLevelClientRx.rxDeleteByQueryAsync(deleteByQueryRequest, RequestOptions.DEFAULT))
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
     }
 
     private Single<BulkResponse> indexInternal(ESIndexTypeEnum indexType,
@@ -822,10 +892,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 ));
     }
 
-    protected Completable initialize() {
+    protected Completable initialize(AtomicBoolean createNewClient) {
         return Completable.fromAction(() -> {
-                    restHighLevelClient = factory.getElasticsearchClient();
-                    restHighLevelClientRx = factory.getElasticsearchRxClient();
+                    restHighLevelClient = factory.getElasticsearchClient(createNewClient.get());
+                    restHighLevelClientRx = factory.getElasticsearchRxClient(createNewClient.get());
                 }
         );
     }

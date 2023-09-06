@@ -7,13 +7,13 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;

@@ -65,12 +65,23 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return RestHighLevelClient
      */
     public RestHighLevelClient getElasticsearchRxClient() {
+        return this.getElasticsearchRxClient(false);
+    }
+
+    /**
+     * Get Elasticsearch rx client
+     *
+     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
+     * @return RestHighLevelClient
+     */
+    public RestHighLevelClient getElasticsearchRxClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(RestHighLevelClient.class));
+                Arrays.asList(RestHighLevelClient.class),
+                createNewClient);
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
     }
 
@@ -80,12 +91,23 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return org.elasticsearch.client.RestHighLevelClient
      */
     public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient() {
+        return this.getElasticsearchClient(false);
+    }
+
+    /**
+     * Get Elasticsearch non-rx client
+     *
+     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
+     * @return org.elasticsearch.client.RestHighLevelClient
+     */
+    public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class));
+                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class),
+                createNewClient);
         return (org.elasticsearch.client.RestHighLevelClient) coreClients
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
     }
@@ -149,9 +171,12 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                     throw new ElasticsearchInitializationException(errorMessage, e);
                 }
             } else { // when run Elasticsearch locally
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, esEndpoint,
+                        false);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
+                        esEndpoint, false);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, esEndpoint,
+                        false);
             }
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);

@@ -68,6 +68,7 @@ import java.util.Optional;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
@@ -326,6 +327,52 @@ public class WorldviewWorkflowHelperTest {
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
             .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(messages, times(1)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
+    }
+
+    @Test
+    public void testRecentRebuild() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId:module:mockObjectType:v1", "mockWorkflowVersionId")));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
+        when(events.send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+
+        when(cache.get(RECENTLY_SENT_REBUILD)).thenReturn(true);
+
+        WorldviewWorkflowHelper.workflowVersionExistsInRedis(context, redisClient, mockNewJsonObject1().toString())
+                .doOnSuccess(res -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertFailure(err -> err.getMessage().contains("Workflow rebuild already triggered, wait 30 seconds"));
+        verify(messages, times(0)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
+    }
+
+    @Test
+    public void testRecentRebuildFalse() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId:module:mockObjectType:v1", "mockWorkflowVersionId")));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
+        when(events.send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+
+        when(cache.get(RECENTLY_SENT_REBUILD)).thenReturn(false);
+
+        WorldviewWorkflowHelper.workflowVersionExistsInRedis(context, redisClient, mockNewJsonObject1().toString())
+                .doOnSuccess(res -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
         verify(messages, times(1)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
     }
 

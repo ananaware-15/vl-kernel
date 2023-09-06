@@ -18,7 +18,6 @@ import io.vertx.reactivex.core.Vertx;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -51,20 +50,13 @@ public class MPFMessagePipelineManagerRegistry {
     private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
         return Completable.fromAction(() -> this.mpfConfig = kernelConfig.getMpfConfigurationSetting())
                 .andThen(Completable.defer(() -> {
-                    System.out.println("handleKernelConfigChange() current Val: " + messageConsumptionEnabled);
                     boolean enableMessageConsumption = Optional.ofNullable(mpfConfig)
                             .map(MpfConfigurationSettingTypeDefinition::getEnableMessageConsumption)
                             .orElseGet(() -> true);
-                    if (Objects.nonNull(KernelConfigMonitor.getCurrentConfig().getMpfConfigurationSetting())) {
-                        System.out.println("config val: " + KernelConfigMonitor.getCurrentConfig()
-                                .getMpfConfigurationSetting().getEnableMessageConsumption());
-                    }
                     if (messageConsumptionEnabled && !enableMessageConsumption) {
-                        System.out.println("disabling message consumption");
                         messageConsumptionEnabled = false;
                         return disableMessageConsumption();
                     } else if (!messageConsumptionEnabled && enableMessageConsumption) {
-                        System.out.println("Enabling message consumption");
                         messageConsumptionEnabled = true;
                         return enableMessageConsumption();
                     } else {
@@ -304,8 +296,7 @@ public class MPFMessagePipelineManagerRegistry {
      * @return The max percentage of memory that may be devoted to message processing.
      */
     private int getMessageMemoryConsumptionPercentage() {
-        return Optional.ofNullable(KernelConfigMonitor.getCurrentConfig())
-                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+        return Optional.ofNullable(mpfConfig)
                 .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
                 .map(percent -> Math.min(Math.max(percent, 0), 100))
                 .orElse(DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);

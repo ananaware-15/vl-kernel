@@ -232,6 +232,20 @@ public class DnpOpaInput {
         boolean isEnforcementPointInternalSystem =  allowedEnforcementPoints.stream()
                 .anyMatch(ep -> ep.equals(enforcementPoint));
 
+        /*
+        Stack Entries For when NOS gets activated the call that fails at stack 3
+
+        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
+        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
+        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null|
+        3:plattestfkt03|network-administration|naamodule|network-administration:query-applicationInstantiatesService:v1
+
+        Stack Entries for when AuthZ gets activated and the call fails at stack 2
+
+        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
+        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
+        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
+         */
 
 
         if (isEnforcementPointInternalSystem) {
@@ -247,28 +261,6 @@ public class DnpOpaInput {
 
         }
         return false;
-
-        /*
-        FOR NOS ACTIVATE
-        PreviousStackEntry: plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
-
-        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
-1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
-2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null|
-3:plattestfkt03|network-administration|naamodule|network-administration:query-applicationInstantiatesService:v1
-         */
-
-
-        /*
-        FOR AUTHZ ACTIVATE
-
-        Current plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
-        PreviousStackEntry: plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1
-
-        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
-        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
-        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
-         */
     }
 
     private boolean checkInternalSystemCall(String enforcementPoint,

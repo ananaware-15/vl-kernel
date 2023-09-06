@@ -23,6 +23,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -149,20 +150,20 @@ public class MPFMessagePipelineManagerRegistryTest {
         assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it remains 20 if kernelConfig.mpfConfig.messageMemoryConsumptionPercentage is null.
-        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
+        KernelConfigMonitor.notify(new KernelConfigurationSettingsTypeDefinition()
                 .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()));
         assertEquals((long) (maxMemory * (defaultPercent / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it takes its value from mfpConfig.
-        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
-                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
-                        .withMessageMemoryConsumptionPercentage(40)));
+        Whitebox.setInternalState(registry, "mpfConfig",
+                new MpfConfigurationSettingTypeDefinition()
+                        .withMessageMemoryConsumptionPercentage(40));
         assertEquals((long) (maxMemory * (40 / 100.0)), registry.getMaxConfiguredMemory());
 
         // Assert that it is limited to a max of 100 percent.
-        when(KernelConfigMonitor.getCurrentConfig()).thenReturn(new KernelConfigurationSettingsTypeDefinition()
-                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
-                        .withMessageMemoryConsumptionPercentage(110)));
+        Whitebox.setInternalState(registry, "mpfConfig",
+                new MpfConfigurationSettingTypeDefinition()
+                        .withMessageMemoryConsumptionPercentage(110));
         assertEquals(maxMemory, registry.getMaxConfiguredMemory());
     }
 }

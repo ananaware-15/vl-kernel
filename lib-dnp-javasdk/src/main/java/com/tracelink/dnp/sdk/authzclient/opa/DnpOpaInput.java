@@ -248,9 +248,6 @@ public class DnpOpaInput {
 
 
         if (isEnforcementPointInternalSystem) {
-            logger.info("Enforcement point is candidate");
-            logger.info("Previous stack entry:" + previousStackEntry);
-            logger.info("Current stack entry:" + currentStackEntry);
             if (enforcementPoint.equals(nosQueryAppInstantiatesService)) {
                 return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
                         "authorization-manager",
@@ -269,13 +266,7 @@ public class DnpOpaInput {
                                             String previousStackEntry,
                                             String expectedPreviousStackCaller,
                                             String expectedPreviousStackEvent) {
-        String[] previousStackEntrySplit = previousStackEntry.split("|");
-        logger.info("Previous Stack Entry [1]" + previousStackEntrySplit[1]);
-        logger.info("Previous Stack Entry [2]" + previousStackEntrySplit[2]);
-        logger.info("Previous Stack Entry [3]" + previousStackEntrySplit[3]);
-        if (previousStackEntrySplit.length > 3) {
-            logger.info("Previous Stack Entry [4]" + Optional.ofNullable(previousStackEntrySplit[4]));
-        }
+        String[] previousStackEntrySplit = previousStackEntry.split("\\|");
         boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller)
                 && previousStackEntrySplit[3].contains(expectedPreviousStackEvent);
         if (!result) {

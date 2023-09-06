@@ -41,6 +41,13 @@ public class MPFMessagePipelineManagerRegistry {
         KernelConfigMonitor.register(this::handleKernelConfigChange);
     }
 
+    /**
+     * Handle config changes. Disable message consumption if it is enabled and config switches to false. Enable message
+     * consumption if it is disabled and config switches to true.
+     *
+     * @param kernelConfig New config
+     * @return Completable
+     */
     private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
         return Completable.fromAction(() -> this.mpfConfig = kernelConfig.getMpfConfigurationSetting())
                 .andThen(Completable.defer(() -> {
@@ -66,6 +73,11 @@ public class MPFMessagePipelineManagerRegistry {
                 }));
     }
 
+    /**
+     * Indicate if message consumption is enabled.
+     *
+     * @return messageConsumptionEnabled boolean
+     */
     public boolean messageConsumptionEnabled() {
         return messageConsumptionEnabled;
     }

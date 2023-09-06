@@ -13,6 +13,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -61,6 +62,37 @@ public class MPFMessagePipelineManagerRegistryTest {
         System.out.println("*************************************************************");
         System.out.printf("**** End Test %s%n", MPFMessagePipelineManagerRegistryTest.class);
         System.out.println("*************************************************************");
+    }
+
+    @Test
+    public void handleKernelConfigChangeTest() {
+        assertTrue(MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled());
+
+        KernelConfigurationSettingsTypeDefinition config1 = new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
+                        .withEnableMessageConsumption(false));
+
+        KernelConfigMonitor.notify(config1);
+        TestUtils.sleep(1000);
+
+        assertFalse(MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled());
+
+        KernelConfigurationSettingsTypeDefinition config2 = new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
+                        .withEnableMessageConsumption(true));
+        KernelConfigMonitor.notify(config2);
+        TestUtils.sleep(1000);
+
+        assertTrue(MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled());
+
+        //Cover last case with no change
+        KernelConfigurationSettingsTypeDefinition config3 = new KernelConfigurationSettingsTypeDefinition()
+                .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
+                        .withEnableMessageConsumption(true));
+        KernelConfigMonitor.notify(config3);
+        TestUtils.sleep(1000);
+
+        assertTrue(MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled());
     }
 
     @Test

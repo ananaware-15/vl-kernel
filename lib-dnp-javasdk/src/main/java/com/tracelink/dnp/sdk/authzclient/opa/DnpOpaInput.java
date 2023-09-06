@@ -250,7 +250,7 @@ public class DnpOpaInput {
         if (isEnforcementPointInternalSystem) {
             logger.info("Enforcement point is candidate");
             logger.info("Previous stack entry:" + previousStackEntry);
-            logger.info("Current stack entry:" + previousStackEntry);
+            logger.info("Current stack entry:" + currentStackEntry);
             if (enforcementPoint.equals(nosQueryAppInstantiatesService)) {
                 return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
                         "authorization-manager",

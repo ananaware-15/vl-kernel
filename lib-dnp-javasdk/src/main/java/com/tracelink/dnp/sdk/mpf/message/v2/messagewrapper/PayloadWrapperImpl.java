@@ -15,6 +15,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Objects;
@@ -66,11 +67,11 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
      */
     private void estimateAndSetMessageSizes() {
-        int decodedPayloadLength = Json.encode(decodedPayload).length();
+        int decodedPayloadLength = StringUtils.length(Json.encode(decodedPayload));
         this.totalMessageSize =
-                (message.getTotalMessageSize() - message.getPayload().length()) + decodedPayloadLength;
+                (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
         this.totalMessagePayloadSize =
-                (message.getTotalMessageSize() - Json.encode(message).length()) + decodedPayloadLength;
+                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
     }
 
     @Override

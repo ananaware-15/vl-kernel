@@ -20,6 +20,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -77,11 +78,11 @@ public class PayloadWrapperImplJs {
      * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
      */
     private void estimateAndSetMessageSizes() {
-        int decodedPayloadLength = Json.encode(jsPayload).length();
+        int decodedPayloadLength = StringUtils.length(Json.encode(jsPayload));
         this.totalMessageSize =
-                (message.getTotalMessageSize() - message.getPayload().length()) + decodedPayloadLength;
+                (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
         this.totalMessagePayloadSize =
-                (message.getTotalMessageSize() - Json.encode(message).length()) + decodedPayloadLength;
+                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
     }
 
     @JsFunction(description = "Get the payload",

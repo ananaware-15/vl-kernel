@@ -120,7 +120,7 @@ public class TLMessagePipelineManager {
         return Single.fromCallable(() -> started.compareAndSet(false, true))
                 .flatMapCompletable(pipelineNotStarted -> {
                     if (pipelineNotStarted) {
-                        contextLogger.info(() -> "Starting message pipeline for app " + appName);
+                        contextLogger.debug(() -> "Starting message pipeline for app " + appName);
                         if (!contextReqs.allNotNull()) {
                             contextLogger.warn(() -> "Starting pipeline manager with missing items: "
                                     + contextReqs.missing());
@@ -138,7 +138,6 @@ public class TLMessagePipelineManager {
                                 .flatMapCompletable(pipeline -> {
                                     if (MPFMessagePipelineManagerRegistry.getInstance()
                                                     .messageConsumptionEnabled()) {
-                                        contextLogger.info("Starting pipeline");
                                         return startAndStoreMessagePipeline(pipeline).doOnError(err -> {
                                             started.set(false);
                                             contextLogger.error("Fail to start message pipeline", err);
@@ -252,7 +251,7 @@ public class TLMessagePipelineManager {
      * @param tlMessagePipeline Pipeline to start and store
      * @return Completable
      */
-    Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
         return startAndStoreMessagePipeline(tlMessagePipeline)
                 .andThen(Completable.defer(() -> deploymentInProgress.get()
                         ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
@@ -264,7 +263,7 @@ public class TLMessagePipelineManager {
                 });
     }
 
-    Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
+    private Completable shutdownAndDeleteMessagePipeline(TLMessagePipeline tlMessagePipeline) {
         return tlMessagePipeline.shutdown()
                 .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))

@@ -116,8 +116,8 @@ public class TLMessagePipeline {
      * @return Completable
      */
     public Completable start() {
-        getLogger().info("Message pipeline config: {}", config);
-        getLogger().info("Consumer config: {}", consumerConfig);
+        getLogger().debug("Message pipeline config: {}", config);
+        getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(pipelineManager, consumerConfig, mpfController));

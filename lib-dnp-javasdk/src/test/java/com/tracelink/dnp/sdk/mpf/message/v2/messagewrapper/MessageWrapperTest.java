@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
@@ -146,23 +147,26 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         Message message = MPFBaseUtil.createMockV2Message(null)
                 .withMessageProcessingId(messageProcessingId);
         HelloRequest payload = new HelloRequest();
-        long messagePayloadSize = Json.encode(payload).length();
-        long payloadDiff = messagePayloadSize - message.getPayload().length();
+        message.setPayload(Json.encode(payload));
         long mockPresignedUrlFileSize = 1029033;
-        long messageFileSize = Json.encode(message).length();
-        long expectedTotalMessageSize = messageFileSize + payloadDiff + mockPresignedUrlFileSize;
-        message.setTotalMessageSize(messageFileSize + mockPresignedUrlFileSize);
-        messageFileSize = Json.encode(message).length();
-        long expectedTotalMessagePayloadSize = (message.getTotalMessageSize() - messageFileSize) + messagePayloadSize;
+        long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
+        // Adjust for length of totalMessageSize field
+        totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
+        message.setTotalMessageSize(totalMessageSize);
+        message.setTotalMessageSize(totalMessageSize);
+        long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
+
         PayloadWrapperImpl<HelloRequest> payloadWrapper = new PayloadWrapperImpl<>(message, payload);
+
+        assertEquals(message.getTotalMessageSize(), payloadWrapper.getTotalMessageSize());
+        assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
+
         assertNotNull(payloadWrapper.getPayload());
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());
         assertEquals(APP_NAME, payloadWrapper.getPublishingAppName());
         assertEquals(0, payloadWrapper.getPublishedTime());
         assertEquals(0, payloadWrapper.getMessageProcessingStartedTime());
-        assertEquals(expectedTotalMessageSize, payloadWrapper.getTotalMessageSize());
-        assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
         assertEquals(PayloadWrapper.ResponseType.SUCCESS, payloadWrapper.getResponseType());
         assertNull(payloadWrapper.getMessageError());
         assertNull(payloadWrapper.getRetryConfiguration());
@@ -208,24 +212,25 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     public void payloadWrapperJsTest() {
         Message message = MPFBaseUtil.createMockV2Message(null);
         GenericTLObject payload = new GenericTLObject();
-        long messagePayloadSize = Json.encode(payload).length();
-
-        long payloadDiff = messagePayloadSize - message.getPayload().length();
+        message.setPayload(Json.encode(payload));
         long mockPresignedUrlFileSize = 4020340;
-        long messageFileSize = Json.encode(message).length();
-        long expectedTotalMessageSize = messageFileSize + payloadDiff + mockPresignedUrlFileSize;
-        message.setTotalMessageSize(messageFileSize + mockPresignedUrlFileSize);
-        messageFileSize = Json.encode(message).length();
-        long expectedTotalMessagePayloadSize = message.getTotalMessageSize() - messageFileSize + messagePayloadSize;
+        long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
+        // Adjust for length of totalMessageSize field
+        totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
+        message.setTotalMessageSize(totalMessageSize);
+
         PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, new GenericTLObject());
+
+        long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
+        assertEquals(message.getTotalMessageSize(), payloadWrapper.getTotalMessageSize());
+        assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
+
         assertNotNull(payloadWrapper.getPayload());
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());
         assertEquals(APP_NAME, payloadWrapper.getPublishingAppName());
         assertEquals(0, payloadWrapper.getPublishedTime());
         assertEquals(0, payloadWrapper.getMessageProcessingStartedTime());
-        assertEquals(expectedTotalMessageSize, payloadWrapper.getTotalMessageSize());
-        assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
         assertEquals(PayloadWrapper.ResponseType.SUCCESS.toString(), payloadWrapper.getResponseType());
         assertNotNull(payloadWrapper.getMessageError());
         assertEquals("app-name:payload:v1", payloadWrapper.getPayloadSchemaName());

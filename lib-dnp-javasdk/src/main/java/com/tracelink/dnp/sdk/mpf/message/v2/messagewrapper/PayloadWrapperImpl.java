@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -28,6 +28,8 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     Message message;
     ResponseType responseType;
     MessageError messageError;
+    long totalMessageSize;
+    long totalMessagePayloadSize;
 
     /**
      * Constructor
@@ -40,6 +42,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
         messageError = message.getMessageError();
+        estimateAndSetMessageSizes();
     }
 
     /**
@@ -56,6 +59,18 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         this.responseType = responseType;
         this.messageError = messageError;
+        estimateAndSetMessageSizes();
+    }
+
+    /**
+     * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
+     */
+    private void estimateAndSetMessageSizes() {
+        int decodedPayloadLength = Json.encode(decodedPayload).length();
+        this.totalMessageSize =
+                (message.getTotalMessageSize() - message.getPayload().length()) + decodedPayloadLength;
+        this.totalMessagePayloadSize =
+                (message.getTotalMessageSize() - Json.encode(message).length()) + decodedPayloadLength;
     }
 
     @Override
@@ -90,12 +105,12 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
 
     @Override
     public long getTotalMessageSize() {
-        return (message.getTotalMessageSize() - message.getPayload().length()) + Json.encode(decodedPayload).length();
+        return totalMessageSize;
     }
 
     @Override
     public long getTotalMessagePayloadSize() {
-        return (message.getTotalMessageSize() - Json.encode(message).length()) + Json.encode(decodedPayload).length();
+        return totalMessagePayloadSize;
     }
 
     @Override

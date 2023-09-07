@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -35,6 +35,8 @@ public class PayloadWrapperImplJs {
     PayloadWrapper.ResponseType responseType;
     MessageErrorJs messageError;
     GenericTLObject jsPayload;
+    long totalMessageSize;
+    long totalMessagePayloadSize;
 
     /**
      * Constructor
@@ -49,6 +51,7 @@ public class PayloadWrapperImplJs {
         messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
+        estimateAndSetMessageSizes();
     }
 
     /**
@@ -67,6 +70,18 @@ public class PayloadWrapperImplJs {
         this.messageError = Objects.nonNull(messageError)
                 ? new MessageErrorJs(messageError)
                 : new MessageErrorJs();
+        estimateAndSetMessageSizes();
+    }
+
+    /**
+     * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
+     */
+    private void estimateAndSetMessageSizes() {
+        int decodedPayloadLength = Json.encode(jsPayload).length();
+        this.totalMessageSize =
+                (message.getTotalMessageSize() - message.getPayload().length()) + decodedPayloadLength;
+        this.totalMessagePayloadSize =
+                (message.getTotalMessageSize() - Json.encode(message).length()) + decodedPayloadLength;
     }
 
     @JsFunction(description = "Get the payload",
@@ -122,7 +137,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = long.class, description = "Total message size"))
     @HostAccess.Export
     public long getTotalMessageSize() {
-        return (message.getTotalMessageSize() - message.getPayload().length()) + Json.encode(jsPayload).length();
+        return totalMessageSize;
     }
 
     /**
@@ -135,7 +150,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = long.class, description = "Total message payload size"))
     @HostAccess.Export
     public long getTotalMessagePayloadSize() {
-        return (message.getTotalMessageSize() - Json.encode(message).length()) + Json.encode(jsPayload).length();
+        return totalMessagePayloadSize;
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",

@@ -143,7 +143,6 @@ public class TLMessagePipelineManager {
                                             contextLogger.error("Fail to start message pipeline", err);
                                         });
                                     } else {
-                                        started.set(false);
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
                                         return Completable.complete();
                                     }

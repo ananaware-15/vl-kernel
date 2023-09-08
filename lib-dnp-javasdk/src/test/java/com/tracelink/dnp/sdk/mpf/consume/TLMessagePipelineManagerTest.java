@@ -27,12 +27,10 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static org.junit.Assert.assertFalse;
@@ -156,16 +154,18 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(false);
         Completable[] completables = new Completable[5];
         for (int i = 0; i < 5; i++) {
-            completables[i] = tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName());
+            completables[i] = powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getAppName());
         }
 
         Completable.mergeArray(completables).blockingAwait();
 
-        verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
+        verify(powerMockTlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
-        assertTrue(tlMessagePipelineManager.isPausedForStartup());
-        AtomicBoolean started = Whitebox.getInternalState(tlMessagePipelineManager, "started");
-        assertFalse(started.get());
+        assertTrue(powerMockTlMessagePipelineManager.isPausedForStartup());
+        verifyPrivate(powerMockTlMessagePipelineManager, never())
+                .invoke("startAndStoreMessagePipeline", any());
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1))
+                .invoke("getMessagePipelineConfigs", any());
     }
 
     @Test

@@ -11,19 +11,18 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.MPFConstants;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFHeader;
-import com.tracelink.dnp.api.context.messages.MPFHistory;
-import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.messages.MPFStack;
-import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -35,36 +34,19 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentM
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageRequestDetail;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
-import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -72,10 +54,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -89,12 +68,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Util class for message
@@ -135,39 +111,6 @@ public class MessageUtils {
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
         return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
-    }
-
-    /**
-     * The method to create Kafka Producer record based on MPFKafkaMessageInternal
-     *
-     * @param kafkaMessageInternal - MessageInternal
-     * @return Single of KafkaProducerRecord
-     */
-    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
-    // this should be removed.
-    public static Single<KafkaProducerRecord> getKafkaProducerRecord(MPFKafkaMessageInternal
-                                                                             kafkaMessageInternal) {
-        MPFHeaderInternal mpfHeaderInternal = kafkaMessageInternal.getMpfHeaderInternal();
-
-        return getKafkaTopicForMessage(mpfHeaderInternal)
-                .map(topic -> KafkaProducerRecord
-                        .create(topic, Json.encode(kafkaMessageInternal)
-                                .orElseThrow(IllegalStateException::new)));
-    }
-
-    @Deprecated
-    private static Single<String> getKafkaTopicForMessage(MPFHeaderInternal mpfHeaderInternal) {
-        if (mpfHeaderInternal.getMessageClass().equals(MPFMessageClass.FACT)) {
-            return MPFConfigRetriever.getInstance()
-                    .getConfigForMessageType(mpfHeaderInternal.getInputMessageType())
-                    .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-        } else {
-            return MPFConfigRetriever.getInstance()
-                    .getConfigForMessageService(mpfHeaderInternal.getDestinationMessageService())
-                    .map(ActionFetchMessageServiceMessageServiceTypeDef::getDefaultTopicFqn)
-                    .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
-        }
     }
 
     /**
@@ -249,110 +192,6 @@ public class MessageUtils {
                         logger.error("Error occurred during " + method + " encoding of translated payload:", error))
                 .orElseThrow(IllegalArgumentException::new);
         return translateClient.isPresent() ? translatePayloadAct(payload, translateClient.get()) : payload;
-    }
-
-    /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
-     * @param messageInternal - Internal Kafka message
-     * @param moduleContext   - Module context
-     * @return HeadersInternalRequestHeaderV2
-     */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(MPFKafkaMessageInternal messageInternal,
-                                                                       ModuleContext moduleContext) {
-        return getHeadersFromMessage(
-                messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal(),
-                moduleContext, StringUtils.EMPTY);
-    }
-
-    /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
-     * @param dnpMessageHeaderInternal - dnp message header
-     * @param mpfHeaderInternal        - MPF header
-     * @param moduleContext            - module context
-     * @param messageServiceAndType    - handler service and type
-     * @return HeadersInternalRequestHeaderV2
-     */
-    private static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
-            DNPMessageHeaderInternal dnpMessageHeaderInternal,
-            MPFHeaderInternal mpfHeaderInternal,
-            ModuleContext moduleContext,
-            String messageServiceAndType) {
-
-        HeaderContextV2 contextV2 = new HeaderContextV2()
-                .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
-                .withEventId(uuid())
-                .withOwnerId(dnpMessageHeaderInternal.getOwnerId())
-                .withAppName(moduleContext.getAppName())
-                .withPublisher(uuid())
-                .withTimestamp(utcNow());
-
-        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
-        return new HeadersInternalRequestHeaderV2()
-                .withEventName(messageServiceAndType)
-                .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(dnpMessageHeaderInternal.getLicensePlate())
-                .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
-                .withDataspace(dnpMessageHeaderInternal.getDataSpace())
-                .withFromMethod(StringUtils.EMPTY)
-                .withStack(dnpMessageHeaderInternal.getStack())
-                .withSpanId(dnpMessageHeaderInternal.getSpanId())
-                .withTraceId(dnpMessageHeaderInternal.getTraceId())
-                .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
-                .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
-                .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
-                .withContext(contextV2)
-                .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, mpfHeaderInternal.getInputMessageType());
-    }
-
-    /**
-     * The method to create HeadersInternalRequestHeaderV2 based on DNP message header.
-     *
-     * @param dnpMessageHeaderInternal - dnp message header
-     * @param inputMessageType         - input message type
-     * @param moduleContext            - module context
-     * @param messageService           - handler service
-     * @return HeadersInternalRequestHeaderV2
-     */
-    public static HeadersInternalRequestHeaderV2 getHeadersFromMessage(
-            DNPMessageHeaderInternal dnpMessageHeaderInternal,
-            String inputMessageType,
-            ModuleContext moduleContext,
-            String messageService) {
-        String messageServiceAndType = String.format("%s:%s", messageService, inputMessageType);
-
-        HeaderContextV2 contextV2 = new HeaderContextV2()
-                .withAuthzToken(dnpMessageHeaderInternal.getAuthzToken())
-                .withEventId(uuid())
-                .withOwnerId(dnpMessageHeaderInternal.getOwnerId())
-                .withAppName(moduleContext.getAppName())
-                .withPublisher(uuid())
-                .withTimestamp(utcNow());
-
-        LogLicensePlate logLicensePlate = new LogLicensePlate(dnpMessageHeaderInternal.getLicensePlate());
-
-        // TODO Check if DNPMessageHeaderInternal can be totally replaced by HeadersInternalRequestHeaderV2
-        return new HeadersInternalRequestHeaderV2()
-                .withEventName(messageServiceAndType)
-                .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(logLicensePlate.generateChildLicensePlate())
-                .withLocalizationCode(dnpMessageHeaderInternal.getLocalizationCode())
-                .withDataspace(dnpMessageHeaderInternal.getDataSpace())
-                .withFromMethod(StringUtils.EMPTY)
-                .withStack(dnpMessageHeaderInternal.getStack())
-                .withSpanId(dnpMessageHeaderInternal.getSpanId())
-                .withTraceId(dnpMessageHeaderInternal.getTraceId())
-                .withContextualOwner(dnpMessageHeaderInternal.getContextualOwner())
-                .withProcessNetworkId(dnpMessageHeaderInternal.getProcessNetworkId())
-                .withPartnerNetworkNodeId(dnpMessageHeaderInternal.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(dnpMessageHeaderInternal.getBusinessObjectTypeId())
-                .withContext(contextV2)
-                .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, inputMessageType);
     }
 
     /**
@@ -445,80 +284,6 @@ public class MessageUtils {
     }
 
     /**
-     * Build a MPFHistoryImpl from MPFHistoryInternal.
-     *
-     * @param mpfHistoryInternal Object to build Impl from.
-     * @return MPFHistory
-     */
-    public static MPFHistory buildMpfHistoryFromInternal(MPFHistoryInternal mpfHistoryInternal) {
-        return MPFHistoryImpl.builder()
-                .withHistory(mpfHistoryInternal.getHistory().stream()
-                        .map(MessageUtils::buildHistoryEntryFromInternal)
-                        .collect(Collectors.toList()))
-                .build();
-    }
-
-    /**
-     * Build MPFHeaderImpl from MPFHeaderInternal.
-     *
-     * @param mpfHeaderInternal Object to build Impl from
-     * @return MPFHeader
-     */
-    private static MPFHeader buildMpfHeaderFromInternal(MPFHeaderInternal mpfHeaderInternal) {
-        return MPFHeaderImpl.builder()
-                .withDestinationMessageService(mpfHeaderInternal.getDestinationMessageService())
-                .withInputMessageType(mpfHeaderInternal.getInputMessageType())
-                .withInputMessageType(mpfHeaderInternal.getInputMessageType())
-                .withMpfMessageClass(mpfHeaderInternal.getMessageClass())
-                .build();
-    }
-
-    /**
-     * Build MPFHistoryEntryImpl from MPFHistoryInternal.
-     *
-     * @param mpfHistoryEntryInternal Object to build Impl from
-     * @return MPFHistoryEntry
-     */
-    private static MPFHistoryEntry buildHistoryEntryFromInternal(MPFHistoryEntryInternal mpfHistoryEntryInternal) {
-        return MPFHistoryEntryImpl.builder()
-                .withConsumedTime(mpfHistoryEntryInternal.getConsumedTime())
-                .withPublishTime(mpfHistoryEntryInternal.getPublishTime())
-                .withProcessTime(mpfHistoryEntryInternal.getProcessTime())
-                .withSequenceNumber(mpfHistoryEntryInternal.getSequenceNumber())
-                .withMpfHeader(buildMpfHeaderFromInternal(mpfHistoryEntryInternal.getMpfHeader()))
-                .build();
-    }
-
-    /**
-     * Build MPFStackImpl from MPFStackInternal.
-     *
-     * @param mpfStackInternal Object to build Impl from
-     * @return MPFStack
-     */
-    public static MPFStack buildMpfStack(MPFStackInternal mpfStackInternal) {
-        return MPFStackImpl.builder()
-                .withStack(mpfStackInternal.getStack().stream()
-                        .map(MessageUtils::buildMpfStackEntryFromInternal)
-                        .collect(Collectors.toList()))
-                .build();
-    }
-
-    /**
-     * Build MPFStackEntryImpl from MPFStackEntryInternal
-     *
-     * @param mpfStackEntryInternal Object to build Impl from
-     * @return MPFStackEntry
-     */
-    private static MPFStackEntry buildMpfStackEntryFromInternal(MPFStackEntryInternal mpfStackEntryInternal) {
-        return MPFStackEntryImpl.builder()
-                .withSequenceNumber(mpfStackEntryInternal.getSequenceNumber())
-                .withInputMessageType(mpfStackEntryInternal.getInputMessgeType())
-                .withMessageClass(mpfStackEntryInternal.getMessageClass())
-                .withReturnMessageService(mpfStackEntryInternal.getReturnMessageService())
-                .build();
-    }
-
-    /**
      * Creates a logger to be used for message handler processing.
      *
      * @param headers          Internal Headers
@@ -531,41 +296,6 @@ public class MessageUtils {
         return Utils.createLogger(headers, handlerClassName, moduleContext);
     }
 
-    /**
-     * Update the history section for MessageInternal.
-     *
-     * @param messageInternal - MessageInternal
-     * @return - the same MessageInternal instance with a updated history section
-     */
-    public static MessageInternal updateMPFContextForHistory(MessageInternal messageInternal) {
-        MPFContextInternal mpfContextInternal = messageInternal.getMpfContextInternal();
-        MPFHistoryInternal historyInternal = mpfContextInternal.getMpfHistoryInternal();
-        //Update history
-        MPFHeaderInternal mpfHeaderInternal = messageInternal.getMpfHeaderInternal();
-        var historySize = historyInternal.getHistory().size();
-        int historySequenceNumber = historySize + 1;
-        MPFHistoryEntryInternal historyEntryInternal = new MPFHistoryEntryInternal();
-        historyEntryInternal.setSequenceNumber(historySequenceNumber);
-        historyEntryInternal.setMpfHeader(mpfHeaderInternal.clone());
-        if (historySize > 0 && mpfHeaderInternal.getMessageClass() != MPFMessageClass.DECIDER_RESPONSE) {
-            var previousEntry = historyInternal.getHistory().get(historySize - 1);
-            previousEntry.setProcessTime(mpfHeaderInternal.getPublishTime() - previousEntry.getConsumedTime());
-        }
-        historyEntryInternal.setConsumedTime(mpfHeaderInternal.getConsumedTime());
-        historyEntryInternal.setPublishTime(mpfHeaderInternal.getPublishTime());
-        historyInternal.getHistory().add(historyEntryInternal);
-        return messageInternal;
-    }
-
-    /**
-     * Bump up the message version if it has been processed successfully by message handlers
-     *
-     * @param mpfContextInternal - MPFContextInternal
-     */
-    public static void bumpUpMessageVersion(MPFContextInternal mpfContextInternal) {
-        mpfContextInternal.setVersion(mpfContextInternal.getVersion() + 1);
-    }
-
 
     /**
      * Get epoch mili from Instant.
@@ -574,116 +304,6 @@ public class MessageUtils {
      */
     public static long getTimeNow() {
         return Instant.now().toEpochMilli();
-    }
-
-    /**
-     * Create MPFKafkaMessageInternal format with the corresponding MessageInternal
-     *
-     * @param messageInternal - S3 message object MessageInternal
-     * @param contextLogger   - the context logger
-     * @param moduleContext   - the module context
-     * @return - MPF kafka message format
-     */
-    @Deprecated //TODO TLNK-39498 This is only used by MessageClientBase. Once that class is updated
-    // this should be removed. It has been replaced by MessageAdapterV1.createMpfKafkaMessage
-    public static MPFKafkaMessageInternal createMpfKafkaMessageFromMessageInternal(MessageInternal messageInternal,
-                                                                                   ContextLogger contextLogger,
-                                                                                   ModuleContext moduleContext) {
-        String s3ObjectId = generateS3ObjectId(messageInternal.getMpfContextInternal().getMessageProcessingId(),
-                messageInternal.getMpfContextInternal().getVersion());
-        MPFKafkaMessageInternal kafkaMessageInternal = new MPFKafkaMessageInternal();
-        kafkaMessageInternal.setS3ObjectId(s3ObjectId);
-        kafkaMessageInternal.setMpfHeaderInternal(messageInternal.getMpfHeaderInternal());
-        kafkaMessageInternal.setDnpMessageHeaderInternal(messageInternal.getDnpMessageHeaderInternal());
-
-        int kafkaStoragePayloadSize = MapUtils.getInteger(moduleContext.getConfigMap(), "kafkaStoragePayloadSize",
-                MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT);
-        int payloadSize = messageInternal.getPayload().length();
-        contextLogger.debug(() -> "Payload size: " + payloadSize);
-        if (payloadSize < kafkaStoragePayloadSize) {
-            kafkaMessageInternal.setPayload(messageInternal.getPayload());
-            kafkaMessageInternal.setMpfContextInternal(messageInternal.getMpfContextInternal());
-            contextLogger.debug("Message size <= {}. Storing message payload in kafka and S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
-        } else {
-            contextLogger.debug("Message size > {}. Storing message payload only in S3. "
-                    + "Object Id [{}]", kafkaStoragePayloadSize, kafkaMessageInternal.getS3ObjectId());
-        }
-        return kafkaMessageInternal;
-    }
-
-    /**
-     * Generates the s3 object id.
-     *
-     * @param messageProcessingId message processing ID
-     * @param version             object version
-     * @return s3 object id
-     */
-    public static String generateS3ObjectId(String messageProcessingId, int version) {
-        return String.format("%s-%s", messageProcessingId, version);
-    }
-
-    /**
-     * Decodes incoming messages to be processed.
-     *
-     * @param mpfIntermediateMessage message to process
-     * @param moduleContext          module context to use
-     * @return single of the decoded TLObject
-     */
-    public static Single<TLObject> decodePayload(MPFIntermediateMessageV1 mpfIntermediateMessage,
-                                                 ModuleContext moduleContext) {
-
-        MessageInternal messageInternal = mpfIntermediateMessage.getMessageInternal();
-        String payloadSchemaName = messageInternal.getMpfHeaderInternal().getPayloadSchemaName();
-        String payload = messageInternal.getPayload();
-        return Single.just(payloadSchemaName)
-                .map(PojoSchemaUtils::getFullClassName)
-                .map(moduleContext.getModuleClassLoader()::loadClass)
-                .flatMap(payloadClazz -> Json.decodeValue(payload, payloadClazz).toSingle()
-                        .map(TLObject.class::cast)
-                        .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Payload schema ["
-                                + payloadSchemaName + "] doesn't match configured schema", err))))
-                .onErrorResumeNext(ex -> {
-                    if (ex instanceof ClassNotFoundException) {
-                        mpfIntermediateMessage.getContextLogger().info(
-                                "Unable to find class for [{}], creating TLJsonObject instead",
-                                payloadSchemaName);
-                        return TLJsonObject.tlFromJson(payload)
-                                .mapException(err ->
-                                        new MPFInternalServerErrorException("Failed to load payload class", err))
-                                .toSingle();
-                    } else {
-                        return Single.error(ex);
-                    }
-                });
-    }
-
-    /**
-     * Validate the payload against the schema.
-     *
-     * @param message       message to process
-     * @param moduleContext module context
-     * @param vertx         vertx instance
-     * @param appName       application name
-     * @param topicName     topic name
-     * @param payload       payload
-     * @return the message
-     */
-    public static Single<MPFIntermediateMessageV1> validateJson(MPFIntermediateMessageV1 message,
-                                                                ModuleContext moduleContext,
-                                                                Vertx vertx,
-                                                                String appName,
-                                                                String topicName,
-                                                                String payload) {
-
-        if (message.getPayload() instanceof TLJsonObject) {
-            // Skip validation
-            return Single.just(message);
-        } else {
-            return JsonSchemaManager.getInstance(moduleContext)
-                    .validateJson(vertx, appName, payload, topicName, message.getContextLogger())
-                    .toSingleDefault(message);
-        }
     }
 
     /**
@@ -751,7 +371,6 @@ public class MessageUtils {
      * @param translateClient             - translateClient
      * @param stack                       - message stack to persist
      * @param messageFlow                 - messageFlow information
-     * @param useLegacyKey                - indicate if created message should use the legacy s3 key format
      * @return Message object for sending an MPF request
      */
     public static Message createMessage(ContextLogger logger, String messageType, String messageService,
@@ -761,7 +380,7 @@ public class MessageUtils {
                                         String destinationTLRegion, String originatingTLRegion,
                                         PartitionGroupConfiguration partitionGroupConfiguration,
                                         Optional<TranslateClient> translateClient, List<MessageStackEntry> stack,
-                                        TLMessageFlowState messageFlow, boolean useLegacyKey) {
+                                        TLMessageFlowState messageFlow) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -783,10 +402,9 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
-        return useLegacyKey
-                ? message.populateLegacyS3MessageKeyForSelf()
-                : message.populateS3MessageKeyForSelf();
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                .withTotalMessageSize(0L);
+        return MessageKeyUtils.populateS3MessageKeyForSelf(message);
     }
 
     /**
@@ -815,11 +433,10 @@ public class MessageUtils {
                                                             TimerRequestHolder timerHolder,
                                                             TLMessageFlowState messageFlowState) {
         long timeNow = MessageUtils.getTimeNow();
-        // TODO: TL-3727 Add partitionGroupConfiguration to message published from timer
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
-                .map(currentRegion -> new Message()
+                .map(currentRegion -> MessageKeyUtils.populateS3MessageKeyForSelf(new Message()
                         .withS3MessageFile(messageProcessingId)
                         .withSchemaVersion("2")
                         .withStack(finalStack)
@@ -848,7 +465,9 @@ public class MessageUtils {
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                         .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                        .populateS3MessageKeyForSelf());
+                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                );
     }
 
     /**
@@ -906,7 +525,8 @@ public class MessageUtils {
                 .withContextVariables(new HashMap<>())
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient));
+                .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                .withTotalMessageSize(0L);
     }
 
     /**
@@ -945,24 +565,40 @@ public class MessageUtils {
     }
 
 
-
     /**
      * Populate the retry configuration with default values if none are specified.
      *
-     * @param messageOptions message options object to set defaults on
+     * @param messageOptions message options object to set defaults on, allowed to be null.
+     * @return the original messageOptions object or a newly instantiated one if input was null.
      */
-    public static void populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
-        if (null == messageOptions.getRetrialConfiguration()) {
-            messageOptions.setRetrialConfiguration(new MessageRetrialConfiguration());
+    public static MessageOptions populateRetrialDefaultsIfNeeded(MessageOptions messageOptions) {
+        if (messageOptions == null) {
+            messageOptions = new MessageOptions();
         }
-        if (messageOptions.getRetrialConfiguration().getParkBackOffInSeconds() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        messageOptions.setRetrialConfiguration(createRetrialConfigurationIfNeeded(
+                messageOptions.getRetrialConfiguration()));
+        return messageOptions;
+    }
+
+    /**
+     * Create and adjust the passed retrial configuration, setting default values and correcting out of bounds values
+     * as needed.
+     *
+     * @param retrialConfiguration the retrial configuration object to adjust, may be null
+     * @return the adjusted retrial configuration
+     */
+    public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
+                                                                                         retrialConfiguration) {
+        if (null == retrialConfiguration) {
+            retrialConfiguration = new MessageRetrialConfiguration();
         }
-        if (messageOptions.getRetrialConfiguration().getMaxRetryCount() <= 0) {
-            messageOptions.getRetrialConfiguration()
-                    .setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
+            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
         }
+        if (retrialConfiguration.getMaxRetryCount() <= 0) {
+            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
+        }
+        return retrialConfiguration;
     }
 
     /**
@@ -1041,7 +677,7 @@ public class MessageUtils {
                             return Completable.error(new MPFBadRequestException(String.format("Message service %s to"
                                     + " send message is not valid, should be activity message service for"
                                     + " activity request message type %s", messageService, messageType)));
-                        } else if (DeciderMessageUtils.isDeciderMessageClass(messageClass)
+                        } else if (isDeciderMessageClass(messageClass)
                                 && !redisMessageService.getMessageServiceType().equals(DECIDER_MESSAGE_SERVICE_TYPE)) {
                             return Completable.error(new MPFBadRequestException(String.format("Message service %s "
                                     + "to send message is not valid, should be decider message service for "
@@ -1088,6 +724,19 @@ public class MessageUtils {
     }
 
     /**
+     * Validate the messageOptions object is not null and does not have an invalid destination region.
+     *
+     * @param messageOptions Config options for message
+     * @param logger         Context Logger
+     * @return Completable
+     */
+    public static Completable validateMessageOptions(MessageOptions messageOptions, ContextLogger logger) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .flatMapCompletable(regions -> Completable.fromAction(() ->
+                        validateMessageOptions(messageOptions, regions, logger)));
+    }
+
+    /**
      * Get the payload to update for presigned urls for an outgoing message.
      * This may be a nested/encoded field, such as for timers.
      *
@@ -1096,7 +745,7 @@ public class MessageUtils {
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForOutgoingMessage(Message message) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .toSingle()
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
@@ -1116,13 +765,11 @@ public class MessageUtils {
      * @param message     Outgoing message with payload to update.
      * @param context     TL Context
      * @param mpfS3Helper Helper for MPF S3 ops
-     * @param mpfS3Client MPF S3 client
      * @return Single of updated message.
      */
     public static Single<Message> updateMessagePayloadForOutgoingMessage(Message message,
                                                                          TLContext context,
-                                                                         MPFS3Helper mpfS3Helper,
-                                                                         MPFS3Client mpfS3Client) {
+                                                                         MPFS3Helper mpfS3Helper) {
         return getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(new EventClientHolder(context), payloadToUpdateAndSchemaName.getRight())
@@ -1132,8 +779,7 @@ public class MessageUtils {
                             Map<String, Object> payloadMap = Json.IMPL.getMapper()
                                     .convertValue(payloadToUpdateAndSchemaName.getLeft(), new TypeReference<>() {});
                             return mpfS3Helper.copyPresignedUrlsToMPFS3Location(urlFields,
-                                            payloadMap, payloadToUpdateAndSchemaName.getRight(), message,
-                                            mpfS3Client, context.log())
+                                            payloadMap, payloadToUpdateAndSchemaName.getRight(), message, context.log())
                                     .andThen(Single.defer(() ->
                                             Single.just(Json.IMPL.getMapper().writeValueAsString(payloadMap))));
                         })).flatMap(updatedPayload -> getUpdatedPayloadForOutgoingMessage(message, updatedPayload)
@@ -1149,7 +795,7 @@ public class MessageUtils {
      */
     public static Single<String> getUpdatedPayloadForOutgoingMessage(Message message, String updatedInnerPayload) {
         return message.getPayloadSchemaName().startsWith(TIMER_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV2.class)
+                ? Json.IMPL.decodeValueRelaxed(message.getPayload(), MessageServiceManagerTimerMessagePayloadV3.class)
                 .flatMap(timerPayload -> {
                     timerPayload.getData().setPayload(updatedInnerPayload);
                     return Json.encode(timerPayload);
@@ -1191,12 +837,12 @@ public class MessageUtils {
      *
      * @param payload           Payload to update for presignedUrls.
      * @param payloadSchemaName Paylaod schema name for payload.
-     * @param mpfs3Client       s3 client to use
      * @param logger            logger to use
+     * @param mpfs3Helper       Helper for s3 ops
      * @return Single pair of the payload to update as a generic object and its payloadSchemaName
      */
     public static Single<Pair<GenericTLObject, String>> getPayloadToUpdateForForwardingMessage(
-            String payload, String payloadSchemaName, MPFS3Client mpfs3Client, ContextLogger logger) {
+            String payload, String payloadSchemaName, ContextLogger logger, MPFS3Helper mpfs3Helper) {
         return payloadSchemaName.startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
                 ? Json.IMPL.decodeValueRelaxed(payload, ForwardingOutboundMpfMessageV1.class).toSingle()
                         .flatMap(forwardingPayload ->  {
@@ -1204,15 +850,14 @@ public class MessageUtils {
                                 return Single.just(forwardingPayload.getData().getAppS3Message());
                             } else {
                                 // Use presignedUrl to retrieve message file
-                                return MPFS3Helper.getMPFMessageFromS3Transfer(
-                                        forwardingPayload.getData().getPresignedS3MessageFile(),
-                                        mpfs3Client, logger);
+                                return mpfs3Helper.getMPFMessageFromS3Transfer(
+                                        forwardingPayload.getData().getPresignedS3MessageFile(), logger);
                             }
                         })
                         .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class)
                                 .toSingle().flatMap(message ->
                                         getPayloadToUpdateForForwardingMessage(message.getPayload(),
-                                                message.getPayloadSchemaName(), mpfs3Client, logger)))
+                                                message.getPayloadSchemaName(), logger, mpfs3Helper)))
                 // Nested payloads may be errors that need updating.
                 : getNestedPayloadToUpdateForMessage(payload, payloadSchemaName);
     }
@@ -1250,26 +895,27 @@ public class MessageUtils {
      * @param payload             Payload to update for presignedUrls.
      * @param payloadSchemaName   Paylaod schema name for payload.
      * @param updatedInnerPayload Updated payload. May be a nested field in the payload, such as for error messages.
-     * @param mpfs3Client         s3 client to use
      * @param contextLogger       logger to use
+     * @param mpfS3Helper         Helper for s3 ops
      * @return Updated message payload.
      */
+
     public static Single<String> getUpdatedPayloadForForwardingMessage(String payload,
-                                                                       String payloadSchemaName,
-                                                                       String updatedInnerPayload,
-                                                                       MPFS3Client mpfs3Client,
-                                                                       ContextLogger contextLogger) {
+                                                                     String payloadSchemaName,
+                                                                     String updatedInnerPayload,
+                                                                     ContextLogger contextLogger,
+                                                                     MPFS3Helper mpfS3Helper) {
         return payloadSchemaName.startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
                 ? Json.IMPL.decodeValueRelaxed(payload, ForwardingOutboundMpfMessageV1.class).toSingle()
                         .flatMap(forwardingPayload -> forwardingPayload.getData().getAppS3Message()
                                 != null ? Single.just(forwardingPayload.getData().getAppS3Message())
                                 .flatMap(messageStr -> getUpdatedForwardingPayload(forwardingPayload,
-                                        messageStr, updatedInnerPayload, mpfs3Client,
+                                        messageStr, updatedInnerPayload, mpfS3Helper,
                                         contextLogger, true))
-                                : MPFS3Helper.getMPFMessageFromS3Transfer(forwardingPayload.getData()
-                                .getPresignedS3MessageFile(), mpfs3Client, contextLogger)
+                                : mpfS3Helper.getMPFMessageFromS3Transfer(forwardingPayload.getData()
+                                .getPresignedS3MessageFile(), contextLogger)
                                 .flatMap(messageStr -> getUpdatedForwardingPayload(forwardingPayload,
-                                        messageStr, updatedInnerPayload, mpfs3Client,
+                                        messageStr, updatedInnerPayload, mpfS3Helper,
                                         contextLogger, false)))
                 : updateNestedPayloadForMessage(payload, payloadSchemaName, updatedInnerPayload);
     }
@@ -1280,29 +926,29 @@ public class MessageUtils {
      * @param forwardingPayload     forwarding payload to update
      * @param messageString         message contained on the forwarding payload
      * @param updatedInnerPayload   updated payload of message from forwarding payload
-     * @param mpfs3Client           s3 client to use
+     * @param mpfS3Helper           Helper for s3 ops
      * @param contextLogger         logger to use
      * @param isAppS3Message        true if message is encoded on Forwarding messaage.
      * @return  Single of updated encoded fowarding message.
      */
     private static Single<String> getUpdatedForwardingPayload(ForwardingOutboundMpfMessageV1 forwardingPayload,
                                                               String messageString, String updatedInnerPayload,
-                                                              MPFS3Client mpfs3Client, ContextLogger contextLogger,
+                                                              MPFS3Helper mpfS3Helper, ContextLogger contextLogger,
                                                               boolean isAppS3Message) {
         return Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle()
                 .flatMap(message -> getUpdatedPayloadForForwardingMessage(message.getPayload(),
-                        message.getPayloadSchemaName(), updatedInnerPayload, mpfs3Client, contextLogger)
-                                .flatMap(updatedPayload -> isAppS3Message
-                                        ? Json.encode(message.withPayload(updatedPayload))
-                                        .flatMap(updatedMsg -> Json.encode(forwardingPayload
+                        message.getPayloadSchemaName(), updatedInnerPayload, contextLogger, mpfS3Helper)
+                        .flatMap(updatedPayload -> isAppS3Message
+                                ? Json.encode(message.withPayload(updatedPayload))
+                                .flatMap(updatedMsg -> Json.encode(forwardingPayload
                                         .withData(forwardingPayload.getData()
                                                 .withAppS3Message(updatedMsg)))).toSingle()
-                                        : Json.encode(message.withPayload(updatedPayload)).toSingle()
-                                        .flatMap(messageStr -> mpfs3Client.putObjectAsBytes(message
-                                                        .createS3TransferMessageKeyForSelf(),
-                                                messageStr.getBytes(),
-                                                S3TypeEnum.TRANSFER))
-                                        .flatMap(ign -> Json.encode(forwardingPayload).toSingle())));
+                                : Json.encode(message.withPayload(updatedPayload)).toSingle()
+                                .flatMapCompletable(messageStr -> mpfS3Helper
+                                        .putObjectAsBytes(MessageKeyUtils.createS3TransferMessageKeyForSelf(message),
+                                        messageStr.getBytes(),
+                                        S3TypeEnum.TRANSFER))
+                                .andThen(Single.defer(() -> Json.encode(forwardingPayload).toSingle()))));
     }
 
     /**
@@ -1315,5 +961,40 @@ public class MessageUtils {
         return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
                 : initiatingMessageType;
+    }
+
+    /**
+     * Get the first 2 characters from the GUID portion of a message processing ID.
+     *
+     * @param messageProcessingId ID to get characters from. GUID is always last 36 characters of the ID
+     * @return String GUID
+     */
+    public static String getGuidFirst2CharsFromId(String messageProcessingId) {
+        int strLength = messageProcessingId.length();
+        return StringUtils.substring(messageProcessingId, strLength - 36, strLength - 34);
+    }
+
+    /**
+     * Check whether a messageClass is for decider
+     *
+     * @param messageClass - message class
+     * @return whether is decider message class or not
+     */
+    public static boolean isDeciderMessageClass(MPFMessageClass messageClass) {
+        return MPFMessageClass.ACTIVITY_RESPONSE.equals(messageClass)
+                || MPFMessageClass.DECIDER_RESPONSE.equals(messageClass)
+                || MPFMessageClass.ERROR_RESPONSE.equals(messageClass)
+                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass);
+    }
+
+    /**
+     * Check whether a messageClass is for message flow
+     *
+     * @param messageClass - message class
+     * @return whether is message flow message class or not
+     */
+    public static boolean isMessageFlowClass(MPFMessageClass messageClass) {
+        return MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
     }
 }

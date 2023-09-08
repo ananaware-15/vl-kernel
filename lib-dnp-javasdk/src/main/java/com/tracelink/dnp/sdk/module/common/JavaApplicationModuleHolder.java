@@ -25,6 +25,11 @@ public abstract class JavaApplicationModuleHolder implements TLApplicationModule
     }
 
     @Override
+    public String loggerName() {
+        return appModuleName;
+    }
+
+    @Override
     public Set<String> dataObjects() {
         return dataObjects;
     }

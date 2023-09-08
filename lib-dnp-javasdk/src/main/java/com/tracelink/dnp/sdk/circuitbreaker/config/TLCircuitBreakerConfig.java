@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.OptOutResourceBreaker;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;

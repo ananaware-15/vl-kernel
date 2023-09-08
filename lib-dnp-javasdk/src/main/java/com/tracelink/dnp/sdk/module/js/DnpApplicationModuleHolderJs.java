@@ -65,6 +65,11 @@ public class DnpApplicationModuleHolderJs implements TLApplicationModuleHolder {
     }
 
     @Override
+    public String loggerName() {
+        return jsModule.getLoggerName();
+    }
+
+    @Override
     public Set<String> dataObjects() {
         return dataObjects;
     }

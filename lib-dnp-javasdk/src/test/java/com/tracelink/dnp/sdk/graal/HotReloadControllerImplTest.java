@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -9,6 +8,10 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -38,6 +41,7 @@ import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
@@ -52,7 +56,9 @@ public class HotReloadControllerImplTest {
     private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
-    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
+    private static final CountDownLatchHelper FILE_CONTENTS_LATCH_HELPER = new CountDownLatchHelper(1);
+    private static final CountDownLatchHelper ENTITY_LATCH_HELPER = new CountDownLatchHelper(ENTITY_COUNT);
+    private static VerticleMessenger messenger;
 
     private final AtomicInteger onChangeCount = new AtomicInteger();
     private final AtomicInteger noopCount = new AtomicInteger();
@@ -65,18 +71,21 @@ public class HotReloadControllerImplTest {
     @BeforeClass
     public static void beforeAll() throws IOException {
         Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
+        messenger = VerticleMessengerBuilder.builder().build(HotReloadControllerImplTest.class);
     }
 
     @AfterClass
     public static void afterAll() {
         FileUtils.deleteQuietly(new File(TARGET_DIRECTORY));
-        MESSENGER.close();
+        messenger.close();
+        VertxHelper.close();
     }
 
     @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() {
-        //TestUtils.setupThreading();
+        FILE_CONTENTS_LATCH_HELPER.reset();
+        ENTITY_LATCH_HELPER.reset();
         onChangeCount.set(0);
         noopCount.set(0);
         fileContentsChange.set(0);
@@ -105,25 +114,26 @@ public class HotReloadControllerImplTest {
         controller = HotReloadControllerImpl.builder()
                 .withContext(contextJs)
                 .withJsEntities(jsEntities)
-                .withMessenger(MESSENGER)
+                .withMessenger(messenger)
                 .withRootDirectory(TARGET_DIRECTORY)
                 .withPoolSupplier(name -> pool)
                 .build()
                 .get();
         controller.enable(true);
 
-        subId = MESSENGER.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, data ->
+        subId = messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, data ->
                 Completable.fromAction(() -> {
                     FileContentsChangeMessage message = FileContentsChangeMessage.fromData(data);
                     fileContentsChange.getAndIncrement();
                     fileContentsChangeName.set(message.getFilename());
+                    FILE_CONTENTS_LATCH_HELPER.countDown();
                 }));
     }
 
     @After
     public void afterEach() {
         controller.shutdown();
-        MESSENGER.unsubscribe(subId);
+        messenger.unsubscribe(subId);
     }
 
     @Test
@@ -265,7 +275,8 @@ public class HotReloadControllerImplTest {
     }
 
     private void verifyOnFileChange(Path target, boolean expectNoop) {
-        MESSENGER.waitForPublish();
+        assertTrue(FILE_CONTENTS_LATCH_HELPER.await());
+        assertTrue(ENTITY_LATCH_HELPER.await());
 
         assertThat(fileContentsChange.get(), is(1));
         assertThat(fileContentsChangeName.get(), is(target.toString()));
@@ -293,6 +304,7 @@ public class HotReloadControllerImplTest {
         @Override
         public boolean onFileChange(String filename, ContextLogger logger) {
             onChangeCount.incrementAndGet();
+            ENTITY_LATCH_HELPER.countDown();
             return filename.equals(this.name);
         }
 

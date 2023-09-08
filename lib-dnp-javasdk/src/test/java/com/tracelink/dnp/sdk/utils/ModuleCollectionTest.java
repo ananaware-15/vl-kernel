@@ -11,6 +11,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -27,6 +28,7 @@ import static org.junit.Assert.assertThat;
 public class ModuleCollectionTest {
 
     private ModuleContext moduleContext;
+    private VerticleMessenger verticleMessenger;
 
     @BeforeClass
     public static void before() {
@@ -38,6 +40,8 @@ public class ModuleCollectionTest {
 
     @AfterClass
     public static void after() {
+        VertxHelper.close();
+
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + ModuleCollectionTest.class.getSimpleName());
         System.out.println("*************************************************************");
@@ -52,6 +56,9 @@ public class ModuleCollectionTest {
                 .withModuleName(getClass().getSimpleName())
                 .withManifestId(uuid())
                 .build();
+
+        verticleMessenger = Mockito.spy(VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass()));
     }
 
     @After
@@ -62,7 +69,7 @@ public class ModuleCollectionTest {
     @Test
     public void testGetItem() {
         // Add a few items to the collection
-        ModuleCollection.addItems(moduleContext, new VerticleMessenger(), new ContextCacheRepo());
+        ModuleCollection.addItems(moduleContext, verticleMessenger, new ContextCacheRepo());
 
         // Get from collection
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
@@ -75,7 +82,7 @@ public class ModuleCollectionTest {
     @Test
     public void testRemoveAll() {
         // Add a few items to the collection
-        ModuleCollection.addItems(moduleContext, new VerticleMessenger(), new ContextCacheRepo());
+        ModuleCollection.addItems(moduleContext, verticleMessenger, new ContextCacheRepo());
 
         // Get from collection
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
@@ -83,6 +90,9 @@ public class ModuleCollectionTest {
 
         // Remove all
         ModuleCollection.removeAll(moduleContext);
+
+        // Verify close() method was called
+        Mockito.verify(verticleMessenger).close();
 
         // Try get again
         messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);

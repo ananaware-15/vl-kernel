@@ -41,34 +41,30 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_8551_MPF_S3_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 
 /**
  * Class to retrieve MPF metadata info from Redis
  */
 public class MPFConfigRetriever implements TLCache {
 
-    private static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
-    private static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
+    protected static final String MESSAGE_SERVICE_CONFIG_TABLE = "MESSAGE_SERVICES_TABLE";
+    protected static final String MESSAGE_TOPIC_CONFIG_TABLE = "MESSAGE_TOPICS_TABLE";
     public static final String APP_MESSAGE_INFO_TABLE = "APP_MESSAGE_INFO_TABLE";
-    private static final String KAFKA_INFO = "KAFKA_INFO";
-    private static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
+    protected static final String KAFKA_INFO = "KAFKA_INFO";
+    protected static final String BOOTSTRAP_SERVER_ADDRESS = "bootstrapserveraddress";
     private static final int GET_KAFKAINFO_RETRY_MAX_ATTEMPT = 3;
 
     private static ContextLogger contextLogger = DnpLoggerFactory.builder().createLogger(MPFConfigRetriever.class);
     private RedisClient redisClient;
     private BootstrapServerCache bootstrapServerCache;
     private Cache<String, String> redisCache;
-    private final Counter getAppMsgInfoFailuresCounter;
+    private Counter getAppMsgInfoFailuresCounter;
 
     private static MPFConfigRetriever INSTANCE = new MPFConfigRetriever();
     private volatile boolean initialized = false;
     private TLContext tlContext;
 
-
-    public MPFConfigRetriever() {
-        getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
-    }
 
     /**
      * Get config retriever instance.
@@ -89,6 +85,7 @@ public class MPFConfigRetriever implements TLCache {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             bootstrapServerCache = new BootstrapServerCache(1, 5, TimeUnit.MINUTES);
             this.redisCache = getCache(10_000, 1, TimeUnit.MINUTES);
+            getAppMsgInfoFailuresCounter = new MetricRegistry().counter("appmsginfo.retrieval.failures");
             initialized = true;
         }
     }
@@ -122,15 +119,15 @@ public class MPFConfigRetriever implements TLCache {
     }
 
     private boolean useNewS3Prefix(DnpContextRx context) {
-        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+        return FeatureToggleClient.check(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
     }
 
     private boolean useNewS3Prefix(DnpContext context) {
-        return FeatureToggleClient.check(TL_8551_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
+        return FeatureToggleClient.check(TL_13854_NEW_MPF_S3_PREFIX, getUseNewPrefixValueFromSystem(), context);
     }
 
     private boolean getUseNewPrefixValueFromSystem() {
-        return Boolean.parseBoolean(System.getProperty(TL_8551_MPF_S3_PREFIX));
+        return Boolean.parseBoolean(System.getProperty(TL_13854_NEW_MPF_S3_PREFIX));
     }
 
     /**

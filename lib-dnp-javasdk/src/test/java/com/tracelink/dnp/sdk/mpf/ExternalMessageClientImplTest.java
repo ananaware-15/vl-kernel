@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -25,17 +26,14 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
-
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -112,7 +110,6 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
                 GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
 
-        this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
@@ -489,6 +486,24 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.timerPublishRequest(timerRequestHolder))
                 .test()
                 .assertNoErrors();
+    }
+
+    /**
+     * Verify replayMessage() method.  This is just a thin pass-through to
+     * MessageClientRxImpl.sendUpdatedMessageForReplay() so just verify the call is forwarded as expected.
+     */
+    @Test
+    public void testReplayMessage() {
+        String s3Key = message.getS3MessageKey();
+
+        when(messageClientRx.sendUpdatedMessageForReplay(any())).thenReturn(Completable.complete());
+
+        createClient()
+                .flatMapCompletable(client -> client.replayMessage(dnpContextRx, s3Key))
+                .test()
+                .assertNoErrors();
+
+        verify(messageClientRx).sendUpdatedMessageForReplay(s3Key);
     }
 
     @Test

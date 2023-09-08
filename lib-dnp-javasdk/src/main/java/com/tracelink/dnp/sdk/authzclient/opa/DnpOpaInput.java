@@ -24,6 +24,7 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -193,6 +194,84 @@ public class DnpOpaInput {
         return findAppMembership(currentAppName, GlobalConstants.PROMETHEUS_OWNER_ID)
                 .map(this::findSpecialPermission)
                 .orElse(false);
+    }
+
+    /**
+     * This method is designed to be a temporary solution to a more complex resolution to an issue where in our system
+     * sometimes system apps can get into a bad solutionId state, and they need certain calls to get back on their feet.
+     * So far this function has found 2 handlers
+     * The reason these apps are involved in activating a new solution, but run into issues when their own
+     * solutionId is being activated.
+     *
+     * 1. network-administration:identity-serviceSolutionAssembly:v1
+     * 2. authorization-manager:active-solution-messageService:network-administration:msg-solution-activated:v2
+     *
+     *
+     * @param enforcementPoint  - the enforcement point to check
+     * @return true if this call should be allowed, regardless of OPA validation
+     */
+    public boolean checkInternalSystemCall(String enforcementPoint) {
+        Map<String, Object> stack = internalHeader.getStack();
+        if (Objects.isNull(stack) || stack.size() < 2) {
+            return false;
+        }
+
+        Object currentStackEntry = stack.get(String.valueOf(stack.size() - 1));
+        Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
+
+        String nosQueryAppInstantiatesService = "network-administration:query-applicationInstantiatesService:v1";
+        String authZMsgSolutionActivated = "authorization-manager:active-solution-messageService:"
+                + "network-administration:msg-solution-activated:v2";
+
+
+        List<String> allowedEnforcementPoints = List.of(nosQueryAppInstantiatesService ,authZMsgSolutionActivated);
+
+        boolean isEnforcementPointInternalSystem =  allowedEnforcementPoints.stream()
+                .anyMatch(ep -> ep.equals(enforcementPoint));
+
+        /*
+        Stack Entries For when NOS gets activated the call that fails at stack 3
+
+        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
+        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
+        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null|
+        3:plattestfkt03|network-administration|naamodule|network-administration:query-applicationInstantiatesService:v1
+
+        Stack Entries for when AuthZ gets activated and the call fails at stack 2
+
+        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
+        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
+        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
+         */
+
+
+        if (isEnforcementPointInternalSystem) {
+            if (enforcementPoint.equals(nosQueryAppInstantiatesService)) {
+                return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
+                        "authorization-manager",
+                        "network-administration:msg-solution-activated");
+            } else if (enforcementPoint.equals(authZMsgSolutionActivated)) {
+                return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
+                        "network-administration",
+                        "network-administration:activate-solution");
+            }
+
+        }
+        return false;
+    }
+
+    private boolean checkInternalSystemCall(String enforcementPoint,
+                                            String previousStackEntry,
+                                            String expectedPreviousStackCaller,
+                                            String expectedPreviousStackEvent) {
+        String[] previousStackEntrySplit = previousStackEntry.split("\\|");
+        boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller)
+                && previousStackEntrySplit[3].contains(expectedPreviousStackEvent);
+        if (!result) {
+            logger.info("Enforcement point " + enforcementPoint
+                    + " did not have valid previous stack entry to allow Internal System passthrough");
+        }
+        return result;
     }
 
     private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(

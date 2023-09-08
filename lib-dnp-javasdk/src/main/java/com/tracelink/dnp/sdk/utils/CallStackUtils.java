@@ -7,12 +7,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CallStackEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.Json;
-
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.math.NumberUtils;
@@ -69,43 +66,6 @@ public class CallStackUtils {
         logDebug(() -> String.format("CALLSTACK push event [%d]=[%s]; stack=%s",
                 idx, entry, Json.encode(headers.getStack())));
         return headers;
-    }
-
-    /**
-     * Add current message to the stack.
-     *
-     * @param context        - Module context
-     * @param logger         - Context logger
-     * @param message        - Internal message
-     * @param headerInternal - MPF internal headers
-     */
-    public static void pushMessageToCallStack(ModuleContext context,
-                                              ContextLogger logger,
-                                              MessageInternal message,
-                                              MPFHeaderInternal headerInternal) {
-        new CallStackUtils(context, logger).pushMessageToCallStack(message, headerInternal);
-    }
-
-    /**
-     * Add current message to the stack.
-     *
-     * @param message - Internal message
-     * @param headerInternal - MPF internal headers
-     */
-    public void pushMessageToCallStack(MessageInternal message, MPFHeaderInternal headerInternal) {
-        if (Objects.isNull(message.getDnpMessageHeaderInternal().getStack())) {
-            message.getDnpMessageHeaderInternal().setStack(Maps.newHashMap());
-        }
-
-        // Message entry:  env|appName|moduleName|messageType|messageService
-        String entry = String.join(STACK_DELIMITER,
-                ENVIRONMENT,
-                context.getAppName(),
-                context.getModuleName(),
-                headerInternal.getInputMessageType(),
-                headerInternal.getDestinationMessageService());
-        int idx = message.getDnpMessageHeaderInternal().getStack().size();
-        message.getDnpMessageHeaderInternal().getStack().put(String.valueOf(idx), entry);
     }
 
     /**

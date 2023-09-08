@@ -1,6 +1,6 @@
 package com.tracelink.dnp.pojos.kernel;
 
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import io.vertx.core.json.Json;
 
 public class DeploymentConfig {

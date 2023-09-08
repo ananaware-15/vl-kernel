@@ -51,6 +51,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 import org.jetbrains.annotations.NotNull;
 
 import java.time.Instant;
@@ -59,6 +60,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -98,6 +100,8 @@ public class WorldviewWorkflowHelper {
     public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
     public static final String WORKFLOW_DIRECTORY_NOT_FOUND = "Directory key not found";
     public static final String WORKFLOW_DIRECTORY_SUB_WORKFLOW = "SubWorkflow";
+    public static final String ROUTE_OWNER_ID = "routeOwnerId";
+    public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
 
 
 
@@ -135,24 +139,26 @@ public class WorldviewWorkflowHelper {
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
-                .concatMapCompletable(jsonObject ->
-                        WorldviewWorkflowHelper.getWorkflowTypeAndVersion(context, jsonObject, helper.getRedisClient(),
-                                        helper.isBypassWorkflow())
-                                .flatMapCompletable(typeAndVersion -> WorldviewWorkflowHelper
-                                        .processWorkflow(jsonObject, context, helper.isBypassWorkflow(),
-                                                helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID)),
-                                                helper.getTldbClient().createWorkflowWorldviewAdapter(),
-                                                helper.getRedisClient(),
-                                                getPrimaryKey(jsonObject), typeAndVersion))
-                                .onErrorResumeNext(x -> {
-                                    helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID)
-                                            + ":" + x.getMessage());
-                                    return Completable.complete();
-                                }))
+                .concatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(
+                                context, jsonObject, helper.getRedisClient(), helper.isBypassWorkflow())
+                        .flatMapCompletable(typeVersionOwner -> {
+                            CommonConditionV1 condition =
+                                    helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID));
+                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                            return WorldviewWorkflowHelper.processWorkflow(
+                                    jsonObject, context, helper.isBypassWorkflow(), condition,
+                                    helper.getTldbClient().createWorkflowWorldviewAdapter(),
+                                    helper.getRedisClient(), getPrimaryKey(jsonObject),
+                                    Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()));
+                        })
+                        .onErrorResumeNext(x -> {
+                            helper.getErrorList().add(jsonObject.getString(JsonAttributes.ID) + ":" + x.getMessage());
+                            return Completable.complete();
+                        }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                         ? Completable.complete()
                         : Completable.error(new WorkflowProcessingException(String.join(",",
-                        helper.getErrorList())))));
+                                helper.getErrorList())))));
     }
 
     /**
@@ -260,16 +266,17 @@ public class WorldviewWorkflowHelper {
      * @param modifiedJson   object being saved
      * @param redisClient    redis client
      * @param bypassWorkflow allows the bypass of workflow operations
-     * @return Pair of workflow type and version
+     * @return Pair of workflow type and version and ownerId
      */
-    public static Single<Pair<String, String>> getWorkflowTypeAndVersion(
+    public static Single<Triple<String, String, String>> getWorkflowTypeAndVersionAndOwner(
             DnpContextRx context, JsonObject modifiedJson, RedisClient redisClient, boolean bypassWorkflow) {
-        return bypassWorkflow ? Single.just(Pair.of(null, null))
+        return bypassWorkflow ? Single.just(Triple.of(null, null, null))
                 : checkWorkflowDirectory(context, redisClient, WorldviewWorkflowHelper
                 .getObjectTypeFromJson(context, modifiedJson))
                 .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, modifiedJson
                         .getString(JsonAttributes.OBJECT_TYPE))
-                        .map(workflowVersionId -> Pair.of(workflowType, workflowVersionId)));
+                        .map(versionIdOwnerId -> Triple.of(
+                                workflowType, versionIdOwnerId.getLeft(), versionIdOwnerId.getRight())));
     }
 
     /**
@@ -283,12 +290,13 @@ public class WorldviewWorkflowHelper {
      * @param bypassWorkflow    allows the bypass of workflow operations
      * @return Pair of workflow type and version
      */
-    public static Single<Pair<String, String>> getWorkflowTypeAndVersion(
+    public static Single<Triple<String, String, String>> getWorkflowTypeAndVersionAndOwner(
             DnpContextRx context, String baseObjectType, RedisClient redisClient, boolean bypassWorkflow) {
-        return bypassWorkflow ? Single.just(Pair.of(null, null))
+        return bypassWorkflow ? Single.just(Triple.of(null, null, null))
                 : checkWorkflowDirectory(context, redisClient, baseObjectType)
                 .flatMap(workflowType -> workflowVersionExistsInRedis(context, redisClient, baseObjectType)
-                        .map(workflowVersionId -> Pair.of(workflowType, workflowVersionId)));
+                        .map(versionIdOwnerId -> Triple.of(
+                                workflowType, versionIdOwnerId.getLeft(), versionIdOwnerId.getRight())));
     }
 
     /**
@@ -355,7 +363,9 @@ public class WorldviewWorkflowHelper {
                     .doOnEvent(potentialError -> {
                         if (Objects.nonNull(potentialError)) {
                             incrementWorkflowProcessCounter(context,
-                                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), false);
+                                    WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject),
+                                    false, potentialError,
+                                    GlobalConstants.WorkflowType.INTERACTIVE.toString());
                         }
                         Timer workflowProcessTimer = context.metric().timer(
                                 WorldviewWorkflowHelper.class, "workflowProcessingUpdateTimer");
@@ -521,7 +531,8 @@ public class WorldviewWorkflowHelper {
         if (!condition.getData().getFromState().getBaseState()
                 .equals(condition.getData().getToState().getBaseState())) {
             context.log().debug("Workflow TLDBClientRxImpl invoking the condition handler");
-            result = checkRebuildFlag(context, redisClient)
+            result = checkRebuildFlag(context, redisClient,
+                    (String) condition.getAdditionalProperties().get(ROUTE_OWNER_ID))
                     .flatMap(flagResponse -> context.transport().events().sendCondition(condition)
                         .map(response -> ((CommonConditionResponseV1) response).getData().getIsConditionSuccess()));
         }
@@ -552,7 +563,8 @@ public class WorldviewWorkflowHelper {
             return Single.just(false);
         } else {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
-            return startTransition(condition, context, redisClient, subWorkflowObjectType);
+            return startTransition(condition, context, redisClient, subWorkflowObjectType,
+                    GlobalConstants.WorkflowType.INTERACTIVE.toString());
         }
     }
 
@@ -630,21 +642,23 @@ public class WorldviewWorkflowHelper {
     /**
      * Publishes the transition message and then invokes the transition handler
      *
-     * @param condition             Condition request to be populated
-     * @param context               write context
-     * @param redisClient           redis client
-     * @param subWorkflowObjectType Base object type if there is no sub object type
+     * @param condition              Condition request to be populated
+     * @param context                write context
+     * @param redisClient            redis client
+     * @param subWorkflowObjectType  Base object type if there is no sub object type
+     * @param workflowProcessingType workflow processing type (Interactive or message flow)
      * @return Status of the transition and write result
      */
     public static Single<Boolean> startTransition(
-            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType) {
+            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
+            String workflowProcessingType) {
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
                 .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
-                            Objects.isNull(potentialError));
+                            Objects.isNull(potentialError), potentialError, workflowProcessingType);
                     Timer workflowProcessTimer = context.metric().timer(
                             WorldviewWorkflowHelper.class, "workflowTransitionTimer");
                     timerMeasure.stop(workflowProcessTimer);
@@ -720,7 +734,7 @@ public class WorldviewWorkflowHelper {
                     .setSubState(condition.getData().getToState().getSubState());
         }
         context.log().debug("Workflow TLDBClientRxImpl invoking the transition handler");
-        return checkRebuildFlag(context, redisClient)
+        return checkRebuildFlag(context, redisClient, (String) condition.getAdditionalProperties().get(ROUTE_OWNER_ID))
                 .flatMap(flagValue -> {
                     context.log().debug("Attempting to send transition event with object type "
                             + transition.getData().getObjectType());
@@ -815,7 +829,9 @@ public class WorldviewWorkflowHelper {
                             .doOnEvent((response, potentialError) -> {
                                 if (Objects.nonNull(potentialError)) {
                                     incrementWorkflowProcessCounter(context,
-                                            WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject), false);
+                                            WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject),
+                                            false, potentialError,
+                                            GlobalConstants.WorkflowType.INTERACTIVE.toString());
                                 }
                                 Timer workflowProcessTimer = context.metric().timer(
                                         WorldviewWorkflowHelper.class, "workflowProcessingCreateTimer");
@@ -832,32 +848,32 @@ public class WorldviewWorkflowHelper {
      * @param bulkOperationHelper  Helper object for bulk operations with workflows
      * @return Single List of json objects update with transition info
      */
-    public static Single<List<String>> beginMultipleTransitions(DnpContextRx context,
-                                                                BulkOperationHelper bulkOperationHelper) {
+    public static Single<List<String>> beginMultipleTransitions(
+            DnpContextRx context, BulkOperationHelper bulkOperationHelper) {
         return Observable.fromIterable(bulkOperationHelper.getModifiedJsons())
-                .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson)
-                                .toSingle()
-                                .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersion(
-                                        context, objType, bulkOperationHelper.getRedisClient(),
-                                        bulkOperationHelper.isBypassWorkflow()))
-                                .flatMap(typeAndVersion ->
-                                        WorldviewWorkflowHelper
-                                .beginTransition(modifiedJson, context, bulkOperationHelper.isBypassWorkflow(),
-                                        bulkOperationHelper.getConditionMap()
-                                                .get(JsonObject.fromJson(modifiedJson).get()
-                                                        .getString(JsonAttributes.ID)),
-                                        bulkOperationHelper.getRedisClient(), typeAndVersion)
-                                .onErrorResumeNext(err -> {
-                                    bulkOperationHelper.getErrorList()
-                                            .add(JsonObject.fromJson(modifiedJson).get()
-                                                    .getString(JsonAttributes.ID) + ": " + err.getMessage());
-                                    return Single.just(modifiedJson);
-                                })))
+                .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle()
+                        .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(
+                                context, objType, bulkOperationHelper.getRedisClient(),
+                                bulkOperationHelper.isBypassWorkflow()))
+                        .flatMap(typeVersionOwner -> {
+                            CommonConditionV1 condition = bulkOperationHelper.getConditionMap()
+                                    .get(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID));
+                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                            return WorldviewWorkflowHelper.beginTransition(
+                                    modifiedJson, context, bulkOperationHelper.isBypassWorkflow(), condition,
+                                            bulkOperationHelper.getRedisClient(),
+                                            Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()))
+                                    .onErrorResumeNext(err -> {
+                                        bulkOperationHelper.getErrorList().add(JsonObject.fromJson(modifiedJson).get()
+                                                .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                        return Single.just(modifiedJson);
+                                    });
+                        }))
                 .toList()
                 .flatMap(writeJson -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(writeJson)
                         : Single.error(new WorkflowProcessingException(String.join(", ",
-                        bulkOperationHelper.getErrorList()))));
+                                bulkOperationHelper.getErrorList()))));
     }
 
     /**
@@ -870,20 +886,27 @@ public class WorldviewWorkflowHelper {
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version and redisRebuildFlag
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
-    private static Single<String> checkRebuildFlag(DnpContextRx context,
-                                                   String workflowVersionKey,
-                                                   Map<String, String> workflowVersionRedisMap) {
-        switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
-            case "true":
-                return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
-            case "false":
-                return pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap);
-            default:
-                context.log().error("Failed to get workflow version for: " + workflowVersionKey
-                        + " Suspending workflow processing while version cache is rebuilt");
-                String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
-                        ? WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE : WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2;
-                return sendCacheRebuildMessage(context, messageType);
+    private static Single<Pair<String, String>> checkRebuildFlag(DnpContextRx context,
+                                                                 String workflowVersionKey,
+                                                                 Map<String, String> workflowVersionRedisMap) {
+        String value = workflowVersionRedisMap.get(REDIS_REBUILD_FLAG);
+        if (null != value) {
+            switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
+                case "true":
+                    return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+                case "false":
+                    return pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap);
+                default:
+                    context.log().error("Failed to get workflow version for: " + workflowVersionKey
+                            + " Suspending workflow processing while version cache is rebuilt");
+                    return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2)
+                            .map(ign -> Pair.of("", ""));
+            }
+        } else {
+            context.log().error("Failed to get workflow version for: " + workflowVersionKey
+                    + " Suspending workflow processing while version cache is rebuilt");
+            return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2)
+                    .map(ign -> Pair.of("", ""));
         }
     }
 
@@ -893,9 +916,11 @@ public class WorldviewWorkflowHelper {
      *
      * @return Return the workflow rebuild flag or throw ex workflow processing is suspended.
      */
-    private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient) {
-        return redisClient.rxGetHashFieldValue(WORKFLOW_ROUTING_HASH
-                        + context.headers().event().contextualOwner(), REDIS_REBUILD_FLAG)
+    private static Single<String> checkRebuildFlag(DnpContextRx context, RedisClient redisClient, String ownerId) {
+        if (StringUtils.isEmpty(ownerId)) {
+            ownerId = context.headers().event().contextualOwner();
+        }
+        return redisClient.rxGetHashFieldValue(WORKFLOW_ROUTING_HASH + ownerId, REDIS_REBUILD_FLAG)
             .flatMap(value -> {
                 switch (value) {
                     case "true":
@@ -934,14 +959,15 @@ public class WorldviewWorkflowHelper {
      *
      * @param workflowVersionKey      Key for getting the workflow version from the map
      * @param workflowVersionRedisMap map of values we got back from reading the workflow version
-     * @return workflow version or "not found" error
+     * @return workflow version and owner or "not found" error
      */
-    private static Single<String> pullWorkflowVersionFromMap(String workflowVersionKey,
-                                                             Map<String, String> workflowVersionRedisMap) {
+    private static Single<Pair<String, String>> pullWorkflowVersionFromMap(
+            String workflowVersionKey, Map<String, String> workflowVersionRedisMap) {
         String version = workflowVersionRedisMap.get(workflowVersionKey);
+        String ownerId = workflowVersionKey.split(":")[0];
         return StringUtils.isEmpty(version)
                 ? Single.error(new KeyNotFoundException("Workflow version not found for: " + workflowVersionKey))
-                : Single.just(version);
+                : Single.just(Pair.of(version, ownerId));
     }
 
     /**
@@ -952,7 +978,7 @@ public class WorldviewWorkflowHelper {
      * @param objectType  - objectType for Workflow
      * @return workflow version id
      */
-    public static Single<String> workflowVersionExistsInRedis(
+    public static Single<Pair<String, String>> workflowVersionExistsInRedis(
             DnpContextRx context, RedisClient redisClient, String objectType) {
         String contextualOwner = context.headers().event().contextualOwner();
         String workflowVersionKey = String.join(":", contextualOwner, objectType);
@@ -964,9 +990,9 @@ public class WorldviewWorkflowHelper {
                     if (err instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found in cache, skipping workflow processing for: {}",
                                 workflowVersionKey);
-                        return Single.just("");
+                        return Single.just(Pair.of("", ""));
                     } else {
-                        return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+                        return Single.error(err);
                     }
                 });
     }
@@ -1501,24 +1527,71 @@ public class WorldviewWorkflowHelper {
         var rebuildCacheMessage = new WorkflowManagerRebuildCacheMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data());
 
-        return context.transport().messages()
-            .publishFact(rebuildMessage, rebuildCacheMessage)
-            .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
-            .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+        if (checkForRecentRebuild(context)) {
+            return Single.error(new WorkflowProcessingException("Workflow rebuild already triggered, wait 30 seconds"));
+        } else {
+            return context.transport().messages()
+                    .publishFact(rebuildMessage, rebuildCacheMessage)
+                    .doOnComplete(() -> {
+                        context.instanceCache().getCache().put(RECENTLY_SENT_REBUILD, true);
+                        context.log().info("Cache rebuild message sent.");
+                    })
+                    .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+        }
+    }
+
+    /**
+     * Checks if redis tables have been rebuilt in the last 30 seconds.
+     *
+     * @param context   context
+     * @return boolean true if already triggered, false if not.
+     */
+    public static boolean checkForRecentRebuild(DnpContextRx context) {
+        context.instanceCache().createCache(5000L, 30L, TimeUnit.SECONDS);
+        Boolean alreadyTriggeredRebuild = (Boolean) context.instanceCache().getCache()
+                .get(RECENTLY_SENT_REBUILD);
+        return !Objects.isNull(alreadyTriggeredRebuild) && alreadyTriggeredRebuild;
+
     }
 
     /**
      * Increments the custom metric for number of workflows processed.
      *
-     * @param context    DNP context
-     * @param objectType Object type for the workflow
-     * @param succeeded  If the workflow processed successfully or not.
+     * @param context                DNP context
+     * @param objectType             Object type for the workflow
+     * @param succeeded              If the workflow processed successfully or not.
+     * @param error                  potential error
+     * @param workflowProcessingType workflow processing type (Interactive or message flow)
      */
-    private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded) {
+    private static void incrementWorkflowProcessCounter(DnpContextRx context, String objectType, boolean succeeded,
+                                                        Throwable error, String workflowProcessingType) {
         context.metric().counter(WorldviewWorkflowHelper.class, "workflowItemsProcessed",
                 List.of(Pair.of("workflowSucceeded", Boolean.toString(succeeded)),
                         Pair.of("workflowUser", context.headers().event().userEmail()),
-                        Pair.of("workflowObjectType", objectType))).increment();
+                        Pair.of("workflowObjectType", objectType),
+                        Pair.of("workflowType", workflowProcessingType))).increment();
+        if (Objects.nonNull(error)) {
+            context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
+                    List.of(Pair.of("workflowType", workflowProcessingType),
+                            Pair.of("workflowObjectType", objectType),
+                            Pair.of("error", getErrorType(error)))).increment();
+        }
+    }
+
+    /**
+     * Puts an error into one of three cases for metrics purposes.
+     *
+     * @param error Error that occurred during workflow processing.
+     * @return Type of error that occurred.
+     */
+    public static String getErrorType(Throwable error) {
+        if (error.getMessage().equals(INVALID_TRANSITION)) {
+            return "INVALID_TRANSITION";
+        } else if (error.getMessage().startsWith("The event saved changes to")) {
+            return "TRANSITION_HANDLER_ERROR";
+        } else {
+            return "ERROR_OTHER";
+        }
     }
 
     /**

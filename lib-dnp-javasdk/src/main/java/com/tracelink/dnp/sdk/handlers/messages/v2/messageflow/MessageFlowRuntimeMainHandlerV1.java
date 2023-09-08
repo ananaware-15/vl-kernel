@@ -109,7 +109,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
     private Single<TLRequestMessageV2> checkEndOfWorkflow(DnpContextRx context, TLMessageFlowState messageFlowState,
                                                           TLRequestMessageV2 deciderMessage) {
         return workflowVersionExistsInRedis(context, redisClient, messageFlowState.getWorkflowObjectType())
-                .flatMap(workflowVersionId -> getBaseWorkflowData(context, workflowVersionId, redisClient))
+                .flatMap(versionIdOwnerId -> getBaseWorkflowData(context, versionIdOwnerId.getLeft(), redisClient))
                 .flatMap(workflowBlob -> Json.decodeValue(workflowBlob, WorkflowData.class).toSingle())
                 .flatMap(workflowData -> Single.just(deciderMessage
                         .withMessageService(workflowData.getEndMessageFlowService())

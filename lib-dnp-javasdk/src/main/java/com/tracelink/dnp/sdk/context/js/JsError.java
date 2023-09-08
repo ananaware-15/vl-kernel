@@ -38,7 +38,8 @@ public class JsError {
         this.message = Optional.ofNullable(ex.getMessage())
                 .map(msg -> msg.replaceAll("\\$(\\{[a-zA-Z0-9]*})", "$1"))
                 .filter(StringUtils::isNotEmpty)
-                .orElse(ex.getClass().getName());
+                .orElse(ex.getClass().getName())
+                .replaceAll("\\$\\{", "{");
         this.stack = buildStack(name, message, ex);
     }
 

@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.secret.rx.SecretClientRx;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.api.context.timer.rx.TimerClientRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
@@ -34,6 +35,7 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptClientRxImpl;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
+import com.tracelink.dnp.sdk.context.synchronize.rx.SynchronizationClientRxImpl;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
@@ -50,6 +52,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxBuilder;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapterImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
@@ -69,7 +72,10 @@ import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-
+import io.micrometer.core.instrument.Timer;
+import io.reactivex.Maybe;
+import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -79,16 +85,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import io.micrometer.core.instrument.Timer;
-import io.reactivex.Maybe;
-import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
-
 import static com.tracelink.dnp.sdk.context.worldview.rx.MemCachedClientDelegateCache.getMemCachedDelegate;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getExcludeTldbForApps;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.getNamespace;
 import static com.tracelink.dnp.sdk.utils.EnvironmentUtils.isWvEnabled;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.USE_REDIS_FOR_SOLUTION_ID_LOOKUP;
 import static com.tracelink.wvcache.WVCacheCompartment.WVDataStoreType.MEMCACHED;
 
 public class DnpContextRxImpl implements DnpContextRx {
@@ -107,6 +107,7 @@ public class DnpContextRxImpl implements DnpContextRx {
     private final MetricClient metricClient;
     private JavaScriptClientRx javaScriptClient;
     private SolutionClient solutionClient;
+    private final SynchronizationClientRx synchronizationClient;
     private final RedisClient redisClient;
     private final ModuleContext moduleContext;
     private final boolean isLinking;
@@ -115,42 +116,17 @@ public class DnpContextRxImpl implements DnpContextRx {
      * Construct new DnpContextRxImpl.
      *
      * @param builder - Builder to use for construction
-     * @param sample  - timer to capture context building metric
      */
-    public DnpContextRxImpl(DnpContextBuilder builder, Timer.Sample sample) {
+    public DnpContextRxImpl(DnpContextBuilder builder) {
         this.moduleContext = builder.getModuleContext();
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        // Configuration Client
-        Timer configClientTimer = metricRegistry.timer(this.getClass(), "configClientConstructor");
-        Timer.Sample clientSample = Timer.start();
         this.configurationClient = new ConfigurationClientImpl(builder.getConfig());
-        clientSample.stop(configClientTimer);
-        // Logger
         this.logger = builder.getLogger();
-        // Transport Client
-        Timer transportClientTimer = metricRegistry.timer(this.getClass(), "transportClientConstructor");
-        clientSample = Timer.start();
         this.transportClient = new TransportClientRxImpl(builder);
-        clientSample.stop(transportClientTimer);
-        //Metric Client
-        Timer metricClientTimer = metricRegistry.timer(this.getClass(), "metricClientConstructor");
-        clientSample = Timer.start();
         this.metricClient = DefaultMetricRegistry.instance(builder.getModuleContext());
-        clientSample.stop(metricClientTimer);
-        // Instance Cache Client
-        Timer instanceCacheClientTimer = metricRegistry.timer(this.getClass(), "instanceCacheClientConstructor");
-        clientSample = Timer.start();
         this.instanceCacheClient = new InstanceCacheClientImpl(builder.getModuleContext());
-        clientSample.stop(instanceCacheClientTimer);
-        // Redis Client
+        this.synchronizationClient = new SynchronizationClientRxImpl(builder.getModuleContext());
         this.redisClient = builder.getRedisClient();
-        // is Linking
         this.isLinking = !builder.isHandlerDisableLinking() && moduleContext.isLinking();
-        // Grouped Metrics
-        Timer contextConstructorTimer = metricRegistry.timer(this.getClass(),
-                "constructor");
-        // Init Metrics
-        sample.stop(contextConstructorTimer);
     }
 
     /**
@@ -158,9 +134,8 @@ public class DnpContextRxImpl implements DnpContextRx {
      *
      * @param context - DnpContextRxImpl to copy
      * @param logger  - Logger
-     * @param sample  - timer to capture context building metric
      */
-    public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger, Timer.Sample sample) {
+    public DnpContextRxImpl(DnpContextRxImpl context, ContextLogger logger) {
         this.moduleContext = context.moduleContext;
         this.configurationClient = context.configurationClient;
         this.headers = new HeadersImpl(context.headers, logger);
@@ -177,13 +152,9 @@ public class DnpContextRxImpl implements DnpContextRx {
         this.solutionClient = context.solutionClient;
         this.redisClient = context.redisClient;
         this.translateClient = context.translateClient;
+        this.synchronizationClient = context.synchronizationClient;
         this.isLinking = context.isLinking;
-        // Grouped Metrics
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer contextConstructorTimer = metricRegistry.timer(this.getClass(),
-                "constructor");
         validateFields(this);
-        sample.stop(contextConstructorTimer);
     }
 
     /**
@@ -195,18 +166,11 @@ public class DnpContextRxImpl implements DnpContextRx {
     public Maybe<DnpContextRx> initialize(DnpContextBuilder builder) {
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer jsClientInitTimer = metricRegistry.timer(this.getClass(), "jsClientInit");
-        Timer timerClientInitTimer = metricRegistry.timer(this.getClass(), "timerClientInit");
-        Timer headersInitTimer = metricRegistry.timer(this.getClass(), "headersInit");
-        Timer policyClientInitTimer = metricRegistry.timer(this.getClass(), "policyClientInit");
-        Timer translateClientInitTimer = metricRegistry.timer(this.getClass(), "translateClientInit");
         Timer contextInitializeTimer = metricRegistry.timer(this.getClass(), "initialize");
 
         var contextInitializeSample = Timer.start();
-        jsClientInitTimer.record(() ->
-                this.javaScriptClient = new JavaScriptClientRxImpl(builder, this));
-        timerClientInitTimer.record(() ->
-                this.timerClient = new TimerClientRxImpl(builder.getVertx(), this));
+        this.javaScriptClient = new JavaScriptClientRxImpl(builder, this);
+        this.timerClient = new TimerClientRxImpl(builder.getVertx(), this);
         ((TransportClientRxImpl) transportClient).initialize(this);
 
         return Single.just(builder)
@@ -215,32 +179,31 @@ public class DnpContextRxImpl implements DnpContextRx {
                     this.tokenClient = tc;
                     return this;
                 })
-                .map(ctx -> headersInitTimer.record(() -> {
+                .map(ctx -> {
                     this.headers = builder.hasMessage()
                             ? new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                             builder.getMessage(), builder.getLogger())
                             : new HeadersImpl(builder.getModuleContext(), builder.getHeader(), this.tokenClient,
                             builder.getMpfContext(), builder.getLogger());
                     return this;
-                }))
-                .flatMap(ctx -> getSecretClient(builder, metricRegistry, transportClient, configurationClient))
+                })
+                .flatMap(ctx -> getSecretClient(builder, transportClient, configurationClient))
                 .map(smClient -> {
                     this.secretClient = smClient;
                     return this;
                 })
                 .flatMapMaybe(ctx -> {
                     SolutionIdCache.setStartupContextRx(this);
+                    SolutionIdCache.setBuilder(builder);
                     return createSolutionClient(builder, metricRegistry, logger);
                 })
                 .map(solutionClient -> {
                     this.solutionClient = solutionClient;
-                    policyClientInitTimer.record(() -> this.policyClient =
-                            new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient));
-                    translateClientInitTimer.record(() ->
-                            this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
+                    this.policyClient = new DnpPolicyClientRxImpl(builder, this.tokenClient, solutionClient);
+                    this.translateClient = new TranslateClientImpl(builder, solutionClient.id(),
                                     this.headers.event().dataSpace(),
-                                    solutionClient.isIgnoreSolutionIdLookupException(), transportClient.events(),
-                                    tokenClient.getLocale(), tokenClient.getLanguage()));
+                                    solutionClient.isS3SolutionIdFallback(), transportClient.events(),
+                                    tokenClient.getLocale(), tokenClient.getLanguage());
                     return this;
                 })
                 .flatMap(ctx -> createWorldviewClient(builder.getVertx(), this.headers,
@@ -303,15 +266,14 @@ public class DnpContextRxImpl implements DnpContextRx {
                 .doOnEvent((ign, ex) -> sample.stop(tokenClientInitTimer));
     }
 
+    public TLAuthzTokenClient getTokenClient() {
+        return tokenClient;
+    }
+
     private Single<SecretClientRx> getSecretClient(DnpContextBuilder builder,
-                                                   DefaultMetricRegistry metricRegistry,
                                                    TransportClientRx transportClientRx,
                                                    ConfigurationClient configurationClient) {
-        Timer secretClientInitTimer = metricRegistry.timer(this.getClass(), "secretClientInit");
-        var sample = Timer.start();
-        return SMClientRxFactory.getInstance(builder, transportClientRx, configurationClient)
-                .toSingle()
-                .doOnEvent((ign, ex) -> sample.stop(secretClientInitTimer));
+        return SMClientRxFactory.getInstance(builder, transportClientRx, configurationClient).toSingle();
     }
 
     private Maybe<SolutionClientImpl> createSolutionClient(DnpContextBuilder builder,
@@ -535,6 +497,47 @@ public class DnpContextRxImpl implements DnpContextRx {
         return new S3ClientRxFactory(bldr).createClient();
     }
 
+    /**
+     * This method is a workaround to allow for the solution client to have the S3 client. In general one should use
+     * getS3 and not getS3NoPolicyClient. The only reason to do this is during the initialization of the
+     * DnpContextRxImpl because when the WVClient (and therefore the S3 client) is created it is after the
+     * SolutionClient is created. But the solution client needs to access the S3 client. So this is a limited scope
+     * S3Client that should only be used for the purposes of using getUnmodeledObjectAsBytesForTargetApplication()
+     * No other S3Client(Rx)Impl functions are tested and any involving the SolutionClient or PolicyClient
+     * may be unstable.
+     * @param vertx             -vertx
+     * @param moduleContext     -moduleContext
+     * @param tokenClient       -tokenClient
+     * @param redisClient       -redisclient
+     * @param dnpContextRx      -dnpContextRx
+     * @param isLinking         -isLinking
+     * @return An S3 client with no policyClient
+     */
+    public S3ClientRxImpl getS3NoPolicyClient(Vertx vertx,
+                                              ModuleContext moduleContext,
+                                              TLAuthzTokenClient tokenClient,
+                                              RedisClient redisClient,
+                                              DnpContextRx dnpContextRx,
+                                              boolean isLinking) {
+        S3ClientRxBuilder bldr = new S3ClientRxBuilder();
+        bldr.withVertx(vertx)
+                .withDnpContextRx(dnpContextRx)
+                .withModuleContext(moduleContext)
+                .withDnpHeaderData(DnpHeaderDataAdapter.from(dnpContextRx.headers().event()))
+                .withContextLogger(dnpContextRx.log())
+                .withMessageClientRx(dnpContextRx.transport().messages())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withRedisClient(redisClient)
+                .withEventClientRx(dnpContextRx.transport().events())
+                .withWvFactGenerationConfig(WvFactGenerationConfig.createFromConfigMap(moduleContext.getConfigMap()))
+                .withWvAccessControls(WvAccessControls.create(tokenClient,
+                        isLinking,
+                        moduleContext.getLinkingOff(),
+                        dnpContextRx.log(),
+                        false));
+        return (S3ClientRxImpl) new S3ClientRxFactory(bldr).createClientNoPolicyClient();
+    }
+
     private static ElasticsearchClientRx getElasticsearch(
             Vertx vertx,
             EventHeaders eventHeaders,
@@ -559,14 +562,12 @@ public class DnpContextRxImpl implements DnpContextRx {
 
     @Override
     public DnpContextRx createChildContext() {
-        Timer.Sample sample = Timer.start();
-        return new DnpContextRxImpl(this, logger.createChildLogger(), sample);
+        return new DnpContextRxImpl(this, logger.createChildLogger());
     }
 
     @Override
     public DnpContextRx createChildContext(String childName) {
-        Timer.Sample sample = Timer.start();
-        return new DnpContextRxImpl(this, logger.createChildLogger(childName), sample);
+        return new DnpContextRxImpl(this, logger.createChildLogger(childName));
     }
 
     @Override
@@ -634,8 +635,22 @@ public class DnpContextRxImpl implements DnpContextRx {
         return translateClient;
     }
 
+    @Override
+    public SynchronizationClientRx synchronization() {
+        return synchronizationClient;
+    }
+
     public ModuleContext getModuleContext() {
         return moduleContext;
+    }
+
+    public RedisClient getRedisClient() {
+        return redisClient;
+    }
+
+
+    public boolean isLinking() {
+        return isLinking;
     }
 
     private Maybe<DnpContextRx> validateFieldsMaybe(DnpContextRx context) {

@@ -16,13 +16,13 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageFlowStatusTypeDefinition;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.MessageServiceManagerTimerMessagePayloadV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageFlowStatusTypeDefinition;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
 
@@ -53,6 +54,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestina
 public class MessageTimerUtils extends NotificationMessageUtils {
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE =
             "message-service-manager:submit-message-timer:v3";
+
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE =
+            "message-service-manager:submit-message-timer:v4";
+
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
@@ -78,28 +83,25 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      TimeUnit intervalType,
                                                      MessageOptions messageOptions,
                                                      ContextLogger logger) {
-        return Single.fromCallable(() -> {
-            populateRetrialDefaultsIfNeeded(messageOptions);
-            return new TLTimerMessageV2()
-                    .withTimerName(timerName)
-                    .withMessageType(messageType)
-                    .withPayload(payload)
-                    .withMsUntilExecute(msUntilExecute)
-                    .withMessageOptions(messageOptions)
-                    .withRecurInterval((int) timerRecurInterval)
-                    .withRecurIntervalType(intervalType);
-        })
-        .flatMap(timerMessage -> MessageTimerUtils
-                .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute,
-                        messageOptions, logger)
-                .andThen(Single.defer(() -> createTimerMessagePayload(header,
-                        0,
-                        timerMessage,
-                        null,
-                        true,
-                        logger,
-                        header.getProcessNetworkId(),
-                        messageOptions.getRetrialConfiguration().getMaxRetryCount(),
+        return validateMessageOptions(messageOptions, logger)
+                .toSingleDefault(new TLTimerMessageV2()
+                        .withTimerName(timerName)
+                        .withMessageType(messageType)
+                        .withPayload(payload)
+                        .withMsUntilExecute(msUntilExecute)
+                        .withMessageOptions(populateRetrialDefaultsIfNeeded(messageOptions))
+                        .withRecurInterval((int) timerRecurInterval)
+                        .withRecurIntervalType(intervalType))
+                .flatMap(timerMessage -> MessageTimerUtils
+                        .validateSubmitMessageTimerRequest(messageType, timerName, payload, msUntilExecute)
+                        .andThen(Single.defer(() -> createTimerMessagePayload(header,
+                                0,
+                                timerMessage,
+                                null,
+                                true,
+                                logger,
+                                header.getProcessNetworkId(),
+                                messageOptions.getRetrialConfiguration().getMaxRetryCount(),
                         messageOptions.getRetrialConfiguration().getParkBackOffInSeconds(),
                         Collections.emptyList(),
                         null,
@@ -160,7 +162,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         return MultiRegionMessageUtils.getAvailableTLRegions(contextLogger)
                 .flatMapCompletable(availableRegions ->
                         Completable.fromAction(() -> {
-                            MessageUtils.validateMessageOptions(timerMessage.getMessageOptions(), availableRegions,
+                            validateMessageOptions(timerMessage.getMessageOptions(), availableRegions,
                                     contextLogger);
                         })).andThen(Single.defer(() ->
                         Single.just(getDestinationTLRegion(timerMessage.getMessageOptions()))
@@ -232,11 +234,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, TLMessageFlowState messageFlowState,
             String destinationRegion) {
+
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV2()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv2.Data()
+                        (hasPartitionGroupName(timerMessage))
+                                ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
+                                : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
+                        new MessageServiceManagerTimerMessagePayloadV3()
+                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Data()
                                         .withTimerName(timerMessage.getTimerName())
                                         .withMessageType(timerMessage.getMessageType())
                                         .withMessageService(timerMessage.getMessageService())
@@ -259,13 +264,31 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withMaxRetryCount(maxRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                        .withPartitionGroupName(
+                                                hasPartitionGroupName(timerMessage)
+                                                        ? timerMessage.getMessageOptions()
+                                                        .getPartitionGroupConfiguration().getPartitionGroupName()
+                                                        : null)
                                         .withMessageFlowStatus(Json.convertValue(messageFlowState,
                                                         MessageFlowStatusTypeDefinition.class)
                                                 .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
                                 ),
                         header,
-                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient), false));
+                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient)));
 
+    }
+
+    /**
+     * Return true if the timerMessage has message options with partition group configuration with non blank name.
+     *
+     * @param timerMessage the timer message to look at
+     * @return true if a valid partition group name is present
+     */
+    private static boolean hasPartitionGroupName(TLTimerMessageV2 timerMessage) {
+        return timerMessage.getMessageOptions() != null
+                && timerMessage.getMessageOptions().getPartitionGroupConfiguration() != null
+                && StringUtils.isNotBlank(timerMessage.getMessageOptions()
+                .getPartitionGroupConfiguration().getPartitionGroupName());
     }
 
     /**
@@ -363,33 +386,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param timerName      Name of the message timer
      * @param payload        Payload
      * @param msUntilExecute Time in milliseconds until timer executes
-     * @param messageOptions Object containing message configuration options
-     * @param logger         Context Logger
      * @return Completable
      */
     static Completable validateSubmitMessageTimerRequest(String messageType, String timerName, TLObject payload,
-                                                         long msUntilExecute, MessageOptions messageOptions,
-                                                         ContextLogger logger) {
+                                                         long msUntilExecute) {
         return MessageTimerUtils.validateTimer(timerName, msUntilExecute)
-                .andThen(Single.fromCallable(() -> getDestinationTLRegion(messageOptions)))
-                .flatMapCompletable(destinationRegion -> destinationRegion.isEmpty()
-                        ? Completable.complete()
-                        : validateDestinationRegion(messageOptions, logger))
                 .andThen(Completable.defer(() -> validatePublishFactRequest(messageType, payload)));
     }
 
-    /**
-     * Validate the destination region is valid.
-     *
-     * @param messageOptions    Config options for message
-     * @param logger            Context Logger
-     * @return Completable
-     */
-    private static Completable validateDestinationRegion(MessageOptions messageOptions, ContextLogger logger) {
-        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
-                .flatMapCompletable(regions -> Completable.fromAction(() ->
-                        MessageUtils.validateMessageOptions(messageOptions, regions, logger)));
-    }
 
     /**
      * A method to clear the thread-local storage
@@ -408,7 +412,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @return Decoded message stack
      */
     public static List<MessageStackEntry> decodeMessageStack(
-            MessageServiceManagerTimerMessagePayloadV2 timerMessagePayload) {
+            MessageServiceManagerTimerMessagePayloadV3 timerMessagePayload) {
         return new Gson().fromJson(timerMessagePayload.getData().getStack(),
                 new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
     }

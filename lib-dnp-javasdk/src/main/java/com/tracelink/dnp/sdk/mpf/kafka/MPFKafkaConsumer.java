@@ -6,21 +6,33 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
+import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -31,10 +43,13 @@ import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +92,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
+    private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
+    private MPFBatchMetricRegistry mpfMetricRegistry;
+    private ContextLogger contextLogger;
+    private Counter waitCycleCounter;
+    private Counter maxWaitCyclesExceededCounter;
+    private Counter messageTooBigForMemoryAllocationCounter;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -102,22 +123,25 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     MPFKafkaConsumer(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config, MPFController mpfController) {
         this.pipelineManager = pipelineManager;
+        this.contextLogger = pipelineManager.getContextLogger();
         this.config = config;
         this.mpfController = mpfController;
-
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,pipelineManager.getModuleContext());
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
+        waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, "message.wait.cycle");
+        maxWaitCyclesExceededCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+                "message.max.wait.cycle.exceeded");
+        messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+                "message.over.memory.limit");
     }
 
     private void initializeOffsetTracker() {
-        getLogger().debug("MPF_BATCH: Initializing OffsetTracker");
+        contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), getLogger(), pipelineManager.getContextReqs());
-    }
-
-    private ContextLogger getLogger() {
-        return pipelineManager.getContextLogger();
+                config.getBatchIntervalMs(), contextLogger, pipelineManager.getContextReqs(),
+                pipelineManager.getModuleContext());
     }
 
     /**
@@ -129,7 +153,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     public Completable init() {
         return MPFConfigRetriever.getInstance()
                 .getKafkaBootstrapServerAddress()
-                .doOnError(err -> getLogger().error("Fail to get bootstrap address", err))
+                .doOnError(err -> contextLogger.error("Fail to get bootstrap address", err))
                 .flatMapCompletable(bootstrapServerAddress ->
                         createKafkaConsumer(bootstrapServerAddress)
                                 .andThen(MPFKafkaProducer.getInstance().createKafkaProducer(bootstrapServerAddress)));
@@ -167,7 +191,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             isConsumerClosed.set(false);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
-                getLogger().debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
+                contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
 
             pollWhileConsumerIsPausedTimerId = pipelineManager.getVertx()
@@ -175,7 +199,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             (id) -> {
                                 if (isConsumerPaused.get() && !isProcessing()) {
                                     kafkaConsumer.poll(Duration.ZERO);
-                                    getLogger().debug(
+                                    contextLogger.debug(
                                             () -> "Polling while paused to prevent consumer poll timeout expiration");
                                 }
                             });
@@ -187,9 +211,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             consumerRecordObservable = kafkaConsumer.toObservable();
                             return Completable.complete();
                         }))
-                        .doOnComplete(() -> getLogger().debug("Successfully Subscribe topics: {}",
+                        .doOnComplete(() -> contextLogger.debug("Successfully Subscribe topics: {}",
                                 config.getTopicsToPoll()))
-                        .doOnError(err -> getLogger().error("Fail to create kafka consumer", err)));
+                        .doOnError(err -> contextLogger.error("Fail to create kafka consumer", err)));
     }
 
     /**
@@ -209,14 +233,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private Completable initAndPoll() {
         return init().doOnComplete(() -> poll().subscribe(() -> {
-            getLogger().info("MPF consumer polling has completed. The consumer is {}"
+            contextLogger.info("MPF consumer polling has completed. The consumer is {}"
                             + "shutting down", shuttingDown ? "" : "not ");
             if (shuttingDown) {
                 stop();
             }
         }))
-        .doOnError(err -> getLogger().error("Fail to init consumer", err))
-        .doOnComplete(() -> getLogger().info("Successfully init MPFConsumer"));
+        .doOnError(err -> contextLogger.error("Fail to init consumer", err))
+        .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"));
     }
 
     /**
@@ -243,8 +267,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private void stop() {
         if (isConsumerClosed.compareAndSet(false, true)) {
             kafkaConsumer.rxClose()
-                    .doOnComplete(() -> getLogger().info("Consumer closed successfully"))
-                    .doOnError(err -> getLogger().info("Consumer failed to close", err))
+                    .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                    .doOnError(err -> contextLogger.info("Consumer failed to close", err))
                     .doFinally(shutdownLatch::countDown)
                     .subscribe();
             Try.run(shutdownLatch::await);
@@ -285,21 +309,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (tlContext instanceof DnpContext) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
                     (DnpContext) tlContext);
-            getLogger().debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
+            contextLogger.debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
         } else if (tlContext instanceof DnpContextRx) {
             isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
                     (DnpContextRx) tlContext);
-            getLogger().debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
+            contextLogger.debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
         }
 
         // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
         String appName = pipelineManager.getModuleContext().getAppName();
         boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
-        getLogger().debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
+        contextLogger.debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
                 appName, isMPFBatchEnabledForApp);
 
         isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
-        getLogger().debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
+        contextLogger.debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
 
         return isBatchProcessing;
     }
@@ -313,21 +337,22 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> wrapMetricInSingle(mpfController.processConsumerRecord(record, null),
-                                messageProcessingTimer)
-                                .map(hasProcessed -> record))
-                        // TODO: TLNK-48569 Optimize to process by topic-partition
+                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
+                                .map(adapter -> Pair.of(record, adapter)))
                         .toList()
+                        .flatMap(pairs -> processPoll(pairs, false))
                         .flatMapCompletable(this::consumerCommit)
-                        .doOnComplete(() -> getLogger().info("Successfully processed and committed {} records",
+                        .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
                         .doOnEvent(throwable -> {
                             resumePartition();
                         }))
                 .onErrorResumeNext(th -> {
-                    getLogger().warn("Error encountered while consuming messages", th);
+                    contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
                     return th instanceof CommitFailedException
+                            || th instanceof MPFMaxWaitCyclesExceededException
+                            || th instanceof MPFMessageTooLargeException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
@@ -341,15 +366,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .concatMapSingle(offsetTracker::appendRecord)
-                        .flatMapSingle(record -> wrapMetricInSingle(
-                                mpfController.processConsumerRecord(record, offsetTracker),
-                                messageProcessingTimer))
-                        .ignoreElements())
+                        .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
+                                "append.record"))
+                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
+                                .map(adapter -> Pair.of(record, adapter)))
+                        .toList()
+                        .flatMap(pairs -> processPoll(pairs, true))
+                        .ignoreElement())
                 .onErrorResumeNext(th -> {
-                    getLogger().warn("Error encountered while consuming messages", th);
+                    contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
                     return th instanceof CommitFailedException
+                            || th instanceof MPFMaxWaitCyclesExceededException
+                            || th instanceof MPFMessageTooLargeException
                             ? handleOffsetCommitError(th)
                             : Completable.complete();
                 });
@@ -357,18 +386,193 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Decode the String recordValue from kafka and create the MessageAdapter.
+     * Does not retrieve the payload if stored in S3
+     *
+     * @param recordValue String Message from kafka
+     * @return Single of MessageAdapter
+     */
+    private Single<MessageAdapter> decodeMessageAndCreateAdapter(String recordValue) {
+        return Completable.fromAction(() -> {
+            contextLogger.debug("Decoding input record: {}", MessageUtils.censorAuthZToken(recordValue));
+        }).andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
+                .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage, pipelineManager))))
+                .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
+                        + "No version found for kafka message while decoding: "
+                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
+    }
+
+    /**
+     * Process a polled batch of records. Will attempt to throttle messages based on memory consumption if needed.
+     *
+     * @param pairs             List of KafkaConsumerRecords and their corresponding MessageAdapters
+     * @param isBatchProcess    Indicate whether batchProcessing will be used
+     * @return  Single list of processed KafkaConsumerRecords
+     */
+    private Single<List<KafkaConsumerRecord<String, String>>>
+            processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
+        return Completable.fromAction(() -> {
+            contextLogger.debug("processPoll() called with " + pairs.size() + " records");
+        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)))
+        .map(records -> pairs.stream().map(Pair::getLeft)
+                .collect(Collectors.toList()));
+    }
+
+    /**
+     * Process records. Will filter messages by memory consumption and continue to call itself recursively until all
+     * records are processed or the maxWaitCycles limit is reached
+     *
+     * @param pairs             List of KafkaConsumerRecords and their corresponding MessageAdapters
+     * @param isBatchProcess    Indicate whether batchProcessingWill be used
+     * @return Single list of processed records
+     */
+    private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> processRecords(
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
+            int waitCycle) {
+        return Single.fromCallable(() -> {
+            contextLogger.debug("processRecords() called with {} messages to process", pairs.size());
+            return filterList(pairs);
+        })
+        .flatMap(lists -> {
+            if (CollectionUtils.isNotEmpty(lists.get(true))) {
+                return processRecords(isBatchProcess, lists)
+                        .flatMap(records -> processRemainingRecords(pairs, isBatchProcess, waitCycle, lists));
+            } else {
+                return processRemainingRecords(pairs, isBatchProcess, waitCycle, lists);
+            }
+        });
+    }
+
+    /**
+     * Process a list of records that have been determined to be under the memory allocation limit.
+     *
+     * @param isBatchProcess    boolean indicating whether this is batch processing
+     * @param lists             Map containing list of records that there is room to process (true) and records there
+     *                          is not room to process (false)
+     * @return Single List of processed records
+     */
+    private Single<List<KafkaConsumerRecord<String, String>>> processRecords(boolean isBatchProcess, Map<Boolean,
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+        return Observable.fromIterable(lists.get(true))
+                .flatMapSingle(pair ->
+                        wrapMetricInSingle(isBatchProcess
+                                        ? mpfController.processConsumerRecordWithBatchProcessing(pair.getLeft(),
+                                        pair.getRight(), offsetTracker)
+                                        : mpfController.processConsumerRecord(pair.getLeft(), pair.getRight()),
+                                messageProcessingTimer)
+                                .doOnEvent((hasProcessed, thr) -> {
+                                    Message message = ((Message) pair.getRight().getMessage());
+                                    MPFMessagePipelineManagerRegistry.getInstance()
+                                            .removeMessageFromQueue(getMemoryMapKey(message));
+                                })
+                                .subscribeOn(Schedulers.io())
+                                .map(hasProcessed -> pair.getLeft())).toList();
+    }
+
+    /**
+     * Attempt to process the remaining records that were not processed because it was determined there was not enough
+     * memory.
+     *
+     * @param pairs             List of pairs containing KafkaConsumerRecords and their corresponding messageAdapters
+     * @param isBatchProcess    Indicate if this is a batch process
+     * @param waitCycle         Wait cycle of current iteration
+     * @param lists             Map containing list of records that there is room to process (true) and records there
+     * @return Single list of processed records and their adapters
+     */
+    private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
+            processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
+                            boolean isBatchProcess, int waitCycle, Map<Boolean,
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+        if (CollectionUtils.isNotEmpty(lists.get(false))) {
+            int maxWaitCycles = getMaxWaitCycles();
+            if (waitCycle == maxWaitCycles) {
+                maxWaitCyclesExceededCounter.increment();
+                return Single.error(new MPFMaxWaitCyclesExceededException(String.format("Max wait cycle limit: %s "
+                        + "reached for message poll. Unable to commit records. Please consider decreasing your "
+                        + "messagePipeline's maxPollRecords or increasing "
+                        + "messageMemoryConsumptionPercentage", maxWaitCycles),
+                        Collections.emptyMap()));
+            } else {
+                waitCycleCounter.increment();
+                return processRecords(lists.get(false), isBatchProcess, waitCycle + 1);
+            }
+        } else {
+            return Single.just(pairs);
+        }
+    }
+
+    /**
+     * Get the max wait cycles.  This will either come from the mpf configuration settings inside the module
+     * context or a default value of 4 will be used.
+     *
+     * @return The max number of cycles to wait.
+     */
+    private int getMaxWaitCycles() {
+
+        return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
+                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+                .map(MpfConfigurationSettingTypeDefinition::getMaxWaitCycles)
+                .orElse(DEFAULT_MAX_WAIT_CYCLES);
+    }
+
+    /**
+     * Filter a list of records into ones there is enough memory to process and ones that there is not enough memory.
+     * If there is enough memory to process a record, it is put into the MPFMessagePipelineManagerRegistry's map
+     * tracking total message memory consumption across the pod.
+     *
+     * @param pairs List of KafkaConsumerRecords and their corresponding MessageAdapters
+     * @return Map where key == true is a list of records that there is enough memory to process
+     *     key == false is a list of records that there is not enough memory to process
+     */
+    private Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
+            filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
+        return pairs.stream().collect(Collectors.groupingBy(pair -> {
+            Message message = (Message) pair.getRight().getMessage();
+            if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
+                    getMemoryMapKey(message), contextLogger)) {
+                contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
+                return true;
+            } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()
+                    .getMaxConfiguredMemory()) {
+                messageTooBigForMemoryAllocationCounter.increment();
+                String errMsg = String.format("Message with totalMessageSize %s and key %s is too large for current "
+                                + "memory allocation %s. Messages in poll cannot be committed",
+                        message.getTotalMessageSize(),
+                        message.getS3MessageKey(),
+                        MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory());
+                contextLogger.error(errMsg);
+                throw new MPFMessageTooLargeException(errMsg);
+            } else {
+                contextLogger.warn("Not enough memory to consume message with key: " + message.getS3MessageKey());
+                return false;
+            }
+        }));
+    }
+
+    /**
+     * Get the key to be used in the memory map for the given message.
+     * Format: s3VersionId + - + appName
+     *
+     * @param message Message to get key for
+     * @return String key
+     */
+    private String getMemoryMapKey(Message message) {
+        return String.format("%s-%s", message.getS3VersionId(), pipelineManager.getModuleContext().getAppName());
+    }
+
+    /**
      * The partitions for which the records polled are paused. The processing flag is set to true
      */
     public void pausePartitions() {
         if (isConsumerPaused.get()) {
-            getLogger().warn("Message processing should be paused");
+            contextLogger.warn("Message processing should be paused");
         }
         // In case of MPF Batch processing Polling and Processing are done simultaneously.
         if (!isBatchProcessing()) {
             isProcessing.incrementAndGet();
         }
 
-        getLogger().debug(() -> "Pausing consumption");
+        contextLogger.debug(() -> "Pausing consumption");
         kafkaConsumer.pause();
     }
 
@@ -377,16 +581,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     public void resumePartition() {
         if (isProcessing.get() < 1) {
-            getLogger().warn("Processing is not started to resume");
+            contextLogger.warn("Processing is not started to resume");
         }
         // In case of MPF Batch processing Polling and Processing are done simultaneously.
         if (!isBatchProcessing()) {
             isProcessing.decrementAndGet();
         }
 
-        getLogger().debug("isConsumerPaused : {}", isConsumerPaused);
+        contextLogger.debug("isConsumerPaused : {}", isConsumerPaused);
         if (!shuttingDown && !isConsumerPaused.get()) {
-            getLogger().debug(() -> "Resuming consumption");
+            contextLogger.debug(() -> "Resuming consumption");
             kafkaConsumer.resume();
         }
     }
@@ -400,10 +604,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
         if (records == null || records.isEmpty()) {
-            getLogger().trace("Records are empty. Skipping to poll next records");
+            contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
         } else if (isConsumerPaused.get()) {
-            getLogger().warn("Messages were polled before the consumer was paused because of "
+            contextLogger.warn("Messages were polled before the consumer was paused because of "
                     + "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
             return false;
         }
@@ -419,13 +623,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Single.fromCallable(isConsumerClosed::get)
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
-                        ? Completable.fromAction(() -> getLogger().info("{} messages were processed, but will not"
+                        ? Completable.fromAction(() -> contextLogger.info("{} messages were processed, but will not"
                         + " be committed because the consumer was closed. These messages will be processed again at a"
                         + " later point", records.size()))
                         : Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                                 kafkaOffsetMetricTimer)
-                                .doOnComplete(() -> getLogger().debug(() -> "Committed offsets: " + records))
+                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
                                 .onErrorResumeNext(this::handleOffsetCommitError))
                         .onErrorResumeNext(this::handleOffsetCommitError));
     }
@@ -437,13 +641,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable of complete
      */
     private Completable handleOffsetCommitError(Throwable throwable) {
-        getLogger().error("Failed to commit offset. Reason: ", throwable);
+        contextLogger.error("Failed to commit offset. Reason: ", throwable);
         return Single.fromCallable(() -> isConsumerClosed.getAndSet(true))
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.complete()
                         : kafkaConsumer.rxClose()
-                        .doOnComplete(() -> getLogger().info("Consumer closed successfully"))
-                        .doOnError(err -> getLogger().info("Consumer failed to close", err)))
+                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
                 .andThen(Completable.defer(() -> shuttingDown ? Completable.complete() : startPoll(true)));
     }
 
@@ -478,7 +682,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Completable.fromAction(() -> {
             if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
                 kafkaConsumer.pause();
-                getLogger().debug(() -> "Kafka consumer paused for either a health check or deployment.");
+                contextLogger.debug(() -> "Kafka consumer paused for either a health check or deployment.");
             }
         });
     }
@@ -521,7 +725,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 try {
                     setKafkaOffsetsAndResume();
                 } catch (Exception exception) {
-                    getLogger().warn("Exception caught when trying to set Kafka offset. Will now resume message "
+                    contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
                                     + "consumption without seeking to the last committed offset. Messages sent while "
                                     + "message consumption was paused might not be consumed after resuming message "
                                     + "consumption",
@@ -567,7 +771,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 }
             } else {
                 if (partitionResponse.failed() && Objects.nonNull(partitionResponse.cause())) {
-                    getLogger().warn("Failed to retrieve partitions assigned to this consumer. Will now resume "
+                    contextLogger.warn("Failed to retrieve partitions assigned to this consumer. Will now resume "
                                     + "message consumption without seeking to the last committed offset. Messages sent"
                                     + " while message consumption was paused might not be consumed after resuming "
                                     + "message consumption",
@@ -602,7 +806,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     /* If the committed offset could not be retrieved for any reason, try seeking to the beginning of
                      * the partition instead of the committed offset before resuming. */
                     if (responseOffset.failed() && Objects.nonNull(responseOffset.cause())) {
-                        getLogger().warn("Failed to get the committed offset for partition " + partition + ". "
+                        contextLogger.warn("Failed to get the committed offset for partition " + partition + ". "
                                         + "Will try seeking to the partition's beginning instead of its last committed"
                                         + " offset.",
                                 responseOffset.cause());
@@ -611,7 +815,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 }
             });
         } catch (Exception exception) {
-            getLogger().warn("Caught exception when trying to get the committed offset for partition " + partition
+            contextLogger.warn("Caught exception when trying to get the committed offset for partition " + partition
                             + ". Will try seeking to this partition's beginning instead of its last committed offset.",
                     exception);
             seekToBeginningAndResume(partition, numPartitionsLeftToSeek);
@@ -638,13 +842,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     resumeKafkaConsumer();
                 }
                 if (voidAsyncResponse.failed() && Objects.nonNull(voidAsyncResponse.cause())) {
-                    getLogger().warn("Failed to seek to offset " + offset + " for partition " + partition
+                    contextLogger.warn("Failed to seek to offset " + offset + " for partition " + partition
                             + ". Messages sent while message consumption was paused might not be consumed after "
                             + "resuming message consumption.", voidAsyncResponse.cause());
                 }
             });
         } catch (Exception exception) {
-            getLogger().warn("Caught exception when trying to seek to offset " + offset + " for partition "
+            contextLogger.warn("Caught exception when trying to seek to offset " + offset + " for partition "
                     + partition + ". Messages sent while message consumption was paused might not be consumed after "
                     + "resuming message consumption.", exception);
             if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
@@ -674,13 +878,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 }
                 AsyncResult<Void> voidAsyncResult = voidAsyncResponse;
                 if (voidAsyncResult.failed() && Objects.nonNull(voidAsyncResult.cause())) {
-                    getLogger().warn("Failed to seek to beginning for partition " + partition
+                    contextLogger.warn("Failed to seek to beginning for partition " + partition
                             + ". Messages sent while message consumption was paused might not be consumed after "
                             + "resuming message consumption.", voidAsyncResult.cause());
                 }
             });
         } catch (Exception exception) {
-            getLogger().warn("Caught exception when trying to seek to beginning for partition "
+            contextLogger.warn("Caught exception when trying to seek to beginning for partition "
                     + partition + ". Messages sent while message consumption was paused might not be consumed after "
                     + "resuming message consumption.", exception);
             if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
@@ -691,6 +895,40 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private void resumeKafkaConsumer() {
         kafkaConsumer.resume();
-        getLogger().debug(() -> "Kafka consumer resumed.");
+        contextLogger.debug(() -> "Kafka consumer resumed.");
+    }
+
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, String metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordCounterMetricData(metric,ex);
+                            recordTimerMetricData(metric, sample, ex);
+                        })).observeOn(Schedulers.io());
+    }
+
+    protected void recordCounterMetricData(String metricEnum, Throwable ex) {
+        mpfMetricRegistry.getCounter(metricEnum + ".counter").increment(1);
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessCounter(metricEnum + ".success.counter").increment(1);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureCounter(metricEnum + ".failure.counter",ex).increment(1);
+        }
+    }
+
+    protected void recordTimerMetricData(String metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(mpfMetricRegistry.getTimer(metricEnum));
+
+        // record success and failure metrics
+        if (ex == null) {
+            // success
+            mpfMetricRegistry.getSuccessTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
+        } else {
+            // failure
+            mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
+        }
     }
 }

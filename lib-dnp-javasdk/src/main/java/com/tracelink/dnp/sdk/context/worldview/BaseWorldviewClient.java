@@ -53,7 +53,8 @@ public abstract class BaseWorldviewClient {
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,
-            CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID);
+            CREATED_BY_USER_ID, LAST_UPDATED_BY_USER_ID, CREATION_DATE_TIME,
+            LAST_UPDATED_DATE_TIME);
 
     protected final DnpHeaderData dnpHeaderData;
     protected final String dataspace;

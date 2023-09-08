@@ -22,6 +22,11 @@ handlersInformation:
       handlerType: 'activity'
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
       messageService: 'applicationId:name:messagePipelineId:messageServiceType'
+      handler: /handlers/activityMessageHandlerV2.js
+      handlerType: 'activity'
+      handlerVersion: 2
+    - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'
+      messageService: 'applicationId:name:messagePipelineId:messageServiceType'
       handler: /handlers/notificationMessageHandler.js
       handlerType: 'notification'
     - messageType: 'applicationId:objectTypeId:logicalMessageTopicId:name'

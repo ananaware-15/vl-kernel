@@ -13,11 +13,13 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
@@ -80,38 +82,39 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
+                                                       MPFS3Helper mpfS3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         return Single.just(messageV2)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message), preProcessingTimer))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger))
-                .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn),
+                .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn, mpfS3Helper),
                         postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,
-                        messageV2.getMessage().getStack(), moduleContext, disableTranslate, err, mpfS3Helper,
-                        mpfS3Client));
+                        messageV2.getMessage().getStack(), moduleContext, disableTranslate, err, mpfS3Helper));
     }
 
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                          MPFS3Helper mpfS3Helper) {
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage, mpfS3Helper)
                 .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
-                .flatMap(this::validateAndUpdatePresignedS3MessageFile);
+                .flatMap(message -> validateAndUpdatePresignedS3MessageFile(message, mpfS3Helper));
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                     TLActivityReturnV2 activityReturn) {
+                                                     TLActivityReturnV2 activityReturn, MPFS3Helper mpfS3Helper) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMapMaybe(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, activityReturn))
                 .flatMapSingleElement(outgoingMessages -> updateMessagePayloadForOutgoingMessage(outgoingMessages,
-                        mpfIntermediateMessage.getContext(), mpfS3Helper, mpfS3Client))
+                        mpfIntermediateMessage.getContext(), mpfS3Helper))
                 .flatMapSingleElement(message -> MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message)
-                        ? createOutboundActivityResponse(mpfIntermediateMessage, message)
+                        ? createOutboundActivityResponse(mpfIntermediateMessage, message, mpfS3Helper)
                         : Single.just(message))
                 .map(message -> List.of((MPFPayloadBase) message))
                 .switchIfEmpty(Single.just(List.of()));
@@ -147,7 +150,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                                 disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                 mpfIntermediateMessage.getMessage().getStack(),
                                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                                mpfIntermediateMessage.getMessage().determineS3MessageKey(),
+                                MessageKeyUtils.determineS3MessageKey(mpfIntermediateMessage.getMessage()),
                                 mpfIntermediateMessage.getMessage().getMessageFlow()
                         ))))
                 .map(message -> MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(message,
@@ -161,31 +164,35 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
      *
      * @param mpfIntermediateMessage intermediate processed message
      * @param outgoingMessage        Outgoing multi-region activity response message
+     * @param mpfS3Helper            Helper for s3 ops
      * @return Single of outbound message
      */
     private Single<Message> createOutboundActivityResponse(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                           Message outgoingMessage) {
-        return getActivityUpdatedWithLatestHistory(outgoingMessage, mpfIntermediateMessage.getContextLogger())
+                                                           Message outgoingMessage, MPFS3Helper mpfS3Helper) {
+        return getActivityUpdatedWithLatestHistory(outgoingMessage, mpfIntermediateMessage.getContextLogger(),
+                mpfS3Helper)
                 .flatMap(updatedOutgoingMessage -> getTranslateClient(mpfIntermediateMessage)
                         .flatMap(translateClient ->
                                 MultiRegionMessageUtils.createOutboundMessage(updatedOutgoingMessage, moduleContext,
                                         mpfIntermediateMessage.getContextLogger(), Optional.ofNullable(translateClient),
-                                        mpfS3Helper, mpfS3Client,
+                                        mpfS3Helper,
                                         ModuleCollection.getItem(moduleContext, MetricRegistry.class)))
                         .flatMap(outboundMessage -> RequestMessageUtils.saveMessageToHistory(updatedOutgoingMessage,
-                                outboundMessage, mpfS3Helper, mpfS3Client, mpfIntermediateMessage.getContextLogger())
+                                        outboundMessage, mpfS3Helper, mpfIntermediateMessage.getContextLogger())
                                 .toSingleDefault(outboundMessage)));
     }
 
     /**
      * Get the latest history of the activity message from s3 to preserve on future writes.
      *
-     * @param message activity message
-     * @param logger  context logger
+     * @param message       activity message
+     * @param logger        context logger
+     * @param mpfS3Helper   Helper for s3 ops
      * @return Updated activity message
      */
-    private Single<Message> getActivityUpdatedWithLatestHistory(Message message, ContextLogger logger) {
-        return mpfS3Helper.getAndDecodeS3File(message.determineS3MessageKey(), mpfS3Client, logger)
+    private Single<Message> getActivityUpdatedWithLatestHistory(Message message, ContextLogger logger,
+                                                                MPFS3Helper mpfS3Helper) {
+        return mpfS3Helper.getAndDecodeS3File(MessageKeyUtils.determineS3MessageKey(message), logger)
                 .onErrorReturn(err -> {
                     logger.warn("Failed to get latest s3Details for request message, will use original s3Details.");
                     return message;

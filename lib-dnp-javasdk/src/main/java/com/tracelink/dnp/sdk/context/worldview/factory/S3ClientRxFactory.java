@@ -47,4 +47,26 @@ public class S3ClientRxFactory extends ClientFactory implements S3CoreClientFact
                                 .withS3AsyncClient(awsS3AsyncClient)
                                 .build();
     }
+
+    /**
+     * Create the S3ClientRx
+     * @return S3ClientRx
+     */
+    public S3ClientRx createClientNoPolicyClient() {
+        // init s3 metric registry
+        WorldviewMetricRegistry worldviewMetricRegistry =
+                new WorldviewMetricRegistry(S3ClientRxImpl.class, s3ClientRxBuilder.getModuleContext());
+
+        S3Client awsS3Client = SYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration,
+                this::createS3Client);
+        S3AsyncClient awsS3AsyncClient = ASYNC_CLIENT_MAP.computeIfAbsent(awsClientConfiguration,
+                this::createS3AsyncClient);
+
+        return s3ClientRxBuilder.withWorldviewMetricRegistry(worldviewMetricRegistry)
+                .withSchemaValidator(this.awsHub.getSchemaValidator(SchemaType.S3))
+                .withAwsClientConfiguration(this.awsClientConfiguration)
+                .withS3Client(awsS3Client)
+                .withS3AsyncClient(awsS3AsyncClient)
+                .buildNoPolicyClient();
+    }
 }

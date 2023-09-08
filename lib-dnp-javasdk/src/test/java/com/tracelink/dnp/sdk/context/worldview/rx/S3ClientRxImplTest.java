@@ -228,7 +228,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(Optional.of(customization));
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString());
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString(), any());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -302,6 +302,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         //add an object to the "quarantine" bucket
         addToBucket(S3TypeEnum.QUARANTINE);
+    }
+
+    public static S3ClientRxImpl getS3ClientRxImpl() throws Exception {
+       return s3ClientRxUnderTest;
     }
 
     private static void addToBucket(S3TypeEnum s3TypeEnum) throws Exception {
@@ -2959,5 +2963,44 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         Assert.assertNotNull(out[0]);           // expecting the result
         Assert.assertNull(err[0]);
+    }
+
+    @Test
+    public void testIncorrectProcessNetworkIdIncopyPresignedURLObject1() {
+        String sourcePresignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3qa-test/123xyz?AWSAccessKeyId=ASIA4PSPCSVGAUCL2RIN&Signature=jQorRnovtUP%2BnWuqzgLIE4ZBjpo%3D&x-amz-security-token=FwoGZXIvYXdzEE8aDF%2FLWqXhU6CyNakrOSKGAa6NodFoq1BKFWOfmUsIJ3n9mB0JeUXb08lx4E4u335Z%2FqhVU%2F0Nu%2FFKxjt9Q91sZ7LoYBm5wQFCnXepGTypVHjZVu0BrhDz7hjltntH2E%2BKCv6QHR3gsbTJhPyLxYZFxNQnr7XrtxD6OY8y56YzPrdhPUslezqFqm9soUwFegMvS7m1nWp3KN60hoAGMig54GNj4kPssqH%2FQlxZCY%2FJLbr%2F8WsJKBpo%2FfncBusR7CIfztUoBjHj&Expires=1610739535";
+        S3TypeEnum destinationS3Type = S3TypeEnum.DYNAMIC;
+        String destinationKeyRelative = "test-json-object";
+        String processNetworkId = "A9e519930-9bd1-11eb-ac73-0242ac110012";
+        Throwable[] err = {null};
+
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl,
+                destinationS3Type,
+                destinationKeyRelative,
+                processNetworkId)
+                .doOnError((throwable -> {
+                    err[0] = throwable;
+                })).test().awaitCount(1);
+
+        assertNotNull(err[0]);
+
+    }
+
+    @Test
+    public void testIncorrectProcessNetworkIdIncopyPresignedURLObject2() {
+        String sourcePresignedUrl = "https://devkubvir-devtest03-dnp-dynamic.s3.amazonaws.com/dynamic/default/s3qa-test/123xyz?AWSAccessKeyId=ASIA4PSPCSVGAUCL2RIN&Signature=jQorRnovtUP%2BnWuqzgLIE4ZBjpo%3D&x-amz-security-token=FwoGZXIvYXdzEE8aDF%2FLWqXhU6CyNakrOSKGAa6NodFoq1BKFWOfmUsIJ3n9mB0JeUXb08lx4E4u335Z%2FqhVU%2F0Nu%2FFKxjt9Q91sZ7LoYBm5wQFCnXepGTypVHjZVu0BrhDz7hjltntH2E%2BKCv6QHR3gsbTJhPyLxYZFxNQnr7XrtxD6OY8y56YzPrdhPUslezqFqm9soUwFegMvS7m1nWp3KN60hoAGMig54GNj4kPssqH%2FQlxZCY%2FJLbr%2F8WsJKBpo%2FfncBusR7CIfztUoBjHj&Expires=1610739535";
+        S3TypeEnum destinationS3Type = S3TypeEnum.DYNAMIC;
+        String destinationKeyRelative = "test-json-object";
+        String processNetworkId = "abc";
+        Throwable[] err = {null};
+
+        s3ClientRxUnderTest.copyPresignedURLObject(sourcePresignedUrl,
+                destinationS3Type,
+                destinationKeyRelative,
+                processNetworkId)
+                .doOnError((throwable -> {
+                    err[0] = throwable;
+                })).test().awaitCount(1);
+
+        assertNotNull(err[0]);
     }
 }

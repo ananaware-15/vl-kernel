@@ -17,8 +17,9 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
 import io.micrometer.core.instrument.Counter;
@@ -142,11 +143,11 @@ public class MultiRegionMessageUtils {
      * If given message has a forwarding outbound payload, get the message that it wraps.
      *
      * @param message     Message to unwrap
-     * @param mpfs3Client MPF S3 client
+     * @param mpfs3Helper MPF S3 helper
      * @param logger      Context logger
      * @return Message if not outbound or the message that it wraps if it is a forwarding outbound message.
      */
-    public static Single<Message> unwrapMessageIfOutbound(Message message, MPFS3Client mpfs3Client,
+    public static Single<Message> unwrapMessageIfOutbound(Message message, MPFS3Helper mpfs3Helper,
                                                           ContextLogger logger) {
         return Single.fromCallable(() -> isForwardingOutboundMessage(message))
                 .flatMap(isOutboundMessage -> isOutboundMessage
@@ -155,9 +156,8 @@ public class MultiRegionMessageUtils {
                         .flatMap(outboundPayload ->
                                 StringUtils.isBlank(outboundPayload.getData().getPresignedS3MessageFile())
                                         ? Single.just(outboundPayload.getData().getAppS3Message())
-                                        : MPFS3Helper.getMPFMessageFromS3Transfer(
-                                        outboundPayload.getData().getPresignedS3MessageFile(), mpfs3Client,
-                                        logger))
+                                        : mpfs3Helper.getMPFMessageFromS3Transfer(
+                                        outboundPayload.getData().getPresignedS3MessageFile(), logger))
                         .flatMap(messageString -> Json.IMPL.decodeValueRelaxed(messageString, Message.class).toSingle())
                         : Single.just(message));
     }
@@ -199,7 +199,6 @@ public class MultiRegionMessageUtils {
      * @param logger             Logger to create message with
      * @param translateClient    Translate client to create message with
      * @param mpfS3Helper        MPF s3 helper
-     * @param mpfS3Client        MPF s3 client
      * @param metricRegistry     metrics registry to use
      * @return Forwarding outbound message wrapping the given multi-region message
      */
@@ -208,19 +207,16 @@ public class MultiRegionMessageUtils {
                                                          ContextLogger logger,
                                                          Optional<TranslateClient> translateClient,
                                                          MPFS3Helper mpfS3Helper,
-                                                         MPFS3Client mpfS3Client,
                                                          MetricRegistry metricRegistry) {
         Counter multiRegionMessageCounter = metricRegistry.counter(
                 MULTIREGION_PROCESSOR_MESSAGE_COUNT);
         multiRegionMessageCounter.increment();
-        return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper, mpfS3Client)
+        return saveMessageAndCreateOutboundPayload(multiRegionMessage, moduleContext, mpfS3Helper)
                 .flatMap(outboundMessagePayload -> multiRegionMessage.getMessageClass() == MPFMessageClass.FACT
                         ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                        multiRegionMessage.getContext().getHeaders(), logger, translateClient,
-                        MPFS3Helper.isLegacyKey(multiRegionMessage.getS3MessageKey()))
+                        multiRegionMessage.getContext().getHeaders(), logger, translateClient)
                         : RequestMessageUtils.createOutboundMpfRequestMessage(multiRegionMessage,
-                        outboundMessagePayload, logger, translateClient,
-                        MPFS3Helper.isLegacyKey(multiRegionMessage.determineS3MessageKey())))
+                        outboundMessagePayload, logger, translateClient))
                 .map(outboundMessage ->
                         setMessageTLRegionsIfNeeded(outboundMessage, multiRegionMessage.getOriginatingTLRegion()));
     }
@@ -233,20 +229,19 @@ public class MultiRegionMessageUtils {
      * @param multiRegionMessage Multi-region message to save
      * @param moduleContext      Module context
      * @param mpfS3Helper        MPF s3 helper
-     * @param mpfS3Client        MPF s3 client
      * @return Forwarding outbound message payload containing either the message itself or the URI for its message file
      */
     private static  Single<ForwardingOutboundMpfMessageV1> saveMessageAndCreateOutboundPayload(
-            Message multiRegionMessage, ModuleContext moduleContext, MPFS3Helper mpfS3Helper, MPFS3Client mpfS3Client) {
-        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, multiRegionMessage.determineS3MessageKey(),
-                        mpfS3Client)
+            Message multiRegionMessage, ModuleContext moduleContext, MPFS3Helper mpfS3Helper) {
+        return mpfS3Helper.saveMPFMessageToS3(multiRegionMessage, MessageKeyUtils
+                        .determineS3MessageKey(multiRegionMessage))
                 .flatMap(ign -> Json.encode(multiRegionMessage).toSingle())
                 // TODO TL-1282 Access kafkaStoragePayloadSize from deployment mpf config instead of app config
                 .flatMap(encodedMessage -> encodedMessage.length() < MapUtils.getInteger(moduleContext.getConfigMap(),
                         KAFKA_STORAGE_PAYLOAD_SIZE_KEY, MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)
                         ? Single.just(createOutboundPayloadWithEncodedMessage(encodedMessage,
                         multiRegionMessage.getDestinationTLRegion()))
-                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage, mpfS3Client)
+                        : mpfS3Helper.saveMPFMessageToTransferS3(multiRegionMessage)
                         .map(transferS3Key -> createOutboundPayloadWithMessageFile(transferS3Key,
                                 multiRegionMessage.getDestinationTLRegion())));
     }

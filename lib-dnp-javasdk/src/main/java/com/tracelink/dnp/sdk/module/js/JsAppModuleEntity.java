@@ -24,6 +24,8 @@ class JsAppModuleEntity extends JsEntity {
     private static final List<String> DEFAULT_FUNC_EXPORTS =
             Lists.newArrayList(ON_START_FUNC, ON_CONFIG_FUNC, ON_FINISH_FUNC, ON_HEALTH_CHECK_FUNC);
 
+    private final String loggerName;
+
     /**
      * Construct JsModule.
      *
@@ -38,6 +40,11 @@ class JsAppModuleEntity extends JsEntity {
                 DEFAULT_FUNC_EXPORTS);
         this.poolSupplier = poolSupplier;
         this.name = createName(moduleFilename);
+        this.loggerName = createLoggerName(moduleFilename);
+    }
+
+    public String getLoggerName() {
+        return loggerName;
     }
 
     public Completable onStart(DnpContextJs dnpContextJs) {
@@ -78,5 +85,9 @@ class JsAppModuleEntity extends JsEntity {
 
     private static String createName(String moduleFilename) {
         return StringUtils.remove(moduleFilename, ".js");
+    }
+
+    private static String createLoggerName(String moduleFilename) {
+        return "js." + createName(moduleFilename);
     }
 }

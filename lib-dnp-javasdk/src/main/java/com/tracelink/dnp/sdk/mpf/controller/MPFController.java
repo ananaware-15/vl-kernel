@@ -246,7 +246,7 @@ public class MPFController {
             mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
                     err).increment(1);
             long time = sample.get().stop(mpfMetricRegistry
-                    .getTimer("message.post.process"));
+                    .getTimer("message.post.process.failure"));
             mpfMetricRegistry.getFailureTimer("message.post.process",err)
                     .record(time, TimeUnit.NANOSECONDS);
             getLogger().error("Error occurred while processing message. "

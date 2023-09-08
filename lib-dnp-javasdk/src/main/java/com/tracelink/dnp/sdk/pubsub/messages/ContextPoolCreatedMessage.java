@@ -8,10 +8,9 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 
-import javax.print.attribute.standard.MediaSize;
 import java.util.Map;
 
-public class ContextPoolCreatedMessage extends JsonObject {
+public class ContextPoolCreatedMessage extends BaseMessage {
 
     static final String NAME_KEY = "name";
     static final String TYPE_KEY = "type";
@@ -26,6 +25,7 @@ public class ContextPoolCreatedMessage extends JsonObject {
      */
     public static ContextPoolCreatedMessage fromData(JsonObject data) {
         return new ContextPoolCreatedMessage(
+                data,
                 data.getString(NAME_KEY),
                 data.getString(TYPE_KEY),
                 data.getJsonObject(CONFIG_KEY),
@@ -44,16 +44,19 @@ public class ContextPoolCreatedMessage extends JsonObject {
                                      ContextPoolType poolType,
                                      GenericObjectPoolConfig<?> poolConfig,
                                      Map<String, String> debugOptions) {
-        this(poolName,
+        this(null,
+                poolName,
                 poolType.name(),
                 JsonObject.mapFrom(poolConfig).orElse(new JsonObject()),
                 JsonObject.mapFrom(debugOptions).orElse(new JsonObject()));
     }
 
-    protected ContextPoolCreatedMessage(String poolName,
+    protected ContextPoolCreatedMessage(JsonObject source,
+                                        String poolName,
                                         String poolType,
                                         JsonObject poolConfig,
                                         JsonObject debugOptions) {
+        super(source);
         put(NAME_KEY, poolName);
         put(TYPE_KEY, poolType);
         put(CONFIG_KEY, poolConfig);

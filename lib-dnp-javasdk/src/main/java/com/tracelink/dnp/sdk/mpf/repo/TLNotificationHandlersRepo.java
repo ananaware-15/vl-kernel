@@ -8,7 +8,6 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseNotificationProcessorV1;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseNotificationProcessorV2;
 
 import java.util.HashSet;
@@ -24,15 +23,6 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Add a v1 notification message processor
-     *
-     * @param notificationProcessor - notification message processor
-     */
-    public void addNotificationHandler(DnpBaseNotificationProcessorV1 notificationProcessor) {
-        super.addMessageHandler(notificationProcessor);
-    }
-
-    /**
      * Add a v2 notification message processor
      *
      * @param notificationProcessor - notification message processor
@@ -42,32 +32,12 @@ public class TLNotificationHandlersRepo extends TLMessageHandlersRepo {
     }
 
     /**
-     * Remove a v1 notification message processor
-     *
-     * @param notificationProcessor - notification message processor
-     */
-    public void removeNotificationHandler(DnpBaseNotificationProcessorV1 notificationProcessor) {
-        super.removeMessageHandler(notificationProcessor);
-    }
-
-    /**
      * Remove a v2 notification message processor
      *
      * @param notificationProcessor - notification message processor
      */
     public void removeNotificationHandler(DnpBaseNotificationProcessorV2 notificationProcessor) {
         super.removeMessageHandler(notificationProcessor);
-    }
-
-    /**
-     * Get a notification message processor based on its FQN
-     *
-     * @param notificationHandlerFQN - notification message handler FQN
-     * @return Optional of DnpBaseNotificationProcessor
-     */
-    public Optional<DnpBaseNotificationProcessorV1> getNotificationHandler(String notificationHandlerFQN) {
-        return super.getMessageHandler(notificationHandlerFQN)
-                .map(messageProcessor -> (DnpBaseNotificationProcessorV1) messageProcessor);
     }
 
     /**

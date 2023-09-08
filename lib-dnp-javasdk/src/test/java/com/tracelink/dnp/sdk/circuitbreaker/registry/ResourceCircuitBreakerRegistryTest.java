@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.circuitbreaker.registry;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
@@ -11,11 +10,16 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -37,6 +41,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 
@@ -47,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class ResourceCircuitBreakerRegistryTest {
 
     private static ResourceCircuitBreakerRegistry registry;
+    private static Vertx vertx;
     private final List<TLCircuitBreaker> breakersToRemove = Lists.newArrayList();
     private VerticleMessenger verticleMessenger;
     private ContextLogger logger;
@@ -61,10 +67,13 @@ public class ResourceCircuitBreakerRegistryTest {
         TestUtils.setupMicrometerMetrics();
 
         registry = ResourceCircuitBreakerRegistry.getInstance();
+        vertx = VertxHelper.init();
     }
 
     @AfterClass
     public static void afterAll() {
+        VertxHelper.close();
+
         System.out.println("*************************************************************");
         System.out.println("**** End Test " + ResourceCircuitBreakerRegistryTest.class.getSimpleName());
         System.out.println("*************************************************************");
@@ -72,10 +81,10 @@ public class ResourceCircuitBreakerRegistryTest {
 
     @Before
     public void beforeEach() {
-        TestUtils.setupVertxHttpClientSuccess();
+        TestUtils.setupVertxHttpClientSuccess(vertx);
         logger = UnitTestUtils.createUnitTestLogger(getClass());
 
-        verticleMessenger = new VerticleMessenger();
+        verticleMessenger = VerticleMessengerBuilder.builder().withVertx(vertx).build(getClass());
         registry.registerMessenger(verticleMessenger);
     }
 
@@ -118,6 +127,8 @@ public class ResourceCircuitBreakerRegistryTest {
 
     @Test
     public void testHandleStateTransition() {
+        CountDownLatchHelper latchHelper = new CountDownLatchHelper(1);
+
         // Configure mocking
         Map<String, CircuitBreaker> breakers = Maps.newHashMap();
 
@@ -134,8 +145,12 @@ public class ResourceCircuitBreakerRegistryTest {
         verticleMessenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, data -> {
             CircuitBreakerTransitionMessage changeMessage =
                     CircuitBreakerTransitionMessage.fromData(data);
-            logger.info("** Received change message for " + changeMessage.getCircuitBreakerName());
+            logger.info("** Received change message for {} : {} -> {}",
+                    changeMessage.getCircuitBreakerName(),
+                    changeMessage.getPreviousState().name(),
+                    changeMessage.getCurrentState().name());
             lastMessageData.set(changeMessage);
+            latchHelper.countDown();
             return Completable.complete();
         });
 
@@ -147,7 +162,7 @@ public class ResourceCircuitBreakerRegistryTest {
 
         // Transition TLDB breaker to OPEN
         breakers.get(TLDBClientRx.class.getName()).transitionToOpenState();
-        verticleMessenger.waitForPublish();
+        assertTrue(latchHelper.await());
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
@@ -157,8 +172,9 @@ public class ResourceCircuitBreakerRegistryTest {
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
 
         // Transition S3 breaker to OPEN
+        latchHelper.reset();
         breakers.get(S3ClientRx.class.getName()).transitionToOpenState();
-        verticleMessenger.waitForPublish();
+        assertTrue(latchHelper.await());
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));
@@ -168,8 +184,9 @@ public class ResourceCircuitBreakerRegistryTest {
         assertThat(changeMessage.getCurrentState(), is(CircuitBreaker.State.OPEN));
 
         // Transition TLDB breaker to HALF_OPEN
+        latchHelper.reset();
         breakers.get(TLDBClientRx.class.getName()).transitionToHalfOpenState();
-        verticleMessenger.waitForPublish();
+        assertTrue(latchHelper.await());
 
         // Check message data
         assertThat(lastMessageData.get(), is(notNullValue()));

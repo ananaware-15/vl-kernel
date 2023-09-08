@@ -66,6 +66,7 @@ public class TestUtils {
 
         Throwable throwable = theTry.getCause();
         if (!expectedExceptionClass.isInstance(theTry.getCause())) {
+            theTry.getCause().printStackTrace();
             Assert.fail("Expecting: " + expectedExceptionClass.getName() + "; Got: " + throwable.getClass().getName());
         }
 

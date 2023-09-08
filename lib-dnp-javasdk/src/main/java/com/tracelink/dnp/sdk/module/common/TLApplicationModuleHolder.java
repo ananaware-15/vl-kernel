@@ -7,6 +7,8 @@ import java.util.Set;
 
 public interface TLApplicationModuleHolder {
 
+    String loggerName();
+
     /* -- Annotated information -- */
     Set<String> dataObjects();
 

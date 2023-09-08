@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.health.check;
 
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
@@ -18,7 +17,7 @@ import io.reactivex.schedulers.Schedulers;
 import java.util.Optional;
 import java.util.concurrent.Phaser;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import static java.lang.System.currentTimeMillis;
 
@@ -73,7 +72,7 @@ public class ModuleHealthCheck {
      * @param contextCreator - Callback to create the TL Context
      * @param moduleHolder   - App module holder
      */
-    public void start(Supplier<Maybe<TLContext>> contextCreator, TLApplicationModuleHolder moduleHolder) {
+    public void start(Function<String, Maybe<TLContext>> contextCreator, TLApplicationModuleHolder moduleHolder) {
         // Start periodic worker
         healthCheckPhaser = new Phaser(1);
         worker = Schedulers.io().createWorker();
@@ -99,11 +98,11 @@ public class ModuleHealthCheck {
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
-    private void run(Supplier<Maybe<TLContext>> contextCreator, TLApplicationModuleHolder moduleHolder) {
+    private void run(Function<String, Maybe<TLContext>> contextCreator, TLApplicationModuleHolder moduleHolder) {
         Try.run(() -> {
             long start = currentTimeMillis();
             healthCheckPhaser.register();
-            contextCreator.get()
+            contextCreator.apply("health")
                     .flatMapCompletable(moduleHolder::onHealthCheck)
                     .timeout(config.getTimeout(), TimeUnit.MILLISECONDS)
                     .doOnComplete(() -> breaker.onSuccess(currentTimeMillis() - start, TimeUnit.MILLISECONDS))

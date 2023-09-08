@@ -1,15 +1,10 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.headers.CallStackEntry;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import org.apache.commons.lang3.tuple.Pair;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -92,37 +87,6 @@ public class CallStackUtilsTest {
             assertThat(entry.eventTopic(), is(topics.get(callStack.size() - 1 - i)));
             assertThat(entry.messageType(), is(emptyString()));
             assertThat(entry.messageService(), is(emptyString()));
-        }
-    }
-
-    @Test
-    public void testPushMessageToCallStack() {
-        AtomicReference<MessageInternal> messageRef = new AtomicReference<>();
-
-        // Add a bunch of messages
-        int size = 30;
-        var messages = IntStream.range(0, size)
-                .mapToObj(i -> {
-                    String msgType = joinName(APP_NAME, "my-msg-type-" + i, "v" + i);
-                    String msgSvc = joinName(APP_NAME, "my-service" + i);
-                    return Pair.of(msgType, msgSvc);
-                })
-                .peek(pair -> messageRef.set(addMessageToStack(pair, messageRef.get())))
-                .collect(Collectors.toList());
-
-        // Build call stack
-        List<CallStackEntry> callStack = callStackUtils.buildStack(messageToHeader(messageRef.get()));
-        assertThat(callStack.size(), is(size - 1));
-
-        // Stack should be in reverse order and missing the most recent
-        for (int i = 0; i < callStack.size(); i++) {
-            int msgIdx = callStack.size() - 1 - i;
-            CallStackEntry entry = callStack.get(i);
-            assertThat(entry.type(), is(CallStackEntry.CallStackEntryType.MESSAGE));
-            assertThat(entry.appName(), is(APP_NAME));
-            assertThat(entry.eventTopic(), is(emptyString()));
-            assertThat(entry.messageType(), is(messages.get(msgIdx).getLeft()));
-            assertThat(entry.messageService(), is(messages.get(msgIdx).getRight()));
         }
     }
 
@@ -223,33 +187,6 @@ public class CallStackUtilsTest {
         callStackUtils.pushEventToCallStack(header);
 
         return header;
-    }
-
-    private MessageInternal addMessageToStack(Pair<String, String> messageTypeService,
-                                              MessageInternal previousMessage) {
-
-        DNPMessageHeaderInternal dnpMessageHeaderInternal = new DNPMessageHeaderInternal();
-        dnpMessageHeaderInternal.setStack(previousMessage == null
-                ? null
-                : previousMessage.getDnpMessageHeaderInternal().getStack());
-
-        MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-        mpfHeaderInternal.setInputMessageType(messageTypeService.getLeft());
-        mpfHeaderInternal.setDestinationMessageService(messageTypeService.getRight());
-
-        MessageInternal messageInternal = new MessageInternal();
-        messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-        messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-
-        callStackUtils.pushMessageToCallStack(messageInternal, mpfHeaderInternal);
-
-        return messageInternal;
-    }
-
-    private HeadersInternalRequestHeaderV2 messageToHeader(MessageInternal messageInternal) {
-        return MessageUtils.getHeadersFromMessage(messageInternal.getDnpMessageHeaderInternal(),
-                messageInternal.getMpfHeaderInternal().getInputMessageType(), context,
-                "appName:messageService:appName:messageType:version");
     }
 
     private static String joinName(String... parts) {

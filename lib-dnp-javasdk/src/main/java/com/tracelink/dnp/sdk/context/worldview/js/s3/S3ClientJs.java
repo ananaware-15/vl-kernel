@@ -1648,6 +1648,49 @@ public class S3ClientJs {
     }
 
     /**
+     * Copy an object from a presigned URL source to a destination s3Type and keyRelative
+     * with supplied Process Network Id
+     *
+     * @param sourcePresignedUrl     Source key relative
+     * @param destinationS3Type      Destination S3 type
+     * @param destinationKeyRelative Destination key relative
+     * @param processNetworkId       Process Network Id
+     * @return {@code Single<String>} representing the response
+     */
+    @JsFunction(description = "Copy an object from a source s3Type and keyRelative to a "
+            + "destination s3Type and keyRelative.",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "sourcePresignedUrl",
+                            description = "Presigned URL of source object"),
+                    @JsParameter(type = JsS3Type.class,
+                            name = "destinationS3Type",
+                            description = "Destination S3 type"),
+                    @JsParameter(type = String.class,
+                            name = "destinationKeyRelative",
+                            description = "Destination key relative"),
+                    @JsParameter(type = String.class,
+                            name = "processNetworkId",
+                            description = "Process Network Id"),
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsPutObjectResponse.class,
+                    description = "The S3 equivalent of CopyObjectResponse"))
+    @HostAccess.Export
+    public Value copyPresignedUrlObject(String sourcePresignedUrl,
+                                        String destinationS3Type, String destinationKeyRelative,
+                                        String processNetworkId) {
+
+        S3TypeEnum destinationS3TypeEnum = JsS3Type.convert(destinationS3Type);
+
+        var result = delegate.copyPresignedURLObject(sourcePresignedUrl,
+                        destinationS3TypeEnum, destinationKeyRelative, processNetworkId)
+                .map(JsPutObjectResponse::fromAwsResponse);
+
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Uploads a base64Encoded object to S3.
      *
      * @param s3Type      - S3 compartment type

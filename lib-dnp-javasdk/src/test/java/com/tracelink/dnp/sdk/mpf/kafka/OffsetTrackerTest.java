@@ -1,28 +1,38 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.WorldviewClientTestBase;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.Guid;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
+import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -36,6 +46,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.mock;
@@ -54,9 +65,26 @@ public class OffsetTrackerTest {
     private OffsetTracker offsetTracker;
     private KafkaConsumerRecord<String, String> kafkaConsumerRecord;
     private Pair<String, String> messageProcessingIdTypePair;
-
+    private MPFBatchMetricRegistry mpfMetricRegistry;
+    private static Map<String, Double> counterValue;
+    private static Map<String, Counter> counters;
     @Before
     public void beforeEach() throws Exception {
+        String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
+        JsonObject moduleContextConfig = new JsonObject();
+        moduleContextConfig.put("aws", s3config);
+        ModuleContext moduleContext = ModuleContext.builder(moduleContextConfig).build();
+        //create ContextLogger
+        contextLogger = Utils.createStartUpLogger(OffsetTrackerTest .class, moduleContext);
+
+        TestUtils.setupMicrometerMetrics();
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        mpfMetricRegistry = PowerMockito.spy(new MPFBatchMetricRegistry(OffsetTrackerTest.class, moduleContext));
+
+        // mock counters
+        PowerMockito.doAnswer(inv ->
+             counters.get("")
+        ).when(mpfMetricRegistry).getCounter(any());
         contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
@@ -72,7 +100,7 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
         offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
-                contextLogger, contextReqs);
+                contextLogger, contextReqs, moduleContext);
     }
 
 
@@ -97,6 +125,7 @@ public class OffsetTrackerTest {
                 .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
                         Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
                 .test();
+        subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
@@ -107,6 +136,7 @@ public class OffsetTrackerTest {
                 .flatMapCompletable(record -> executeBatch(recordTriple1.getLeft(), handlerMap,
                         Pair.of(recordTriple1.getMiddle(), recordTriple1.getRight())))
                 .test();
+        subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(recordTriple1.getLeft(), offsetTracker.getCommitPointer());
@@ -119,6 +149,7 @@ public class OffsetTrackerTest {
                 .flatMap(record -> offsetTracker.appendRecord(recordTriple3.getLeft()))
                 .flatMapCompletable(rec -> executeBatch(recordTriple3.getLeft(), handlerMap, Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight())))
                 .test();
+        subscriber.awaitTerminalEvent();
         // commit pointer still at recordTriple1 since recordTriple2 is yet processed
         subscriber.assertComplete();
         subscriber.assertNoErrors();
@@ -128,6 +159,7 @@ public class OffsetTrackerTest {
         // commit pointer will be moved to recordTriple3 when recordTriple2 is processed since recordTriple3 has been processed before
         subscriber = executeBatch(recordTriple2.getLeft(), handlerMap, Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()))
                 .test();
+        subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
         assertEquals(recordTriple3.getLeft(), offsetTracker.getCommitPointer());
@@ -211,8 +243,27 @@ public class OffsetTrackerTest {
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
                                      Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
                                      Pair<String, String> messageProcessingIdTypePair) {
-        return offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair).andThen(
-                offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap))
+
+        offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair);
+        return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
+    }
+
+    public static Counter mockCounter(DefaultMetricRegistry metricRegistry, String metricName) {
+        Counter counter = PowerMockito.spy(metricRegistry.counter(WorldviewClientTestBase.class, metricName));
+        PowerMockito.doAnswer(inv1 -> {
+            double val = inv1.getArgument(0);
+            return counterValue.compute(metricName, (key1, value) -> {
+                if (value == null) {
+                    value = 0D;
+                }
+                return value + val;
+            });
+        }).when(counter).increment(anyDouble());
+        PowerMockito.doAnswer(inv1 -> {
+            double val = counterValue.getOrDefault(metricName, 0.0);
+            return val;
+        }).when(counter).count();
+        return counter;
     }
 }

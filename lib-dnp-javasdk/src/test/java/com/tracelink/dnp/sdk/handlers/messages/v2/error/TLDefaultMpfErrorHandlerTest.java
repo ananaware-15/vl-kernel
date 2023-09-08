@@ -16,13 +16,13 @@ import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -42,6 +42,7 @@ import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -108,10 +109,11 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         GenericTLObject genericTLObject = new GenericTLObject(props);
         String initMsgSrv = "app:init-msg-srv:v1";
         String initMsgType = DECIDER_MESSAGE_TYPE;
-        EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data()
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
                 .withCurrentRetryCount(3)
                 .withInitiatingMessageService(initMsgSrv)
                 .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
                 .withInitiatingPayload(Json.encode(genericTLObject)));
         Message message = new Message().withRetrialConfiguration(retrialConfiguration)
                 .withMessageError(new MessageError().withIsRetryableError(true));
@@ -122,7 +124,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
 
-        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV1> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
 
         defaultMpfErrorHandler.processMessage(context, spyPayload)
                 .test()
@@ -138,6 +140,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                         payloadV2.getData().getCurrentRetryCount() * 1000)
                 .assertValue(val -> ((GenericTLObject) val.getTimerList()
                         .get(0).getPayload()).get("key").equals("value"))
+                .assertValue(val -> (val.getTimerList()
+                        .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)))
                 .assertValue(val -> val.getTimerList().get(0).getTimerName().contains("pauseDurationTimer-"));
     }
 
@@ -149,7 +153,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         Map<String, Object> props = Maps.newHashMap();
         props.put("value", "key");
         GenericTLObject genericTLObject = new GenericTLObject(props);
-        EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data().withCurrentRetryCount(4)
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data().withCurrentRetryCount(4)
                 .withInitiatingMessageService("app:init-msg-srv:v1")
                 .withInitiatingMessageType("app:init-msg-type:v1")
                         .withErrorCode("404")
@@ -174,7 +178,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         Map<String, Object> props = Maps.newHashMap();
         props.put("value", "key");
         GenericTLObject genericTLObject = new GenericTLObject(props);
-        EnvironmentManagerMpfErrorPayloadV1 payloadV2 = new EnvironmentManagerMpfErrorPayloadV1().withData(new Data().withCurrentRetryCount(1)
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data().withCurrentRetryCount(1)
                 .withInitiatingMessageService("app:init-msg-srv:v1")
                 .withInitiatingMessageType("app:init-msg-type:v1")
                 .withInitiatingPayload(Json.encode(genericTLObject)).withErrorCode("NotANumber"));

@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -14,9 +16,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -79,34 +79,38 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
             MPFIntermediateMessageV2 intermediateMessage, T payload);
 
     @Override
-    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage) {
+    public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
+                                                       MPFS3Helper mpfs3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
         return Single.just(messageV2)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
                 .flatMap(this::pushMessageToCallStack)
                 .flatMap(im -> buildTlContext(getBuilderType(), im))
-                .flatMap(message -> wrapMetricInSingle(preProcess(message),preProcessingTimer))
+                .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfs3Helper),preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger))
-                .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn),
-                        postProcessingTimer));
+                .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn,
+                                mpfs3Helper), postProcessingTimer));
     }
 
-    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage)
+    protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                          MPFS3Helper mpfs3Helper) {
+        return generatePresignedUrlsForIncomingMessagePayload(mpfIntermediateMessage, mpfs3Helper)
                 .flatMap(updatedPayload -> decodeAndValidatePayload(mpfIntermediateMessage, updatedPayload))
-                .flatMap(this::validateAndUpdatePresignedS3MessageFile);
+                .flatMap(message -> validateAndUpdatePresignedS3MessageFile(message, mpfs3Helper));
     }
 
     private Single<List<MPFPayloadBase>> postProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,
-                                                     TLNotificationReturnV2 notificationReturn) {
+                                                     TLNotificationReturnV2 notificationReturn,
+                                                     MPFS3Helper mpfs3Helper) {
         return updateMessageHeaderInternalFromContext(mpfIntermediateMessage)
                 .flatMap(intermediateMessage -> handleSuccessReturn(mpfIntermediateMessage, notificationReturn))
                 .flatMap(outgoingMessages -> updateMessagePayloadsForOutgoingMessages(outgoingMessages,
-                        mpfIntermediateMessage.getContext()))
-                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage))
+                        mpfIntermediateMessage.getContext(), mpfs3Helper))
+                .flatMap(outgoingMessages -> addAllOutgoingOutboundMessages(outgoingMessages, mpfIntermediateMessage,
+                        mpfs3Helper))
                 .flatMap(this::filterOutMultiRegionMessages);
     }
 
@@ -157,9 +161,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
-                                        mpfIntermediateMessage.getMessage().getMessageFlow(),
-                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
-                                                .determineS3MessageKey()))))).toList());
+                                        mpfIntermediateMessage.getMessage().getMessageFlow()))))
+                        .toList());
     }
 
     private Single<List<Message>> getFactListMessages(Single<TranslateClient> translatedClient,
@@ -177,10 +180,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         tlFactMessage.getPayload(),
                                         mpfIntermediateMessage.getUpdatedHeader(),
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                        tlFactMessage.getMessageOptions(),
-                                        MPFS3Helper.isLegacyKey(mpfIntermediateMessage.getMessage()
-                                                .determineS3MessageKey())
-                                ))).toList());
+                                        tlFactMessage.getMessageOptions())))
+                        .toList());
     }
 
 }

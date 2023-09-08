@@ -4,7 +4,9 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.schedulers.Schedulers;
 import org.junit.After;
@@ -26,6 +28,7 @@ import java.util.stream.IntStream;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -33,6 +36,7 @@ import static org.junit.Assert.assertThat;
 @PrepareForTest({Schedulers.class})
 public class ModuleHealthCheckMonitorTest {
 
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
     private VerticleMessenger messenger;
     private ModuleHealthCheckMonitor monitor;
 
@@ -53,8 +57,11 @@ public class ModuleHealthCheckMonitorTest {
 
     @Before
     public void beforeEach() {
+        LATCH_HELPER.reset();
         TestUtils.setupThreading();
-        messenger = new VerticleMessenger();
+        messenger = VerticleMessengerBuilder.builder()
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
+                .build(getClass());
         monitor = new ModuleHealthCheckMonitor(messenger);
     }
 
@@ -76,16 +83,17 @@ public class ModuleHealthCheckMonitorTest {
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should still be healthy
         assertThat(monitor.isHealthy(), is(true));
 
         // Now open the breaker
+        LATCH_HELPER.reset();
         message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -101,7 +109,7 @@ public class ModuleHealthCheckMonitorTest {
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                 CircuitBreaker.State.CLOSED, CircuitBreaker.State.OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should be unhealthy
         assertThat(monitor.isHealthy(), is(false));
@@ -131,37 +139,41 @@ public class ModuleHealthCheckMonitorTest {
         assertThat(monitor.isHealthy(), is(true));
 
         // Open one of the breakers
+        LATCH_HELPER.reset(names.size() + 1);
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(names.get(0),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should be unhealthy
         assertThat(monitor.isHealthy(), is(false));
 
         // Open another breaker
+        LATCH_HELPER.reset();
         message = new CircuitBreakerTransitionMessage(names.get(1),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should still be unhealthy
         assertThat(monitor.isHealthy(), is(false));
 
         // Close the first breaker
+        LATCH_HELPER.reset();
         message = new CircuitBreakerTransitionMessage(names.get(0),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should still be unhealthy
         assertThat(monitor.isHealthy(), is(false));
 
         // Close the second breaker
+        LATCH_HELPER.reset();
         message = new CircuitBreakerTransitionMessage(names.get(1),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.FORCED_OPEN, CircuitBreaker.State.CLOSED);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         // Should be back to healthy
         assertThat(monitor.isHealthy(), is(true));

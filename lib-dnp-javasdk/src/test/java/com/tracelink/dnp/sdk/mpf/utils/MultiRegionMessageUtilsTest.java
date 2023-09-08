@@ -7,12 +7,13 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -62,7 +63,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
 
     private ContextLogger contextLogger;
-    private MPFS3Client mpfS3Client;
+    private MPFS3Helper mpfs3Helper;
 
     @BeforeClass
     public static void beforeClass() {
@@ -83,7 +84,7 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
     public void before() throws Exception {
         init();
         contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
-        mpfS3Client = mock(MPFS3Client.class);
+        mpfs3Helper = mock(MPFS3Helper.class);
     }
 
     @Test
@@ -131,42 +132,42 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
     public void testUnwrapAppS3Message() {
         Message message = createMockNotificationMessage(contextLogger)
                 .withDestinationTLRegion(OTHER_REGION);
-        MultiRegionMessageUtils.unwrapMessageIfOutbound(message, mpfS3Client, contextLogger)
+        MultiRegionMessageUtils.unwrapMessageIfOutbound(message, mpfs3Helper, contextLogger)
                 .test()
                 .awaitCount(1)
                 .assertValue(message);
 
         Message outboundMessage = createMockNotificationMultiRegionMessage(contextLogger, message,
                 createMockOutboundAppS3MessagePayload(message));
-        MultiRegionMessageUtils.unwrapMessageIfOutbound(outboundMessage, mpfS3Client, contextLogger)
+        MultiRegionMessageUtils.unwrapMessageIfOutbound(outboundMessage, mpfs3Helper, contextLogger)
                 .test()
                 .awaitCount(1)
                 .assertValue(val -> val.getS3MessageKey().equals(message.getS3MessageKey()))
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(val.getMessageType()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
-        verify(mpfS3Client, never()).readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class));
+        verify(mpfs3Helper, never()).getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class));
     }
 
     @Test
     public void testUnwrapPresignedS3MessageFile() {
         Message message = createMockDeciderMessage(contextLogger)
                 .withDestinationTLRegion(OTHER_REGION);
-        MultiRegionMessageUtils.unwrapMessageIfOutbound(message, mpfS3Client, contextLogger)
+        MultiRegionMessageUtils.unwrapMessageIfOutbound(message, mpfs3Helper, contextLogger)
                 .test()
                 .awaitCount(1)
                 .assertValue(message);
 
         Message outboundMessage = createMockActivityOutboundMessage(message,
-                createMockOutboundPresignedFilePayload(message, mpfS3Client), contextLogger);
-        MultiRegionMessageUtils.unwrapMessageIfOutbound(outboundMessage, mpfS3Client, contextLogger)
+                createMockOutboundPresignedFilePayload(message, mpfs3Helper), contextLogger);
+        MultiRegionMessageUtils.unwrapMessageIfOutbound(outboundMessage, mpfs3Helper, contextLogger)
                 .test()
                 .awaitCount(1)
                 .assertValue(val -> val.getS3MessageKey().equals(message.getS3MessageKey()))
                 .assertValue(val -> DECIDER_MESSAGE_TYPE.equals(val.getMessageType()))
                 .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(val.getMessageService()))
                 .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
-        verify(mpfS3Client, times(1))
-                .readV2MessageFromS3Transfer(eq(message.createS3TransferMessageKeyForSelf()), any(ContextLogger.class));
+        verify(mpfs3Helper, times(1))
+                .getMPFMessageFromS3Transfer(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(message)), any(ContextLogger.class));
     }
 
     @Test

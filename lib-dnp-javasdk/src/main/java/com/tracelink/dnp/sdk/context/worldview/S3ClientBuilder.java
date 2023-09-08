@@ -4,7 +4,6 @@ import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.PolicyClient;
 import com.tracelink.dnp.api.context.transport.MessageClient;
-import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.worldview.S3Client;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -121,4 +120,7 @@ public class S3ClientBuilder extends BaseS3ClientBuilder<S3ClientBuilder> {
                 + '}';
     }
 
+    public S3Client buildNoPolicyClient() {
+        return S3ClientImpl.buildNoPolicyClient(this);
+    }
 }

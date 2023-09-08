@@ -6,7 +6,6 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClientConfig;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.adminutils.redis.exception.TLRedisClientException;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -15,6 +14,7 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
@@ -35,13 +35,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex.EVENT_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex.REDIS_GLOBAL_OLYMPUS_APPS_HASH;
 import static com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex.REDIS_HOME_REGION_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex.REDIS_MESSAGE_ROUTING_HASH;
+import static com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex.REDIS_WORKFLOW_ROUTING_HASH;
+import static com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
@@ -158,6 +159,76 @@ public class PrefixLookupManagerVertexTest {
                         .resolvePrefix(headerV2, contextLogger))
                 .map(Pair::getRight)
                 .doOnSuccess(prefix -> Assert.assertEquals(prefixForOwner, prefix))
+                .test()
+                .await()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testResolveWorkflowPrefix() throws InterruptedException {
+        String app = "app1";
+        String owner = "tl";
+        String event = "event1";
+        String prefixForPrometheus = "prefixForPrometheus";
+        String prefixForOwner = "prefixForOwner";
+
+        HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2()
+                .withEventName(event)
+                .withContextualOwner(owner)
+                .withContext(new HeaderContextV2().withAppName(app));
+
+        prefixLookupManager.resolvePrefix(headerV2, contextLogger)
+                .test()
+                .await()
+                .assertError(err -> err instanceof KeyNotFoundException);
+
+        redisClient
+                .rxSetHashWithKeyValue(WORKFLOW_ROUTING_HASH + PROMETHEUS_OWNER_ID,
+                        String.format("%s:%s", app, event), prefixForPrometheus)
+                .flatMap(ign -> prefixLookupManager
+                        .resolvePrefix(headerV2, contextLogger))
+                .map(Pair::getRight)
+                .doOnSuccess(prefix -> Assert.assertEquals(prefixForPrometheus, prefix))
+                .test()
+                .await()
+                .assertNoErrors();
+
+        redisClient
+                .rxSetHashWithKeyValue(WORKFLOW_ROUTING_HASH + owner,
+                        String.format("%s:%s", app, event), prefixForOwner)
+                .flatMap(ign -> prefixLookupManager
+                        .resolvePrefix(headerV2, contextLogger))
+                .map(Pair::getRight)
+                .doOnSuccess(prefix -> Assert.assertEquals(prefixForOwner, prefix))
+                .test()
+                .await()
+                .assertNoErrors();
+    }
+
+    @Test
+    public void testResolveWorkflowPrefixOldTableFallback() throws InterruptedException {
+        String app = "app1";
+        String owner = "tl";
+        String event = "event1";
+        String prefixForPrometheus = "prefixForPrometheus";
+
+        HeadersInternalRequestHeaderV2 headerV2 = new HeadersInternalRequestHeaderV2()
+                .withEventName(event)
+                .withContextualOwner(owner)
+                .withContext(new HeaderContextV2().withAppName(app));
+
+        prefixLookupManager.resolvePrefix(headerV2, contextLogger)
+                .test()
+                .await()
+                .assertError(err -> err instanceof KeyNotFoundException);
+
+        redisClient
+                .rxSetHashWithKeyValue(REDIS_WORKFLOW_ROUTING_HASH,
+                        String.format("%s:%s:%s", app, owner, event), prefixForPrometheus)
+                .flatMap(ign -> prefixLookupManager
+                        .resolvePrefix(headerV2, contextLogger))
+                .map(Pair::getRight)
+                .doOnSuccess(prefix -> Assert.assertEquals(prefixForPrometheus, prefix))
                 .test()
                 .await()
                 .assertNoErrors();

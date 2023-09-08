@@ -6,19 +6,18 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
-
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 import java.util.Map;
-
-import io.reactivex.Single;
 
 /**
  * Message adapter for version separation.
@@ -32,9 +31,8 @@ public interface MessageAdapter {
      * Captures the kafka throttle metric. How long it took to process the kafka message.
      * Processing end time - processing start time.
      *
-     * @return this message adapter to allow processing to continue
      */
-    Single<MessageAdapter> captureKafkaThrottleMetric();
+    void captureKafkaThrottleMetric();
 
     /**
      * Uploads the list of messages to their appropriate s3 buckets. Returns the list of messages
@@ -142,12 +140,6 @@ public interface MessageAdapter {
     String getS3ObjectId();
 
     /**
-     * Setter for consumed time.
-     * Time the message started processing.
-     */
-    void setConsumedTime();
-
-    /**
      * Clones the message payload.
      *
      * @return cloned message payload
@@ -186,4 +178,11 @@ public interface MessageAdapter {
      * @return list of response payload objects
      */
     Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor);
+
+    /**
+     * Retrieve the message payload from s3 and assigns it to a member variable on the adapter.
+     *
+     * @return Completable
+     */
+    Completable retrievePayload();
 }

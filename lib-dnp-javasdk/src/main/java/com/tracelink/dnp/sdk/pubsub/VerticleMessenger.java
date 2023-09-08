@@ -1,27 +1,34 @@
 package com.tracelink.dnp.sdk.pubsub;
 
-import com.google.common.collect.ListMultimap;
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.google.common.collect.Multimaps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
-import io.reactivex.Observable;
+import io.reactivex.Single;
+import io.reactivex.functions.Action;
+import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
-import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.lang3.builder.EqualsBuilder;
-import org.apache.commons.lang3.builder.HashCodeBuilder;
+import io.vertx.core.eventbus.DeliveryOptions;
+import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.core.eventbus.Message;
+import io.vertx.reactivex.core.eventbus.MessageConsumer;
 
 import java.io.Closeable;
-import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.concurrent.BlockingDeque;
-import java.util.concurrent.LinkedBlockingDeque;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
+import static org.apache.commons.lang3.StringUtils.defaultString;
 
 /**
  * Class to facilitate asynchronous communication between components on the same Verticle.
@@ -32,27 +39,47 @@ public class VerticleMessenger implements Closeable {
     public interface SubscriptionCallback extends Function<JsonObject, Completable> {
     }
 
-    private final ListMultimap<VerticleTopic, SubscriptionInfo> subscriptionTable;
-    private final BlockingDeque<PublishInfo> publishQueue;
-    private volatile boolean sendInProgress = false;
+    private final Vertx vertx;
+    private final String addressPrefix;
+    private final Action subCompleteCallback;
+    private final ContextLogger logger;
+    private final Map<String, ConsumerInfo> consumerInfoMap = Maps.newConcurrentMap();
 
     /**
      * Construct VerticleMessenger.
+     *
+     * @param vertx         - Vertx instance
+     * @param moduleContext - Module context
      */
-    public VerticleMessenger() {
-        ListMultimap<VerticleTopic, SubscriptionInfo> table =
-                Multimaps.newListMultimap(Maps.newHashMap(), Lists::newArrayList);
-        subscriptionTable = Multimaps.synchronizedListMultimap(table);
-
-        publishQueue = new LinkedBlockingDeque<>();
-        new Thread(this::processQueueWorker, "VerticleMessenger-" + hashCode()).start();
+    public VerticleMessenger(Vertx vertx, ModuleContext moduleContext) {
+        this(vertx, moduleContext, Functions.EMPTY_ACTION);
     }
 
+    /**
+     * Construct VerticleMessenger.
+     *
+     * @param vertx               - Vertx instance
+     * @param moduleContext       - Module context
+     * @param subCompleteCallback - Subscription callback complete action (used by unit tests)
+     */
+    public VerticleMessenger(Vertx vertx, ModuleContext moduleContext, Action subCompleteCallback) {
+        this.vertx = vertx;
+        this.addressPrefix = String.format("%s.%s.%s.",
+                defaultString(moduleContext.getApplicationId(), DNP_RUNTIME_APP_NAME),
+                defaultString(moduleContext.getManifestId(), DNP_RUNTIME_MODULE_NAME),
+                defaultString(moduleContext.getModuleName(), "kernel"));
+        this.subCompleteCallback = subCompleteCallback;
+        this.logger = Utils.createLogger(STARTUP_DATASPACE, "local-pubsub", LOGGER_OWNER_ID,
+                getClass(), INITIAL_LP, moduleContext);
+    }
+
+    /**
+     * Close the VerticleMessenger.
+     */
     @Override
     public void close() {
-        // Add a stop message to the queue
-        publishQueue.offer(PublishInfo.STOP);
-        subscriptionTable.clear();
+        consumerInfoMap.values().forEach(ConsumerInfo::close);
+        consumerInfoMap.clear();
     }
 
     /**
@@ -63,9 +90,20 @@ public class VerticleMessenger implements Closeable {
      * @return Subscription ID
      */
     public String subscribe(VerticleTopic topic, SubscriptionCallback callback) {
-        SubscriptionInfo subscriptionInfo = new SubscriptionInfo(topic, callback);
-        subscriptionTable.put(topic, subscriptionInfo);
-        return subscriptionInfo.id;
+        String address = getAddressForTopic(topic);
+        MessageConsumer<String> consumer = vertx.eventBus().localConsumer(address, msg -> Single.just(msg)
+                .observeOn(Schedulers.io())
+                .map(Message::body)
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .flatMapCompletable(callback::apply)
+                .doOnComplete(subCompleteCallback)
+                .doOnError(ex -> logger.error("User callback failed", ex))
+                .subscribe());
+
+        ConsumerInfo consumerInfo = new ConsumerInfo(consumer);
+        consumerInfoMap.put(consumerInfo.getId(), consumerInfo);
+        logger.debug("Subscribed to [{}] : [{}]", address, consumerInfo.getId());
+        return consumerInfo.getId();
     }
 
     /**
@@ -75,11 +113,11 @@ public class VerticleMessenger implements Closeable {
      * @return True if the subscription was removed; false if it was not found
      */
     public boolean unsubscribe(String subscriptionId) {
-        return Lists.newArrayList(subscriptionTable.values()).stream()
-                .filter(Objects::nonNull)
-                .filter(info -> info.id.equals(subscriptionId))
-                .findFirst()
-                .map(sub -> subscriptionTable.remove(sub.topic, sub))
+        logger.debug("Unsubscribe [{}]", subscriptionId);
+        return Try.ofNullable(subscriptionId)
+                .mapNullable(consumerInfoMap::remove)
+                .onSuccess(ConsumerInfo::close)
+                .map(info -> true)
                 .orElse(false);
     }
 
@@ -92,111 +130,31 @@ public class VerticleMessenger implements Closeable {
     public void publish(VerticleTopic topic, JsonObject data) {
         Objects.requireNonNull(topic);
         Objects.requireNonNull(data);
-        PublishInfo publishInfo = new PublishInfo(topic, data);
-        try {
-            publishQueue.putLast(publishInfo);
-        } catch (InterruptedException e) {
-            // Ignore, should never happen (queue should never fill)
-        }
+
+        String address = getAddressForTopic(topic);
+        DeliveryOptions deliveryOptions = new DeliveryOptions().setLocalOnly(true);
+        vertx.eventBus().publish(address, MessageHelper.setPublishTimestampNow(data).toString(), deliveryOptions);
+        logger.info(() -> String.format("Published to [%s]: %s", address, data));
     }
 
-    /**
-     * Wait for the publish queue to drain.
-     * Used by unit tests only.
-     */
-    public void waitForPublish() {
-        boolean done;
-        do {
-            done = publishQueue.isEmpty();
-            Try.run(() -> Thread.sleep(250));
-            done = done && !sendInProgress;
-        } while (!done);
+    private String getAddressForTopic(VerticleTopic topic) {
+        return addressPrefix + topic.name();
     }
 
-    private void processQueueWorker() {
-        boolean running = true;
-        while (running) {
-            try {
-                PublishInfo publishInfo = publishQueue.takeFirst();
-                if (PublishInfo.STOP.equals(publishInfo)) {
-                    running = false;
-                } else {
-                    sendInProgress = true;
-                    doPublish(publishInfo);
-                    sendInProgress = false;
-                }
-            } catch (InterruptedException e) {
-                running = false;
-            }
-        }
-    }
-
-    private void doPublish(PublishInfo publishInfo) {
-        List<SubscriptionInfo> subs = Optional.ofNullable(subscriptionTable.get(publishInfo.topic))
-                .map(Lists::newArrayList)
-                .orElse(Lists.newArrayList());
-
-        if (CollectionUtils.isNotEmpty(subs)) {
-            Observable.fromIterable(subs)
-                    .map(SubscriptionInfo::getCallback)
-                    .flatMapCompletable(sub -> sub.apply(publishInfo.data)
-                            .onErrorComplete()
-                            .subscribeOn(Schedulers.io()))
-                    .onErrorComplete()
-                    .blockingAwait();
-        }
-    }
-
-    private static class SubscriptionInfo {
-
+    private static class ConsumerInfo {
         private final String id = uuid();
-        private final VerticleTopic topic;
-        private final SubscriptionCallback callback;
+        private final MessageConsumer<String> messageConsumer;
 
-        SubscriptionInfo(VerticleTopic topic, SubscriptionCallback callback) {
-            this.topic = topic;
-            this.callback = callback;
+        ConsumerInfo(MessageConsumer<String> messageConsumer) {
+            this.messageConsumer = messageConsumer;
         }
 
-        public SubscriptionCallback getCallback() {
-            return callback;
-        }
-    }
-
-    private static class PublishInfo {
-        private final VerticleTopic topic;
-        private final JsonObject data;
-
-        static final PublishInfo STOP = new PublishInfo(null, null);
-
-        PublishInfo(VerticleTopic topic, JsonObject data) {
-            this.topic = topic;
-            this.data = data;
+        public String getId() {
+            return id;
         }
 
-        @Override
-        public boolean equals(Object other) {
-            if (this == other) {
-                return true;
-            }
-
-            if (!(other instanceof PublishInfo)) {
-                return false;
-            }
-
-            PublishInfo that = (PublishInfo) other;
-            return new EqualsBuilder()
-                    .append(topic, that.topic)
-                    .append(data, that.data)
-                    .isEquals();
-        }
-
-        @Override
-        public int hashCode() {
-            return new HashCodeBuilder(17, 37)
-                    .append(topic)
-                    .append(data)
-                    .toHashCode();
+        public void close() {
+            Try.run(messageConsumer::unregister);
         }
     }
 }

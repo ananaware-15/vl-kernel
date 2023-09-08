@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Lists;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
@@ -16,7 +17,6 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -25,7 +25,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.MaybeSource;
 import io.reactivex.functions.Function;
@@ -287,11 +286,11 @@ public class DnpContextBuilder {
      */
     public Maybe<TLContext> buildRx() {
         verify();
-        return Maybe.fromCallable(Timer::start).flatMap(sample -> new DnpContextRxImpl(this, sample)
+        return new DnpContextRxImpl(this)
                 .initialize(this)
                 .map(TLContext.class::cast)
                 .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
-                        Maybe.error(new DnpContextInitializationException(BuilderType.RX, ex))));
+                        Maybe.error(new DnpContextInitializationException(BuilderType.RX, ex)));
     }
 
     /**
@@ -315,12 +314,12 @@ public class DnpContextBuilder {
      */
     public Maybe<TLContext> buildJs() {
         verify();
-        return Maybe.fromCallable(Timer::start).flatMap(sample -> new DnpContextRxImpl(this, sample)
+        return new DnpContextRxImpl(this)
                 .initialize(this)
                 .map(ctx -> new DnpContextJs(ctx, moduleContext))
                 .map(TLContext.class::cast)
                 .onErrorResumeNext((Function<? super Throwable, ? extends MaybeSource<? extends TLContext>>) ex ->
-                        Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex))));
+                        Maybe.error(new DnpContextInitializationException(BuilderType.JS, ex)));
     }
 
     /**

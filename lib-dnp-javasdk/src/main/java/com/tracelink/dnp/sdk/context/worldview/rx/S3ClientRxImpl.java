@@ -28,6 +28,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
@@ -88,9 +89,9 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Date;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -100,6 +101,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
+import static com.tracelink.dnp.sdk.utils.Utils.isValidGUID;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 @SuppressWarnings({"unused", "WeakerAccess"})
@@ -181,6 +184,37 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     public static S3ClientRx build(S3ClientRxBuilder builder) {
         if (!builder.isReady()) {
+            throw new IllegalStateException(
+                    "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
+        }
+        return new S3ClientRxImpl(builder.getVertx(),
+                builder.getDnpHeaderData(),
+                builder.getAwsClientConfiguration(),
+                builder.getS3Client(),
+                builder.getS3AsyncClient(),
+                builder.getWorldviewMetricRegistry(),
+                builder.getSchemaValidator(),
+                builder.getPolicyClientRx(),
+                builder.getSolutionClient(),
+                builder.getRedisClient(),
+                builder.getEventClientRx(),
+                builder.getMessageClientRx(),
+                builder.getWvFactGenerationConfig(),
+                builder.getWvAccessControls(),
+                builder.getContextLogger(),
+                builder.getModuleContext(),
+                builder.getCacheAdapter(),
+                builder.getDnpContextRx());
+    }
+
+    /**
+     * Build an instance of S3ClientRx based on populated builder object.
+     *
+     * @param builder the S3ClientRxBuilder
+     * @return S3ClientRx
+     */
+    public static S3ClientRx buildNoPolicyClient(S3ClientRxBuilder builder) {
+        if (!builder.isReadyNoPolicyClient()) {
             throw new IllegalStateException(
                     "Cannot build S3ClientRxImpl, Builder incompletely populated:" + builder.toString());
         }
@@ -468,6 +502,48 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     /**
+     * This function was created for the specific use that system apps will need to read from NOS' S3 in order to get
+     *  the solution id. In general, one should use getUnmodeledObjectAsBytes instead
+     * @param s3TypeEnum       - s3TypeEnum
+     * @param keyRelative      - key relative
+     * @param application      - the target application to read S3 data from
+     * @return the unmodeled object as bytes for the target application
+     */
+    public Maybe<byte[]> getUnmodeledObjectAsBytesForTargetApplication(S3TypeEnum s3TypeEnum,
+                                                                       String keyRelative,
+                                                                       String application) {
+        contextLogger.debug("Invoked getUnmodeledObjectAsBytes on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+                s3TypeEnum, keyRelative);
+
+        // handle empty relativeKey
+        if (isEmpty(keyRelative)) {
+            return Maybe.error(emptyKeyRelativeException());
+        }
+
+        String versionId = null;
+        Maybe<byte[]> action = getObjectInternalForTargetApplication(s3TypeEnum, keyRelative, versionId, application)
+                .toMaybe()
+                .flatMap(getObjectResponse -> {
+                    // access control
+                    Map<String, String> metadata =
+                            convertMetadataKeysToCamelCase(getObjectResponse.response().metadata());
+                    // return empty if user does not have access
+                    if (!hasAccess(keyRelative, metadata)) {
+                        return Maybe.empty();
+                    }
+                    return Maybe.just(getObjectResponse.asByteArray());
+                })
+                .onErrorResumeNext(ex -> {
+                    return fallbackWithExceptionHandling(ex, keyRelative,
+                            () -> getUnmodeledObjectAsBytesForTargetApplication(s3TypeEnum, keyRelative, application),
+                            () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
+                            Maybe.class);
+                });
+
+        return wrapInMetricsMaybe(action, S3MetricsEnum.GET_UNMODELED_OBJECT_AS_BYTES);
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -612,7 +688,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",
-                                    convertMetadataKeysToSnakeCase(metadata), false);
+                                    Utils.convertMetadataKeysToSnakeCase(metadata), false);
                         });
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_UNMODELED_OBJECT_AS_BYTES);
@@ -712,7 +788,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
 
                             // prepare metadata to store in s3
-                            Map<String, String> metadataToS3 = convertMetadataKeysToSnakeCase(metadata);
+                            Map<String, String> metadataToS3 = Utils.convertMetadataKeysToSnakeCase(metadata);
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream", metadataToS3, true);
@@ -1030,7 +1106,41 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 + " destinationKeyRelative:{} ", sourcePresignedUrl, destinationS3Type, destinationKeyRelative);
 
         Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
-                destinationS3Type, destinationKeyRelative);
+                destinationS3Type, destinationKeyRelative, true, processNetworkId);
+
+        return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<PutObjectResponse> copyPresignedURLObject(String sourcePresignedUrl,
+                                                            S3TypeEnum destinationS3Type,
+                                                            String destinationKeyRelative,
+                                                            String processNetworkId) {
+        contextLogger
+                .debug("Invoked copyPresignedURLObject on S3ClientRx, sourcePresignedUrl:{}, destinationS3Type:{},"
+                                + " destinationKeyRelative:{}, processNetworkIdParam:{} ",
+                        sourcePresignedUrl, destinationS3Type, destinationKeyRelative,
+                        processNetworkId);
+
+        if (StringUtils.isEmpty(processNetworkId)) {
+            return Single
+                    .error(new BadRequestException("processNetworkId cannot be empty"));
+        }
+
+        if ((processNetworkId.length() == 1)
+                || ('V' == processNetworkId.charAt(0) && !isValidGUID(processNetworkId.substring(1)))
+                || ('V' != processNetworkId.charAt(0) && !isValidGUID(processNetworkId))) {
+            return Single
+                    .error(new BadRequestException(
+                            String.format("processNetworkId: %s is incorrect GUID format",
+                                    processNetworkId)));
+        }
+
+
+        Single<PutObjectResponse> action = copyPresignedUrlObjectInternal(sourcePresignedUrl,
+                destinationS3Type, destinationKeyRelative, true, processNetworkId);
 
         return wrapInMetricsSingle(action, S3MetricsEnum.COPY_PRESIGNED_URL_OBJECT);
     }
@@ -1307,9 +1417,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersion(this.dnpContextRx,
+        return WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(this.dnpContextRx,
                         originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
-                .flatMap(typeAndVersion -> {
+                .flatMap(typeVersionOwner -> {
+                    condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                    Pair<String, String> typeAndVersion = Pair.of(
+                            typeVersionOwner.getLeft(), typeVersionOwner.getMiddle());
                     isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
                     if (isWorkflowObject.get()) {
                         if (update) {
@@ -1369,47 +1482,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                 }
                                 return validateJsonObject(jsonObject).get();
                             }).map(isValid -> extractMetadataFromJsonObject(jsonObject))
-                            .map(metadata -> {
-                                // put ownerId
-                                metadata.put(OWNER_ID, ownerId);
-                                // put contextualOwnerId
-                                if (StringUtils.isNotEmpty(contextualOwner)) {
-                                    metadata.put(CONTEXTUAL_OWNER_ID, contextualOwner);
-                                }
-                                // put processNetworkId in metadata and also overwrite it in jsonObject
-                                if (processNetworkIdExistsInSchema.get() && processNetworkId != null) {
-                                    metadata.put(PROCESS_NETWORK_ID, processNetworkId);
-                                    JsonObject dataNodeWithProcessNetworkId = jsonObject
-                                            .getJsonObject(JsonAttributes.DATA);
-                                    dataNodeWithProcessNetworkId.put(PROCESS_NETWORK_ID, processNetworkId);
-                                    jsonObject.put(JsonAttributes.DATA, dataNodeWithProcessNetworkId);
-                                }
-
-                                // put createdByUserId, lastUpdatedByUserId, creationDateTime and lastUpdatedDateTime
-                                if (update) {
-                                    metadata.put(CREATED_BY_USER_ID, objectFromStore
-                                            .getString(CREATED_BY_USER_ID, ""));
-                                    metadata.put(LAST_UPDATED_BY_USER_ID, getUserId());
-                                    if (objectFromStore.containsKey(CREATION_DATE_TIME)) {
-                                        metadata.put(CREATION_DATE_TIME, objectFromStore.getLong(CREATION_DATE_TIME)
-                                                .toString());
-                                    }
-                                    metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                                } else {
-                                    metadata.put(CREATED_BY_USER_ID, getUserId());
-                                    metadata.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                                }
-
-                                if (!hasAccess(keyRelative, metadata, update)) {
-                                    throw accessDeniedException();
-                                }
-                                return convertMetadataKeysToSnakeCase(metadata);
-                            })
+                            .map(metadata -> transformMetadata(metadata,
+                                    processNetworkIdExistsInSchema, jsonObject, objectFromStore,
+                                    update, keyRelative))
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
-                                byte[] bytes = jsonObject.getJsonObject(JsonAttributes.DATA) != null
-                                        ? jsonObject.getJsonObject(JsonAttributes.DATA).toBytes().get()
-                                        : new JsonObject().toBytes().get();
+                                byte[] bytes = jsonObject.toBytes().get();
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;

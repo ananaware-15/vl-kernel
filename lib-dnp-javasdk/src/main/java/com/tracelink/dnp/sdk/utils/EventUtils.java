@@ -47,7 +47,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.S3_SOLUTION_ID_FALLBACK;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -465,11 +465,12 @@ public class EventUtils {
                 builder.getModuleContext().getConfigMap(),
                 DISABLE_SOLUTION_ID_LOOKUP_KEY,
                 false);
+
         logger.trace("disable SolutionId lookup ? {}", disableSolutionIdLookup);
 
-        boolean ignoreSolutionIdLookupException = MapUtils.getBoolean(
+        boolean s3SolutionIdFallback = MapUtils.getBoolean(
                 builder.getModuleContext().getConfigMap(),
-                IGNORE_SOLUTION_ID_LOOKUP_EXCEPTION,
+                S3_SOLUTION_ID_FALLBACK,
                 false);
 
         if (isRx) {
@@ -480,14 +481,14 @@ public class EventUtils {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
                 return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClientRx,
-                        logger, ignoreSolutionIdLookupException));
+                        logger, s3SolutionIdFallback));
             } else {
                 return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId,
-                        dataspace, eventClientRx, logger, ignoreSolutionIdLookupException)
+                        dataspace, eventClientRx, logger, s3SolutionIdFallback)
                         .onErrorResumeNext(ex ->
                                 Single.error(new SolutionIdLookupException("Reason: " + ex.getMessage(), ex)))
                         .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClientRx,
-                                logger, ignoreSolutionIdLookupException))
+                                logger, s3SolutionIdFallback))
                         .toMaybe();
             }
         } else {
@@ -497,14 +498,14 @@ public class EventUtils {
                 String solutionId = StringUtils.defaultString(
                         (String) builder.getModuleContext().getConfigMap().get(SOLUTION_ID_KEY));
                 return Maybe.just(new SolutionClientImpl(solutionId, dataspace, eventClient,
-                        logger, ignoreSolutionIdLookupException));
+                        logger, s3SolutionIdFallback));
             } else {
                 return SolutionIdCache.getSolutionId(appName, ownerId, processNetworkId, dataspace, eventClient,
-                        logger, ignoreSolutionIdLookupException)
+                        logger, s3SolutionIdFallback)
                         .mapException(ex -> new SolutionIdLookupException("Reason: " + ex.getMessage() ,ex))
                         .toMaybe()
                         .map(solutionId -> new SolutionClientImpl(solutionId, dataspace, eventClient,
-                                logger, ignoreSolutionIdLookupException));
+                                logger, s3SolutionIdFallback));
             }
         }
     }

@@ -4,7 +4,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 
-public class CircuitBreakerTransitionMessage extends JsonObject {
+public class CircuitBreakerTransitionMessage extends BaseMessage {
 
     static final String NAME_KEY = "circuitBreakerName";
     static final String TYPE_KEY = "circuitBreakerType";
@@ -19,6 +19,7 @@ public class CircuitBreakerTransitionMessage extends JsonObject {
      */
     public static CircuitBreakerTransitionMessage fromData(JsonObject data) {
         return new CircuitBreakerTransitionMessage(
+                data,
                 data.getString(NAME_KEY),
                 data.getString(TYPE_KEY),
                 data.getString(PREVIOUS_STATE_KEY),
@@ -29,13 +30,15 @@ public class CircuitBreakerTransitionMessage extends JsonObject {
                                            TLCircuitBreakerType circuitBreakerType,
                                            CircuitBreaker.State previousState,
                                            CircuitBreaker.State currentState) {
-        this(circuitBreakerName, circuitBreakerType.name(), previousState.name(), currentState.name());
+        this(null, circuitBreakerName, circuitBreakerType.name(), previousState.name(), currentState.name());
     }
 
-    protected CircuitBreakerTransitionMessage(String circuitBreakerName,
+    protected CircuitBreakerTransitionMessage(JsonObject source,
+                                              String circuitBreakerName,
                                               String circuitBreakerType,
                                               String previousState,
                                               String currentState) {
+        super(source);
         put(NAME_KEY, circuitBreakerName);
         put(TYPE_KEY, circuitBreakerType);
         put(PREVIOUS_STATE_KEY, previousState);

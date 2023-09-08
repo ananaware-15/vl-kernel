@@ -1,36 +1,28 @@
 package com.tracelink.dnp.sdk;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
-import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
-import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
-import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.Context;
-import io.vertx.core.Vertx;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -41,13 +33,9 @@ import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isA;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
@@ -77,7 +65,7 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
         defaultConfig.put("initialOutboundDataSpace", "default");
         defaultConfig.put("initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID);
 
-        TLApplicationVerticle parentVerticle = createTLApplicationVerticle(moduleContext);
+        TLApplicationVerticle parentVerticle = createTLApplicationVerticle();
 
         DnpBaseApplicationVerticleDelegate delegate = new DnpApplicationVerticleDelegate(parentVerticle);
         HeadersInternalRequestHeaderV2 headers = delegate.createStartupHeaders(moduleContext, defaultConfig);
@@ -92,7 +80,9 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     public void testRegisterHandlersAndAppModulesRx() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
-        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext));
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass());
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),
@@ -125,7 +115,9 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     public void testCreateMessageHandlerRegistry() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
-        TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass());
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),
@@ -140,33 +132,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
     }
 
     @Test
-    public void testFailToStartNoPipelineManagerForApp() {
-        MPFMessagePipelineManagerRegistry registry = spy(MPFMessagePipelineManagerRegistry.class);
-        doNothing().when(registry).addPipelineManagerForApp(isA(ModuleContext.class), isA(ContextLogger.class),
-                isA(io.vertx.reactivex.core.Vertx.class), isNull());
-        String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
-        ModuleContext moduleContext = createModuleContext(deployedAt);
-        TLApplicationVerticle verticle = createTLApplicationVerticle(moduleContext);
-        verticle.setMessageRegistries(registry, new TLMessageHandlerRegistry());
-
-        ModuleCollection.addItems(moduleContext,
-                new MetricRegistry(moduleContext),
-                verticle.getMessenger(),
-                verticle.getCircuitBreakerRegistry());
-        Whitebox.setInternalState(verticle, "messageHandlerRegistry", (TLMessageHandlerRegistry) null);
-        try {
-            DnpApplicationVerticleDelegateRx delegateRx = new DnpApplicationVerticleDelegateRx(verticle);
-            fail();
-        } catch (IllegalStateException e) {
-            assertEquals("No TLMessagePipelineManager found for app: qe", e.getMessage());
-        }
-    }
-
-    @Test
     public void testErrorRetrievingMessageFlowServiceFromRedis() {
         String deployedAt = "src/test/java/com/tracelink/dnp/sdk/appregister/testCases/dnprx";
         ModuleContext moduleContext = createModuleContext(deployedAt);
-        TLApplicationVerticle verticle = Mockito.spy(createTLApplicationVerticle(moduleContext));
+        VerticleMessenger messenger = VerticleMessengerBuilder.builder()
+                .withModuleContext(moduleContext).build(getClass());
+        TLApplicationVerticle verticle = spy(createTLApplicationVerticle(moduleContext, messenger));
 
         ModuleCollection.addItems(moduleContext,
                 new MetricRegistry(moduleContext),
@@ -192,37 +163,12 @@ public class DnpBaseApplicationVerticleDelegateTest extends ContextTestHelper {
                 .withDeployedAt(deployedAt)
                 .withDeploymentName("testDep")
                 .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withManifestId(uuid())
                 .withModuleName(MODULE_NAME)
                 .withBuildName("testBuild")
                 .withAppName(APP_NAME)
                 .withConfigMap(defaultConfig.getMap())
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
-    }
-
-    private TLApplicationVerticle createTLApplicationVerticle(ModuleContext moduleContext) {
-        var verticle = new TLApplicationVerticle();
-        verticle.init(Vertx.vertx(), Mockito.mock(Context.class));
-        verticle.moduleContext = moduleContext;
-        verticle.baseLogger = contextLogger;
-        verticle.config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());
-        verticle.vaultKeyLoader = vaultKeyLoader;
-        verticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-
-        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
-        Whitebox.setInternalState(verticle, conductor, TLApplicationVerticle.class);
-
-        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
-        Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
-
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        Whitebox.setInternalState(verticle, prefixLookupManager, TLBaseVerticle.class);
-
-        var metricRegistry = new MetricRegistry(moduleContext);
-        ModuleCircuitBreakerRegistry registry =
-                new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticle.getMessenger());
-        Whitebox.setInternalState(verticle, registry, TLBaseVerticle.class);
-
-        return verticle;
     }
 }

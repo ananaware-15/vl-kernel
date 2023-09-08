@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.registry;
 
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.config.HandlerConfigurationHelper;
@@ -35,7 +35,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
     public ModuleCircuitBreakerRegistry(ModuleContext moduleContext,
                                         MetricRegistry metricRegistry,
                                         VerticleMessenger verticleMessenger) {
-        super(metricRegistry);
+        super(moduleContext, metricRegistry);
         this.verticleMessenger = verticleMessenger;
         this.configurationHelper = new HandlerConfigurationHelper(moduleContext);
         this.kernelConfigRegistrationId = KernelConfigMonitor.register(this::handleKernelConfigChange);

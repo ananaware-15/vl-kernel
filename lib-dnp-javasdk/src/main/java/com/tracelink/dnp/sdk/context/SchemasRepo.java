@@ -327,17 +327,15 @@ public class SchemasRepo implements TLCache {
         contextLogger.trace("Schemas added notifying observers {}", observers.size());
 
         this.observers.forEach(
-            observer -> {
-                try {
-                    observer.update(this, appName, newItems);
-                    contextLogger.info("Schemas added, notification is successful to observer {} for App: {}",
-                            observer, appName);
-                }catch (Exception ex){
-                    contextLogger.error("SchemaRepo#notify : Error while notifying observer {} " +
-                                    "for appName {}", observer.toString(), appName);
-                    contextLogger.error("SchemaRepo#notify : Error : {}", ex.toString());
-                }
-            });
+                observer -> {
+                    try {
+                        observer.update(this, appName, newItems);
+                        contextLogger.info("Schemas added, notification is successful to observer {} for App: {}", observer, appName);
+                    } catch (Exception ex) {
+                        contextLogger.error("SchemaRepo#notify : Error while notifying observer {} for appName {}", observer.toString(), appName);
+                        contextLogger.error("SchemaRepo#notify : Error : {}", ex.toString());
+                    }
+                });
     }
 
     private void notifyRemove(String appName) {

@@ -191,19 +191,6 @@ public class TLMessagePipelineManager {
                 .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
     }
 
-    /**
-     * Enable the message pipeline agter it has been disabled.
-     *
-     * @return Completable
-     */
-    public Completable enable() {
-        return Observable.fromIterable(messagePipelines.values())
-                .doOnSubscribe(disposable -> contextLogger.info("Enabling Message Pipeline"))
-                .doOnComplete(() -> contextLogger.info("Completed Message Pipeline enabling"))
-                .subscribeOn(Schedulers.io())
-                .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
-    }
-
     private Maybe<List<ActionFetchAppMessageInfoMessagePipelineTypeDef>> getMessagePipelineConfigs(String appName) {
         return Try.ofNullable(appName)
                 .toSingle()

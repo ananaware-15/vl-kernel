@@ -58,10 +58,8 @@ public class MPFMessagePipelineManagerRegistry {
                         return disableMessageConsumption();
                     } else if (!messageConsumptionEnabled && enableMessageConsumption) {
                         messageConsumptionEnabled = true;
-                        return enableMessageConsumption();
-                    } else {
-                        return Completable.complete();
                     }
+                    return Completable.complete();
                 }));
     }
 
@@ -224,16 +222,6 @@ public class MPFMessagePipelineManagerRegistry {
     private Completable disableMessageConsumption() {
         return Observable.fromIterable(tlMessagePipelineManagers.values())
                 .flatMapCompletable(TLMessagePipelineManager::disable);
-    }
-
-    /**
-     * Enable message consumption when deployment configuration enableMessageConsumption == true.
-     *
-     * @return Completable
-     */
-    private Completable enableMessageConsumption() {
-        return Observable.fromIterable(tlMessagePipelineManagers.values())
-                .flatMapCompletable(TLMessagePipelineManager::enable);
     }
 
     /**

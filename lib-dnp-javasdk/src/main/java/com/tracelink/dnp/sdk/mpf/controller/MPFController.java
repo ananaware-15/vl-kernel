@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -191,6 +192,7 @@ public class MPFController {
     public Single<Boolean> processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
                                                                     MessageAdapter messageAdapter,
                                                                     OffsetTracker offsetTracker) {
+        AtomicReference<Timer.Sample> sample = new AtomicReference<>();
         return Completable.fromAction(() -> {
             getLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
@@ -212,6 +214,7 @@ public class MPFController {
                 messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                         + messageAdapter.getS3ObjectId());
 
+                sample.set(Timer.start());
                 return offsetTracker.setHandlers(consumerRecord, Map.of())
                         .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
                                         .postMessageProcessing(consumerRecord, true),
@@ -232,6 +235,7 @@ public class MPFController {
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
+                            sample.set(Timer.start());
                             return Single.just(true);
                         }).flatMap(bool -> wrapInMetricsCompletable(offsetTracker
                                 .postMessageProcessing(consumerRecord), "message.post.process")
@@ -239,6 +243,12 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
+            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
+                    err).increment(1);
+            long time = sample.get().stop(mpfMetricRegistry
+                    .getTimer("message.post.process"));
+            mpfMetricRegistry.getFailureTimer("message.post.process",err)
+                    .record(time, TimeUnit.NANOSECONDS);
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             return offsetTracker.setHandlers(consumerRecord, Map.of())

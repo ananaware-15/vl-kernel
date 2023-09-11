@@ -32,9 +32,44 @@ public class MPFMessagePipelineManagerRegistry {
     private AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private Map<String, Long> messageToMemoryConsumed = new ConcurrentHashMap<>();
     private static final MPFMessagePipelineManagerRegistry INSTANCE = new MPFMessagePipelineManagerRegistry();
+    private MpfConfigurationSettingTypeDefinition mpfConfig;
+    private boolean messageConsumptionEnabled = true;
     static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
 
     private MPFMessagePipelineManagerRegistry() {
+        KernelConfigMonitor.register(this::handleKernelConfigChange);
+    }
+
+    /**
+     * Handle config changes. Disable message consumption if it is enabled and config switches to false. Enable message
+     * consumption if it is disabled and config switches to true.
+     *
+     * @param kernelConfig New config
+     * @return Completable
+     */
+    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
+        return Completable.fromAction(() -> this.mpfConfig = kernelConfig.getMpfConfigurationSetting())
+                .andThen(Completable.defer(() -> {
+                    boolean enableMessageConsumption = Optional.ofNullable(mpfConfig)
+                            .map(MpfConfigurationSettingTypeDefinition::getEnableMessageConsumption)
+                            .orElseGet(() -> true);
+                    if (messageConsumptionEnabled && !enableMessageConsumption) {
+                        messageConsumptionEnabled = false;
+                        return disableMessageConsumption();
+                    } else if (!messageConsumptionEnabled && enableMessageConsumption) {
+                        messageConsumptionEnabled = true;
+                    }
+                    return Completable.complete();
+                }));
+    }
+
+    /**
+     * Indicate if message consumption is enabled.
+     *
+     * @return messageConsumptionEnabled boolean
+     */
+    public boolean messageConsumptionEnabled() {
+        return messageConsumptionEnabled;
     }
 
     /**
@@ -180,6 +215,16 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
+     * Disable message consumption when deployment configuration enableMessageConsumption == false.
+     *
+     * @return Completable
+     */
+    private Completable disableMessageConsumption() {
+        return Observable.fromIterable(tlMessagePipelineManagers.values())
+                .flatMapCompletable(TLMessagePipelineManager::disable);
+    }
+
+    /**
      * Compute the current total estimated memory consumption for messages.
      *
      * @return Estimated total used memory in bytes
@@ -239,8 +284,7 @@ public class MPFMessagePipelineManagerRegistry {
      * @return The max percentage of memory that may be devoted to message processing.
      */
     private int getMessageMemoryConsumptionPercentage() {
-        return Optional.ofNullable(KernelConfigMonitor.getCurrentConfig())
-                .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
+        return Optional.ofNullable(mpfConfig)
                 .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
                 .map(percent -> Math.min(Math.max(percent, 0), 100))
                 .orElse(DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);

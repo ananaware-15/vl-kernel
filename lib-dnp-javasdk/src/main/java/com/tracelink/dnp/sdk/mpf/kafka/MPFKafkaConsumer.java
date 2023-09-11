@@ -422,15 +422,17 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Process records. Will filter messages by memory consumption and continue to call itself recursively until all
      * records are processed or the maxWaitCycles limit is reached
      *
-     * @param pairs             List of KafkaConsumerRecords and their corresponding MessageAdapters
-     * @param isBatchProcess    Indicate whether batchProcessingWill be used
+     * @param pairs          List of KafkaConsumerRecords and their corresponding MessageAdapters
+     * @param isBatchProcess Indicates whether batchProcessing will be used
+     * @param waitCycle      The wait cycle we are on (the depth of current recursion)
      * @return Single list of processed records
      */
     private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> processRecords(
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
             int waitCycle) {
         return Single.fromCallable(() -> {
-            contextLogger.debug("processRecords() called with {} messages to process", pairs.size());
+            contextLogger.debug("processRecords() called with {} messages to process and waitCycle {}", pairs.size(),
+                    waitCycle);
             return filterList(pairs);
         })
         .flatMap(lists -> {

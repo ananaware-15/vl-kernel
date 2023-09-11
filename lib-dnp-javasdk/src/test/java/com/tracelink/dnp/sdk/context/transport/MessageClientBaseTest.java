@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -67,6 +68,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.time.Instant;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -99,6 +101,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_RE
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -219,7 +222,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
         adapter = mock(MessageAdapterV2Impl.class);
         when(adapter.createKafkaMessage(anyString(), any(Message.class), nullable(MPFKafkaConfig.class)))
-                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
+                .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type",
+                        0, new PartitionGroupConfiguration())));
         whenNew(MessageAdapterV2Impl.class).withAnyArguments().thenReturn(adapter);
 
         mockStatic(MessageAdapterV2Impl.class);
@@ -339,23 +343,25 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void timerPublishRequestTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = new TimerRequestHolder(null,
-                ACTIVITY_MESSAGE_TYPE,
-                ACTIVITY_MESSAGE_SERVICE,
-                new HelloRequest(),
-                "authz",
-                "lp",
-                "lc",
-                "procNetworkId",
-                "contextualOwner",
-                "ownerId",
-                stackJson,
-                "headerStack",
-                100,
-                0,
-                1000L,
-                null)
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
                 .test()
@@ -382,23 +388,25 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .withMessageProcessingStartedTime(Instant.now().toEpochMilli())
                 .withOwnerId("owner");
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = new TimerRequestHolder(null,
-                ACTIVITY_MESSAGE_TYPE,
-                ACTIVITY_MESSAGE_SERVICE,
-                new HelloRequest(),
-                "authz",
-                "lp",
-                "lc",
-                "procNetworkId",
-                "contextualOwner",
-                "ownerId",
-                stackJson,
-                "headerStack",
-                100,
-                0,
-                1000L,
-                null)
-                .withDestinationRegion(OTHER_REGION);
+        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(OTHER_REGION)
+                .build();
 
         Message parent = MPFBaseUtil.createMockDeciderMessage(contextLogger);
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class)))
@@ -426,23 +434,24 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void timerPublishRequestFactInStackTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(FACT_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = new TimerRequestHolder(null,
-                ACTIVITY_MESSAGE_TYPE,
-                ACTIVITY_MESSAGE_SERVICE,
-                new HelloRequest(),
-                "authz",
-                "lp",
-                "lc",
-                "procNetworkId",
-                "contextualOwner",
-                "ownerId",
-                stackJson,
-                "headerStack",
-                100,
-                0,
-                1000L,
-                null)
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setTlMessageFlowState(null)
+                .setParkBackOffInSeconds(1000L)
+                .setCurrentRetryCount(0)
+                .setMaxRetryCount(100)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION).build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
                 .test()
@@ -461,24 +470,25 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void timerPublishRequestEmptyStackTest() {
-        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(FACT_MESSAGE_TYPE);
-        TimerRequestHolder timerRequestHolder = new TimerRequestHolder(null,
-                ACTIVITY_MESSAGE_TYPE,
-                ACTIVITY_MESSAGE_SERVICE,
-                new HelloRequest(),
-                "authz",
-                "lp",
-                "lc",
-                "procNetworkId",
-                "contextualOwner",
-                "ownerId",
-                "[]",
-                "headerStack",
-                100,
-                0,
-                1000L,
-                null)
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("[]")
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
 
         spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
                 .test()
@@ -863,7 +873,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         Message outgoingMessage = s3MessageCaptor.getValue();
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
-        assertEquals(message, outgoingMessage);
+        // totalMessageSize increases are mocked out, so should otherwise be 0.
+        assertEquals(message.withTotalMessageSize(0), outgoingMessage);
     }
 
     @Test
@@ -872,8 +883,6 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         PresignedUrlTestClass presignedUrlPayload =
                 MPFBaseUtil.createMockTlObjectWithPresignedUrls(newPresignedUrlValue);
         String encodedPresignedUrlPayload = Json.encode(presignedUrlPayload);
-        String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
-                .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                 anyString(), anyBoolean())).thenReturn(Single.just(encodedPresignedUrlPayload));
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(),
@@ -891,6 +900,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(
                 s3MessageCaptor.capture());
         Message outgoingMessage = s3MessageCaptor.getValue();
+        assertEquals(message.withTotalMessageSize(0), outgoingMessage);
         verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(),
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
     }
@@ -1055,8 +1065,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
      */
     @Test
     public void testReplayMultiRegionResponseFromOriginatingRegion() {
-        Message request = createMockDeciderResponseMessage(contextLogger);
-        runReplayTest(createMockMultiRegionResponseMessage(request), request, false, true);
+        Message requestMessage = createMockDeciderMessage(contextLogger);
+        Message responseMessage = createMockDeciderResponseMessage(contextLogger, requestMessage);
+        runReplayTest(createMockMultiRegionResponseMessage(responseMessage), requestMessage, false, true);
 
     }
 
@@ -1073,6 +1084,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                                Message parentMessage,
                                boolean expectMultiRegionForwarding,
                                boolean parentInOtherRegion) {
+        // mock published time to verify it's different in deterministic manner
+        message.setMessagePublishedTime(0);
+
         // Mock the actual sending logic on the spy.  We just want to verify the argument passed to it
         // *AFTER* all validations have been applied.
         doReturn(Completable.complete()).when(spiedMessageClientBase).sendKafkaMessage(any(Message.class),
@@ -1099,6 +1113,20 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         // Verify that the request child list is empty to begin with.
         assertEquals(0, message.getS3Details().getChildList().size());
 
+        // mock size of pre-signed urls in message to replay
+        long mockPresignedUrlSize = 5000;
+        long allowedSizeDelta = 50;
+        long messageSize = Json.encode(message).length();
+        if (parentMessage != null && message.getMessageClass().isResponse) {
+            long requestMessageSize = Json.encode(parentMessage.withContextVariables(new HashMap<>())).length();
+            message.getS3Details().getRequestDetails()
+                    .setRequestTotalMessageSize(requestMessageSize + mockPresignedUrlSize);
+        } else if (expectMultiRegionForwarding) {
+            message.setTotalMessageSize(mockPresignedUrlSize);
+        } else {
+            message.setTotalMessageSize(mockPresignedUrlSize + messageSize);
+        }
+
         // Call the method we are validating.
         spiedMessageClientBase.sendUpdatedMessageForReplay(message.getS3MessageKey())
                 .test()
@@ -1114,6 +1142,14 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         if (expectMultiRegionForwarding) {
             replayedMessage = decodeOutboundAppS3Message(replayedMessage.getPayload());
         }
+
+        // Since sendKafkaMessage is mocked out which is where messageFileSize is added back, verify the url size is approximated
+        assertTrue(Math.abs(replayedMessage.getTotalMessageSize() - mockPresignedUrlSize)
+                <= allowedSizeDelta);
+
+        // Verify that context variables and published time are reset
+        assertTrue(replayedMessage.getContextVariables().isEmpty());
+        assertNotEquals(replayedMessage.getMessagePublishedTime(), message.getMessagePublishedTime());
 
         if (message.getMessageClass().isResponse) {
             // For responses, verify that we are replaying the original request.
@@ -1139,8 +1175,10 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
             }
 
         } else {
-            // Verify that the message was replayed "as-is".  This will happen for facts, requests, etc.
-            assertEquals(Json.encode(message), Json.encode(replayedMessage)); // quick and dirty deep equals
+            // Verify that the fact or request message was replayed "as-is" except for totalMessageSize and published time.
+            assertEquals(Json.encode(message.withTotalMessageSize(0)),
+                    Json.encode(replayedMessage.withTotalMessageSize(0)
+                            .withMessagePublishedTime(0))); // quick and dirty deep equals
         }
 
         // verify that the request child list is updated

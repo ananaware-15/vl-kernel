@@ -306,7 +306,7 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
-     * Return true if throttling is disabled by feature flag, false otherwise.  Default is "disabled" if no
+     * Return true if throttling is disabled by feature flag, false otherwise.  Default is "enabled" if no
      * feature flag is present.
      *
      * @param tlContext the context used to consult the feature toggle client.  If null or not instanceof DnpContext

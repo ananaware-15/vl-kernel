@@ -22,6 +22,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Arrays;
 import java.util.List;
@@ -203,8 +204,10 @@ public class DnpOpaInput {
      * The reason these apps are involved in activating a new solution, but run into issues when their own
      * solutionId is being activated.
      *
-     * 1. network-administration:identity-serviceSolutionAssembly:v1
+     * 1. network-administration:query-applicationInstantiatesService:v1
      * 2. authorization-manager:active-solution-messageService:network-administration:msg-solution-activated:v2
+     * 3. environment-manager:query-deployment-info
+     * 4. environment-manager:read-deployment-info
      *
      *
      * @param enforcementPoint  - the enforcement point to check
@@ -216,57 +219,44 @@ public class DnpOpaInput {
             return false;
         }
 
-        Object currentStackEntry = stack.get(String.valueOf(stack.size() - 1));
-        Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
+        String previousStackEntry = stack.get(String.valueOf(stack.size() - 2)).toString();
 
-        String nosQueryAppInstantiatesService = "network-administration:query-applicationInstantiatesService:v1";
-        String authZMsgSolutionActivated = "authorization-manager:active-solution-messageService:"
-                + "network-administration:msg-solution-activated:v2";
+        // The format for the pair is (callingApp, enforcementPoint)
+        Pair<String, String> nosQueryAppInstantiatesService =
+                Pair.of("authorization-manager",
+                        "network-administration:query-applicationInstantiatesService");
 
+        Pair<String, String> authZMsgSolutionActivated =
+                Pair.of("network-administration",
+                        "authorization-manager:active-solution-messageService:"
+                                + "network-administration:msg-solution-activated");
 
-        List<String> allowedEnforcementPoints = List.of(nosQueryAppInstantiatesService ,authZMsgSolutionActivated);
+        Pair<String, String> envMgrQueryDeploymentInfo =
+                Pair.of("authorization-manager",
+                        "environment-manager:query-deploymentInformation");
 
-        boolean isEnforcementPointInternalSystem =  allowedEnforcementPoints.stream()
-                .anyMatch(ep -> ep.equals(enforcementPoint));
-
-        /*
-        Stack Entries For when NOS gets activated the call that fails at stack 3
-
-        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
-        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
-        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null|
-        3:plattestfkt03|network-administration|naamodule|network-administration:query-applicationInstantiatesService:v1
-
-        Stack Entries for when AuthZ gets activated and the call fails at stack 2
-
-        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
-        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
-        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
-         */
+        Pair<String, String> envMgrReadDeploymentInfo =
+                Pair.of("authorization-manager",
+                        "environment-manager:read-deploymentInformation");
 
 
-        if (isEnforcementPointInternalSystem) {
-            if (enforcementPoint.equals(nosQueryAppInstantiatesService)) {
-                return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
-                        "authorization-manager",
-                        "network-administration:msg-solution-activated");
-            } else if (enforcementPoint.equals(authZMsgSolutionActivated)) {
-                return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
-                        "network-administration",
-                        "network-administration:activate-solution");
-            }
+        List<Pair<String, String>> allowedEnforcementPoints =
+                List.of(nosQueryAppInstantiatesService,
+                        authZMsgSolutionActivated,
+                        envMgrQueryDeploymentInfo,
+                        envMgrReadDeploymentInfo);
 
-        }
-        return false;
+        return allowedEnforcementPoints.stream().anyMatch(enforcementPointPair ->
+                enforcementPointPair.getRight().contains(enforcementPoint)
+                       && internalSystemCallHelper(enforcementPoint, previousStackEntry,
+                       enforcementPointPair.getLeft()));
     }
 
-    private boolean checkInternalSystemCall(String enforcementPoint,
+    private boolean internalSystemCallHelper(String enforcementPoint,
                                             String previousStackEntry,
-                                            String expectedPreviousStackCaller,
-                                            String expectedPreviousStackEvent) {
+                                            String expectedPreviousStackCaller) {
         String[] previousStackEntrySplit = previousStackEntry.split("\\|");
-        boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller)
-                && previousStackEntrySplit[3].contains(expectedPreviousStackEvent);
+        boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller);
         if (!result) {
             logger.info("Enforcement point " + enforcementPoint
                     + " did not have valid previous stack entry to allow Internal System passthrough");

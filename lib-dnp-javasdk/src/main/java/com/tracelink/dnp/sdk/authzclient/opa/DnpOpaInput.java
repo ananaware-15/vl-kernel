@@ -247,7 +247,7 @@ public class DnpOpaInput {
                         envMgrReadDeploymentInfo);
 
         return allowedEnforcementPoints.stream().anyMatch(enforcementPointPair ->
-                enforcementPointPair.getRight().contains(enforcementPoint)
+                enforcementPoint.contains(enforcementPointPair.getRight())
                        && internalSystemCallHelper(enforcementPoint, previousStackEntry,
                        enforcementPointPair.getLeft()));
     }

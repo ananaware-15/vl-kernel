@@ -17,6 +17,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Test;
 
 import java.util.Map;
@@ -407,6 +408,92 @@ public class DnpOpaInputTest {
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertFalse(input.checkInternalSystemCall(authZMsgSolutionActivated));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Query_Success() {
+
+
+        String envMgrQueryDeploymentInfo = "environment-manager:query-deploymentInformation";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|"
+                        + "network-administration:activate-solution:v1",
+                "2", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "3", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + "environment-manager:query-deploymentInformation");
+
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(envMgrQueryDeploymentInfo));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Query_Failure() {
+        String envMgrQueryDeploymentInfo = "environment-manager:query-deploymentInformation";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + "environment-manager:query-deploymentInformation");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(envMgrQueryDeploymentInfo));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Read_Success() {
+
+
+        String envMgrQueryDeploymentInfo = "environment-manager:query-deploymentInformation";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|"
+                        + "network-administration:activate-solution:v1",
+                "2", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "3", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + "environment-manager:query-deploymentInformation");
+
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(envMgrQueryDeploymentInfo));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Read_Failure() {
+        String envMgrReadDeploymentInfo = "environment-manager:read-deploymentInformation";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + "environment-manager:read-deploymentInformation");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(envMgrReadDeploymentInfo));
     }
 
     @Test

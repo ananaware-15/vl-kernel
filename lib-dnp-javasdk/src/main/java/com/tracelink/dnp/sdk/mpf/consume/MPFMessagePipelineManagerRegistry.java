@@ -265,15 +265,16 @@ public class MPFMessagePipelineManagerRegistry {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
         long maxMemory = getMaxConfiguredMemory();
-        logger.debug(() -> "Current memory limit: " + maxMemory + " Payload size: " + payloadSize
-                + " Computed payload and current allocation: " + totalSize);
+        logger.debug(() -> String.format("Current memory limit: %,d Payload size: %,d "
+                + " Computed payload and current allocation: %,d", maxMemory, payloadSize, totalSize));
 
         if (totalSize > maxMemory) {
             if (isThrottlingDisabled(tlContext)) {
-                logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation "
-                        + "but throttling not enabled.");
+                logger.info("Payload of size {} is too big for current memory allocation ({}%%)"
+                        + " but throttling not enabled.", payloadSize, getMessageMemoryConsumptionPercentage());
+                // fall through
             } else {
-                logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation.");
+                logger.warn("Payload of size {} is too big for current memory allocation.", payloadSize);
                 return false;
             }
         }

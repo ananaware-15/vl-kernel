@@ -219,7 +219,7 @@ public class DnpOpaInput {
             return false;
         }
 
-        String previousStackEntry = stack.get(String.valueOf(stack.size() - 2)).toString();
+        Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
 
         // The format for the pair is (callingApp, enforcementPoint)
         Pair<String, String> nosQueryAppInstantiatesService =
@@ -248,7 +248,7 @@ public class DnpOpaInput {
 
         return allowedEnforcementPoints.stream().anyMatch(enforcementPointPair ->
                 enforcementPoint.contains(enforcementPointPair.getRight())
-                       && internalSystemCallHelper(enforcementPoint, previousStackEntry,
+                       && internalSystemCallHelper(enforcementPoint, (String) previousStackEntry,
                        enforcementPointPair.getLeft()));
     }
 

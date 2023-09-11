@@ -42,7 +42,7 @@ public class LockClientJsTest extends JsTestBase {
     @Test
     public void testAcquire() {
         String testName = "testAcquire";
-        String lockName = ":true";
+        String lockName = "|true";
         Single.fromCallable(() -> createEvent(testName, lockName))
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
@@ -68,7 +68,7 @@ public class LockClientJsTest extends JsTestBase {
     @Test
     public void testAcquireFail() {
         String testName = "testAcquire";
-        String lockName = ":false";
+        String lockName = "|false";
         Single.fromCallable(() -> createEvent(testName, lockName))
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
@@ -96,7 +96,7 @@ public class LockClientJsTest extends JsTestBase {
     @Test
     public void testAcquirePromise() {
         String testName = "testAcquirePromise";
-        String lockName = ":true";
+        String lockName = "|true";
         Single.fromCallable(() -> createEvent(testName, lockName))
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
@@ -122,7 +122,7 @@ public class LockClientJsTest extends JsTestBase {
     @Test
     public void testAcquirePromiseFail() {
         String testName = "testAcquirePromise";
-        String lockName = ":false";
+        String lockName = "|false";
         Single.fromCallable(() -> createEvent(testName, lockName))
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())

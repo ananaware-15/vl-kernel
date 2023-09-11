@@ -145,7 +145,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.97.0</version>
+            <version>1.98.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -171,7 +171,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.38.0</version>
+            <version>2.39.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>
@@ -201,7 +201,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wvcache-client</artifactId>
-            <version>1.26.0</version>
+            <version>1.27.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -433,7 +433,6 @@
             <groupId>io.vertx</groupId>
             <artifactId>vertx-unit</artifactId>
             <scope>test</scope>
-
         </dependency>
         <dependency>
             <groupId>junit</groupId>
@@ -469,6 +468,12 @@
             <groupId>org.powermock</groupId>
             <artifactId>powermock-module-javaagent</artifactId>
             <version>${powermock.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tracelink</groupId>
+            <artifactId>lib-test-utils</artifactId>
+            <version>1.4.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>

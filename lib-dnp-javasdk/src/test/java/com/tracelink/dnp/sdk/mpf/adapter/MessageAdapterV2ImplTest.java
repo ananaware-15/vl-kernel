@@ -6,7 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -37,14 +38,13 @@ import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Maybe;

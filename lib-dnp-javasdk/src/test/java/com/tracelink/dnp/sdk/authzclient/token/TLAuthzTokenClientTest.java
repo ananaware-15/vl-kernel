@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
@@ -19,6 +18,7 @@ import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
 import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;

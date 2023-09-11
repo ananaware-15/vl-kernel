@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -33,10 +32,10 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.testutils.annotations.HostExport;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;

@@ -15,14 +15,13 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataMana
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.lock.DistributedLockClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.redisclient.lock.LockRegistry;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -48,7 +47,6 @@ public class MPFPayloadScanner implements TLCache {
     public static final String CLASS_SEPARATOR = "|";
 
     private volatile Cache<String, List<String>> presignedUrlFieldCache;
-    private final DistributedLockClientProviderImpl lockClientProvider = new DistributedLockClientProviderImpl();
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
@@ -63,6 +61,8 @@ public class MPFPayloadScanner implements TLCache {
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
     private static final String GET_MODEL_OBJECT_TREE_EVENT = APP_NAME + ":get-model-object-tree:v3";
     private static final String LOCK_PREFIX = "mpf-url-cache-";
+    private static final long LOCK_TIMEOUT_MS = 10000;
+    private static final long LOCK_LEASE_MS = 30000;
 
     /**
      * Get mpf paylaod scanner instance.
@@ -208,9 +208,8 @@ public class MPFPayloadScanner implements TLCache {
      * @return Single list of payload fields
      */
     private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
-        return lockClientProvider.getClient().acquireLocalLockSingle(LOCK_PREFIX + payloadSchemaName, 10000,
-                        TimeUnit.MILLISECONDS)
-                .observeOn(Schedulers.io())
+        return LockRegistry.getProvider().getClient(LOCK_PREFIX + payloadSchemaName)
+                .tryAcquire(LOCK_TIMEOUT_MS, LOCK_LEASE_MS, TimeUnit.MILLISECONDS)
                 .flatMap(lock -> {
                     List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
                     if (Objects.nonNull(retrievedFields)) {

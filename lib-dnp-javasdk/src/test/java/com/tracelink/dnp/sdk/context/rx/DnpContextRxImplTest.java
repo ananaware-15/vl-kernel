@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.rx;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -9,7 +8,7 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
-import io.micrometer.core.instrument.Timer;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -44,8 +43,7 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         assertThat(source, is(notNullValue()));
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        Timer.Sample sample = Timer.start();
-        DnpContextRxImpl copy = new DnpContextRxImpl(source, logger, sample);
+        DnpContextRxImpl copy = new DnpContextRxImpl(source, logger);
         assertThat(copy.log(), is(logger));
 
         EventClientRx eventClient = copy.transport().events();
@@ -77,9 +75,8 @@ public class DnpContextRxImplTest extends ContextTestHelper {
         fieldsToNull.forEach(field -> Whitebox.setInternalState(source, field, (Object) null));
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
-        Timer.Sample sample = Timer.start();
         try {
-            new DnpContextRxImpl(source, logger, sample);
+            new DnpContextRxImpl(source, logger);
         } catch (IllegalArgumentException ex) {
             assertThat(ex.getMessage(), is("Context missing fields: " + fieldsToNull));
             throw ex;

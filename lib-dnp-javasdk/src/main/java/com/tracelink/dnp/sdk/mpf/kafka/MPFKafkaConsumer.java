@@ -322,7 +322,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         contextLogger.debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
                 appName, isMPFBatchEnabledForApp);
 
-        isBatchProcessing = true;
+        isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
         contextLogger.debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
 
         return isBatchProcessing;

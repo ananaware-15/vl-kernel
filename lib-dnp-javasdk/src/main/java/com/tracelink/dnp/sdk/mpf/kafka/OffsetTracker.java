@@ -47,8 +47,6 @@ import java.util.stream.Collectors;
  *
  */
 public class OffsetTracker {
-    static AtomicInteger msgCnt1 = new AtomicInteger(0);
-    static AtomicInteger msgCnt = new AtomicInteger(0);
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
@@ -188,9 +186,7 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord, boolean isSkipped) {
-        if (msgCnt.incrementAndGet() == 1001) {
-            msgCnt.set(0);
-        }
+
         moveCommitPointerLock.lock();
         contextLogger.debug("moveCommitPointerLock start postMessageProcessing");
         var currentMessageTracker = tracker.get(consumerRecord);
@@ -218,10 +214,6 @@ public class OffsetTracker {
         currentMessageTracker.setReadyToCommit(true);
         currentMessageTracker.setSkipped(isSkipped);
 
-        if (msgCnt1.get() % 10 == 0) {
-            contextLogger.info("Throwing exception for testing MPF BATCH post message process  error flow");
-            throw new RuntimeException("Throwing exception for testing MPF BATCH apost message process error flow");
-        }
         try {
             if ((previousMessageTracker == null && commitPointer == null)
                     || (previousMessageTracker.equals(commitPointer))) {

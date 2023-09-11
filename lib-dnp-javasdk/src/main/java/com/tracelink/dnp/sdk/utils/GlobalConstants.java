@@ -38,6 +38,7 @@ public class GlobalConstants {
     public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
     public static final String MESSAGE_FLOW_DEFAULT_PAUSE_TYPE = "workflow-manager:messageFlowPayload:v1";
     public static final String TL_203_MPF_BATCH_PROCESSING = "TL_203_MPF_Batch_Processing";
+    public static final String TL_902_MPF_DISABLE_MESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";
     public static final String TL_4717_OPENSEARCH_BATCH_PROCESSING = "TL_4717_Opensearch_Batch_Processing";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";

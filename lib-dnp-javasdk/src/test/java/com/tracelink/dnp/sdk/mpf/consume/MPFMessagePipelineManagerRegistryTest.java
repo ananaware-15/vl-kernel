@@ -7,6 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -25,11 +27,16 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
+import static com.tracelink.dnp.sdk.context.ContextTestHelper.mockFeatureToggleClient;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_MPF_DISABLE_MESSAGE_THROTTLING;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -41,7 +48,8 @@ import static org.mockito.Mockito.when;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class, KernelConfigMonitor.class})
+@PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class, KernelConfigMonitor.class,
+        FeatureToggleClient.class})
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class MPFMessagePipelineManagerRegistryTest {
@@ -117,15 +125,50 @@ public class MPFMessagePipelineManagerRegistryTest {
     @Test
     public void checkAndUpdateSizeTest() {
         MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
-        boolean processRecord = registry.checkAndUpdateSize(500, "version1-app", contextLogger);
+        boolean processRecord = registry.checkAndUpdateSize(500, "version1-app", contextLogger, null);
         assertTrue(processRecord);
         assertEquals(500, registry.computeTotalUsedPayloadSize());
-        processRecord = registry.checkAndUpdateSize(Runtime.getRuntime().maxMemory(), "version2-app", contextLogger);
+        processRecord = registry.checkAndUpdateSize(Runtime.getRuntime().maxMemory(), "version2-app", contextLogger, null);
         assertFalse(processRecord);
-        processRecord = registry.checkAndUpdateSize(5000, "version3-app", contextLogger);
+        processRecord = registry.checkAndUpdateSize(5000, "version3-app", contextLogger, null);
         assertTrue(processRecord);
         assertEquals(5500, registry.computeTotalUsedPayloadSize());
         registry.removeMessageFromQueue("version1-app");
+        assertEquals(5000, registry.computeTotalUsedPayloadSize());
+        registry.removeMessageFromQueue("version3-app");
+        assertEquals(0, registry.computeTotalUsedPayloadSize());
+    }
+
+    @Test
+    public void checkAndUpdateSizeTest_ThrottlingDisabled() {
+        MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry.getInstance();
+
+        // Simulate throttling disabled by feature flag
+        mockFeatureToggleClient();
+        DnpContextRx context = mock(DnpContextRx.class);
+        PowerMockito.when(FeatureToggleClient.check(eq(TL_902_MPF_DISABLE_MESSAGE_THROTTLING), anyBoolean(), any(DnpContextRx.class)))
+                .thenReturn(true);
+
+        // Process message 1 of size 500 bytes
+        boolean processRecord = registry.checkAndUpdateSize(500, "version1-app", contextLogger, context);
+        assertTrue(processRecord);
+        assertEquals(500, registry.computeTotalUsedPayloadSize());
+
+        // Process message 2 of size equal to available runtime memory
+        long runtimeMemory = Runtime.getRuntime().maxMemory();
+        processRecord = registry.checkAndUpdateSize(runtimeMemory, "version2-app", contextLogger, context);
+        assertTrue(processRecord);
+        assertEquals(500 + runtimeMemory, registry.computeTotalUsedPayloadSize()); // unrealistic case, we'd get an OOM.
+
+        // Process message 3 of size 5000 bytes
+        processRecord = registry.checkAndUpdateSize(5000, "version3-app", contextLogger, context);
+        assertTrue(processRecord);
+        assertEquals(5500 + runtimeMemory, registry.computeTotalUsedPayloadSize());
+
+        // Remove messages from the queue one by one
+        registry.removeMessageFromQueue("version1-app");
+        assertEquals(runtimeMemory + 5000, registry.computeTotalUsedPayloadSize());
+        registry.removeMessageFromQueue("version2-app");
         assertEquals(5000, registry.computeTotalUsedPayloadSize());
         registry.removeMessageFromQueue("version3-app");
         assertEquals(0, registry.computeTotalUsedPayloadSize());

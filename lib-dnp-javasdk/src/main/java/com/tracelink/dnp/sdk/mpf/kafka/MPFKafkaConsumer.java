@@ -529,7 +529,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return pairs.stream().collect(Collectors.groupingBy(pair -> {
             Message message = (Message) pair.getRight().getMessage();
             if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
-                    getMemoryMapKey(message), contextLogger)) {
+                    getMemoryMapKey(message), contextLogger, pipelineManager.getTLContext())) {
                 contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()

@@ -6,7 +6,11 @@
 
 package com.tracelink.dnp.sdk.mpf.consume;
 
+import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -23,6 +27,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_MPF_DISABLE_MESSAGE_THROTTLING;
+
 /**
  * Class to provide a TLMessagePipelineManager per application,
  * one application can only have one TLMessagePipelineManager
@@ -35,6 +41,7 @@ public class MPFMessagePipelineManagerRegistry {
     private MpfConfigurationSettingTypeDefinition mpfConfig;
     private boolean messageConsumptionEnabled = true;
     static final int DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE = 20;
+    static final boolean DEFAULT_THROTTLING_DISABLED = false;
 
     private MPFMessagePipelineManagerRegistry() {
         KernelConfigMonitor.register(this::handleKernelConfigChange);
@@ -247,12 +254,14 @@ public class MPFMessagePipelineManagerRegistry {
     /**
      * Check if adding the payload to the queue would exceed the configured capacity.
      *
-     * @param payloadSize   Message payload size
-     * @param key           format 's3VersionId-applicationName'
-     * @param logger        ContextLogger
-     * @return true if there is room for the payload, false if there is not
+     * @param payloadSize Message payload size
+     * @param key         format 's3VersionId-applicationName'
+     * @param logger      ContextLogger
+     * @param tlContext   the context, used to determine the value of throttling feature flag.
+     * @return true if there is room for the payload (or throttling disabled), false otherwise
      */
-    public synchronized boolean checkAndUpdateSize(long payloadSize, String key, ContextLogger logger) {
+    public synchronized boolean checkAndUpdateSize(long payloadSize, String key, ContextLogger logger,
+                                                   TLContext tlContext) {
         long currentTotalSize = computeTotalUsedPayloadSize();
         long totalSize = currentTotalSize + payloadSize;
         long maxMemory = getMaxConfiguredMemory();
@@ -260,8 +269,13 @@ public class MPFMessagePipelineManagerRegistry {
                 + " Computed payload and current allocation: " + totalSize);
 
         if (totalSize > maxMemory) {
-            logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation");
-            return false;
+            if (isThrottlingDisabled(tlContext)) {
+                logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation "
+                        + "but throttling not enabled.");
+            } else {
+                logger.warn("Payload of size: " + payloadSize + " is too big for current memory allocation.");
+                return false;
+            }
         }
         messageToMemoryConsumed.put(key, payloadSize);
         return true;
@@ -288,5 +302,24 @@ public class MPFMessagePipelineManagerRegistry {
                 .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
                 .map(percent -> Math.min(Math.max(percent, 0), 100))
                 .orElse(DEFAULT_MAX_MESSAGE_MEMORY_PERCENTAGE);
+    }
+
+    /**
+     * Return true if throttling is disabled by feature flag, false otherwise.  Default is "disabled" if no
+     * feature flag is present.
+     *
+     * @param tlContext the context used to consult the feature toggle client.  If null or not instanceof DnpContext
+     *                  or DnpContextRx, then false will be returned without calling the FT client.
+     * @return true if throttling is disabled, false otherwise.
+     */
+    private boolean isThrottlingDisabled(TLContext tlContext) {
+        if (tlContext instanceof DnpContext) {
+            return FeatureToggleClient.check(TL_902_MPF_DISABLE_MESSAGE_THROTTLING, DEFAULT_THROTTLING_DISABLED,
+                    (DnpContext) tlContext);
+        } else if (tlContext instanceof DnpContextRx) {
+            return FeatureToggleClient.check(TL_902_MPF_DISABLE_MESSAGE_THROTTLING, DEFAULT_THROTTLING_DISABLED,
+                    (DnpContextRx) tlContext);
+        }
+        return DEFAULT_THROTTLING_DISABLED;
     }
 }

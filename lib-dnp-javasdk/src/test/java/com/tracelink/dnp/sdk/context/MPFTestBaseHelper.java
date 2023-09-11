@@ -117,7 +117,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
-        MultiRegionMessageUtils.class
+        MultiRegionMessageUtils.class, MPFPayloadScanner.class
 })
 public class MPFTestBaseHelper {
     protected static final Vertx VERTX = VertxHelper.init();
@@ -408,7 +408,11 @@ public class MPFTestBaseHelper {
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
-        MPFPayloadScanner.init(moduleContext);
+        MPFPayloadScanner mpfPayloadScanner = Mockito.mock(MPFPayloadScanner.class);
+        Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(), anyString()))
+                .thenReturn(Single.just(Collections.emptyList()));
+        mockStatic(MPFPayloadScanner.class);
+        Mockito.when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);

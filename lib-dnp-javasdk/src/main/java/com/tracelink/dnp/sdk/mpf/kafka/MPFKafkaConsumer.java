@@ -536,10 +536,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     .getMaxConfiguredMemory()) {
                 messageTooBigForMemoryAllocationCounter.increment();
                 String errMsg = String.format("Message with totalMessageSize %s and key %s is too large for current "
-                                + "memory allocation %s. Messages in poll cannot be committed",
+                                + "memory allocation %s (%s%%). Messages in poll cannot be committed",
                         message.getTotalMessageSize(),
                         message.getS3MessageKey(),
-                        MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory());
+                        MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory(),
+                        MPFMessagePipelineManagerRegistry.getInstance().getMessageMemoryConsumptionPercentage());
                 contextLogger.error(errMsg);
                 throw new MPFMessageTooLargeException(errMsg);
             } else {

@@ -297,7 +297,7 @@ public class MPFMessagePipelineManagerRegistry {
      *
      * @return The max percentage of memory that may be devoted to message processing.
      */
-    private int getMessageMemoryConsumptionPercentage() {
+    public int getMessageMemoryConsumptionPercentage() {
         return Optional.ofNullable(mpfConfig)
                 .map(MpfConfigurationSettingTypeDefinition::getMessageMemoryConsumptionPercentage)
                 .map(percent -> Math.min(Math.max(percent, 0), 100))

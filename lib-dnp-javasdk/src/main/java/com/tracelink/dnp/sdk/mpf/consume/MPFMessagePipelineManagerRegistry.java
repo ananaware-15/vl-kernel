@@ -15,6 +15,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -320,7 +321,11 @@ public class MPFMessagePipelineManagerRegistry {
         } else if (tlContext instanceof DnpContextRx) {
             return FeatureToggleClient.check(TL_902_DISABLE_MPFMESSAGE_THROTTLING, DEFAULT_THROTTLING_DISABLED,
                     (DnpContextRx) tlContext);
+        } else if (tlContext instanceof DnpContextJs) {
+            return FeatureToggleClient.check(TL_902_DISABLE_MPFMESSAGE_THROTTLING, DEFAULT_THROTTLING_DISABLED,
+                    ((DnpContextJs) tlContext).contextRx());
         }
+
         return DEFAULT_THROTTLING_DISABLED;
     }
 }

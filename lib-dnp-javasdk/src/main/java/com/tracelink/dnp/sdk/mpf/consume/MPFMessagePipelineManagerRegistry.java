@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DisableMPFMessageThrottling;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESSAGE_THROTTLING;
 
 /**
  * Class to provide a TLMessagePipelineManager per application,
@@ -315,10 +315,10 @@ public class MPFMessagePipelineManagerRegistry {
      */
     private boolean isThrottlingDisabled(TLContext tlContext) {
         if (tlContext instanceof DnpContext) {
-            return FeatureToggleClient.check(TL_902_DisableMPFMessageThrottling, DEFAULT_THROTTLING_DISABLED,
+            return FeatureToggleClient.check(TL_902_DISABLE_MPFMESSAGE_THROTTLING, DEFAULT_THROTTLING_DISABLED,
                     (DnpContext) tlContext);
         } else if (tlContext instanceof DnpContextRx) {
-            return FeatureToggleClient.check(TL_902_DisableMPFMessageThrottling, DEFAULT_THROTTLING_DISABLED,
+            return FeatureToggleClient.check(TL_902_DISABLE_MPFMESSAGE_THROTTLING, DEFAULT_THROTTLING_DISABLED,
                     (DnpContextRx) tlContext);
         }
         return DEFAULT_THROTTLING_DISABLED;

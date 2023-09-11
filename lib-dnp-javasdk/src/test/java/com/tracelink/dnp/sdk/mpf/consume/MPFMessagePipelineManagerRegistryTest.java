@@ -28,7 +28,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import static com.tracelink.dnp.sdk.context.ContextTestHelper.mockFeatureToggleClient;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DisableMPFMessageThrottling;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_902_DISABLE_MPFMESSAGE_THROTTLING;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -146,7 +146,7 @@ public class MPFMessagePipelineManagerRegistryTest {
         // Simulate throttling disabled by feature flag
         mockFeatureToggleClient();
         DnpContextRx context = mock(DnpContextRx.class);
-        PowerMockito.when(FeatureToggleClient.check(eq(TL_902_DisableMPFMessageThrottling), anyBoolean(), any(DnpContextRx.class)))
+        PowerMockito.when(FeatureToggleClient.check(eq(TL_902_DISABLE_MPFMESSAGE_THROTTLING), anyBoolean(), any(DnpContextRx.class)))
                 .thenReturn(true);
 
         // Process message 1 of size 500 bytes

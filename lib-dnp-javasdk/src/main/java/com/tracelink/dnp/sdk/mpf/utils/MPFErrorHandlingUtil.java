@@ -687,9 +687,6 @@ public class MPFErrorHandlingUtil {
         EnvironmentManagerMpfErrorPayloadV2 errorPayload =
                 getMPFErrorPayload(messageInError, messageError, currentRetryCount);
         errorPayload.getData().setInitiatingPayload(initiatingPayload);
-        String messageStr = Json.encode(messageInError).orElse("");
-        long messageInErrorSize = messageStr.length();
-        logger.debug("MessageInError Size: " + messageInErrorSize);
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(getMPFDeciderErrorMessageTypeFQN())
                         .map(redisMessageType -> {
@@ -710,19 +707,10 @@ public class MPFErrorHandlingUtil {
                                             originalRequestMessage.getMessageFlow())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
-                                    .withTotalMessageSize(messageInError.getTotalMessageSize())
                                     .withMessageError(messageError);
                             message = message.withS3Details(latestRequestMessage.getS3Details()
                                             .withRequestDetails(message.getS3Details().getRequestDetails()))
                                     .withStepName(originalRequestMessage.getStepName());
-                            String newMessageStr = Json.encode(message).orElse("");
-                            // recalculate totalMessageSize for error message.
-                            if (0L != messageInError.getTotalMessageSize()) {
-                                message.setTotalMessageSize((messageInError.getTotalMessageSize()
-                                        - messageInErrorSize) + newMessageStr.length());
-                            } else {
-                                message.setTotalMessageSize((long) newMessageStr.length());
-                            }
                             return message;
                         }));
     }

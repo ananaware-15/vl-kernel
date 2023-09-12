@@ -158,7 +158,7 @@ public class WorldviewWorkflowHelper {
                         }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                         ? Completable.complete()
-                        : Completable.error(new WorkflowProcessingException(String.join(",",
+                        : Completable.error(new ValidationException(String.join(",",
                                 helper.getErrorList())))));
     }
 
@@ -599,7 +599,7 @@ public class WorldviewWorkflowHelper {
                 .toList()
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(true)
-                        : Single.error(new WorkflowProcessingException(String.join(", ",
+                        : Single.error(new BadRequestException(String.join(", ",
                         bulkOperationHelper.getErrorList()
                                 + " The following objects were created/updated successfully: "
                                 + createSuccessList(workflowTLDBAdapter.getData(), bulkOperationHelper.getErrorList())

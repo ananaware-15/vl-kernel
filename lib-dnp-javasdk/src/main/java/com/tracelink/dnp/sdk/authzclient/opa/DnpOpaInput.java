@@ -205,9 +205,10 @@ public class DnpOpaInput {
      * solutionId is being activated.
      *
      * 1. network-administration:query-applicationInstantiatesService:v1
-     * 2. authorization-manager:active-solution-messageService:network-administration:msg-solution-activated:v2
-     * 3. environment-manager:query-deployment-info
-     * 4. environment-manager:read-deployment-info
+     * 2. network-administration:query-networkNodeRelationshipProcessNetwork:v1
+     * 3. authorization-manager:active-solution-messageService:network-administration:msg-solution-activated:v2
+     * 4. environment-manager:query-deployment-info
+     * 5. environment-manager:read-deployment-info
      *
      *
      * @param enforcementPoint  - the enforcement point to check
@@ -226,6 +227,10 @@ public class DnpOpaInput {
                 Pair.of("authorization-manager",
                         "network-administration:query-applicationInstantiatesService");
 
+        Pair<String, String> nosNetNodeRelationshipProcessNetwork =
+                Pair.of("authorization-manager",
+                        "network-administration:query-networkNodeRelationshipProcessNetwork");
+
         Pair<String, String> authZMsgSolutionActivated =
                 Pair.of("network-administration",
                         "authorization-manager:active-solution-messageService:"
@@ -242,6 +247,7 @@ public class DnpOpaInput {
 
         List<Pair<String, String>> allowedEnforcementPoints =
                 List.of(nosQueryAppInstantiatesService,
+                        nosNetNodeRelationshipProcessNetwork,
                         authZMsgSolutionActivated,
                         envMgrQueryDeploymentInfo,
                         envMgrReadDeploymentInfo);

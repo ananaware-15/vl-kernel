@@ -369,6 +369,42 @@ public class DnpOpaInputTest {
     }
 
     @Test
+    public void testInternalSystemCall_NOS_networkNodeRelationshipProcessNetwork_Success() {
+        String nosQueryProcessNetwork = "network-administration:query-networkNodeRelationshipProcessNetwork:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration|naamodule"
+                        + "|network-administration:query-networkNodeRelationshipProcessNetwork:v1");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(nosQueryProcessNetwork));
+    }
+
+    @Test
+    public void testInternalSystemCall_NOS_networkNodeRelationshipProcessNetwork_Failure() {
+        String nosQueryProcessNetwork = "network-administration:query-networkNodeRelationshipProcessNetwork:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule"
+                        + "|network-administration:query-networkNodeRelationshipProcessNetwork:v1");
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(nosQueryProcessNetwork));
+    }
+
+    @Test
     public void testInternalSystemCall_AuthZ_Success() {
 
         String authZMsgSolutionActivated = "authorization-manager:active-solution-messageService:"

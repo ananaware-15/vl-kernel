@@ -470,6 +470,7 @@ public class TLDBClientRxNegativeTest {
                 e.printStackTrace();
             }
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
+            assertTrue(e.getMessage().contains("BadRequestException"));
         }
         verify(dnpContext.transport().events(), times(1)).sendCondition(any());
         verify(dnpContext.transport().events(), times(1)).sendTransition(any());

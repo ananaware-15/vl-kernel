@@ -881,7 +881,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
-        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class)))
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any()))
                 // First iteration one is let through, one is not
                 .thenReturn(false)
                 .thenReturn(true)
@@ -907,7 +907,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedMpfKafkaConsumer.stopPoll();
 
-        verify(msgPipelineManagerRegistry, times(4)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class));
+        verify(msgPipelineManagerRegistry, times(4)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
@@ -929,7 +929,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2, consumerRecordObservable3))
                 .thenReturn(Observable.fromIterable(new ArrayList<>()));
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
-        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class)))
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any()))
                 // First iteration one out of three is let through, one is not
                 .thenReturn(false, true, false)
                 // waitCycle == 1
@@ -958,7 +958,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedMpfKafkaConsumer.stopPoll();
 
-        verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class));
+        verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
         verify(kafkaConsumer, times(2)).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
@@ -974,7 +974,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2))
                 .thenReturn(Observable.empty());
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
-        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(false);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -990,7 +990,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll();
 
         verify(msgPipelineManagerRegistry, times(10)).checkAndUpdateSize(anyLong(), anyString(),
-                any(ContextLogger.class));
+                any(ContextLogger.class), any());
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
@@ -1005,7 +1005,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable)
                 .thenReturn(Observable.empty());
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
-        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(false);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -1021,7 +1021,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll();
 
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(),
-                any(ContextLogger.class));
+                any(ContextLogger.class), any());
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();

@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.DbUtils;
@@ -13,6 +14,7 @@ public class WvUtils {
     public static final String ID_FIELD = "id";
     public static final String EMPTY_STRING = "";
     public static final String QUERY_SCOPE_SCHEMA_ID = "system:tldbQueryScope";
+    public static final String SUBTYPE = "subType";
 
     /**
      * Given json representing an object, this method attempts to build the effective primary key
@@ -38,6 +40,21 @@ public class WvUtils {
             return EMPTY_STRING;
         }
         return DbUtils.generatePrimaryKey(schemaId,id);
+    }
+
+    /**
+     * Returns the subType field from jsonObject
+     * @param jsonObject jsonObject
+     * @return subType field
+     * @throws BadRequestException badRequestException
+     */
+    public static String getSubTypeFromJsonObject(JsonObject jsonObject) throws BadRequestException {
+        String subType = jsonObject.getString(SUBTYPE);
+        if (!StringUtils.isBlank(subType)) {
+            return subType;
+        } else {
+            return null;
+        }
     }
 
 }

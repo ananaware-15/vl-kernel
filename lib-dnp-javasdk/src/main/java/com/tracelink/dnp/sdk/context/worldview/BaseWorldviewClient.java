@@ -33,7 +33,6 @@ public abstract class BaseWorldviewClient {
     public static final String PROCESS_NETWORK_ID = "fkProcessNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
-    public static final String SUBTYPE = "subType";
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";

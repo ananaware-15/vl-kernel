@@ -37,6 +37,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -1920,7 +1921,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             schemaId = getSchemaIdFromJsonObject(objectFromStore);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
-            subType = getSubTypeFromJsonObject(objectFromStore);
+            subType = WvUtils.getSubTypeFromJsonObject(objectFromStore);
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
             payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
@@ -1936,7 +1937,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             schemaId = getSchemaIdFromJsonObject(objectFromRequest);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
-            subType = getSubTypeFromJsonObject(objectFromRequest);
+            subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
             payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
                     ? objectFromStoreJson.get(DATA_NODE)
@@ -2361,13 +2362,4 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
     }
 
-    protected String getSubTypeFromJsonObject(JsonObject jsonObject) throws BadRequestException {
-        // check if schemaId and is blank
-        String subType = jsonObject.getString(SUBTYPE);
-        if (!StringUtils.isBlank(subType)) {
-            return subType;
-        } else {
-            return null;
-        }
-    }
 }

@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -157,7 +158,7 @@ public class WorldviewWorkflowHelper {
                         }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                         ? Completable.complete()
-                        : Completable.error(new WorkflowProcessingException(String.join(",",
+                        : Completable.error(new ValidationException(String.join(",",
                                 helper.getErrorList())))));
     }
 
@@ -598,7 +599,7 @@ public class WorldviewWorkflowHelper {
                 .toList()
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(true)
-                        : Single.error(new WorkflowProcessingException(String.join(", ",
+                        : Single.error(new BadRequestException(String.join(", ",
                         bulkOperationHelper.getErrorList()
                                 + " The following objects were created/updated successfully: "
                                 + createSuccessList(workflowTLDBAdapter.getData(), bulkOperationHelper.getErrorList())
@@ -740,7 +741,7 @@ public class WorldviewWorkflowHelper {
                             + transition.getData().getObjectType());
                     return context.transport().events().sendTransition(transition)
                             .onErrorResumeNext(err ->
-                                    Single.error(new WorkflowProcessingException("The event saved changes to "
+                                    Single.error(new BadRequestException("The event saved changes to "
                                             + "your object and transitioned, but "
                                             + "post-transition events failed with the following error: "
                                             + err.getMessage(), err)))
@@ -748,7 +749,7 @@ public class WorldviewWorkflowHelper {
                                 if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                                     return Single.just(true);
                                 } else {
-                                    return Single.error(new WorkflowProcessingException(
+                                    return Single.error(new BadRequestException(
                                             "The event saved changes to your object and transitioned, "
                                                     + "but post-transition events failed."));
                                 }
@@ -1431,7 +1432,7 @@ public class WorldviewWorkflowHelper {
                             context, transition)
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet", err);
-                        return Single.error(new ValidationException("The event saved changes to "
+                        return Single.error(new BadRequestException("The event saved changes to "
                                 + "your object and transitioned, but "
                                 + "transition snippet execution failed: " + err.getMessage(), err));
                     }));

@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
@@ -65,7 +66,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PrepareForTest({Cluster.class, MPFPartitionGroupInfoRetriever.class, DefaultMetricRegistry.class,
         TLRedisClientRegistry.class, AwsUtils.class, MPFConfigRetriever.class, KafkaProducer.class,
         ProducerRegistry.class, MPFMessagePipelineManagerRegistry.class, FeatureToggleClient.class,
-        RedisClientHolder.class})
+        RedisClientHolder.class, MPFPayloadScanner.class})
 public class MPFCustomPartitionerTest {
 
     public static final String PARTITION_GROUP_1 = "PG1";

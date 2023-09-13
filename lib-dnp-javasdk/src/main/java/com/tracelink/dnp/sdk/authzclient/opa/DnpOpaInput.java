@@ -198,11 +198,12 @@ public class DnpOpaInput {
     }
 
     /**
-     * This method is designed to be a temporary solution to a more complex resolution to an issue where in our system
-     * sometimes system apps can get into a bad solutionId state, and they need certain calls to get back on their feet.
-     * So far this function has found 2 handlers
+     * TL-17227
+     * This method is designed to be a temporary solution to a more complex resolution for an issue where in our system
+     * sometimes system apps can have a newly activated solution that doesnt have any bundled policies yet,
+     * and they need certain calls to work in order for those policies to get bundled
      * The reason these apps are involved in activating a new solution, but run into issues when their own
-     * solutionId is being activated.
+     * solutionId is being activated. Below are the enforcement points identified as needing this special path
      *
      * 1. network-administration:query-applicationInstantiatesService:v1
      * 2. network-administration:query-networkNodeRelationshipProcessNetwork:v1
@@ -222,7 +223,8 @@ public class DnpOpaInput {
 
         Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
 
-        // The format for the pair is (callingApp, enforcementPoint)
+        // The format for the pair is (callingApp, enforcementPoint) and this allows the calling app to call this
+        // enforcement point without a policy verification. It should only be used for internal system calls
         Pair<String, String> nosQueryAppInstantiatesService =
                 Pair.of("authorization-manager",
                         "network-administration:query-applicationInstantiatesService");
@@ -254,18 +256,23 @@ public class DnpOpaInput {
 
         return allowedEnforcementPoints.stream().anyMatch(enforcementPointPair ->
                 enforcementPoint.contains(enforcementPointPair.getRight())
-                       && internalSystemCallHelper(enforcementPoint, (String) previousStackEntry,
+                       && validateInternalSystemPreviousStackEntry(enforcementPoint, (String) previousStackEntry,
                        enforcementPointPair.getLeft()));
     }
 
-    private boolean internalSystemCallHelper(String enforcementPoint,
+    private boolean validateInternalSystemPreviousStackEntry(String enforcementPoint,
                                             String previousStackEntry,
                                             String expectedPreviousStackCaller) {
+        if (StringUtils.isBlank(previousStackEntry)) {
+            return false;
+        }
+
         String[] previousStackEntrySplit = previousStackEntry.split("\\|");
         boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller);
         if (!result) {
-            logger.info("Enforcement point " + enforcementPoint
-                    + " did not have valid previous stack entry to allow Internal System passthrough");
+            logger.debug("Enforcement point " + enforcementPoint
+                    + " did not have valid previous stack entry to allow Internal System passthrough. "
+                    + "Previous Stack Entry: " + previousStackEntrySplit[1]);
         }
         return result;
     }

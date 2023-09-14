@@ -250,11 +250,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private Try<com.tracelink.dnp.utils.parser.JsonObject> parseLocalConfig(String cfgStr) {
         return Try.success(cfgStr)
-                .flatMap(cfg -> Json.decodeValue(cfg, Map.class))
-                .map((Function<Map, com.tracelink.dnp.utils.parser.JsonObject>)
-                        com.tracelink.dnp.utils.parser.JsonObject::new)
-                .onSuccess(configJson ->
-                        configJson.getMap().forEach((key, value) -> config.put(key, value)));
+                .map(json -> new JsonObject(json))
+                .map(localCfg -> localCfg.mergeIn(config))
+                .map(localCfg -> config.mergeIn(localCfg))
+                .map(JsonObject::toString)
+                .flatMap(com.tracelink.dnp.utils.parser.JsonObject::fromJson);
     }
 
     @Override

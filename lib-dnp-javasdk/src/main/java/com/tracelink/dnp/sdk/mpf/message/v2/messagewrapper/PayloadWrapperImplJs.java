@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,7 +19,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -37,6 +39,8 @@ public class PayloadWrapperImplJs {
     private final MessageErrorJs messageError;
     private final GenericTLObject jsPayload;
     private final PolyglotInterop interop;
+    private long totalMessageSize;
+    private long totalMessagePayloadSize;
 
     /**
      * Constructor
@@ -53,6 +57,7 @@ public class PayloadWrapperImplJs {
         this.messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
+        estimateAndSetMessageSizes();
     }
 
     /**
@@ -76,6 +81,18 @@ public class PayloadWrapperImplJs {
         this.messageError = Objects.nonNull(messageError)
                 ? new MessageErrorJs(messageError)
                 : new MessageErrorJs();
+        estimateAndSetMessageSizes();
+    }
+
+    /**
+     * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
+     */
+    private void estimateAndSetMessageSizes() {
+        int decodedPayloadLength = StringUtils.length(Json.encode(jsPayload));
+        this.totalMessageSize =
+                (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        this.totalMessagePayloadSize =
+                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
     }
 
     @JsFunction(description = "Get the payload",
@@ -124,6 +141,27 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public long getMessageProcessingStartedTime() {
         return message.getMessageProcessingStartedTime();
+    }
+
+    @JsFunction(description = "Get the total size (in bytes) of the message file and files referenced by the payload.",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Total message size"))
+    @HostAccess.Export
+    public long getTotalMessageSize() {
+        return totalMessageSize;
+    }
+
+    /**
+     * Get the total size (in bytes) of the message payload and any files it references.
+     *
+     * @return Total message payload size
+     */
+    @JsFunction(description = "Get the total size (in bytes) of the message payload and any files it references.",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Total message payload size"))
+    @HostAccess.Export
+    public long getTotalMessagePayloadSize() {
+        return totalMessagePayloadSize;
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",

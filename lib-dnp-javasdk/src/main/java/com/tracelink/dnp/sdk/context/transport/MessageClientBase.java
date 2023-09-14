@@ -68,6 +68,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -82,6 +83,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGIO
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isOutgoingMessageMultiRegion;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -90,8 +92,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOA
  */
 @SuppressWarnings("unchecked")
 public class MessageClientBase {
-    public static final String APP_CONFIGURED_FOR_V2 = "App is configured for MPF V2"
-            + " but is attempting to publish a V1 message";
     protected final ContextLogger logger;
     protected final HeadersInternalRequestHeaderV2 header;
     protected final MPFS3Helper mpfs3Helper;
@@ -281,15 +281,6 @@ public class MessageClientBase {
     }
 
     /**
-     * Indicate whether flag is set to MPF V2 or not.
-     *
-     * @return true if configured for v2, else false
-     */
-    private boolean isMpfV2() {
-        return getMpfVersion() == MPFVersion.V2;
-    }
-
-    /**
      * Return the configured MPFVersion
      *
      * @return Configured MPF Version
@@ -422,7 +413,8 @@ public class MessageClientBase {
      */
     public Completable sendMessageUnsafe(Message message, EventClientRx eventClient) {
         return MessageUtils.validateMessage(message)
-                .andThen(Completable.defer(() -> sendKafkaMessage(message, false, true, true,
+                // Reset totalMessageSize since it will be recalculated in sendKafkaMessage
+                .andThen(Completable.defer(() -> sendKafkaMessage(message.withTotalMessageSize(0), false, true, true,
                         new EventClientHolder(eventClient))))
                 .doOnError(err -> logger.error("Failed to send message", err));
     }
@@ -476,7 +468,7 @@ public class MessageClientBase {
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
                         requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty(), (List<MessageStackEntry>) listFromGson, requestHolder,
+                        Optional.empty(), listFromGson, requestHolder,
                                 requestHolder.getMessageFlowState())))
                 .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
                         new EventClientHolder(context))
@@ -675,8 +667,8 @@ public class MessageClientBase {
      */
     public Completable sendUpdatedMessageForReplay(String s3MessageKey) {
         return mpfs3Helper.getAndDecodeS3File(s3MessageKey, logger)
-                .flatMap(messageToReplay -> createMessageForReplay(messageToReplay))
-                .flatMapCompletable(outboundMessage -> sendMessageUnsafe(outboundMessage));
+                .flatMap(this::createMessageForReplay)
+                .flatMapCompletable(this::sendMessageUnsafe);
     }
 
     /**
@@ -688,35 +680,52 @@ public class MessageClientBase {
      * @return the newly created outbound message which can be used to replay the original failed message.
      */
     private Single<Message> createMessageForReplay(Message messageToReplay) {
-        // Clone the original.
-        Message message = messageToReplay.clone();
+        return getCurrentRegionFromMessageOrRedis(messageToReplay)
+                .flatMap(currentRegion -> {
+                    // Clone the original.
+                    Message message = messageToReplay.clone();
+                    long estimatedPresignedUrlSize;
+                    // Massage the message if needed.
+                    MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
+                    if (requestDetail != null) {
+                        // messageToReplay is a response, not a fact or request.
 
-        // Massage the message if needed.
-        MessageRequestDetail requestDetail = messageToReplay.getS3Details().getRequestDetails();
-        if (requestDetail != null) {
-            // messageToReplay is a response, not a fact.
+                        // copy the nested values from the original reuest back to the top level.
+                        message.withMessageType(requestDetail.getRequestMessageType())
+                                .withMessageService(requestDetail.getRequestMessageService())
+                                .withPayloadSchemaName(requestDetail.getRequestPayloadSchemaName())
+                                .withMessageClass(requestDetail.getRequestMessageClass())
+                                .withPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration())
+                                // Copy the original retrial configuration or instantiate a new one if not available.
+                                .withRetrialConfiguration(createRetrialConfigurationIfNeeded(
+                                        requestDetail.getRequestRetrialConfiguration()))
+                                .withContext(requestDetail.getRequestMessageContext())
+                                .withPayload(requestDetail.getRequestPayload())
+                                .withTotalMessageSize(requestDetail.getRequestTotalMessageSize())
+                                // the originating and destination region should be flipped
+                                .withDestinationTLRegion(messageToReplay.getOriginatingTLRegion())
+                                .withOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
 
-            // copy the nested values from the original reuest back to the top level.
-            message.withMessageType(requestDetail.getRequestMessageType())
-                    .withMessageService(requestDetail.getRequestMessageService())
-                    .withPayloadSchemaName(requestDetail.getRequestPayloadSchemaName())
-                    .withMessageClass(requestDetail.getRequestMessageClass())
-                    .withPartitionGroupConfiguration(requestDetail.getRequestPartitionGroupConfiguration())
-                    // Copy the original retrial configuration or instantiate a new one if not available.
-                    .withRetrialConfiguration(createRetrialConfigurationIfNeeded(
-                            requestDetail.getRequestRetrialConfiguration()))
-                    .withContext(requestDetail.getRequestMessageContext())
-                    .withPayload(requestDetail.getRequestPayload())
-                    // the originating and destination region should be flipped
-                    .withDestinationTLRegion(messageToReplay.getOriginatingTLRegion())
-                    .withOriginatingTLRegion(messageToReplay.getDestinationTLRegion());
-
-            // nullify the nested object.
-            message.getS3Details().withRequestDetails(null);
-        }
-
-        // track the replayed message in its parents child list.
-        return updateParentMessageForReplay(message);
+                        // nullify the nested object.
+                        message.getS3Details().withRequestDetails(null);
+                        estimatedPresignedUrlSize =
+                                message.getTotalMessageSize() - Json.encode(message).orElse("").length();
+                    } else if (isOutgoingMessageMultiRegion(message, currentRegion)) {
+                        // MR facts/requests replayed from origin region will only have url size in totalMessageSize
+                        estimatedPresignedUrlSize = message.getTotalMessageSize();
+                    } else {
+                        estimatedPresignedUrlSize =
+                                message.getTotalMessageSize() - Json.encode(message).orElse("").length();
+                    }
+                    // Estimate the size of pre-signed urls based on the message file size.
+                    // Replayed message file size will be added when message is published.
+                    message.setTotalMessageSize(Math.max(0, estimatedPresignedUrlSize));
+                    // New message should have fresh context variables and published time.
+                    message.setContextVariables(new HashMap<>());
+                    message.setMessagePublishedTime(MessageUtils.getTimeNow());
+                    // track the replayed message in its parents child list.
+                    return updateParentMessageForReplay(message, currentRegion);
+                });
     }
 
     /**
@@ -724,18 +733,18 @@ public class MessageClientBase {
      * updates the parent's child list with the replayMessage.
      *
      * @param replayMessage the message being replayed
+     * @param currentRegion current TL region
      * @return the original replayMessage, or a new version of it wrapped in an outbound wrapper.
      */
-    private Single<Message> updateParentMessageForReplay(Message replayMessage) {
-        return getCurrentRegionFromMessageOrRedis(replayMessage)
-                .flatMap(currentRegion -> createOutboundMessageIfNeeded(replayMessage, currentRegion)
-                        .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(
-                                        logger, replayMessage, mpfs3Helper, outboundMessage)
-                                .onErrorReturn(err -> {
-                                    logger.warn("Failed to update child list for parent of message with key "
-                                            + replayMessage.getS3MessageKey(), err);
-                                    return outboundMessage;
-                                })));
+    private Single<Message> updateParentMessageForReplay(Message replayMessage, String currentRegion) {
+        return createOutboundMessageIfNeeded(replayMessage, currentRegion)
+                .flatMap(outboundMessage -> RequestMessageUtils.updateChildListForRequestMessage(
+                        logger, replayMessage, mpfs3Helper, outboundMessage)
+                        .onErrorReturn(err -> {
+                            logger.warn("Failed to update child list for parent of message with key "
+                                    + replayMessage.getS3MessageKey(), err);
+                            return outboundMessage;
+                        }));
     }
 
     /**

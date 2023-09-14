@@ -20,6 +20,7 @@ import com.tracelink.dnp.pojos.environmentmanager.runtimedeploymentdefinitionv2.
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.kernel.ApplicationConfig;
+import com.tracelink.dnp.pojos.kernel.AppsConfig;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
@@ -394,6 +395,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         List<ModuleContext> moduleContextList = Optional.of(configChange)
                 .map(ConfigChange::getNewConfiguration)
+                .map(this::notifyAndSetNewConfigChange)
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
@@ -500,6 +502,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Single.just(config)
                 .doOnSuccess(configChangeItem::setNewConfiguration)
                 .doOnSuccess(this::getKernelConfig)
+                .doOnSuccess(this::notifyAndSetNewConfigChange)
                 .map(this::getModuleContextList)
                 .doOnSuccess(ign -> {
                     this.meterRegistry.gauge(TLKernelVerticle.class.getName() + ".total_deployed_verticles",
@@ -584,28 +587,36 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private List<ModuleContext> getModuleContextList(JsonObject config) {
-
-        List<ModuleContext> moduleContextList =
-                Optional.ofNullable(config)
-                        .map(DeployConfigUtil::parseConfig)
-                        .filter(DeployConfigUtil::deploymentConfigCheckNull)
-                        .map(DeployConfigUtil::processKernelConfig)
-                        .map(deployConfig -> {
-                            deploymentConfig = deployConfig;
-                            return deploymentConfig.getAppsConfig().getApps();
-                        })
+        List<ModuleContext> moduleContextList = Optional.ofNullable(config)
+                .map(DeployConfigUtil::parseConfig)
+                .filter(DeployConfigUtil::deploymentConfigCheckNull)
+                .map(depConfig -> Optional.ofNullable(depConfig.getAppsConfig())
+                        .map(AppsConfig::getApps).orElse(new ArrayList<>())
                         .stream()
-                        .flatMap(Collection::stream)
                         .filter(DeployConfigUtil::isAppConfigValid)
                         .map(applicationConfig -> DeployConfigUtil.createModuleContexts(applicationConfig,
-                                deploymentConfig.getDeploymentName()))
+                                depConfig.getDeploymentName()))
                         .flatMap(Collection::stream)
-                        .collect(Collectors.toList());
+                        .collect(Collectors.toList()))
+                .orElse(new ArrayList<>());
 
         if (moduleContextList.isEmpty()) {
             kernelLogger.warn("empty list for module to deploy, something wrong?");
         }
         return moduleContextList;
+    }
+
+    private JsonObject notifyAndSetNewConfigChange(JsonObject config) {
+        Optional.ofNullable(config)
+                .map(DeployConfigUtil::parseConfig)
+                .filter(DeployConfigUtil::deploymentConfigCheckNull)
+                .map(DeployConfigUtil::processKernelConfig)
+                .map(deployConfig -> {
+                    deploymentConfig = deployConfig;
+                    return deploymentConfig;
+                });
+
+        return config;
     }
 
     private void storeDeploymentId(Pair<DeploymentData, String> deploymentAndIsoGroup,

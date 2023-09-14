@@ -197,14 +197,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         deciderMessageHandlerRx = PowerMockito.mock(Decider.class);
         DnpContextRx context = mock(DnpContextRx.class);
         logger = mock(ContextLogger.class);
-        Mockito.when(context.log()).thenReturn(logger);
+        when(context.log()).thenReturn(logger);
         Headers headers = mock(Headers.class);
         eventHeaders = mock(EventHeadersImpl.class);
         MessageHeaders messageHeaders = mock(MessageHeaders.class);
-        Mockito.when(context.headers()).thenReturn(headers);
-        Mockito.when(context.headers().event()).thenReturn(eventHeaders);
-        Mockito.when(context.headers().message()).thenReturn(messageHeaders);
-        Mockito.when(context.headers().event().ownerId()).thenReturn(OWNER_ID);
+        when(context.headers()).thenReturn(headers);
+        when(context.headers().event()).thenReturn(eventHeaders);
+        when(context.headers().message()).thenReturn(messageHeaders);
+        when(context.headers().event().ownerId()).thenReturn(OWNER_ID);
         TransportClientRx transportClient = mock(TransportClientRx.class);
         EventClientRx eventClient = mock(EventClientRx.class);
         initGetModelObjectTreeMock("src/test/resources/data/mpf/getModeledObjectTree.json", eventClient);
@@ -217,9 +217,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
-        Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
+        when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
-        PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
+        when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
                         any(ModuleContext.class), anyBoolean(), any(Throwable.class), any(MPFS3Helper.class)))
                 .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
                     Object[] args = invocationOnMock.getArguments();
@@ -243,9 +243,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 any(ContextLogger.class)))
                 .thenReturn(Single.just(responseMessage));
 
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getMessageProcessingId()), isNull(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), isNull(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getMessageProcessingId()), anyString(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage.withS3VersionId(VERSION_ID)));
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
@@ -293,8 +293,8 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx = PowerMockito.spy(dnpDeciderProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
-        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+        when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(message, context, logger);
@@ -1170,9 +1170,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertError(IllegalArgumentException.class)
-                .assertErrorMessage(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION))
-                .assertFailureAndMessage(IllegalArgumentException.class,
-                        String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
+                .assertErrorMessage(String.format(INVALID_DESTINATION_REGION, CURRENT_AWS_REGION));
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1188,8 +1186,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertError(MPFRetryableException.class)
-                .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST)
-                .assertFailureAndMessage(MPFRetryableException.class, INVALID_ORIGINATING_REGION_FOR_REQUEST);
+                .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1206,8 +1203,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertError(MPFRetryableException.class)
-                .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST)
-                .assertFailureAndMessage(MPFRetryableException.class, INVALID_ORIGINATING_REGION_FOR_REQUEST);
+                .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
@@ -1234,8 +1230,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .assertError(RuntimeException.class)
-                .assertErrorMessage(errorMessage)
-                .assertFailureAndMessage(RuntimeException.class, errorMessage);
+                .assertErrorMessage(errorMessage);
         verify(mpfs3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(2)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfs3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));

@@ -101,6 +101,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,7 +132,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, DefaultMetricRegistry.class,
         DnpContextBuilder.class, MPFKafkaProducer.class, FeatureToggleClient.class, DnpContextRx.class,
         TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class, NotificationMessageUtils.class,
-        MultiRegionMessageUtils.class
+        MultiRegionMessageUtils.class, MPFPayloadScanner.class
 })
 public class MPFTestBaseHelper {
     protected static final Vertx VERTX = VertxHelper.init();
@@ -423,7 +424,11 @@ public class MPFTestBaseHelper {
         mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
-        MPFPayloadScanner.init(moduleContext);
+        MPFPayloadScanner mpfPayloadScanner = Mockito.mock(MPFPayloadScanner.class);
+        Mockito.when(mpfPayloadScanner.getPreSignedUrlFields(any(), anyString()))
+                .thenReturn(Single.just(Collections.emptyList()));
+        mockStatic(MPFPayloadScanner.class);
+        Mockito.when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
 
         KafkaProducer kafkaProducer = mock(KafkaProducer.class);
         mockStatic(KafkaProducer.class);
@@ -440,7 +445,7 @@ public class MPFTestBaseHelper {
         mockStatic(MPFMessagePipelineManagerRegistry.class);
         msgPipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
-        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class))).thenReturn(true);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
 
         prefixLookupManager = mock(PrefixLookupManager.class);

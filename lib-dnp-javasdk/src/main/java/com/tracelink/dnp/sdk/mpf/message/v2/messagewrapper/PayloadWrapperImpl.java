@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -13,7 +13,9 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Objects;
@@ -27,6 +29,8 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     Message message;
     ResponseType responseType;
     MessageError messageError;
+    long totalMessageSize;
+    long totalMessagePayloadSize;
 
     /**
      * Constructor
@@ -39,6 +43,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
         messageError = message.getMessageError();
+        estimateAndSetMessageSizes();
     }
 
     /**
@@ -55,6 +60,18 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         this.responseType = responseType;
         this.messageError = messageError;
+        estimateAndSetMessageSizes();
+    }
+
+    /**
+     * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
+     */
+    private void estimateAndSetMessageSizes() {
+        int decodedPayloadLength = StringUtils.length(Json.encode(decodedPayload));
+        this.totalMessageSize =
+                (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        this.totalMessagePayloadSize =
+                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
     }
 
     @Override
@@ -85,6 +102,16 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public long getMessageProcessingStartedTime() {
         return message.getMessageProcessingStartedTime();
+    }
+
+    @Override
+    public long getTotalMessageSize() {
+        return totalMessageSize;
+    }
+
+    @Override
+    public long getTotalMessagePayloadSize() {
+        return totalMessagePayloadSize;
     }
 
     @Override

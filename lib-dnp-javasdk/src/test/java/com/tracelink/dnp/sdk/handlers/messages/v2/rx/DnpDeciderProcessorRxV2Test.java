@@ -227,24 +227,28 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
         when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
                 any(ContextLogger.class))).thenReturn(Single.just(parentDeciderMessage));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
+                .thenReturn(Single.just(message));
+        when(mpfs3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(message));
+        when(mpfs3Helper.getAndDecodeS3File(eq(responseMessage.getS3MessageKey()), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(responseMessage));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(parentDeciderMessage));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
+        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), anyString(),
                 any(ContextLogger.class))).thenReturn(Single.just(parentDeciderMessage));
 
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(), any(Message.class),
                 any(ContextLogger.class))).thenReturn(Completable.complete());
-        Mockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
+        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
                         anyString(), anyBoolean()))
                 .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
 
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
-        PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
-        PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(logger);
+        when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
+        when(pipelineManager.getContextLogger()).thenReturn(logger);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(deciderMessageHandlerRx)
@@ -272,8 +276,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         disableTranslateDnpDeciderProcessorRx = PowerMockito.spy(disableTranslateDnpDeciderProcessorRx);
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
-        Mockito.when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
-        Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
+        when(JsonSchemaManager.getInstance(moduleContext)).thenReturn(jsonSchemaManager);
+        when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(Completable.complete());
         initTLBuilderMock(context, mpfIntermediateMessage);
         initTranslationMocks(message, context, logger);
@@ -358,8 +362,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
             fail("Failed to mock pre-signed url test class loader");
         }
         PresignedUrlTestClass presignedUrlPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("presignedUrl");
-        String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
-                .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withRequest(new TLRequestMessageV2()
@@ -406,9 +408,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void deciderResponseTest() {
-        when(mpfs3Helper.getAndDecodeS3File(eq(message.getS3MessageKey()), any(ContextLogger.class)))
-                .thenReturn(Single.just(message));
-
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
         requestMessage.setMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE);
@@ -439,7 +438,9 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageService()
                         .equals(message.getMessageService()))
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestPayloadSchemaName()
-                        .equals(message.getPayloadSchemaName()));
+                        .equals(message.getPayloadSchemaName()))
+                .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
+                        == message.getTotalMessageSize());
     }
 
     @Test
@@ -815,17 +816,18 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         String expectedRequestVersionId = "requestVersionId";
         requestMessageStackEntry.setS3VersionId(expectedRequestVersionId);
 
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
 
         // Test that a response message will use s3Details from the latest message, but request details from versioned message
+        // except for requestTotalMessageSize which should be adjusted to the message file size of the latest message
         parentDeciderMessage.setMessageType(DECIDER_RESPONSE_MESSAGE_TYPE);
+        long mockUrlSize = 10000;
+        long allowedSizeDelta = 50;
         Message originalRequestMessage = parentDeciderMessage.clone().withMessageType(DECIDER_MESSAGE_TYPE)
                 .withS3VersionId(expectedRequestVersionId);
+        originalRequestMessage.setTotalMessageSize(mockUrlSize + Json.encode(originalRequestMessage).length());
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),
-                eq(expectedRequestVersionId), any(ContextLogger.class)))
-                .thenReturn(Single.just(originalRequestMessage));
-        when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getMessageProcessingId()),
                 eq(expectedRequestVersionId), any(ContextLogger.class)))
                 .thenReturn(Single.just(originalRequestMessage));
 
@@ -834,7 +836,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 MessageChildListEntry.convertToChildListEntry(createMockNotificationMessage(logger))));
         when(mpfs3Helper.getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()), any(ContextLogger.class)))
                 .thenReturn(Single.just(updatedLatestRequestMessage));
-
+        long expectedRequestTotalMessageSize = Json.encode(updatedLatestRequestMessage).length() + mockUrlSize;
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -845,6 +847,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertValue(value -> ((Message) value.get(0)).getStack().size() == 1)
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getRequestDetails().getRequestMessageType()
                         .equals(DECIDER_MESSAGE_TYPE))
+                .assertValue(value -> Math.abs(((Message) value.get(0)).getS3Details().getRequestDetails().getRequestTotalMessageSize()
+                         - expectedRequestTotalMessageSize) <= allowedSizeDelta)
                 .assertValue(value -> ((Message) value.get(0)).getS3Details().getHistory().size()
                         == updatedLatestRequestMessage.getS3Details().getHistory().size());
         verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentDeciderMessage.getS3MessageKey()),

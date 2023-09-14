@@ -47,6 +47,7 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
@@ -130,7 +131,8 @@ import static org.powermock.api.mockito.PowerMockito.when;
         KafkaProducer.class, MPFMessagePipelineManagerRegistry.class, SMClientRxFactory.class,
         SolutionIdCache.class, MPFKafkaProducer.class, VertxUtils.class, FeatureToggleClient.class, FeatureFlags.class,
         DnpContextRx.class, TLRedisClientRegistry.class, RequestMessageUtils.class, AwsUtils.class,
-        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class})
+        NotificationMessageUtils.class, MessageUtils.class , RedisClientHolder.class, MultiRegionMessageUtils.class,
+        MPFPayloadScanner.class})
 public class ContextTestHelper {
 
     protected static Vertx vertx;

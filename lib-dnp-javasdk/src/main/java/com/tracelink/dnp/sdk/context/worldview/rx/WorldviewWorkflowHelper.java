@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
 import com.tracelink.dnp.api.messages.MPFVersion;
@@ -60,6 +61,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -100,6 +102,7 @@ public class WorldviewWorkflowHelper {
     public static final String WORKFLOW_DIRECTORY_NOT_FOUND = "Directory key not found";
     public static final String WORKFLOW_DIRECTORY_SUB_WORKFLOW = "SubWorkflow";
     public static final String ROUTE_OWNER_ID = "routeOwnerId";
+    public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
 
 
 
@@ -155,7 +158,7 @@ public class WorldviewWorkflowHelper {
                         }))
                 .andThen(Completable.defer(() -> helper.getErrorList().isEmpty()
                         ? Completable.complete()
-                        : Completable.error(new WorkflowProcessingException(String.join(",",
+                        : Completable.error(new ValidationException(String.join(",",
                                 helper.getErrorList())))));
     }
 
@@ -596,7 +599,7 @@ public class WorldviewWorkflowHelper {
                 .toList()
                 .flatMap((pair -> Single.defer(() -> bulkOperationHelper.getErrorList().isEmpty()
                         ? Single.just(true)
-                        : Single.error(new WorkflowProcessingException(String.join(", ",
+                        : Single.error(new BadRequestException(String.join(", ",
                         bulkOperationHelper.getErrorList()
                                 + " The following objects were created/updated successfully: "
                                 + createSuccessList(workflowTLDBAdapter.getData(), bulkOperationHelper.getErrorList())
@@ -738,7 +741,7 @@ public class WorldviewWorkflowHelper {
                             + transition.getData().getObjectType());
                     return context.transport().events().sendTransition(transition)
                             .onErrorResumeNext(err ->
-                                    Single.error(new WorkflowProcessingException("The event saved changes to "
+                                    Single.error(new BadRequestException("The event saved changes to "
                                             + "your object and transitioned, but "
                                             + "post-transition events failed with the following error: "
                                             + err.getMessage(), err)))
@@ -746,7 +749,7 @@ public class WorldviewWorkflowHelper {
                                 if (((CommonTransitionResponseV1) response).getData().getIsTransitionSuccess()) {
                                     return Single.just(true);
                                 } else {
-                                    return Single.error(new WorkflowProcessingException(
+                                    return Single.error(new BadRequestException(
                                             "The event saved changes to your object and transitioned, "
                                                     + "but post-transition events failed."));
                                 }
@@ -885,20 +888,26 @@ public class WorldviewWorkflowHelper {
      * @return Return the workflow version from the redis map or throw ex workflow processing is suspended.
      */
     private static Single<Pair<String, String>> checkRebuildFlag(DnpContextRx context,
-                                                   String workflowVersionKey,
-                                                   Map<String, String> workflowVersionRedisMap) {
-        switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
-            case "true":
-                return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
-            case "false":
-                return pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap);
-            default:
-                context.log().error("Failed to get workflow version for: " + workflowVersionKey
-                        + " Suspending workflow processing while version cache is rebuilt");
-                String messageType = context.transport().messages().getMpfVersion() == MPFVersion.V1
-                        ? WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE : WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2;
-                return sendCacheRebuildMessage(context, messageType)
-                        .map(ign -> Pair.of("", ""));
+                                                                 String workflowVersionKey,
+                                                                 Map<String, String> workflowVersionRedisMap) {
+        String value = workflowVersionRedisMap.get(REDIS_REBUILD_FLAG);
+        if (null != value) {
+            switch (workflowVersionRedisMap.get(REDIS_REBUILD_FLAG)) {
+                case "true":
+                    return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+                case "false":
+                    return pullWorkflowVersionFromMap(workflowVersionKey, workflowVersionRedisMap);
+                default:
+                    context.log().error("Failed to get workflow version for: " + workflowVersionKey
+                            + " Suspending workflow processing while version cache is rebuilt");
+                    return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2)
+                            .map(ign -> Pair.of("", ""));
+            }
+        } else {
+            context.log().error("Failed to get workflow version for: " + workflowVersionKey
+                    + " Suspending workflow processing while version cache is rebuilt");
+            return sendCacheRebuildMessage(context, WORKFLOW_VERSION_CACHE_REBUILD_MESSAGE_V2)
+                    .map(ign -> Pair.of("", ""));
         }
     }
 
@@ -984,7 +993,7 @@ public class WorldviewWorkflowHelper {
                                 workflowVersionKey);
                         return Single.just(Pair.of("", ""));
                     } else {
-                        return Single.error(new WorkflowProcessingException("Workflow Processing Suspended"));
+                        return Single.error(err);
                     }
                 });
     }
@@ -1423,7 +1432,7 @@ public class WorldviewWorkflowHelper {
                             context, transition)
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet", err);
-                        return Single.error(new ValidationException("The event saved changes to "
+                        return Single.error(new BadRequestException("The event saved changes to "
                                 + "your object and transitioned, but "
                                 + "transition snippet execution failed: " + err.getMessage(), err));
                     }));
@@ -1519,10 +1528,31 @@ public class WorldviewWorkflowHelper {
         var rebuildCacheMessage = new WorkflowManagerRebuildCacheMessageV1()
                 .withData(new com.tracelink.dnp.pojos.workflowmanager.rebuildcachemessagev1.Data());
 
-        return context.transport().messages()
-            .publishFact(rebuildMessage, rebuildCacheMessage)
-            .doOnComplete(() -> context.log().info("Cache rebuild message sent."))
-            .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+        if (checkForRecentRebuild(context)) {
+            return Single.error(new WorkflowProcessingException("Workflow rebuild already triggered, wait 30 seconds"));
+        } else {
+            return context.transport().messages()
+                    .publishFact(rebuildMessage, rebuildCacheMessage)
+                    .doOnComplete(() -> {
+                        context.instanceCache().getCache().put(RECENTLY_SENT_REBUILD, true);
+                        context.log().info("Cache rebuild message sent.");
+                    })
+                    .andThen(Single.error(new WorkflowProcessingException("Workflow Processing Suspended")));
+        }
+    }
+
+    /**
+     * Checks if redis tables have been rebuilt in the last 30 seconds.
+     *
+     * @param context   context
+     * @return boolean true if already triggered, false if not.
+     */
+    public static boolean checkForRecentRebuild(DnpContextRx context) {
+        context.instanceCache().createCache(5000L, 30L, TimeUnit.SECONDS);
+        Boolean alreadyTriggeredRebuild = (Boolean) context.instanceCache().getCache()
+                .get(RECENTLY_SENT_REBUILD);
+        return !Objects.isNull(alreadyTriggeredRebuild) && alreadyTriggeredRebuild;
+
     }
 
     /**

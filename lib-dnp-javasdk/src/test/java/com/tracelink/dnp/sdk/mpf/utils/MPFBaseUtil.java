@@ -445,8 +445,7 @@ public class MPFBaseUtil {
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get())
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())
-                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount()))
-                .withTotalMessageSize(0L);
+                        .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount()));
         MessageKeyUtils.populateS3MessageKeyForSelf(message)
                 .withS3Details(s3Detail);
         List<MessageStackEntry> stack = new ArrayList<>();
@@ -459,6 +458,7 @@ public class MPFBaseUtil {
                 .withDataspace(DATASPACE).withOwnerId(OWNER_ID).withApplicationOwnerId(OWNER_ID_2)
                 .withS3VersionId(VERSION_ID).withMessageProcessingStartedTime(MessageUtils.getTimeNow()));
         message.setStack(stack);
+        message.setTotalMessageSize(Json.encode(message).orElse("").length());
         return message;
     }
 
@@ -670,9 +670,8 @@ public class MPFBaseUtil {
                         DECIDER_MESSAGE_SERVICE, new MessagePayload(), messageProcessingId,
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
-                        createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
-                        MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE), null)
+                        requestMessage.createMessageRequestDetailForSelf(),
+                        requestMessage.getS3MessageKey(), null)
                 .blockingGet();
     }
 

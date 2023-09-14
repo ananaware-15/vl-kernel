@@ -1044,9 +1044,28 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                     + requestS3VersionId + ", using the latest version of the message.", err);
                             return message;
                         })
-                        .map(originalRequestMessage -> outgoingResponse.withS3Details(message.getS3Details()
-                                .withRequestDetails(originalRequestMessage.createMessageRequestDetailForSelf()))))
+                        .flatMap(originalRequestMessage ->
+                                calculateAdjustedTotalMessageSize(message, originalRequestMessage)
+                                        .map(requestTotalMessageSize -> outgoingResponse
+                                                .withS3Details(message.getS3Details()
+                                                        .withRequestDetails(originalRequestMessage
+                                                                .createMessageRequestDetailForSelf()
+                                                                .withRequestTotalMessageSize(requestTotalMessageSize)))
+                                        )))
                 .doOnError(err -> logger.warn("Failed to update latest S3 details. Error: ", err))
                 .onErrorReturnItem(outgoingResponse);
+    }
+
+    /**
+     * Calculate the new message size for a given message by adding the difference in message file sizes.
+     *
+     * @param originalMessage Original message that totalMessageSize is based on.
+     * @param latestMessage   Latest version of the message to adjust totalMessageSize to
+     * @return totalMessageSize for latestMessage.
+     */
+    private Single<Long> calculateAdjustedTotalMessageSize(Message latestMessage, Message originalMessage) {
+        return Single.zip(Json.encode(latestMessage).toSingle(), Json.encode(originalMessage).toSingle(),
+                (encodedLatestMessage, encodedOriginalMessage) -> (originalMessage.getTotalMessageSize()
+                        - encodedOriginalMessage.length()) + encodedLatestMessage.length());
     }
 }

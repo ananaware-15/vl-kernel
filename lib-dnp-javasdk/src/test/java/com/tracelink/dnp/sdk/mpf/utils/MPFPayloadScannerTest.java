@@ -18,11 +18,10 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
-import com.tracelink.dnp.sdk.context.synchronize.LockTestProvider;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.redisclient.lock.LockProvider;
-import com.tracelink.redisclient.lock.LockRegistry;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
@@ -31,7 +30,6 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -64,8 +62,8 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({LockRegistry.class})
-public class MPFPayloadScannerTest extends MPFTestBaseHelper {
+@PrepareForTest({DefaultMetricRegistry.class})
+public class MPFPayloadScannerTest {
     private ContextLogger contextLogger;
     private DnpContextRx contextRx;
     private DnpContext context;
@@ -82,6 +80,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         System.out.println("**** Begin Test " + MPFPayloadScannerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        VertxUtils.getInstance().init(Vertx.vertx());
     }
 
     @AfterClass
@@ -93,10 +92,6 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
     @Before
     public void beforeEach() {
-        LockProvider lockProvider = new LockTestProvider();
-        PowerMockito.mockStatic(LockRegistry.class);
-        PowerMockito.when(LockRegistry.getProvider()).thenReturn(lockProvider);
-
         contextLogger = UnitTestUtils.createUnitTestLogger(MPFPayloadScannerTest.class);
         contextRx = mock(DnpContextRx.class);
         transportClientRx = mock(TransportClientRx.class);
@@ -113,7 +108,9 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(transportClient.events()).thenReturn(eventClient);
         eventClientNonRxHolder = new EventClientHolder(context);
 
-        VertxUtils.getInstance().init(Vertx.vertx());
+        MPFTestBaseHelper.initMetricsMocks();
+
+        MPFPayloadScanner.init(ModuleContext.builder().build());
     }
 
     @Test

@@ -46,15 +46,13 @@ public class WvUtils {
      * Returns the subType field from jsonObject
      * @param jsonObject jsonObject
      * @return subType field
-     * @throws BadRequestException badRequestException
      */
-    public static String getSubTypeFromJsonObject(JsonObject jsonObject) throws BadRequestException {
+    public static String getSubTypeFromJsonObject(JsonObject jsonObject) {
         String subType = jsonObject.getString(SUBTYPE);
-        if (!StringUtils.isBlank(subType)) {
+        if (StringUtils.isNotBlank(subType)) {
             return subType;
-        } else {
-            return null;
         }
+        return null;
     }
 
 }

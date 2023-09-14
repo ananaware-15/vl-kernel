@@ -684,10 +684,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             }
                             // put createdByUserId, creationDateTime
                             var currentTime = DnpUtils.utcNow();
-                            metadata.put(CREATED_BY_USER_ID, getUserId());
+                            var userId = getUserId();
+                            metadata.put(CREATED_BY_USER_ID, userId);
                             metadata.put(CREATION_DATE_TIME, String.valueOf(currentTime));
-                            metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
-                            metadata.put(LAST_UPDATED_BY_USER_ID, String.valueOf(currentTime));
+                            metadata.put(LAST_UPDATED_DATE_TIME, String.valueOf(currentTime));
+                            metadata.put(LAST_UPDATED_BY_USER_ID, userId);
 
                             return putObjectInternal(s3TypeEnum, keyRelative, bytes,
                                     "application/octet-stream",

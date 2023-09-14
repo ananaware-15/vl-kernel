@@ -26,6 +26,8 @@ public class ProcessChainUtils {
     public static final String DATAMESH_FACT_MESSAGE_TYPE = "datamesh-pipeline-manager:datamesh-fact-messageType:v2";
     public static final String DATAMESH_FACT_MESSAGE_TYPE_SOURCE_FACT_PRESIGNED_URL =
             "datamesh-pipeline-manager:datamesh-fact-messageType-sourceFactPresignedUrl:v1";
+    public static final String DATAMESH_FACT_MESSAGE_TYPE_SUB_TYPE =
+            "datamesh-pipeline-manager:datamesh-fact-messageType-subType:v1";
 
     /**
      * extract schemaId from TLDB request payload
@@ -332,7 +334,7 @@ public class ProcessChainUtils {
     }
 
     private static String isMPFv2(boolean isMPFv2) {
-        return isMPFv2 ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_SOURCE_FACT_PRESIGNED_URL
+        return isMPFv2 ? ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE_SUB_TYPE
                 : ProcessChainUtils.DATAMESH_FACT_MESSAGE_TYPE;
     }
 }

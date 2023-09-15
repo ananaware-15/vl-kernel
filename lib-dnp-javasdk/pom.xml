@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.38.0</version>
+            <version>4.39.0</version>
         </dependency>
 
         <dependency>

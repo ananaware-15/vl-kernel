@@ -31,6 +31,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -51,7 +52,7 @@ public class DebugControllerImplTest {
     private static JsonObject debugConfigData;
 
     private ContextLogger logger;
-    private JsEntitySet jsEntities;
+    private List<JsEntity> jsEntities;
     private DebugControllerImpl debugController;
 
     @BeforeClass
@@ -77,7 +78,7 @@ public class DebugControllerImplTest {
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         DnpContextJs context = Mockito.mock(DnpContextJs.class);
         Mockito.when(context.log()).thenReturn(logger);
-        jsEntities = new JsEntitySet();
+        jsEntities = JsEntitySet.newInstance();
 
         debugController = DebugControllerImpl.builder()
                 .withConfig(new JsonObject())

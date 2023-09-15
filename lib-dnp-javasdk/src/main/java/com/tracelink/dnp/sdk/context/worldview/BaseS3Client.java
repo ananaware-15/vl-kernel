@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv3.DatameshPipelineManagerDataMeshFactV3;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -1895,6 +1897,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         // populate the required fields
         String schemaId = null;
+        String subType = null;
         Boolean isAudited = ProcessChainUtils.isAudited(model);
         contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
         int schemaVersion = 0;
@@ -1918,6 +1921,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             schemaId = getSchemaIdFromJsonObject(objectFromStore);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
+            subType = WvUtils.getSubTypeFromJsonObject(objectFromStore);
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
             payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
@@ -1933,6 +1937,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             schemaId = getSchemaIdFromJsonObject(objectFromRequest);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
+            subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
             payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
                     ? objectFromStoreJson.get(DATA_NODE)
@@ -1971,6 +1976,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setAttributeMap(attributeMap)
                 .setIsAudited(isAudited)
                 .setIsLargeObject(isLargeObject)
+                .setSubType(subType)
                 .build();
         pack.setPipelineRequestContextList(Arrays.asList(context));
 
@@ -2178,7 +2184,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Completable
      * @throws WvClientException in case of MessageClientRx is not initialized
      */
-    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV3 factMessage)
+    public Completable publishFactMessageRx(DatameshPipelineManagerDataMeshFactV4 factMessage)
             throws WvClientException {
         if (messageClientRx == null) {
             String message = "Unable to publish fact message: MessageClientRx passed to S3ClientRx instance is null";
@@ -2360,4 +2366,5 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             jsonObject.put(pair.getLeft(), pair.getRight());
         }
     }
+
 }

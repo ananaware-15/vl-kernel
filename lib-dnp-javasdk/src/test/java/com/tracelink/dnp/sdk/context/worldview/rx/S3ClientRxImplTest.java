@@ -1091,13 +1091,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // try to get the metadata and verify the ownerId value
         s3ClientRxUnderTest.getMetadata(destinationS3Type, destinationKeyRelative)
                 .doOnSuccess(metadata -> {
-                    System.out.println("metadata" + metadata);
                     Assert.assertTrue(metadata.containsKey("ownerId"));
                     Assert.assertEquals(ownerId, metadata.get("ownerId"));
                 })
                 .doOnError(throwable -> {
                     throwable.printStackTrace();
-                    System.out.println("Failed to get the metadata, error = " + throwable.getMessage());
                 }).test().awaitCount(1).assertNoErrors();
 
         // try to get the metadata of the copied object
@@ -1505,7 +1503,10 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // put the object
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+        Map<String, String> metadata = new HashMap<>();
+        metadata.put("myCustomAttribute", "myCustomValue");
+        S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, s3Options)
                 .doOnSuccess(response -> {
                     out1[0] = response;
                     Assert.assertNotNull(response);
@@ -1543,6 +1544,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertTrue(out2[0].containsKey("schemaVersion"));
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
+
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
+                }).test().awaitCount(1).assertNoErrors();
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
@@ -1852,6 +1859,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
                     Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
                     Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
                 }).test().awaitCount(1).assertNoErrors();

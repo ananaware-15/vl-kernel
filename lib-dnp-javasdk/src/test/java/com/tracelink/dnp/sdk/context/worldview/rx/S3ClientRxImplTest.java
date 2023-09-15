@@ -99,7 +99,6 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 @PrepareForTest({DefaultMetricRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
@@ -1503,10 +1502,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // put the object
         final Object[] out1 = {null};
         final Throwable[] err1 = {null};
-        Map<String, String> metadata = new HashMap<>();
-        metadata.put("myCustomAttribute", "myCustomValue");
-        S3Options s3Options = S3Options.builder().withMetadataForUnmodeledObject(metadata).build();
-        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, s3Options)
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
                 .doOnSuccess(response -> {
                     out1[0] = response;
                     Assert.assertNotNull(response);

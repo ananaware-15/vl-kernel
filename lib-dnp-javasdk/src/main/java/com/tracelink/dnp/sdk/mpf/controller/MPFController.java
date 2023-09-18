@@ -243,19 +243,17 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
+            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
+                    err).increment(1);
+            long time = sample.get().stop(mpfMetricRegistry
+                    .getTimer("message.post.process.failure"));
+            mpfMetricRegistry.getFailureTimer("message.post.process", err)
+                    .record(time, TimeUnit.NANOSECONDS);
             return offsetTracker.setHandlers(consumerRecord, Map.of())
                     .flatMapCompletable(procAndPayload ->
                             wrapInMetricsCompletable(offsetTracker
                                             .postMessageProcessing(consumerRecord, true),
                                     "message.post.process"))
-                    .doOnError(error -> {
-                        mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
-                                error).increment(1);
-                        long time = sample.get().stop(mpfMetricRegistry
-                                .getTimer("message.post.process.failure"));
-                        mpfMetricRegistry.getFailureTimer("message.post.process", err)
-                                .record(time, TimeUnit.NANOSECONDS);
-                    })
                     .andThen(Single.just(true));
         })
         .observeOn(Schedulers.io());

@@ -20,15 +20,17 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -61,6 +63,22 @@ public class DnpOpaInput {
             LIBRARY_SOURCE_EVENT_NAME,
             MODULE_SOURCE_EVENT_NAME,
             MODULE_CONFIGURE_HOT_RELOAD);
+
+    private static final Map<String, Set<String>> PASS_FREE_MAP_FOR_BASE_APPS =
+            Map.of(
+                    // free pass for authorization-manager calls
+                    "network-administration:query-applicationInstantiatesService", Set.of("authorization-manager"),
+                    "network-administration:query-networkNodeRelationshipProcessNetwork",
+                            Set.of("authorization-manager"),
+                    "network-administration:query-processNetworkAssociatesSolution",
+                            Set.of("authorization-manager"),
+                    "network-administration:query-serviceAssociatesSolution", Set.of("authorization-manager"),
+                    "environment-manager:query-deploymentInformation", Set.of("authorization-manager"),
+                    "environment-manager:read-deploymentInformation", Set.of("authorization-manager"),
+                    //free pass for network-administration calls
+                    "authorization-manager:active-solution-messageService:network-administration:"
+                            + "msg-solution-activated", Set.of("network-administration"));
+    private static final String VERSIONLESS_PATTERN = "([\\w:-]+):v\\d+";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -197,81 +215,28 @@ public class DnpOpaInput {
     }
 
     /**
-     * This method is designed to be a temporary solution to a more complex resolution to an issue where in our system
-     * sometimes system apps can get into a bad solutionId state, and they need certain calls to get back on their feet.
-     * So far this function has found 2 handlers
+     * TL-17227
+     * This method is designed to be a temporary solution to a more complex resolution for an issue where in our system
+     * sometimes system apps can have a newly activated solution that doesnt have any bundled policies yet,
+     * and they need certain calls to work in order for those policies to get bundled
      * The reason these apps are involved in activating a new solution, but run into issues when their own
-     * solutionId is being activated.
-     *
-     * 1. network-administration:identity-serviceSolutionAssembly:v1
-     * 2. authorization-manager:active-solution-messageService:network-administration:msg-solution-activated:v2
+     * solutionId is being activated. The allowed enforcement points are above in PASS_FREE_MAP_FOR_BASE_APPS
      *
      *
      * @param enforcementPoint  - the enforcement point to check
      * @return true if this call should be allowed, regardless of OPA validation
      */
     public boolean checkInternalSystemCall(String enforcementPoint) {
-        Map<String, Object> stack = internalHeader.getStack();
-        if (Objects.isNull(stack) || stack.size() < 2) {
-            return false;
-        }
-
-        Object currentStackEntry = stack.get(String.valueOf(stack.size() - 1));
-        Object previousStackEntry = stack.get(String.valueOf(stack.size() - 2));
-
-        String nosQueryAppInstantiatesService = "network-administration:query-applicationInstantiatesService:v1";
-        String authZMsgSolutionActivated = "authorization-manager:active-solution-messageService:"
-                + "network-administration:msg-solution-activated:v2";
-
-
-        List<String> allowedEnforcementPoints = List.of(nosQueryAppInstantiatesService ,authZMsgSolutionActivated);
-
-        boolean isEnforcementPointInternalSystem =  allowedEnforcementPoints.stream()
-                .anyMatch(ep -> ep.equals(enforcementPoint));
-
-        /*
-        Stack Entries For when NOS gets activated the call that fails at stack 3
-
-        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
-        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
-        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null|
-        3:plattestfkt03|network-administration|naamodule|network-administration:query-applicationInstantiatesService:v1
-
-        Stack Entries for when AuthZ gets activated and the call fails at stack 2
-
-        0:plattestfkt03|eventgateway|module-eventgateway|network-administration:activate-solution:v1|
-        1:plattestfkt03|network-administration|naamodule|network-administration:activate-solution:v1|
-        2:plattestfkt03|authorization-manager|module-auth-manager|network-administration:msg-solution-activated:v2|null
-         */
-
-
-        if (isEnforcementPointInternalSystem) {
-            if (enforcementPoint.equals(nosQueryAppInstantiatesService)) {
-                return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
-                        "authorization-manager",
-                        "network-administration:msg-solution-activated");
-            } else if (enforcementPoint.equals(authZMsgSolutionActivated)) {
-                return checkInternalSystemCall(enforcementPoint, (String) previousStackEntry,
-                        "network-administration",
-                        "network-administration:activate-solution");
+        Pattern pattern = Pattern.compile(VERSIONLESS_PATTERN);
+        Matcher matcher = pattern.matcher(enforcementPoint);
+        if (matcher.find()) {
+            var callingAppsSet = PASS_FREE_MAP_FOR_BASE_APPS.get(matcher.group(1));
+            if (CollectionUtils.isNotEmpty(callingAppsSet)) {
+                var callingApp = CallStackUtils.getCallingAppName(internalHeader);
+                return callingAppsSet.contains(callingApp);
             }
-
         }
         return false;
-    }
-
-    private boolean checkInternalSystemCall(String enforcementPoint,
-                                            String previousStackEntry,
-                                            String expectedPreviousStackCaller,
-                                            String expectedPreviousStackEvent) {
-        String[] previousStackEntrySplit = previousStackEntry.split("\\|");
-        boolean result = previousStackEntrySplit[1].equals(expectedPreviousStackCaller)
-                && previousStackEntrySplit[3].contains(expectedPreviousStackEvent);
-        if (!result) {
-            logger.info("Enforcement point " + enforcementPoint
-                    + " did not have valid previous stack entry to allow Internal System passthrough");
-        }
-        return result;
     }
 
     private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(

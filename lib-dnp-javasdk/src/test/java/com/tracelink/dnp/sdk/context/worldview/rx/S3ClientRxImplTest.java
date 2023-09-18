@@ -38,13 +38,17 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
+import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.internal.operators.single.SingleObserveOn;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.Assert;
 import org.junit.BeforeClass;
@@ -69,6 +73,7 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.Tag;
 import software.amazon.awssdk.services.s3.model.Tagging;
 
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -1086,13 +1091,11 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // try to get the metadata and verify the ownerId value
         s3ClientRxUnderTest.getMetadata(destinationS3Type, destinationKeyRelative)
                 .doOnSuccess(metadata -> {
-                    System.out.println("metadata" + metadata);
                     Assert.assertTrue(metadata.containsKey("ownerId"));
                     Assert.assertEquals(ownerId, metadata.get("ownerId"));
                 })
                 .doOnError(throwable -> {
                     throwable.printStackTrace();
-                    System.out.println("Failed to get the metadata, error = " + throwable.getMessage());
                 }).test().awaitCount(1).assertNoErrors();
 
         // try to get the metadata of the copied object
@@ -1539,6 +1542,12 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertTrue(out2[0].containsKey("dataVersion"));
         Assert.assertTrue(out2[0].containsKey("description"));
 
+        s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
+                }).test().awaitCount(1).assertNoErrors();
+
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
@@ -1847,6 +1856,8 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         s3ClientRxUnderTest.getMetadata(S3TypeEnum.DYNAMIC, testKey)
                 .doOnSuccess(response -> {
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_DATE_TIME));
+                    Assert.assertTrue(response.containsKey(BaseWorldviewClient.LAST_UPDATED_BY_USER_ID));
                     Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
                     Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
                 }).test().awaitCount(1).assertNoErrors();
@@ -3002,5 +3013,223 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 })).test().awaitCount(1);
 
         assertNotNull(err[0]);
+    }
+
+    @Test
+    public void testProcessPipelineRequestWithNoSubType() throws Exception {
+
+        String testKey = "testPutAndGetModeledData";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
+        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistryMock,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientMock,
+                Mockito.mock(RedisClient.class),
+                eventClientRxMock,
+                messageClientRxMock,
+                WvFactGenerationConfig.create(false, false),
+                wvAccessControls,
+                contextLogger,
+                moduleContext,
+                cacheAdapterMock,
+                dnpContextRxMock) {
+        };
+
+        S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any());
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        String model = ResourceUtils.loadResource("s3/models/test-model.json");
+        customization.setModel(model);
+
+        Class<BaseS3Client> clazz = BaseS3Client.class;
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class);
+        retrieveItems.setAccessible(true);
+         Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization);
+        Object list = ((SingleObserveOn) result).blockingGet();
+        List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
+        assertEquals(pack.get(0).getSubType(),null);
+    }
+
+    @Test
+    public void testProcessPipelineRequestWithValidSubType() throws Exception {
+
+        String testKey = "testPutAndGetModeledData";
+
+        JsonObject jsonObject2 = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("subType", "validSubType")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
+        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistryMock,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientMock,
+                Mockito.mock(RedisClient.class),
+                eventClientRxMock,
+                messageClientRxMock,
+                WvFactGenerationConfig.create(false, false),
+                wvAccessControls,
+                contextLogger,
+                moduleContext,
+                cacheAdapterMock,
+                dnpContextRxMock) {
+        };
+
+        S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any());
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        String model = ResourceUtils.loadResource("s3/models/test-model.json");
+        customization.setModel(model);
+
+        Class<BaseS3Client> clazz = BaseS3Client.class;
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class);
+        retrieveItems.setAccessible(true);
+        Object result = retrieveItems.invoke(mock,testKey, jsonObject2, null, FactGenerator.Action.CREATE, customization);
+        Object list = ((SingleObserveOn) result).blockingGet();
+        List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
+        assertEquals(pack.get(0).getSubType(),"validSubType");
+    }
+
+    @Test
+    public void testProcessPipelineRequestWithEmptySubType() throws Exception {
+
+        String testKey = "testPutAndGetModeledData";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("subType", "")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
+        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistryMock,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientMock,
+                Mockito.mock(RedisClient.class),
+                eventClientRxMock,
+                messageClientRxMock,
+                WvFactGenerationConfig.create(false, false),
+                wvAccessControls,
+                contextLogger,
+                moduleContext,
+                cacheAdapterMock,
+                dnpContextRxMock) {
+        };
+
+        S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any());
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        String model = ResourceUtils.loadResource("s3/models/test-model.json");
+        customization.setModel(model);
+
+        Class<BaseS3Client> clazz = BaseS3Client.class;
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class);
+        retrieveItems.setAccessible(true);
+        Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization);
+        Object list = ((SingleObserveOn) result).blockingGet();
+        List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
+        assertEquals(pack.get(0).getSubType(),null);
     }
 }

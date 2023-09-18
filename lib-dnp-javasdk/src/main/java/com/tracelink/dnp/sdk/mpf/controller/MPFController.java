@@ -207,14 +207,13 @@ public class MPFController {
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
         .andThen(Single.defer(() -> {
+            sample.set(Timer.start());
             if (messageAdapter.shouldMessageBeSkipped()) {
                 // skip the record
                 Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                         .ifPresent(Counter::increment);
                 messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                         + messageAdapter.getS3ObjectId());
-
-                sample.set(Timer.start());
                 return offsetTracker.setHandlers(consumerRecord, Map.of())
                         .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
                                         .postMessageProcessing(consumerRecord, true),
@@ -235,7 +234,6 @@ public class MPFController {
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
-                            sample.set(Timer.start());
                             return Single.just(true);
                         }).flatMap(bool -> wrapInMetricsCompletable(offsetTracker
                                 .postMessageProcessing(consumerRecord), "message.post.process")
@@ -243,12 +241,6 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
-            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
-                    err).increment(1);
-            long time = sample.get().stop(mpfMetricRegistry
-                    .getTimer("message.post.process.failure"));
-            mpfMetricRegistry.getFailureTimer("message.post.process",err)
-                    .record(time, TimeUnit.NANOSECONDS);
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             return offsetTracker.setHandlers(consumerRecord, Map.of())
@@ -256,6 +248,14 @@ public class MPFController {
                             wrapInMetricsCompletable(offsetTracker
                                             .postMessageProcessing(consumerRecord, true),
                                     "message.post.process"))
+                    .doOnError(error -> {
+                        mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
+                                error).increment(1);
+                        long time = sample.get().stop(mpfMetricRegistry
+                                .getTimer("message.post.process.failure"));
+                        mpfMetricRegistry.getFailureTimer("message.post.process", err)
+                                .record(time, TimeUnit.NANOSECONDS);
+                    })
                     .andThen(Single.just(true));
         })
         .observeOn(Schedulers.io());

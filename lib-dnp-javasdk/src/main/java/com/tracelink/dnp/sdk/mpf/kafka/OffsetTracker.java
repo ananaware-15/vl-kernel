@@ -47,7 +47,6 @@ import java.util.stream.Collectors;
  *
  */
 public class OffsetTracker {
-
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
@@ -361,7 +360,7 @@ public class OffsetTracker {
                     }
                     return Completable.complete();
                 }).doOnError(err -> {
-                    contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
+                    contextLogger.error("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
                     mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",err).increment(1);
                 })
                 .onErrorResumeNext(err -> Completable.complete())

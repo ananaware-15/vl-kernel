@@ -9,6 +9,8 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEn
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.Data;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchManagerOpensearchBulkRequestV2;
@@ -931,8 +933,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         });
             }
 
-            return dnpContextRx.transport().messages()
-                    .publishFact("opensearch-manager:opensearchBulkRequest:v1", opensearchBulkRequest)
+            return Observable.fromIterable(opensearchPayloads)
+                    .flatMapCompletable(doc -> dnpContextRx.transport().messages()
+                    .publishFact("opensearch-manager:opensearchBulkRequest:v1",
+                            opensearchBulkRequest,
+                            new MessageOptions().withPartitionGroupConfiguration(
+                                    new PartitionGroupConfiguration().withPartitionKey(doc.getDocId()))))
                     .andThen(Single.just(new BulkResponse(bulkItemResponses, 0)));
         } else {
             return restHighLevelClientRx.rxBulkAsync(bulkRequest, RequestOptions.DEFAULT);

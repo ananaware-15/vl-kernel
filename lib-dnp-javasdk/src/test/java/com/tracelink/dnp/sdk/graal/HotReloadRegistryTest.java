@@ -55,7 +55,7 @@ public class HotReloadRegistryTest {
         // Register
         HotReloadControllerImpl controller = HotReloadControllerImpl.builder()
                 .withContext(PowerMockito.mock(DnpContextJs.class))
-                .withJsEntities(new JsEntitySet())
+                .withJsEntities(JsEntitySet.newInstance())
                 .withMessenger(messenger)
                 .withRootDirectory(".")
                 .withPoolSupplier((str) -> null)

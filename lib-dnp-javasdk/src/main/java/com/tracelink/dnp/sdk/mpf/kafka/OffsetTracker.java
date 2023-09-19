@@ -47,12 +47,11 @@ import java.util.stream.Collectors;
  *
  */
 public class OffsetTracker {
-
     private final LinkedMap<KafkaConsumerRecord<String, String>, MessageTracker> tracker = new LinkedMap<>();
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
     private final Lock pausePartitionsLock = new ReentrantLock();
-    private static final int TRACKER_PAUSE_SIZE = 10; // TODO: TL-5056 Make this value configurable
+    private static final int TRACKER_PAUSE_SIZE = 50; // TODO: TL-5056 Make this value configurable
     private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
@@ -361,7 +360,7 @@ public class OffsetTracker {
                     }
                     return Completable.complete();
                 }).doOnError(err -> {
-                    contextLogger.debug("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
+                    contextLogger.error("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
                     mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",err).increment(1);
                 })
                 .onErrorResumeNext(err -> Completable.complete())

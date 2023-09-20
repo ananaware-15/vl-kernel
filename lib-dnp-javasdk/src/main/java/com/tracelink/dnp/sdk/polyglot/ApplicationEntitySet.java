@@ -5,8 +5,12 @@ import java.util.Objects;
 
 public class ApplicationEntitySet extends ArrayList<ApplicationEntity<?>> {
 
+    private final Object lock = new Object();
+
     @Override
     public boolean add(ApplicationEntity<?> entity) {
-        return Objects.nonNull(entity) && super.add(entity);
+        synchronized (lock) {
+            return Objects.nonNull(entity) && super.add(entity);
+        }
     }
 }

@@ -42,6 +42,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
@@ -107,7 +108,7 @@ public class HotReloadControllerImplTest {
         fileContentsChange.set(0);
         fileContentsChangeName.set(null);
 
-        JsEntitySet jsEntities = new JsEntitySet();
+        List<JsEntity> jsEntities = JsEntitySet.newInstance();
         IntStream.range(0, ENTITY_COUNT)
                 .mapToObj(i -> String.format("path/to/file/" + FILENAME_FORMAT, i))
                 .map(relativeName -> Path.of(TARGET_DIRECTORY, relativeName))

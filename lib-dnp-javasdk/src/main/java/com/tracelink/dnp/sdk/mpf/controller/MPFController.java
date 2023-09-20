@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
@@ -191,6 +192,7 @@ public class MPFController {
     public Single<Boolean> processConsumerRecordWithBatchProcessing(KafkaConsumerRecord<String, String> consumerRecord,
                                                                     MessageAdapter messageAdapter,
                                                                     OffsetTracker offsetTracker) {
+        AtomicReference<Timer.Sample> sample = new AtomicReference<>();
         return Completable.fromAction(() -> {
             getLogger().debug(() -> "Kafka message is from topic "
                     + consumerRecord.topic() + " and partition " + consumerRecord.partition() + " and is "
@@ -205,13 +207,13 @@ public class MPFController {
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
         .andThen(Single.defer(() -> {
+            sample.set(Timer.start());
             if (messageAdapter.shouldMessageBeSkipped()) {
                 // skip the record
                 Optional.ofNullable(skipCounters.get(messageAdapter.getMessageClass()))
                         .ifPresent(Counter::increment);
                 messageAdapter.getMessageLogger().debug(() -> "Message being skipped with object id: "
                         + messageAdapter.getS3ObjectId());
-
                 return offsetTracker.setHandlers(consumerRecord, Map.of())
                         .flatMapCompletable(procAndPayload -> wrapInMetricsCompletable(offsetTracker
                                         .postMessageProcessing(consumerRecord, true),
@@ -241,6 +243,12 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
+            mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
+                    err).increment(1);
+            long time = sample.get().stop(mpfMetricRegistry
+                    .getTimer("message.post.process.failure"));
+            mpfMetricRegistry.getFailureTimer("message.post.process", err)
+                    .record(time, TimeUnit.NANOSECONDS);
             return offsetTracker.setHandlers(consumerRecord, Map.of())
                     .flatMapCompletable(procAndPayload ->
                             wrapInMetricsCompletable(offsetTracker
@@ -264,6 +272,7 @@ public class MPFController {
     private Single<Boolean> processRecord(MessageAdapter messageAdapter,
                                           KafkaConsumerRecord<String, String> consumerRecord,
                                           OffsetTracker offsetTracker) {
+        Timer.Sample sample = Timer.start();
         // Clone the input message for processing.
         // If any error happens later, the original message will be put to the configured dead letter queue
         return Single.fromObservable(Single.fromCallable(messageAdapter::cloneMessage)
@@ -287,6 +296,12 @@ public class MPFController {
                             .ifPresent(Counter::increment);
                     // If exception happened, mark the message with error message type and return message to send to DLQ
                     messageAdapter.getMessageLogger().error("Marking message failed", err);
+                    mpfMetricRegistry.getFailureCounter("message.process.consumer.record.failure.counter",
+                            err).increment(1);
+                    long time = sample.stop(mpfMetricRegistry
+                            .getTimer("message.process.consumer.record.failure"));
+                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
+                            .record(time, TimeUnit.NANOSECONDS);
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
                 .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))

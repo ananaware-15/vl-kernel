@@ -17,13 +17,14 @@ import io.reactivex.Observable;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.List;
 import java.util.function.Function;
 
 public class DebugControllerImpl {
 
     private final DnpContextJs context;
     private final ApplicationCoordinator coordinator;
-    private final JsEntitySet jsEntities;
+    private final List<JsEntity> jsEntities;
     private final ApplicationEntitySet appEntities;
     private final VerticleMessenger messenger;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
@@ -121,7 +122,7 @@ public class DebugControllerImpl {
         private DnpContextJs context;
         private JsonObject config;
         private ApplicationCoordinator coordinator;
-        private JsEntitySet jsEntities;
+        private List<JsEntity> jsEntities;
         private ApplicationEntitySet appEntities;
         private VerticleMessenger messenger;
         private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
@@ -141,7 +142,7 @@ public class DebugControllerImpl {
             return this;
         }
 
-        public Builder withJsEntities(JsEntitySet jsEntities) {
+        public Builder withJsEntities(List<JsEntity> jsEntities) {
             this.jsEntities = jsEntities;
             return this;
         }

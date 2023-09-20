@@ -458,8 +458,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Observable.fromIterable(lists.get(true))
                 .flatMapSingle(pair ->
                         wrapMetricInSingle(isBatchProcess
-                                        ? mpfController.processConsumerRecordWithBatchProcessing(pair.getLeft(),
-                                        pair.getRight(), offsetTracker)
+                                        ? wrapInMetricsSingle(mpfController
+                                        .processConsumerRecordWithBatchProcessing(pair.getLeft(),
+                                        pair.getRight(), offsetTracker),"message.process.consumer.record")
                                         : mpfController.processConsumerRecord(pair.getLeft(), pair.getRight()),
                                 messageProcessingTimer)
                                 .doOnEvent((hasProcessed, thr) -> {

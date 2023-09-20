@@ -67,7 +67,7 @@ public class DebugControllerImplTest {
     private static VerticleMessenger messenger;
 
     private ContextLogger logger;
-    private JsEntitySet jsEntities;
+    private List<JsEntity> jsEntities;
     private ApplicationEntitySet appEntities;
     private DebugControllerImpl debugController;
 
@@ -102,7 +102,7 @@ public class DebugControllerImplTest {
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         DnpContextJs context = Mockito.mock(DnpContextJs.class);
         Mockito.when(context.log()).thenReturn(logger);
-        jsEntities = new JsEntitySet();
+        jsEntities = JsEntitySet.newInstance();
         appEntities = new ApplicationEntitySet();
 
         CachedFileSystem fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY);

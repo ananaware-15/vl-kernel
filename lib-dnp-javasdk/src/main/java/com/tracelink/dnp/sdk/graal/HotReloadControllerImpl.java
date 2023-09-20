@@ -42,7 +42,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     static final String VERIFY_MSG = "JavaScript error: ";
 
     private final DnpContextJs context;
-    private final JsEntitySet jsEntities;
+    private final List<JsEntity> jsEntities;
     private final String rootDirectory;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final ApplicationCoordinator coordinator;
@@ -247,7 +247,7 @@ public class HotReloadControllerImpl implements HotReloadController {
 
     public static class Builder {
         private DnpContextJs context;
-        private JsEntitySet jsEntities;
+        private List<JsEntity> jsEntities;
         private VerticleMessenger messenger;
         private String rootDirectory;
         private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
@@ -258,7 +258,7 @@ public class HotReloadControllerImpl implements HotReloadController {
             return this;
         }
 
-        public Builder withJsEntities(JsEntitySet jsEntities) {
+        public Builder withJsEntities(List<JsEntity> jsEntities) {
             this.jsEntities = jsEntities;
             return this;
         }

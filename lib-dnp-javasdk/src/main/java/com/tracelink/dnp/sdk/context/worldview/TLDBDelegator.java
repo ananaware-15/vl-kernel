@@ -1112,7 +1112,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of getting one record.
      */
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("getOneAfterTransaction is unsupported."));
+
+        return getOne(key, contextPack).map(readResult -> {
+            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            if (readResult.getDbTxId() > dbTxId) {
+                return readResult;
+            } else {
+                throw new BadRequestException("Requested transaction id is not present with the node at this moment");
+            }
+        });
     }
 
     /**
@@ -1168,7 +1176,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       Set<String> schemaIds,
                                                       long dbTxId,
                                                       ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("getByIdAfterTransaction is unsupported."));
+        return getById(id, schemaIds, contextPack).map(readResult -> {
+            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            if (readResult.getDbTxId() > dbTxId) {
+                return readResult;
+            } else {
+                throw new BadRequestException("Requested transaction id is not present with the node at this moment");
+            }
+        });
     }
 
     /**
@@ -1355,7 +1370,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of getting multiple records.
      */
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("getManyAfterTransaction is unsupported."));
+        return getMany(keys, contextPack).map(readResult -> {
+            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            if (readResult.getDbTxId() > dbTxId) {
+                return readResult;
+            } else {
+                throw new BadRequestException("Requested transaction id is not present with the node at this moment");
+            }
+        });
     }
 
     /**
@@ -1409,7 +1431,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    int dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("scanAfterTransaction is unsupported."));
+        return scan(lastScanKey, pageSize, contextPack).map(readResult -> {
+            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            if (readResult.getDbTxId() > dbTxId) {
+                return readResult;
+            } else {
+                throw new BadRequestException("Requested DB transaction "
+                        + "id is not present with the node at this moment");
+            }
+        });
     }
 
     /**
@@ -1455,7 +1485,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays the result of querying one or multiple records after the provided dbTxId.
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("queryAfterTransaction is unsupported."));
+        return query(query, contextPack).map(readResult -> {
+            defaultLogger.info("Requested txid: {}, Recieved txid: {}", dbTxId, readResult.getDbTxId());
+            if (readResult.getDbTxId() > dbTxId) {
+                return readResult;
+            } else {
+                throw new BadRequestException("Requested DB transaction "
+                        + "id is not present with the node at this moment");
+            }
+        });
     }
 
     /**

@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.TypeAheadQuery;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchManagerOpensearchBulkRequestV2;
 import com.tracelink.dnp.pojos.opensearchmanager.opensearchbulkrequestv2.OpensearchPayload;
@@ -452,10 +453,10 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
         when(dnpContextRx.transport()).thenReturn(transportClientRx);
         when(dnpContextRx.transport().messages()).thenReturn(spy(MessageClientRx.class));
-        when(dnpContextRx.transport().messages().publishFact(anyString(), any()))
-                .thenReturn(Completable.complete());
+        when(dnpContextRx.transport().messages().publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class),
+                any(MessageOptions.class))).thenReturn(Completable.complete());
         assertEquals(200, indexResponse.blockingGet().status().getStatus());
-        assertEquals("noOpsId",
+        assertEquals("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpUser_123",
                 indexResponse.blockingGet().getItems()[0].getResponse().getId());
     }
 
@@ -2571,7 +2572,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         var messageClientRxMock =  mock(MessageClientRx.class);
         when(transportClientRxMock.messages()).thenReturn(messageClientRxMock);
-        when(messageClientRxMock.publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class))).thenReturn(Completable.complete());
+        when(messageClientRxMock.publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class),
+                any(MessageOptions.class))).thenReturn(Completable.complete());
 
         defaultElasticsearchClientRx.delete(ESIndexTypeEnum.MUTABLE, List.of("dummyPayload1", "dummyPayload2"))
                 .test()
@@ -2581,7 +2583,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .assertValue(response -> response.getItems()[0].getId().equals("dummyPayload1"))
                 .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.DELETE);
 
-        verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
+        verify(messageClientRxMock, times(2)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class), any(MessageOptions.class));
     }
 
     @Test
@@ -2594,7 +2596,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         when(dnpContextRx.transport()).thenReturn(transportClientRxMock);
         var messageClientRxMock =  mock(MessageClientRx.class);
         when(transportClientRxMock.messages()).thenReturn(messageClientRxMock);
-        when(messageClientRxMock.publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class))).thenReturn(Completable.complete());
+        when(messageClientRxMock.publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class), any(MessageOptions.class))).thenReturn(Completable.complete());
 
         var opType = DocWriteRequest.OpType.INDEX;
 
@@ -2610,9 +2612,15 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .id("dummyDocId")
                 .opType(opType);
 
-        OpensearchPayload opensearchPayload;
+        OpensearchPayload opensearchPayload1;
+        OpensearchPayload opensearchPayload2;
         try {
-            opensearchPayload = new OpensearchPayload()
+            opensearchPayload1 = new OpensearchPayload()
+                    .withDocId("dummyDocId")
+                    .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
+                    .withTargetIndex(targetIndex)
+                    .withOperationType(opType.name());
+            opensearchPayload2 = new OpensearchPayload()
                     .withDocId("dummyDocId")
                     .withPayload(Json.IMPL.getMapper().writeValueAsString(docMap))
                     .withTargetIndex(targetIndex)
@@ -2622,14 +2630,16 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             throw new InternalException("Invalid JSON format for ES Document in request", e);
         }
         request.add(req);
-        opensearchPayloads.add(opensearchPayload);
+        opensearchPayloads.add(opensearchPayload1);
+        opensearchPayloads.add(opensearchPayload2);
         defaultElasticsearchClientRx.sendBulkRequests(request, opensearchPayloads, opType)
                 .test()
+                .awaitDone(2, TimeUnit.SECONDS)
                 .assertValue(response -> !response.hasFailures())
-                .assertValue(response -> response.getItems().length == 1)
+                .assertValue(response -> response.getItems().length == 2)
                 .assertValue(response -> response.getItems()[0].getId().equals("dummyDocId"))
                 .assertValue(response -> response.getItems()[0].getOpType() == DocWriteRequest.OpType.INDEX);
-        verify(messageClientRxMock, times(1)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class));
+        verify(messageClientRxMock, times(2)).publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class), any(MessageOptions.class));
     }
 
     /**
@@ -2652,7 +2662,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // To mock the publishFact on MessageClientRx
         when(dnpContextRx.transport()).thenReturn(mock(TransportClientRx.class));
         when(dnpContextRx.transport().messages()).thenReturn(mock(MessageClientRx.class));
-        when(dnpContextRx.transport().messages().publishFact(any(), any())).thenReturn(Completable.complete());
+        when(dnpContextRx.transport().messages().publishFact(anyString(), any(OpensearchManagerOpensearchBulkRequestV2.class),
+                any(MessageOptions.class))).thenReturn(Completable.complete());
 
         // Perform indexing operation
         String dnpUserData = ResourceUtils.loadResource("/elasticsearch/data/dnpUser1.data.json");

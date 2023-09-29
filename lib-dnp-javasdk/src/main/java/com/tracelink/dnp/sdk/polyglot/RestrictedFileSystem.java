@@ -3,7 +3,9 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptFileAdapter;
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.commons.io.FileUtils;
+import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.io.FileSystem;
 
@@ -37,6 +39,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
 
     private static final List<Supplier<FileAdapter>> FILE_ADAPTER_FACTORIES =
             Collections.singletonList(JavaScriptFileAdapter::new);
+
+    private static final List<String> RESOURCE_FILES =
+            Collections.singletonList("uuid/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
@@ -258,6 +263,19 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public SeekableByteChannel newByteChannel(Path path,
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
+        var resource = RESOURCE_FILES.stream().map(res -> {
+            Path fullPath = nodeModulesDirectory.resolve(res);
+            return (fullPath.equals(path)) ? res : StringUtils.EMPTY;
+        }).filter(StringUtils::isNotEmpty).findFirst();
+
+        if (resource.isPresent()) {
+            try (var stream = RestrictedFileSystem.class.getResourceAsStream(resource.get())) {
+                if (stream != null) {
+                    return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));
+                }
+            }
+        }
+
         Path cachePath = getCachedFile(path).getPath();
         return Files.newByteChannel(cachePath, options, attrs);
     }

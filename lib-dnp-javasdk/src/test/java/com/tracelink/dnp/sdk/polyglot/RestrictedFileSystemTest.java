@@ -6,6 +6,7 @@ import org.junit.Test;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
@@ -28,7 +29,9 @@ public class RestrictedFileSystemTest extends PolyglotTestBase {
 
     @Test
     public void testCacheFile() throws IOException {
-        Files.newDirectoryStream(rootDirectory).forEach(this::testCacheFile);
+        try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(rootDirectory)) {
+            directoryStream.forEach(this::testCacheFile);
+        }
     }
 
     private void testCacheFile(Path path) {

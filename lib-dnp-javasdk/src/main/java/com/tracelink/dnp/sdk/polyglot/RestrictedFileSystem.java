@@ -28,6 +28,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.FileAttributeView;
 import java.nio.file.spi.FileSystemProvider;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,8 +41,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private static final List<Supplier<FileAdapter>> FILE_ADAPTER_FACTORIES =
             Collections.singletonList(JavaScriptFileAdapter::new);
 
-    private static final List<String> RESOURCE_FILES =
-            Collections.singletonList("/node_modules/uuid/index.js");
+    private static final List<String> RESOURCE_FILES = Arrays.asList(
+            "/node_modules/uuid/package.json",
+            "/node_modules/uuid/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;

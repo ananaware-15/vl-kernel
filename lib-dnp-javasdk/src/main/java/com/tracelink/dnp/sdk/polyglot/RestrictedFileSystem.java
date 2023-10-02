@@ -202,14 +202,20 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
-        path = getRealPath(path);
+        try {
+            path = getRealPath(path);
 
-        if (fileNotExists(path)) {
-            throw new IOException("File not found");
-        }
+            if (fileNotExists(path)) {
+                throw new IOException("File not found");
+            }
 
-        if (!isPathAllowed(path)) {
-            throw new SecurityException("Invalid path");
+            if (!isPathAllowed(path)) {
+                throw new SecurityException("Invalid path");
+            }
+            logger.info("SJK checkAccess OK path={}", path.toString());
+        } catch (IOException | SecurityException ex) {
+            logger.info("SJK checkAccess ERR path={} err={}", path.toString(), ex.getMessage());
+            throw ex;
         }
     }
 
@@ -274,6 +280,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
         if (resource.isPresent()) {
             try (var stream = RestrictedFileSystem.class.getResourceAsStream(resource.get())) {
                 if (stream != null) {
+                    logger.info("SJK getResourceAsStream resource={}", resource.get());
                     return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));
                 } else {
                     logger.info("SJK Failed getResourceAsStream resource={}", resource.get());

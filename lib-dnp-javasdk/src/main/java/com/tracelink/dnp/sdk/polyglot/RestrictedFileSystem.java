@@ -268,10 +268,13 @@ public class RestrictedFileSystem implements CachedFileSystem {
                 .filter(pathStr::endsWith)
                 .findFirst();
 
+        logger.info("SJK newByteChannel path={} resource={}", pathStr, resource.isPresent());
         if (resource.isPresent()) {
             try (var stream = RestrictedFileSystem.class.getResourceAsStream(resource.get())) {
                 if (stream != null) {
                     return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));
+                } else {
+                    logger.info("SJK Failed getResourceAsStream resource={}", resource.get());
                 }
             }
         }

@@ -41,7 +41,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
             Collections.singletonList(JavaScriptFileAdapter::new);
 
     private static final List<String> RESOURCE_FILES =
-            Collections.singletonList("uuid/index.js");
+            Collections.singletonList("/node_modules/uuid/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
@@ -263,10 +263,10 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public SeekableByteChannel newByteChannel(Path path,
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
-        var resource = RESOURCE_FILES.stream().map(res -> {
-            Path fullPath = nodeModulesDirectory.resolve(res);
-            return (fullPath.equals(path)) ? res : StringUtils.EMPTY;
-        }).filter(StringUtils::isNotEmpty).findFirst();
+        String pathStr = path.toString();
+        var resource = RESOURCE_FILES.stream()
+                .filter(pathStr::endsWith)
+                .findFirst();
 
         if (resource.isPresent()) {
             try (var stream = RestrictedFileSystem.class.getResourceAsStream(resource.get())) {

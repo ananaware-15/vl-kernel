@@ -9,6 +9,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.io.FileSystem;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.channels.SeekableByteChannel;
@@ -439,6 +440,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     private static boolean fileNotExists(Path path) {
-        return !path.toFile().exists();
+        File file = path.toFile();
+        return !(file.exists() && file.isDirectory());
     }
 }

@@ -44,7 +44,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
 
     private static final List<String> RESOURCE_FILES = Arrays.asList(
             "node_modules/uuid",
-            "node_modules/uuiduh/package.json",
+            "node_modules/uuid/package.json",
             "node_modules/uuid/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();

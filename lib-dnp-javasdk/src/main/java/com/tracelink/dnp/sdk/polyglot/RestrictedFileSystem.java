@@ -43,8 +43,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
             Collections.singletonList(JavaScriptFileAdapter::new);
 
     private static final List<String> RESOURCE_FILES = Arrays.asList(
-            "/node_modules/uuid/package.json",
-            "/node_modules/uuid/index.js");
+            "node_modules/uuid",
+            "node_modules/uuiduh/package.json",
+            "node_modules/uuid/index.js");
 
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
@@ -291,7 +292,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
 
         logger.info("SJK newByteChannel path={} resource={}", pathStr, resource.isPresent());
         if (resource.isPresent()) {
-            try (var stream = RestrictedFileSystem.class.getResourceAsStream(resource.get())) {
+            try (var stream = RestrictedFileSystem.class.getResourceAsStream("/" + resource.get())) {
                 if (stream != null) {
                     logger.info("SJK getResourceAsStream resource={}", resource.get());
                     return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));

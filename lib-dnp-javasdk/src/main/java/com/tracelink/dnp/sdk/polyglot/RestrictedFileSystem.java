@@ -205,7 +205,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
         Path realPath = getRealPath(path);
-        logger.info("SJK checkAccess path={} realPath={}", path.toString(), realPath.toString());
 
         try {
             boolean isResource = RESOURCE_FILES.stream()
@@ -215,7 +214,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
                     .anyMatch(realPath::equals);
 
             if (isResource) {
-                logger.info("SJK checkAccess Resource OK path={}", realPath.toString());
+                logger.info("SJK checkAccess OK Resource path={}", realPath.toString());
                 return;
             }
 

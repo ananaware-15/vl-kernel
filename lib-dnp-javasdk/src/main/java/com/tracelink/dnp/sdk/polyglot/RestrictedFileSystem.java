@@ -204,13 +204,14 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
         try {
             path = getRealPath(path);
+            if (!RESOURCE_FILES.contains(path.toString())) {
+                if (fileNotExists(path)) {
+                    throw new IOException("File not found");
+                }
 
-            if (fileNotExists(path) && !RESOURCE_FILES.contains(path.toString())) {
-                throw new IOException("File not found");
-            }
-
-            if (!isPathAllowed(path)) {
-                throw new SecurityException("Invalid path");
+                if (!isPathAllowed(path)) {
+                    throw new SecurityException("Invalid path");
+                }
             }
             logger.info("SJK checkAccess OK path={}", path.toString());
         } catch (IOException | SecurityException ex) {

@@ -209,6 +209,8 @@ public class RestrictedFileSystem implements CachedFileSystem {
         try {
             boolean isResource = RESOURCE_FILES.stream()
                     .map(rootDirectory::resolve)
+                    .peek(res -> logger.info("SJK checkAccess test res={} path={}",
+                            res.toString(), realPath.toString()))
                     .anyMatch(realPath::equals);
 
             if (isResource) {

@@ -203,20 +203,26 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
         try {
-            logger.info("SJK checkAccess 1 path={}", path.toString());
-            path = getRealPath(path);
-            logger.info("SJK checkAccess 2 path={}", path.toString());
+            Path realPath = getRealPath(path);
+            logger.info("SJK checkAccess path={} realPath={}", path.toString(), realPath.toString());
 
-            if (!RESOURCE_FILES.contains(path.toString())) {
-                if (fileNotExists(path)) {
-                    throw new IOException("File not found");
-                }
+            boolean isResource = RESOURCE_FILES.stream()
+                    .map(rootDirectory::resolve)
+                    .anyMatch(realPath::equals);
 
-                if (!isPathAllowed(path)) {
-                    throw new SecurityException("Invalid path");
-                }
+            if (isResource) {
+                logger.info("SJK checkAccess Resource OK path={}", realPath.toString());
+                return;
             }
-            logger.info("SJK checkAccess OK path={}", path.toString());
+
+            if (fileNotExists(realPath)) {
+                throw new IOException("File not found");
+            }
+
+            if (!isPathAllowed(realPath)) {
+                throw new SecurityException("Invalid path");
+            }
+            logger.info("SJK checkAccess OK path={}", realPath.toString());
         } catch (IOException | SecurityException ex) {
             logger.info("SJK checkAccess ERR path={} err={}", path.toString(), ex.getMessage());
             throw ex;

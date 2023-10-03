@@ -203,10 +203,10 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
-        try {
-            Path realPath = getRealPath(path);
-            logger.info("SJK checkAccess path={} realPath={}", path.toString(), realPath.toString());
+        Path realPath = getRealPath(path);
+        logger.info("SJK checkAccess path={} realPath={}", path.toString(), realPath.toString());
 
+        try {
             boolean isResource = RESOURCE_FILES.stream()
                     .map(rootDirectory::resolve)
                     .anyMatch(realPath::equals);
@@ -225,7 +225,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
             }
             logger.info("SJK checkAccess OK path={}", realPath.toString());
         } catch (IOException | SecurityException ex) {
-            logger.info("SJK checkAccess ERR path={} err={}", path.toString(), ex.getMessage());
+            logger.info("SJK checkAccess ERR path={} err={}", realPath.toString(), ex.getMessage());
             throw ex;
         }
     }
@@ -441,6 +441,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
 
     private static boolean fileNotExists(Path path) {
         File file = path.toFile();
-        return !(file.exists() && file.isDirectory());
+        return !file.exists() || file.isDirectory();
     }
 }

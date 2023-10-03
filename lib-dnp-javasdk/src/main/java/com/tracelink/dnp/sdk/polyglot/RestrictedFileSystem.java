@@ -205,7 +205,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
         try {
             path = getRealPath(path);
 
-            if (fileNotExists(path)) {
+            if (fileNotExists(path) && !RESOURCE_FILES.contains(path.toString())) {
                 throw new IOException("File not found");
             }
 

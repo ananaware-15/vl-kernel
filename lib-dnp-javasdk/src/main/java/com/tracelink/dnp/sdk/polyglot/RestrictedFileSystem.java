@@ -216,7 +216,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
                 return;
             }
 
-            if (fileNotExists(realPath)) {
+            if (fileNotExists(realPath) && !realPath.equals(nodeModulesDirectory)) {
                 throw new IOException("File not found");
             }
 

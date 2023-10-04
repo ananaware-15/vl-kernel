@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
@@ -266,13 +267,8 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public SeekableByteChannel newByteChannel(Path path,
                                               Set<? extends OpenOption> options,
                                               FileAttribute<?>... attrs) throws IOException {
-        String pathStr = path.toString();
-        var resource = RESOURCE_FILES.stream()
-                .filter(pathStr::endsWith)
-                .findFirst();
-
+        var resource = getResourceFile(path);
         if (resource.isPresent()) {
-            logger.info("SJK newByteChannel resource.isPresent() isResourceFile={}", isResourceFile(path));
             try (var stream = RestrictedFileSystem.class.getResourceAsStream("/" + resource.get())) {
                 if (stream != null) {
                     return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));
@@ -402,8 +398,13 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     private boolean isResourceFile(Path path) {
+        return getResourceFile(path).isPresent();
+    }
+
+    private Optional<String> getResourceFile(Path path) {
         return RESOURCE_FILES.stream()
-                .anyMatch(res -> rootDirectory.resolve(res).equals(path));
+                .filter(res -> rootDirectory.resolve(res).equals(path))
+                .findFirst();
     }
 
     private Path getRealPath(Path path) {

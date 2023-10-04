@@ -179,7 +179,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path parsePath(String path) {
-        Path parsedPath = Path.of(path);
+        Path parsedPath = getRealPath(Path.of(path));
         logger.info("SJK parsePath path={}", parsedPath);
         if (parsedPath.isAbsolute() || StringUtils.isEmpty(path)) {
             logger.info("SJK parsePath isAbsolute path={}", parsedPath);

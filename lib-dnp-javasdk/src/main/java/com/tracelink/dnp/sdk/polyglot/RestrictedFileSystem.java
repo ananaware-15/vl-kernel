@@ -383,7 +383,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Map<String, Object> readAttributes(Path path, String attributes, LinkOption... options) throws IOException {
         path = getRealPath(path);
-        return FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
+        Map<String, Object> attr = FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
+        logger.info("SJK readAttributes path={} attr={}", path, attr);
+        return attr;
     }
 
     private CachedFile cacheFileInternal(Path path) {

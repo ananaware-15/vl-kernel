@@ -9,7 +9,6 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.io.FileSystem;
 
-import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.channels.SeekableByteChannel;
@@ -43,7 +42,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
             Collections.singletonList(JavaScriptFileAdapter::new);
 
     private static final List<String> RESOURCE_FILES = Arrays.asList(
-            "node_modules/uuid",
             "node_modules/uuid/package.json",
             "node_modules/uuid/index.js");
 
@@ -209,8 +207,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
         try {
             boolean isResource = RESOURCE_FILES.stream()
                     .map(rootDirectory::resolve)
-                    .peek(res -> logger.info("SJK checkAccess test res={} path={}",
-                            res.toString(), realPath.toString()))
                     .anyMatch(realPath::equals);
 
             if (isResource) {
@@ -442,7 +438,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     private static boolean fileNotExists(Path path) {
-        File file = path.toFile();
-        return !file.exists() || file.isDirectory();
+        return !path.toFile().exists();
     }
 }

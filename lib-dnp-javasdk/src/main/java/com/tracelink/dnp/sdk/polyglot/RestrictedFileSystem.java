@@ -208,28 +208,24 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
-        Path realPath = getRealPath(path);
+        path = getRealPath(path);
 
         try {
-            boolean isResource = RESOURCE_FILES.stream()
-                    .anyMatch(res -> rootDirectory.resolve(res).equals(realPath)
-                            || Path.of("/", res).equals(realPath));
-
-            if (isResource) {
-                logger.info("SJK checkAccess OK Resource path={}", realPath.toString());
+            if (isResourceFile(path)) {
+                logger.info("SJK checkAccess OK Resource path={}", path.toString());
                 return;
             }
 
-            if (fileNotExists(realPath) && !realPath.equals(nodeModulesDirectory)) {
+            if (fileNotExists(path)) {
                 throw new IOException("File not found");
             }
 
-            if (!isPathAllowed(realPath)) {
+            if (!isPathAllowed(path)) {
                 throw new SecurityException("Invalid path");
             }
-            logger.info("SJK checkAccess OK path={}", realPath.toString());
+            logger.info("SJK checkAccess OK path={}", path.toString());
         } catch (IOException | SecurityException ex) {
-            logger.info("SJK checkAccess ERR path={} err={}", realPath.toString(), ex.getMessage());
+            logger.info("SJK checkAccess ERR path={} err={}", path.toString(), ex.getMessage());
             throw ex;
         }
     }
@@ -383,9 +379,21 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Map<String, Object> readAttributes(Path path, String attributes, LinkOption... options) throws IOException {
         path = getRealPath(path);
-        Map<String, Object> attr = FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
-        logger.info("SJK readAttributes path={} attr={}", path, attr);
-        return attr;
+
+        Map<String, Object> attrs;
+        if (isResourceFile(path)) {
+            attrs = Map.of("isRegularFile", true);
+        } else {
+            attrs = FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
+        }
+        logger.info("SJK readAttributes path={} attr={}", path, attrs);
+        return attrs;
+    }
+
+    private boolean isResourceFile(Path path) {
+        return RESOURCE_FILES.stream()
+                .anyMatch(res -> rootDirectory.resolve(res).equals(path)
+                        || Path.of("/", res).equals(path));
     }
 
     private CachedFile cacheFileInternal(Path path) {

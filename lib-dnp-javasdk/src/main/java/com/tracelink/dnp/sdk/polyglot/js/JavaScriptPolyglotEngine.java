@@ -183,7 +183,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         context.leave();
 
         bindings.removeMember("vertx");
-        bindings.removeMember("io");
+        //bindings.removeMember("io");
     }
 
     @SuppressWarnings("unused")

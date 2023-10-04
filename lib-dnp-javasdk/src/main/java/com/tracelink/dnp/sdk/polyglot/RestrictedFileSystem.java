@@ -212,8 +212,8 @@ public class RestrictedFileSystem implements CachedFileSystem {
 
         try {
             boolean isResource = RESOURCE_FILES.stream()
-                    .map(rootDirectory::resolve)
-                    .anyMatch(realPath::equals);
+                    .anyMatch(res -> rootDirectory.resolve(res).equals(realPath)
+                            || Path.of("/", res).equals(realPath));
 
             if (isResource) {
                 logger.info("SJK checkAccess OK Resource path={}", realPath.toString());

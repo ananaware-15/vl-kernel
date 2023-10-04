@@ -41,6 +41,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private static final List<Supplier<FileAdapter>> FILE_ADAPTER_FACTORIES =
             Collections.singletonList(JavaScriptFileAdapter::new);
 
+    private static final Map<String, Object> RESOURCE_FILE_ATTR = Map.of("isRegularFile", true);
     private static final List<String> RESOURCE_FILES = Arrays.asList(
             "node_modules/uuid/package.json",
             "node_modules/uuid/index.js");
@@ -180,17 +181,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public Path parsePath(String path) {
         Path parsedPath = Path.of(path);
-        logger.info("SJK parsePath path={}", parsedPath);
         if (parsedPath.isAbsolute() || StringUtils.isEmpty(path)) {
-            logger.info("SJK parsePath isAbsolute path={}", getRealPath(parsedPath));
             return getRealPath(parsedPath);
         } else if (path.startsWith(".")) {
-            logger.info("SJK parsePath relative path={}",
-                    rootDirectory.resolve(parsedPath).toString());
             return rootDirectory.resolve(parsedPath);
         } else {
-            logger.info("SJK parsePath NPM path={}",
-                    nodeModulesDirectory.resolve(parsedPath).toString());
             return nodeModulesDirectory.resolve(parsedPath);
         }
     }
@@ -210,23 +205,16 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public void checkAccess(Path path, Set<? extends AccessMode> modes, LinkOption... linkOptions) throws IOException {
         path = getRealPath(path);
 
-        try {
-            if (isResourceFile(path)) {
-                logger.info("SJK checkAccess OK Resource path={}", path.toString());
-                return;
-            }
+        if (isResourceFile(path)) {
+            return;
+        }
 
-            if (fileNotExists(path)) {
-                throw new IOException("File not found");
-            }
+        if (fileNotExists(path)) {
+            throw new IOException("File not found");
+        }
 
-            if (!isPathAllowed(path)) {
-                throw new SecurityException("Invalid path");
-            }
-            logger.info("SJK checkAccess OK path={}", path.toString());
-        } catch (IOException | SecurityException ex) {
-            logger.info("SJK checkAccess ERR path={} err={}", path.toString(), ex.getMessage());
-            throw ex;
+        if (!isPathAllowed(path)) {
+            throw new SecurityException("Invalid path");
         }
     }
 
@@ -235,15 +223,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
      *
      * @param dir   the directory to create
      * @param attrs the optional attributes to set atomically when creating the directory
-     * @throws FileAlreadyExistsException    if a file on given path already exists
-     * @throws IOException                   in case of IO error
-     * @throws UnsupportedOperationException if the attributes contain an attribute which cannot be
-     *                                       set atomically
      * @throws SecurityException             if this {@link FileSystem} denied the operation
      * @since 19.0
      */
     @Override
-    public void createDirectory(Path dir, FileAttribute<?>... attrs) throws IOException {
+    public void createDirectory(Path dir, FileAttribute<?>... attrs) {
         throw new SecurityException("Create directory operation not supported");
     }
 
@@ -252,7 +236,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
      *
      * @param path the path to the file to delete
      * @throws NoSuchFileException        if a file on given path does not exist
-     * @throws DirectoryNotEmptyException if the path denotes a non empty directory
+     * @throws DirectoryNotEmptyException if the path denotes a non-empty directory
      * @throws IOException                in case of IO error
      * @throws SecurityException          if this {@link FileSystem} denied the operation
      * @since 19.0
@@ -287,14 +271,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
                 .filter(pathStr::endsWith)
                 .findFirst();
 
-        logger.info("SJK newByteChannel path={} resource={}", pathStr, resource.isPresent());
         if (resource.isPresent()) {
+            logger.info("SJK newByteChannel resource.isPresent() isResourceFile={}", isResourceFile(path));
             try (var stream = RestrictedFileSystem.class.getResourceAsStream("/" + resource.get())) {
                 if (stream != null) {
-                    logger.info("SJK getResourceAsStream resource={}", resource.get());
                     return new SeekableInMemoryByteChannel(IOUtils.toByteArray(stream));
-                } else {
-                    logger.info("SJK Failed getResourceAsStream resource={}", resource.get());
                 }
             }
         }
@@ -380,20 +361,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
     public Map<String, Object> readAttributes(Path path, String attributes, LinkOption... options) throws IOException {
         path = getRealPath(path);
 
-        Map<String, Object> attrs;
-        if (isResourceFile(path)) {
-            attrs = Map.of("isRegularFile", true);
-        } else {
-            attrs = FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
-        }
-        logger.info("SJK readAttributes path={} attr={}", path, attrs);
-        return attrs;
-    }
-
-    private boolean isResourceFile(Path path) {
-        return RESOURCE_FILES.stream()
-                .anyMatch(res -> rootDirectory.resolve(res).equals(path)
-                        || Path.of("/", res).equals(path));
+        return isResourceFile(path)
+                ? RESOURCE_FILE_ATTR
+                : FILE_SYSTEM_PROVIDER.readAttributes(path, attributes, options);
     }
 
     private CachedFile cacheFileInternal(Path path) {
@@ -429,6 +399,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
             logger.error("Failed to cache file [" + path + "]", ex);
             throw new RuntimeException("Failed to cache file [" + path + "]", ex);
         }
+    }
+
+    private boolean isResourceFile(Path path) {
+        return RESOURCE_FILES.stream()
+                .anyMatch(res -> rootDirectory.resolve(res).equals(path));
     }
 
     private Path getRealPath(Path path) {

@@ -21,7 +21,7 @@
         <powermock.version>2.0.0</powermock.version>
         <shadedServerJarName>${project.artifactId}-${project.version}</shadedServerJarName>
         <docker.repositoryName>tracelink</docker.repositoryName>
-        <docker.baseImage>openjdk:11</docker.baseImage>
+        <docker.baseImage>amazoncorretto:11-alpine</docker.baseImage>
         <docker.entryPoint/>
         <docker.cmd>
             JVM_MAX_HEAP_PERCENT="${JVM_MAX_HEAP_PERCENT:=50.0}"; \
@@ -175,9 +175,11 @@
                                 <optimise>true</optimise>
                                 <runCmds>
                                     <!-- Helm v3 cli -->
-                                    <run>wget -q https://get.helm.sh/helm-${docker.helm.version}-${docker.platform.os}.tar.gz -O - | tar -xzO ${docker.platform.os}/helm > ${docker.local.bin}/helmv3</run>
+                                    <run>apk --no-cache add curl</run>
+                                    <run>curl -sL https://get.helm.sh/helm-${docker.helm.version}-${docker.platform.os}.tar.gz | tar -xzO ${docker.platform.os}/helm > ${docker.local.bin}/helmv3</run>
                                     <run>chmod +x ${docker.local.bin}/helmv3</run>
-                                    <run>useradd -d /home/tlkernel -m -s /bin/bash tlkernel</run>
+                                    <run>addgroup -g 1001 -S tlkernel</run>
+                                    <run>adduser -u 1001 -S tlkernel -G tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
                                     <run>chown tlkernel ${docker.local.bin}</run>
                                     <run>chown tlkernel /usr/local</run>

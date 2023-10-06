@@ -1,41 +1,54 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.StringUtils;
+import com.google.common.collect.Lists;
+import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheckMonitor;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+
+import java.util.List;
 
 public class ApplicationContext {
 
-    private static ModuleContext moduleContext;
+    private final String applicationId;
+    private final String applicationName;
+    private final List<ModuleContext> modules = Lists.newArrayList();
+    private final ApplicationHealthCheckMonitor healthCheckMonitor = new ApplicationHealthCheckMonitor();
 
     /**
-     * Initialize the application context.
+     * Construct ApplicationContext.
      *
-     * @param context - Application context
+     * @param moduleContext - Initial module context
      */
-    public static synchronized void init(ModuleContext context) {
-        if (moduleContext == null) {
-            moduleContext = context;
-        }
+    public ApplicationContext(ModuleContext moduleContext) {
+        this.applicationId = moduleContext.getApplicationId();
+        this.applicationName = moduleContext.getAppName();
     }
 
-    /**
-     * Get the current application context.
-     *
-     * @return Module context for entire application
-     */
-    @Deprecated
-    public static Try<ModuleContext> get() {
-        return Try.ofNullable(moduleContext);
+    public String getApplicationId() {
+        return applicationId;
     }
 
-    /**
-     * Get current application name.
-     *
-     * @return App name
-     */
-    public static Try<String> getAppName() {
-        return Try.ofNullable(moduleContext)
-                .map(ModuleContext::getAppName)
-                .filter(StringUtils::isNotEmpty);
+    public String getApplicationName() {
+        return applicationName;
+    }
+
+    public void addModule(ModuleContext moduleContext, VerticleMessenger messenger) {
+        modules.add(moduleContext);
+        healthCheckMonitor.monitorModule(messenger);
+    }
+
+    public void removeModule(ModuleContext moduleContext) {
+        modules.remove(moduleContext);
+    }
+
+    public List<ModuleContext> getModules() {
+        return modules;
+    }
+
+    public ApplicationHealthCheckMonitor getHealthCheckMonitor() {
+        return healthCheckMonitor;
+    }
+
+    public boolean isHealthy() {
+        return healthCheckMonitor.isHealthy();
     }
 }

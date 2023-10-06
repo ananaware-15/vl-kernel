@@ -5,21 +5,13 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
-import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import io.reactivex.schedulers.Schedulers;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -30,20 +22,16 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
-public class ModuleHealthCheckMonitorTest {
+public class ApplicationHealthCheckMonitorTest {
 
     private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
     private VerticleMessenger messenger;
-    private ModuleHealthCheckMonitor monitor;
+    private ApplicationHealthCheckMonitor monitor;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println("**** Begin Test " + ModuleHealthCheckMonitorTest.class.getSimpleName());
+        System.out.println("**** Begin Test " + ApplicationHealthCheckMonitorTest.class.getSimpleName());
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
@@ -51,18 +39,18 @@ public class ModuleHealthCheckMonitorTest {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println("**** End Test " + ModuleHealthCheckMonitorTest.class.getSimpleName());
+        System.out.println("**** End Test " + ApplicationHealthCheckMonitorTest.class.getSimpleName());
         System.out.println("*************************************************************");
     }
 
     @Before
     public void beforeEach() {
         LATCH_HELPER.reset();
-        TestUtils.setupThreading();
         messenger = VerticleMessengerBuilder.builder()
                 .withSubCompleteCallback(LATCH_HELPER::countDown)
                 .build(getClass());
-        monitor = new ModuleHealthCheckMonitor(messenger);
+        monitor = new ApplicationHealthCheckMonitor();
+        monitor.monitorModule(messenger);
     }
 
     @After

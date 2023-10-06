@@ -57,7 +57,6 @@ import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -74,7 +73,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_S
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
-    private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
     private static final int HANDLER_REGISTER_PARALLELISM = 4;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
@@ -653,7 +651,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStop() {
-        if (appModules.size() > 0 && startupContext != null) {
+        if (!appModules.isEmpty() && startupContext != null) {
             return Observable.fromIterable(appModules)
                     .doOnNext(moduleHolder -> defaultLogger.info("Stopping {}", moduleHolder.toString()))
                     .flatMapCompletable(this::stopModule)
@@ -737,13 +735,15 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     private Completable startModule(TLApplicationModuleHelper module) {
         Function<String, Maybe<TLContext>> contextCreator = getContextCreator(module);
         return module.start(contextCreator)
-                .doOnComplete(() -> moduleHealthCheckMonitor.addHealthCheckToMonitor(module.getHealthCheckName()));
+                .doOnComplete(() -> parent.applicationContext.getHealthCheckMonitor()
+                        .addHealthCheckToMonitor(module.getHealthCheckName()));
     }
 
     private Completable stopModule(TLApplicationModuleHelper module) {
         Function<String, Maybe<TLContext>> contextCreator = getContextCreator(module);
         return module.stop(contextCreator)
-                .doOnEvent(ex -> moduleHealthCheckMonitor.removeHealthCheckToMonitor(module.getHealthCheckName()));
+                .doOnEvent(ex -> parent.applicationContext.getHealthCheckMonitor()
+                        .removeHealthCheckToMonitor(module.getHealthCheckName()));
     }
 
     private Function<String, Maybe<TLContext>> getContextCreator(TLApplicationModuleHelper module) {

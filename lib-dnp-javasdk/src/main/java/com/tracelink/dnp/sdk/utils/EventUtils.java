@@ -407,7 +407,6 @@ public class EventUtils {
      * @return "fromMethod" of "environment:application:event"
      */
     public static String createFromMethod(String appName, String eventName) {
-        appName = ApplicationContext.getAppName().orElse(appName);
         return String.join(FROM_METHOD_DELIMITER, ENVIRONMENT, appName, eventName);
     }
 

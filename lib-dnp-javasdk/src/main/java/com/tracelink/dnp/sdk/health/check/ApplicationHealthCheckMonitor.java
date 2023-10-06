@@ -6,7 +6,6 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-public class ModuleHealthCheckMonitor {
+public class ApplicationHealthCheckMonitor {
 
     private final Map<String, CircuitBreakerTransitionMessage> transitionMessageMap = Maps.newConcurrentMap();
 
@@ -23,11 +22,11 @@ public class ModuleHealthCheckMonitor {
     private final List<String> monitorList = new CopyOnWriteArrayList<>();
 
     /**
-     * Construct ModuleCircuitBreakerMonitor.
+     * Monitor the VerticleMessenger for circuit breaker transition events.
      *
      * @param messenger - Verticle messenger
      */
-    public ModuleHealthCheckMonitor(VerticleMessenger messenger) {
+    public void monitorModule(VerticleMessenger messenger) {
         messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onTransitionEvent);
     }
 
@@ -56,7 +55,7 @@ public class ModuleHealthCheckMonitor {
      * @return True if all breakers are healthy; false otherwise
      */
     public boolean isHealthy() {
-        return transitionMessageMap.values().stream().noneMatch(ModuleHealthCheckMonitor::breakerOpen);
+        return transitionMessageMap.values().stream().noneMatch(ApplicationHealthCheckMonitor::breakerOpen);
     }
 
     private Completable onTransitionEvent(JsonObject data) {

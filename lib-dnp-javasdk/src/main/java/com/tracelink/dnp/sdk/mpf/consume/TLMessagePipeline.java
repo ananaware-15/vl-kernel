@@ -110,8 +110,16 @@ public class TLMessagePipeline {
         return pipelineManager.getModuleContext();
     }
 
+    private long getHealthCheckFrequency() {
+        return getModuleContext().getModuleHealthcheck().getMilliSecondFrequency();
+    }
+
     private ApplicationContext getApplicationContext() {
         return ApplicationCollection.get(pipelineManager.getModuleContext());
+    }
+
+    private String getApplicationName() {
+        return getApplicationContext().getApplicationName();
     }
 
     /**
@@ -180,7 +188,7 @@ public class TLMessagePipeline {
         activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
         areConsumersPaused = true;
 
-        getLogger().info("Paused message consumption for app " + getModuleContext().getAppName()
+        getLogger().info("Paused message consumption for app " + getApplicationName()
                 + " due to " + pauseType.name());
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
@@ -249,7 +257,7 @@ public class TLMessagePipeline {
                         .flatMapCompletable(isMessageConsumptionPaused -> {
                             Completable response = Completable.complete();
                             if (isMessageConsumptionPaused) {
-                                getLogger().debug("Message consumer for app " + getModuleContext().getAppName()
+                                getLogger().debug("Message consumer for app " + getApplicationName()
                                         + " should not still be paused. Resuming the consumer.");
                                 response = mpfConsumer.resumeMessageConsumption();
                             }
@@ -257,25 +265,25 @@ public class TLMessagePipeline {
                         })).collect(Collectors.toList()));
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = pipelineManager.getVertx()
-                .setPeriodic(getModuleContext()
-                                .getModuleHealthcheck()
-                                .getMilliSecondFrequency(),
+                .setPeriodic(getHealthCheckFrequency(),
                         id -> checkApplicationHealthCheck()
                                 .subscribeOn(Schedulers.io())
                                 .subscribe(() -> getLogger().debug(() -> "Successfully checked application health "
                                                 + "checks. Consumers are "
                                                 + (areConsumersPaused ? "paused" : "running") + ". Health  checks are "
                                                 + (isHealthy() ? "passing" : "failing")
-                                                + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
-                                                : "not bypassed.")),
+                                                + ". Pauses are "
+                                                + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed")
+                                                + " for app " + getApplicationName()),
                                         err -> getLogger().error("Failed to check application health checks for "
                                                         + "whether to pause/resume message consumption for app "
-                                                        + getModuleContext().getAppName(),
+                                                        + getApplicationName(),
                                                 err)));
         getLogger().info("Timer to check application health checks [{}] started, with frequency [{}] ms",
-                healthCheckTimerId, getModuleContext().getModuleHealthcheck().getMilliSecondFrequency());
+                healthCheckTimerId, getHealthCheckFrequency());
         return checkApplicationHealthCheck();
     }
 

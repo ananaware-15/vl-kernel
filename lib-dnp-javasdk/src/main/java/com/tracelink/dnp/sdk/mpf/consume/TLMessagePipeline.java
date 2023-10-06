@@ -273,7 +273,7 @@ public class TLMessagePipeline {
                                 .subscribeOn(Schedulers.io())
                                 .subscribe(() -> getLogger().debug(() -> "Successfully checked application health "
                                                 + "checks. Consumers are "
-                                                + (areConsumersPaused ? "paused" : "running") + ". Health  checks are "
+                                                + (areConsumersPaused ? "paused" : "running") + ". Health checks are "
                                                 + (isHealthy() ? "passing" : "failing")
                                                 + ". Pauses are "
                                                 + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed")

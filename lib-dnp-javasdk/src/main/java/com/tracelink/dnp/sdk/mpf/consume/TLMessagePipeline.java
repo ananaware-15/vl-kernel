@@ -111,7 +111,7 @@ public class TLMessagePipeline {
     }
 
     private long getHealthCheckFrequency() {
-        return getModuleContext().getModuleHealthcheck().getMilliSecondFrequency();
+        return getModuleContext().getModuleHealthcheck().getMilliSecondFrequency() / 2L;
     }
 
     private ApplicationContext getApplicationContext() {

@@ -118,4 +118,18 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
                 .build();
         return this.ldClient.boolVariation(key, ldUser, defaultValue);
     }
+
+    /**
+     * Check if provided feature flag is enabled or disabled
+     *
+     * @param context      - java dnp rx context
+     * @param key          – The unique key of the feature flag.
+     * @return true, if exists, false otherwise
+     */
+    @Override
+    @HostAccess.Export
+    public boolean isExist(DnpContextRx context, String key) {
+        context.log().debug("Checking if feature flag [{}] exists in LD", key);
+        return this.ldClient.isFlagKnown(key);
+    }
 }

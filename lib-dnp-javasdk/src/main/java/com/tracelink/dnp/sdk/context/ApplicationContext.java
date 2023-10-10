@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheckMonitor;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.CircuitBreakerTransitionMonitor;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 
 import java.util.List;
@@ -11,7 +11,7 @@ public class ApplicationContext {
     private final String applicationId;
     private final String applicationName;
     private final List<ModuleContext> modules = Lists.newArrayList();
-    private final ApplicationHealthCheckMonitor healthCheckMonitor = new ApplicationHealthCheckMonitor();
+    private final CircuitBreakerTransitionMonitor healthCheckMonitor = new CircuitBreakerTransitionMonitor();
 
     /**
      * Construct ApplicationContext.
@@ -44,11 +44,11 @@ public class ApplicationContext {
         return modules;
     }
 
-    public ApplicationHealthCheckMonitor getHealthCheckMonitor() {
+    public CircuitBreakerTransitionMonitor getHealthCheckMonitor() {
         return healthCheckMonitor;
     }
 
     public boolean isHealthy() {
-        return healthCheckMonitor.isHealthy();
+        return healthCheckMonitor.isNoneOpen();
     }
 }

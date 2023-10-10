@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.health.check;
+package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-public class ApplicationHealthCheckMonitor {
+public class CircuitBreakerTransitionMonitor {
 
     private final Map<String, CircuitBreakerTransitionMessage> transitionMessageMap = Maps.newConcurrentMap();
 
@@ -31,20 +31,20 @@ public class ApplicationHealthCheckMonitor {
     }
 
     /**
-     * Add a health check to the list of name to monitor.
+     * Add a circuit breaker to the list of monitor.
      *
      * @param name - Health check name (name of the underlying circuit breaker)
      */
-    public void addHealthCheckToMonitor(String name) {
+    public void addName(String name) {
         monitorList.add(name);
     }
 
     /**
-     * Remove a health check from the list of name to monitor.
+     * Remove circuit breaker from the list of monitor.
      *
      * @param name - Health check name (name of the underlying circuit breaker)
      */
-    public void removeHealthCheckToMonitor(String name) {
+    public void removeName(String name) {
         monitorList.remove(name);
         transitionMessageMap.remove(name);
     }
@@ -54,8 +54,8 @@ public class ApplicationHealthCheckMonitor {
      *
      * @return True if all breakers are healthy; false otherwise
      */
-    public boolean isHealthy() {
-        return transitionMessageMap.values().stream().noneMatch(ApplicationHealthCheckMonitor::breakerOpen);
+    public boolean isNoneOpen() {
+        return transitionMessageMap.values().stream().noneMatch(CircuitBreakerTransitionMonitor::breakerOpen);
     }
 
     private Completable onTransitionEvent(JsonObject data) {

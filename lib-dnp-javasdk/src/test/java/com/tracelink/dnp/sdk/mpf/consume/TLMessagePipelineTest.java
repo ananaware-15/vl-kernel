@@ -33,7 +33,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
-import com.tracelink.dnp.sdk.health.check.ApplicationHealthCheckMonitor;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.CircuitBreakerTransitionMonitor;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
@@ -109,7 +109,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     private int numberOfConsumers;
     private TLMessagePipeline spiedMessagePipeline;
     private MPFContextReqsCarrier contextReqs;
-    private ApplicationHealthCheckMonitor healthCheckMonitor;
+    private CircuitBreakerTransitionMonitor healthCheckMonitor;
     private TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
@@ -212,8 +212,8 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
         VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext);
-        healthCheckMonitor = spy(new ApplicationHealthCheckMonitor());
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(true);
+        healthCheckMonitor = spy(new CircuitBreakerTransitionMonitor());
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
 
         ApplicationContext applicationContext = ApplicationCollection.get(moduleContext);
         Whitebox.setInternalState(applicationContext, healthCheckMonitor, ApplicationContext.class);
@@ -291,14 +291,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
+        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
     public void healthCheckFailureTest() throws InterruptedException {
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -306,7 +306,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(true);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
@@ -353,7 +353,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureRetryResumeTest() throws InterruptedException {
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -361,7 +361,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(true);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
@@ -383,7 +383,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureBypassTest() throws InterruptedException {
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
 
         spiedMessagePipeline.start().subscribe();
@@ -392,14 +392,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
+        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
     public void healthCheckFailureBypassWhenPausedTest() throws InterruptedException {
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -413,7 +413,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
+        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
@@ -482,7 +482,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
-        Mockito.when(healthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 

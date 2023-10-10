@@ -736,14 +736,14 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         Function<String, Maybe<TLContext>> contextCreator = getContextCreator(module);
         return module.start(contextCreator)
                 .doOnComplete(() -> parent.applicationContext.getHealthCheckMonitor()
-                        .addHealthCheckToMonitor(module.getHealthCheckName()));
+                        .addName(module.getHealthCheckName()));
     }
 
     private Completable stopModule(TLApplicationModuleHelper module) {
         Function<String, Maybe<TLContext>> contextCreator = getContextCreator(module);
         return module.stop(contextCreator)
                 .doOnEvent(ex -> parent.applicationContext.getHealthCheckMonitor()
-                        .removeHealthCheckToMonitor(module.getHealthCheckName()));
+                        .removeName(module.getHealthCheckName()));
     }
 
     private Function<String, Maybe<TLContext>> getContextCreator(TLApplicationModuleHelper module) {

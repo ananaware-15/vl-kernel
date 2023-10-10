@@ -12,6 +12,7 @@ public class ApplicationContext {
     private final String applicationName;
     private final List<ModuleContext> modules = Lists.newArrayList();
     private final CircuitBreakerTransitionMonitor healthCheckMonitor = new CircuitBreakerTransitionMonitor();
+    private final CircuitBreakerTransitionMonitor startupMonitor = new CircuitBreakerTransitionMonitor();
 
     /**
      * Construct ApplicationContext.
@@ -48,7 +49,11 @@ public class ApplicationContext {
         return healthCheckMonitor;
     }
 
+    public CircuitBreakerTransitionMonitor getStartupMonitor() {
+        return startupMonitor;
+    }
+
     public boolean isHealthy() {
-        return healthCheckMonitor.isNoneOpen();
+        return healthCheckMonitor.isNoneOpen() && startupMonitor.isNoneOpen();
     }
 }

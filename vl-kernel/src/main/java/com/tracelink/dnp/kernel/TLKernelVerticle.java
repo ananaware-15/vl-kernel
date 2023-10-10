@@ -177,7 +177,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
         router.get("/health").handler(healthCheckHandler);
 
-        router.get("/metrics").handler(PrometheusScrapingHandler.create());
+        router.get("/metrics").blockingHandler(PrometheusScrapingHandler.create());
 
         router.get("/applications").handler(this::getApplications);
 

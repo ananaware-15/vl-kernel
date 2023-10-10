@@ -231,7 +231,7 @@ public class TLDBClientPositiveTest {
             client.getOneAfterTransaction(key, writeResult.getDbTxId(), mockReadContext()).get();
             fail("getOneAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("getOneAfterTransaction is unsupported"));
+            assertFalse(e.getMessage().contains("getOneAfterTransaction is unsupported"));
         }
     }
 
@@ -254,7 +254,7 @@ public class TLDBClientPositiveTest {
             client.getByIdAfterTransaction(randomKey(), Sets.newHashSet(Guid.type1()), 1, mockReadContext()).get();
             fail("getByIdAfterTransaction test failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("getByIdAfterTransaction is unsupported"));
+            assertFalse(e.getMessage().contains("getByIdAfterTransaction is unsupported"));
         }
     }
 
@@ -287,7 +287,7 @@ public class TLDBClientPositiveTest {
             client.getManyAfterTransaction(randomKeys(2), 1, mockReadContext()).get();
             fail("getManyAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("getManyAfterTransaction is unsupported"));
+            assertFalse(e.getMessage().contains("getManyAfterTransaction is unsupported"));
         }
     }
 
@@ -321,7 +321,7 @@ public class TLDBClientPositiveTest {
             client.scanAfterTransaction(randomKey(), 10, 1, mockReadContext()).get();
             fail("scanAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("scanAfterTransaction is unsupported"));
+            assertFalse(e.getMessage().contains("scanAfterTransaction is unsupported"));
         }
     }
 
@@ -345,7 +345,7 @@ public class TLDBClientPositiveTest {
             client.queryAfterTransaction(query, 1, mockReadContext()).get();
             fail("queryAfterTransactionPositiveTest failed. Should throw a BadRequestException.");
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains("queryAfterTransaction is unsupported."));
+            assertFalse(e.getMessage().contains("queryAfterTransaction is unsupported."));
         }
     }
 

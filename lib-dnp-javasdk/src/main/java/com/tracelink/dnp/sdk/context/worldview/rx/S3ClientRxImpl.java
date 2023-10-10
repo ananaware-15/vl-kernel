@@ -1464,7 +1464,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     FactGenerator.Action.CREATE, customization.get(), pipelineRequestContext.get())
                                     .map(prc ->  {pipelineRequestContext.set(prc);
                                     return pipelineRequestContext.get();})
-                                    .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1, contextLogger))
+                                    .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1, contextLogger, schemaValidator))
                                     .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
                                             schemaId, this.eventClientRx, subType))
                                     .map(customizationFromRedis -> {

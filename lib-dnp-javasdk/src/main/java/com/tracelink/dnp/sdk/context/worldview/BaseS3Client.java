@@ -2482,7 +2482,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
     public Single<PipelineRequestContext> validateSubTypeField(PipelineRequestContext
                                                                            pipelineRequestContextPack,
-                                                                   ContextLogger contextLogger) {
+                                                                   ContextLogger contextLogger,
+                                                               SchemaValidator schemaValidator) {
         // Create an Observable that emits the entries of the contextMap.
         List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
         pipelineRequestContexts.add(pipelineRequestContextPack);

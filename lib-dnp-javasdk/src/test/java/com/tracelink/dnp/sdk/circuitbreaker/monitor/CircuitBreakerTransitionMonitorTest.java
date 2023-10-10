@@ -118,16 +118,18 @@ public class CircuitBreakerTransitionMonitorTest {
         names.forEach(monitor::addName);
 
         // Init each to closed
+        LATCH_HELPER.reset(names.size());
         names.stream()
                 .map(name -> new CircuitBreakerTransitionMessage(name, TLCircuitBreakerType.MODULE_HEALTH,
                         CircuitBreaker.State.OPEN, CircuitBreaker.State.CLOSED))
                 .forEach(msg -> messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, msg));
+        assertTrue(LATCH_HELPER.await());
 
         // Should be healthy
         assertThat(monitor.isNoneOpen(), is(true));
 
         // Open one of the breakers
-        LATCH_HELPER.reset(names.size() + 1);
+        LATCH_HELPER.reset();
         CircuitBreakerTransitionMessage message = new CircuitBreakerTransitionMessage(names.get(0),
                 TLCircuitBreakerType.MODULE_HEALTH, CircuitBreaker.State.CLOSED, CircuitBreaker.State.FORCED_OPEN);
         messenger.publish(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, message);

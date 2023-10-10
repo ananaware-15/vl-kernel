@@ -33,6 +33,7 @@ public abstract class BaseWorldviewClient {
     public static final String PROCESS_NETWORK_ID = "fkProcessNetworkId";
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
+    public static final String SUBTYPE = "subType";
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
@@ -219,14 +220,14 @@ public abstract class BaseWorldviewClient {
      * @throws WvClientException in case of redis client is null
      */
     protected Single<Optional<TLCustomizationCache.Customization>> getLatestCustomizationFromRedis(
-            String solutionId, String schemaId, EventClientRx eventClientRx)
+            String solutionId, String schemaId, EventClientRx eventClientRx, String subType)
             throws WvClientException {
         if (redisClient == null) {
             return Single.error(new WvClientException("RedisClient passed to worldview client is null"));
         }
         // TODO: Setting it to null when fetching customization from Redis for now, we will need to change this
         //  when subType support for s3 is added in the future
-        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, null));
+        List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,
                         tlRedisClient, contextLogger, false)

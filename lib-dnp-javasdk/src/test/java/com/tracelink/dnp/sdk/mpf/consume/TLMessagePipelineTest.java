@@ -216,7 +216,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
 
         ApplicationContext applicationContext = ApplicationCollection.get(moduleContext);
-        Whitebox.setInternalState(applicationContext, healthCheckMonitor, ApplicationContext.class);
+        Whitebox.setInternalState(applicationContext, "healthCheckMonitor", healthCheckMonitor, ApplicationContext.class);
 
         ResourceCircuitBreakerMonitor.getInstance().init();
 

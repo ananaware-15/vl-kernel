@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.health.check;
+package com.tracelink.dnp.sdk.circuitbreaker.monitor;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerUtils;
@@ -6,7 +6,6 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 
@@ -14,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
-public class ModuleHealthCheckMonitor {
+public class CircuitBreakerTransitionMonitor {
 
     private final Map<String, CircuitBreakerTransitionMessage> transitionMessageMap = Maps.newConcurrentMap();
 
@@ -23,29 +22,29 @@ public class ModuleHealthCheckMonitor {
     private final List<String> monitorList = new CopyOnWriteArrayList<>();
 
     /**
-     * Construct ModuleCircuitBreakerMonitor.
+     * Monitor the VerticleMessenger for circuit breaker transition events.
      *
      * @param messenger - Verticle messenger
      */
-    public ModuleHealthCheckMonitor(VerticleMessenger messenger) {
+    public void monitorModule(VerticleMessenger messenger) {
         messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT, this::onTransitionEvent);
     }
 
     /**
-     * Add a health check to the list of name to monitor.
+     * Add a circuit breaker to the list of monitor.
      *
      * @param name - Health check name (name of the underlying circuit breaker)
      */
-    public void addHealthCheckToMonitor(String name) {
+    public void addName(String name) {
         monitorList.add(name);
     }
 
     /**
-     * Remove a health check from the list of name to monitor.
+     * Remove circuit breaker from the list of monitor.
      *
      * @param name - Health check name (name of the underlying circuit breaker)
      */
-    public void removeHealthCheckToMonitor(String name) {
+    public void removeName(String name) {
         monitorList.remove(name);
         transitionMessageMap.remove(name);
     }
@@ -55,8 +54,8 @@ public class ModuleHealthCheckMonitor {
      *
      * @return True if all breakers are healthy; false otherwise
      */
-    public boolean isHealthy() {
-        return transitionMessageMap.values().stream().noneMatch(ModuleHealthCheckMonitor::breakerOpen);
+    public boolean isNoneOpen() {
+        return transitionMessageMap.values().stream().noneMatch(CircuitBreakerTransitionMonitor::breakerOpen);
     }
 
     private Completable onTransitionEvent(JsonObject data) {

@@ -64,6 +64,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MES
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -182,6 +183,7 @@ public class MPFBaseUtil {
         defaultConfigMap.put("provider", MOCK_PROVIDER);
         defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
         defaultConfigMap.put("appName", MOCK_APPLICATION_NAME);
+        defaultConfigMap.put("applicationId", uuid());
         defaultConfigMap.put("moduleConfigMap", moduleConfigMap);
         return defaultConfigMap;
     }

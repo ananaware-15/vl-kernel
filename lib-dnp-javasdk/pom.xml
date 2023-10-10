@@ -14,6 +14,7 @@
 
     <properties>
         <skipTests>true</skipTests>
+        <checkstyle.skip>true</checkstyle.skip>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>

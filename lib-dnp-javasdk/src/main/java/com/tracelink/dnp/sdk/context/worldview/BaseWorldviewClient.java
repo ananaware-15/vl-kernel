@@ -21,6 +21,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -227,7 +228,7 @@ public abstract class BaseWorldviewClient {
         }
         // TODO: Setting it to null when fetching customization from Redis for now, we will need to change this
         //  when subType support for s3 is added in the future
-        if(subType.isEmpty()) {
+        if(Objects.equals(subType, "")) {
             subType = null;
         }
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));

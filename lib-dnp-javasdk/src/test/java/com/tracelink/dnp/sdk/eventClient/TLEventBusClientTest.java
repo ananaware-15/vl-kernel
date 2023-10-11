@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -206,7 +205,6 @@ public class TLEventBusClientTest {
         tlCircuitBreakerConfig =
                 deployConfig.at("moduleConfigMap.circuitBreakers.default", TLCircuitBreakerConfig.class);
 
-        ApplicationContext.init(moduleContext);
         contextLogger = Utils.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
 
         SecretClientRx secretClientRx = mock(SecretClientRx.class);

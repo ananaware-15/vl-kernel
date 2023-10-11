@@ -19,7 +19,6 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -400,7 +399,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     abstract static class InternalDelegate {
         final TLApplicationVerticle parent;
         final ContextLogger defaultLogger;
-        final ModuleHealthCheckMonitor moduleHealthCheckMonitor;
         InitialSettings initialSettings;
         List<TLApplicationModuleHelper> appModules = Collections.synchronizedList(new ArrayList<>());
         List<TLEventProcessor> eventProcessors = Collections.synchronizedList(new ArrayList<>());
@@ -415,7 +413,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
             this.parent = parent;
             this.defaultLogger = Utils.createStartUpLogger(this.getClass(),
                     logLicensePlate.generateChildLicensePlate(), parent.moduleContext);
-            this.moduleHealthCheckMonitor = new ModuleHealthCheckMonitor(parent.getMessenger());
 
             MetricRegistry metricRegistry = ModuleCollection.getItem(parent.moduleContext, MetricRegistry.class);
             createProcessorCountMetric(metricRegistry, "events", eventProcessors);
@@ -432,8 +429,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         protected abstract ApplicationVerticleType getType();
 
         Flowable<InternalDelegate> initialize(ModuleContext moduleContext) {
-            ModuleCollection.addItems(moduleContext, moduleHealthCheckMonitor);
-
             return Flowable.just(moduleContext)
                     .doOnEach(ctx -> defaultLogger.info("Initializing delegate " + this.getClass().getSimpleName()))
                     .map(ctx -> new InitialSettings(moduleContext.getConfigMap(), moduleContext))

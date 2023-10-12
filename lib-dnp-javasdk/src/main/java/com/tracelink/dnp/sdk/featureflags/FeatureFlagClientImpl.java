@@ -120,7 +120,7 @@ public class FeatureFlagClientImpl implements FeatureFlagClient {
     }
 
     /**
-     * Check if provided feature flag is enabled or disabled
+     * Check if provided feature flag exists in LD or not
      *
      * @param context      - java dnp rx context
      * @param key          – The unique key of the feature flag.

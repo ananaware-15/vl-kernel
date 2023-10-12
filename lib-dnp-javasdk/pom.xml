@@ -121,7 +121,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-feature-toggle</artifactId>
-            <version>1.8.0-CB-PR-8-STAGED-SNAPSHOT</version>
+            <version>1.8.0</version>
         </dependency>
 
         <dependency>

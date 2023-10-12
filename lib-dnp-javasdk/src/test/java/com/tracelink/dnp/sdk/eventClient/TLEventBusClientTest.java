@@ -159,8 +159,7 @@ public class TLEventBusClientTest {
         RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         ModuleContext moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)

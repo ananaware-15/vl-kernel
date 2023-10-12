@@ -228,9 +228,6 @@ public abstract class BaseWorldviewClient {
         }
         // TODO: Setting it to null when fetching customization from Redis for now, we will need to change this
         //  when subType support for s3 is added in the future
-        if(Objects.equals(subType, "")) {
-            subType = null;
-        }
         List<Pair<String, String>> schemaIdsAndSubTypes = List.of(Pair.of(schemaId, subType));
         return redisClient.init().flatMap(tlRedisClient ->
                 tlCustomizationCache.getCustomizationFromRedisWithSubType(solutionId, schemaIdsAndSubTypes,

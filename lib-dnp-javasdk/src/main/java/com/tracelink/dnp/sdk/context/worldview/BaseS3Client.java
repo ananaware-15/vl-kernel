@@ -2383,19 +2383,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String subType = jsonObject.getString(SUBTYPE);
         if (!StringUtils.isBlank(subType)) {
             return subType;
+        } else if(subType==""){
+            return "";
         } else {
             return null;
         }
     }
 
-    protected Single<PipelineRequestContext> prepareToValidateSubType(String fullKey,
+    public Single<PipelineRequestContext> prepareToValidateSubType(String fullKey,
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
-                                                                       FactGenerator.Action action,
-                                                                       TLCustomizationCache.Customization customization,
-                                                                       PipelineRequestContext pipelineRequestContext)
+                                                                       FactGenerator.Action action)
             throws Exception {
-        // build the Pipeline Context
+
         PipelineRequestContextPack pack = new PipelineRequestContextPack();
         pack.setContextLogger(contextLogger);
 
@@ -2459,7 +2459,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
                 ? application
                 : "";
-        pipelineRequestContext = PipelineRequestContext.builder()
+        PipelineRequestContext pipelineRequestContext = PipelineRequestContext.builder()
                 .setObjectId(fullKey)
                 .setObjectSchemaName(schemaId)
                 .setObjectSchemaVersion(schemaVersion)
@@ -2473,10 +2473,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .setIsLargeObject(isLargeObject)
                 .setSubType(subType)
                 .build();
-        Map<String, List<PipelineRequestContext>> contextMap = new HashedMap<>();
-        List<PipelineRequestContext> list = new ArrayList<>();
-        list.add(pipelineRequestContext);
-        contextMap.put(schemaId, list);
+
         return Single.just(pipelineRequestContext);
     }
 
@@ -2484,13 +2481,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                            pipelineRequestContextPack,
                                                                    ContextLogger contextLogger,
                                                                SchemaValidator schemaValidator) {
-        // Create an Observable that emits the entries of the contextMap.
+
         List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
         pipelineRequestContexts.add(pipelineRequestContextPack);
         return Observable.fromIterable(pipelineRequestContexts)
                 .flatMap(entry ->
                         Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
-                                        contextLogger, schemaValidator))
+                                        contextLogger, schemaValidator, null))
                                 .subscribeOn(Schedulers.computation())
                 )
                 .concatMapCompletable(completable -> completable)

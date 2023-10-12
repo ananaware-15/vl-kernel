@@ -56,12 +56,14 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
+import com.tracelink.wv.client.schemaSource.GlobalSchemaManager;
 import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
@@ -69,6 +71,7 @@ import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -123,6 +126,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDBMetricRegistry tldbMetricRegistry;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
+    private static SchemaManager schemaManager = GlobalSchemaManager.getInstance();
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -1015,8 +1019,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
         // Create an Observable that emits the entries of the contextMap.
         return Observable.fromIterable(contextMap.entrySet())
                 .flatMap(entry ->
-                        Observable.fromCallable(() -> validateSubTypeFieldAgainstSchema(entry.getValue(),
-                                        contextLogger))
+                        Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(entry.getValue(),
+                                        contextLogger, null,schemaManager ))
                                 .subscribeOn(Schedulers.computation())
                 )
                 .concatMapCompletable(completable -> completable)

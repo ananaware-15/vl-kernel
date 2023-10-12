@@ -1461,7 +1461,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Timer.Sample customizationSample = Timer.start();
                     Single<PutObjectResponse> putObjectResponseSingle =
                             prepareToValidateSubType(fullKey, originalJsonObject, objectFromStore,
-                                    FactGenerator.Action.CREATE, customization.get(), pipelineRequestContext.get())
+                                    FactGenerator.Action.CREATE)
                                     .map(prc ->  {pipelineRequestContext.set(prc);
                                     return pipelineRequestContext.get();})
                                     .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1, contextLogger, schemaValidator))

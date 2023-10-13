@@ -77,7 +77,10 @@ public class DnpOpaInput {
                     "environment-manager:read-deploymentInformation", Set.of("authorization-manager"),
                     //free pass for network-administration calls
                     "authorization-manager:active-solution-messageService:network-administration:"
-                            + "msg-solution-activated", Set.of("network-administration"));
+                            + "msg-solution-activated", Set.of("network-administration"),
+                    "network-administration:read-service", Set.of("network-administration"),
+                    "network-administration:batch-read-service", Set.of("network-administration")
+                    );
     private static final String VERSIONLESS_PATTERN = "([\\w:-]+):v\\d+";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;

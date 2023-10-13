@@ -209,8 +209,8 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                     Object[] args = invocationOnMock.getArguments();
                     return Single.error((Throwable) args[4]);
                 });
-        when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
-        when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
+        when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class), any(ModuleContext.class))).thenCallRealMethod();
+        when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class), any(ModuleContext.class))).thenCallRealMethod();
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);

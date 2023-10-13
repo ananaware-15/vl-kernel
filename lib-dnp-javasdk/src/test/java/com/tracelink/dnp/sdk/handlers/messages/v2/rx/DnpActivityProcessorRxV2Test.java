@@ -207,8 +207,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                     Object[] args = invocationOnMock.getArguments();
                     return Single.error((Throwable) args[4]);
                 });
-        Mockito.when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
-        Mockito.when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
+        Mockito.when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class), any(ModuleContext.class))).thenCallRealMethod();
+        Mockito.when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class), any(ModuleContext.class))).thenCallRealMethod();
 
         mpfS3Helper = mock(MPFS3Helper.class);
         try {

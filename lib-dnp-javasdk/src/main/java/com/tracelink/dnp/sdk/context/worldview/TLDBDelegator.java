@@ -1436,7 +1436,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {
-                throw new BadRequestException("Requested DB transaction "
+                throw new BadRequestException("Requested transaction "
                         + "id is not present with the node at this moment");
             }
         });
@@ -1490,7 +1490,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {
-                throw new BadRequestException("Requested DB transaction "
+                throw new BadRequestException("Requested transaction "
                         + "id is not present with the node at this moment");
             }
         });

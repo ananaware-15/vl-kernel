@@ -623,7 +623,7 @@ public class TLDBClientRxPositiveTest {
             clientRx.getOneAfterTransaction(key, writeResult.getDbTxId(), mockReadContext()).blockingGet();
             fail("getOneAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertFalse(e.getMessage().contains("getOneAfterTransaction is unsupported"));
+            assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
         }
     }
 
@@ -868,7 +868,7 @@ public class TLDBClientRxPositiveTest {
             clientRx.getManyAfterTransaction(randomKeys(2), 1, mockReadContext()).blockingGet();
             fail("getManyAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertFalse(e.getMessage().contains("getManyAfterTransaction is unsupported"));
+            assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
         }
     }
 
@@ -964,7 +964,8 @@ public class TLDBClientRxPositiveTest {
             clientRx.scanAfterTransaction(randomKey(), 10, 1, mockReadContext()).blockingGet();
             fail("scanAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
-            assertFalse(e.getMessage().contains("scanAfterTransaction is unsupported"));
+            assertTrue(e.getMessage().contains("Requested transaction "
+                    + "id is not present with the node at this moment"));
         }
     }
 
@@ -988,7 +989,7 @@ public class TLDBClientRxPositiveTest {
             clientRx.queryAfterTransaction(query, 1, mockReadContext()).blockingGet();
             fail("queryAfterTransactionPositiveTest failed. Should throw a BadRequestException.");
         } catch (Exception e) {
-            assertFalse(e.getMessage().contains("queryAfterTransaction is unsupported."));
+            assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));
         }
     }
 

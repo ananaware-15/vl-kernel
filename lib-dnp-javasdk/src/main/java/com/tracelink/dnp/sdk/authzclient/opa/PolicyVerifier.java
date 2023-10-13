@@ -310,7 +310,7 @@ public class PolicyVerifier {
                     return createDefaultAllowResults(eps);
                 }
 
-                if (opaInput.checkInternalSystemCall(eps.get(0))) {
+                if (eps.size() == 1 && opaInput.checkInternalSystemCall(eps.get(0))) {
                     opaInput.getLogger().info(() ->
                             String.format("Allowing %s Internal System request", eps.get(0)));
                     return createDefaultAllowResults(eps);

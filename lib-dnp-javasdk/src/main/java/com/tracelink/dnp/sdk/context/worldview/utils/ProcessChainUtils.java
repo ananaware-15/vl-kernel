@@ -167,11 +167,13 @@ public class ProcessChainUtils {
      * @return isDataMeshFact field
      */
     public static boolean getDataMeshFact(JsonNode jsonNode) {
+        System.out.println("sdagale:Model: {}"+ jsonNode);
         if (jsonNode != null) {
             JsonNode dataNode = jsonNode.get("data");
             if (dataNode != null) {
                 JsonNode dataMeshNode = dataNode.get("dataMesh");
                 if (dataMeshNode != null) {
+                    System.out.println("sdagale: isDataMeshFact: "+ dataMeshNode.get("isDataMeshFact") );
                     return dataMeshNode.get("isDataMeshFact").asBoolean();
                 }
             }

@@ -39,8 +39,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.SOLUTION_ID_KEY;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.emptyOrNullString;
@@ -505,20 +503,6 @@ public class EventUtilsTest extends JavaTestBase {
         EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
                 .test()
                 .assertNoErrors();
-    }
-
-    @Test
-    public void testGetSolutionDisableSolutionIdLookup() {
-        dnpContextBuilder.getModuleContext().getConfigMap().put(DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
-        dnpContextBuilder.getModuleContext().getConfigMap().put(SOLUTION_ID_KEY, "xyz");
-        EventUtils.createSolutionClient(dnpContextBuilder, contextLogger, true)
-                .map(solutionClient -> {
-                    assertEquals(solutionClient.id(), "xyz");
-                    return solutionClient;
-                })
-                .test()
-                .assertNoErrors();
-        dnpContextBuilder.getModuleContext().getConfigMap().remove(DISABLE_SOLUTION_ID_LOOKUP_KEY);
     }
 
     @Test

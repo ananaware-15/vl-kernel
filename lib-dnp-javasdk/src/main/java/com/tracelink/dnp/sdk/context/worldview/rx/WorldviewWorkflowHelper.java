@@ -61,6 +61,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -103,6 +104,8 @@ public class WorldviewWorkflowHelper {
     public static final String WORKFLOW_DIRECTORY_SUB_WORKFLOW = "SubWorkflow";
     public static final String ROUTE_OWNER_ID = "routeOwnerId";
     public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
+    public static final String MULTIPLE_STARTING_STATES = "Multiple possible starting states found. "
+            + "Please provide desired state to transition to.";
 
 
 
@@ -1076,18 +1079,30 @@ public class WorldviewWorkflowHelper {
                 startingState.getBaseState())
                 && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
                 startingState.getSubState()))) {
-            condition.getData().withToState(new WorkflowState()
-                    .withBaseState(startingState.getBaseState())
-                    .withSubState(startingState.getSubState()));
-            if (StringUtils.isNotBlank(condition.getData().getToState().getBaseState())) {
-                newObject.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
-            }
-            if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
-                newObject.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
-            }
+            populateConditionAndObject(newObject, condition, startingState);
             return Single.just(newObject.encode().get());
         } else {
             return Single.error(new ValidationException(INVALID_TRANSITION));
+        }
+    }
+
+    /**
+     * Populates the condition and newObject with starting state to be inserted into tldb and redis.
+     *
+     * @param newObject - object to be inserted into databases
+     * @param condition - information used for a transition
+     * @param startingState - starting state
+     */
+    private static void populateConditionAndObject(JsonObject newObject, CommonConditionV1 condition,
+                                                   WorkflowUtils.WorkflowState startingState) {
+        condition.getData().withToState(new WorkflowState()
+                .withBaseState(startingState.getBaseState())
+                .withSubState(startingState.getSubState()));
+        if (StringUtils.isNotBlank(condition.getData().getToState().getBaseState())) {
+            newObject.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
+        }
+        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+            newObject.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
         }
     }
 
@@ -1097,12 +1112,12 @@ public class WorldviewWorkflowHelper {
      * @param context        - dnp context
      * @param newObject      - new object to be inserted into tldb
      * @param condition      - populated with information used for a transition
-     * @param startingStates - possible starting states
+     * @param possibleStartingStates - possible starting states
      * @return updated json payload with starting state
      */
-    private static Single<String> populateStartingState_multipleStates(
+    protected static Single<String> populateStartingState_multipleStates(
             DnpContextRx context, JsonObject newObject, CommonConditionV1 condition,
-            List<WorkflowUtils.WorkflowState> startingStates) {
+            List<WorkflowUtils.WorkflowState> possibleStartingStates) {
         /*
          - Base State populated, next states has just the base state -> transition
          - Base State populated, next states has base and sub state -> error
@@ -1111,6 +1126,17 @@ public class WorldviewWorkflowHelper {
          - Base State and Sub State populated, next state contains pair -> transition
          - Base State and Sub State populated, next state doesn't contain pair -> error
          */
+        Optional<WorkflowUtils.WorkflowState> startingState = possibleStartingStates.stream()
+                .filter(possibleNextState -> StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                        possibleNextState.getBaseState())
+                        && StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                        possibleNextState.getSubState())).findAny();
+        if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+            return Single.error(new ValidationException(MULTIPLE_STARTING_STATES));
+        } else if (startingState.isPresent()) {
+            populateConditionAndObject(newObject, condition, startingState.get());
+            return Single.just(newObject.encode().get());
+        }
         return null;
     }
 

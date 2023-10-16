@@ -792,7 +792,7 @@ public class WorldviewWorkflowHelper {
      * @param condition      populated with information used for a transition
      * @param redisClient    context for redis interactions
      * @param workflowTypeAndVersion Workflow Type (NONE, BaseWorkflow:GUID, SubWorkflow:GUID) and Version
-     * @return True if validation for begin state passed
+     * @return Json payload with the starting state
      */
     public static Single<String> beginTransition(String json,
                                                  DnpContextRx context, boolean bypassWorkflow,
@@ -1046,32 +1046,64 @@ public class WorldviewWorkflowHelper {
         return getFirstStateInWorkflow(context, json, newObject, condition, workflowVersionId, redisClient,
                     workflowType)
                 .flatMap(response -> {
-                    if (!response.isEmpty()) {
-                        WorkflowUtils.WorkflowState transition = response.get(0);
-                        context.log().debug("NextStateBaseState: " + transition.getBaseState());
-                        context.log().debug("NextStateSubState: " + transition.getSubState());
-                        if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
-                                transition.getBaseState())
-                                && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
-                                transition.getSubState()))) {
-                            condition.getData().withToState(new WorkflowState()
-                                    .withBaseState(transition.getBaseState())
-                                    .withSubState(transition.getSubState()));
-                            if (StringUtils.isNotBlank(condition.getData().getToState().getBaseState())) {
-                                newObject.put(JsonAttributes.WORKFLOW_BASE_STATE,
-                                        condition.getData().getToState().getBaseState());
-                            }
-                            if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
-                                newObject.put(JsonAttributes.WORKFLOW_SUB_STATE,
-                                        condition.getData().getToState().getSubState());
-                            }
-                        } else {
-                            return Single.error(new ValidationException("Invalid BaseState for Transition"));
-                        }
+                    if (response.size() == 1) {
+                        return populateStartingState_oneState(context, newObject, condition, response.get(0));
+                    } else if (response.size() > 1) {
+                        return populateStartingState_multipleStates(context, newObject, condition, response);
+                    } else {
+                        return Single.just(newObject.encode().get());
                     }
-                    return Single.just(newObject.encode().get());
                 });
+    }
+
+    /**
+     * Populates the starting state on the json when there is only one return from get next state.
+     *
+     * @param context       - dnp context
+     * @param newObject     - new object to be inserted into tldb
+     * @param condition     - populated with information used for a transition
+     * @param startingState - starting state
+     * @return updated json payload with starting state
+     */
+    private static Single<String> populateStartingState_oneState(DnpContextRx context,
+                                                                 JsonObject newObject,
+                                                                 CommonConditionV1 condition,
+                                                                 WorkflowUtils.WorkflowState startingState) {
+        context.log().debug("NextStateBaseState: " + startingState.getBaseState());
+        context.log().debug("NextStateSubState: " + startingState.getSubState());
+        if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                || (StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                startingState.getBaseState())
+                && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                startingState.getSubState()))) {
+            condition.getData().withToState(new WorkflowState()
+                    .withBaseState(startingState.getBaseState())
+                    .withSubState(startingState.getSubState()));
+            if (StringUtils.isNotBlank(condition.getData().getToState().getBaseState())) {
+                newObject.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
+            }
+            if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
+                newObject.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
+            }
+            return Single.just(newObject.encode().get());
+        } else {
+            return Single.error(new ValidationException("Invalid BaseState for Transition"));
+        }
+    }
+
+    /**
+     * Populates the starting state on the json when there are multiple entries returned from get next state.
+     *
+     * @param context        - dnp context
+     * @param newObject      - new object to be inserted into tldb
+     * @param condition      - populated with information used for a transition
+     * @param startingStates - possible starting states
+     * @return updated json payload with starting state
+     */
+    private static Single<String> populateStartingState_multipleStates(
+            DnpContextRx context, JsonObject newObject, CommonConditionV1 condition,
+            List<WorkflowUtils.WorkflowState> startingStates) {
+        return null;
     }
 
     /**

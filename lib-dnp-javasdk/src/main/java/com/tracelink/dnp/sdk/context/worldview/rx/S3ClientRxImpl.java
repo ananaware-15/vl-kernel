@@ -1454,16 +1454,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
                     AtomicReference<TLCustomizationCache.Customization> customization =
                             new AtomicReference<>(null);
-                    AtomicReference<PipelineRequestContext> pipelineRequestContext =
-                            new AtomicReference<>(null);
 
+                    FactGenerator.Action actionForContext;
+                    if(!update) {
+                        actionForContext = FactGenerator.Action.CREATE;
+                    } else {
+                        actionForContext = FactGenerator.Action.UPDATE;
+                    }
                     // fetch schemas, models and business rules from Redis
                     Timer.Sample customizationSample = Timer.start();
                     Single<PutObjectResponse> putObjectResponseSingle =
-                            prepareToValidateSubType(fullKey, originalJsonObject, objectFromStore,
-                                    FactGenerator.Action.CREATE)
-                                    .map(prc ->  {pipelineRequestContext.set(prc);
-                                    return pipelineRequestContext.get();})
+                            preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
+                                    actionForContext)
+                                    .map(prc ->  prc)
                                     .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1, contextLogger, schemaValidator))
                                     .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
                                             schemaId, this.eventClientRx, subType))

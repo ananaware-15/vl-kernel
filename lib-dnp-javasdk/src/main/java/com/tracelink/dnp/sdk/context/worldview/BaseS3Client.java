@@ -169,8 +169,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String LATEST_VERSION_GUID = "00000000-0000-0000-0000-000000000000";
     public static final String VERSION_DELIMITER = "#";
     public static final int SIZE_5_MB = 1024 * 1024 * 5;
-    private static SchemaManager schemaManager;
-
     protected final S3Presigner presigner;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
@@ -2390,7 +2388,16 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
     }
 
-    public Single<PipelineRequestContext> prepareToValidateSubType(String fullKey,
+    /**
+     * prepare PipelineRequestContext for validation of subType field
+     * @param fullKey fullKey
+     * @param objectFromRequest objectFromRequest
+     * @param objectFromStore objectFromStore
+     * @param action action
+     * @return PipelineRequestContext
+     * @throws Exception
+     */
+    public Single<PipelineRequestContext> preparePipelineRequestContext(String fullKey,
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
                                                                        FactGenerator.Action action)
@@ -2477,6 +2484,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Single.just(pipelineRequestContext);
     }
 
+    /**
+     * Validates the subType field against schema for each {@link PipelineRequestContext} in the {@code contextMap}.
+     * @param pipelineRequestContextPack {@link PipelineRequestContextPack} to return after validation
+     * @param contextLogger the {@link ContextLogger} to use for logging
+     * @param schemaValidator
+     * @returna {@link Single} of {@link PipelineRequestContextPack}
+     */
     public Single<PipelineRequestContext> validateSubTypeField(PipelineRequestContext
                                                                            pipelineRequestContextPack,
                                                                    ContextLogger contextLogger,

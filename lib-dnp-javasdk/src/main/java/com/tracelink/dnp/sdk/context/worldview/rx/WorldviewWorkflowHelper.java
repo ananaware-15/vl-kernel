@@ -1087,7 +1087,7 @@ public class WorldviewWorkflowHelper {
             }
             return Single.just(newObject.encode().get());
         } else {
-            return Single.error(new ValidationException("Invalid BaseState for Transition"));
+            return Single.error(new ValidationException(INVALID_TRANSITION));
         }
     }
 
@@ -1103,6 +1103,14 @@ public class WorldviewWorkflowHelper {
     private static Single<String> populateStartingState_multipleStates(
             DnpContextRx context, JsonObject newObject, CommonConditionV1 condition,
             List<WorkflowUtils.WorkflowState> startingStates) {
+        /*
+         - Base State populated, next states has just the base state -> transition
+         - Base State populated, next states has base and sub state -> error
+         - Base State populated, next states doesn't contain just base state -> error
+         - Base State not populated, error
+         - Base State and Sub State populated, next state contains pair -> transition
+         - Base State and Sub State populated, next state doesn't contain pair -> error
+         */
         return null;
     }
 

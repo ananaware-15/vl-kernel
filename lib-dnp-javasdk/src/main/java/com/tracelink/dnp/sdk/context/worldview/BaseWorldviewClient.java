@@ -243,7 +243,7 @@ public abstract class BaseWorldviewClient {
                                         .collect(Collectors.toList()),
                                         contextLogger);
                             }
-                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, null)));
+                            return Optional.ofNullable(customizationMap.get(Triple.of(solutionId, schemaId, subType)));
                         })
                         .doOnError(ex -> contextLogger.error(
                                 "Unable to fetch customization from Redis for solutionId: " + solutionId

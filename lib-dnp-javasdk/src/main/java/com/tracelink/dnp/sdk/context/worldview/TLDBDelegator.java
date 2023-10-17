@@ -1114,7 +1114,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContextPack contextPack) {
 
         return getOne(key, contextPack).map(readResult -> {
-            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {
@@ -1177,7 +1177,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       long dbTxId,
                                                       ReadContextPack contextPack) {
         return getById(id, schemaIds, contextPack).map(readResult -> {
-            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {
@@ -1371,7 +1371,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
         return getMany(keys, contextPack).map(readResult -> {
-            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {
@@ -1432,7 +1432,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    int dbTxId, ReadContextPack contextPack) {
         return scan(lastScanKey, pageSize, contextPack).map(readResult -> {
-            defaultLogger.info("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {
@@ -1486,7 +1486,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
         return query(query, contextPack).map(readResult -> {
-            defaultLogger.info("Requested txid: {}, Recieved txid: {}", dbTxId, readResult.getDbTxId());
+            defaultLogger.debug("Requested txid: {}, Recieved txid: {}", dbTxId, readResult.getDbTxId());
             if (readResult.getDbTxId() > dbTxId) {
                 return readResult;
             } else {

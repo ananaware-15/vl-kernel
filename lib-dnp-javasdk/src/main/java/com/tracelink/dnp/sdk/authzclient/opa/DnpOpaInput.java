@@ -95,8 +95,9 @@ public class DnpOpaInput {
                             Set.of("solution-builder")),
                     Map.entry("network-administration:activate-solution",
                             Set.of("solution-builder")),
-                    Map.entry("authorization-manager:import-solutionpackage-activity-authorization-manager" +
-                                    "-message-service-v2:authorization-manager:import-solutionpackage-activity-request",
+                    Map.entry("authorization-manager:import-solutionpackage-activity-authorization-manager"
+                                    + "-message-service-v2:authorization-manager:import-solutionpackage"
+                                    + "-activity-request",
                             Set.of("solution-builder")),
                     Map.entry("authorization-manager:validation-solutionpackage-activity-authorization-manager"
                                     + "-message-service-v2:authorization-manager:validation-solutionpackage"

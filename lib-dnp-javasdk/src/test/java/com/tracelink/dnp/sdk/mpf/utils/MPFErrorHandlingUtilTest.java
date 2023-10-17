@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -57,6 +58,7 @@ import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,9 +79,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundPres
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -1054,5 +1058,71 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
                 .assertValue(message -> message.getMessageProcessingStartedTime() == multiRegionMessage.getMessageProcessingStartedTime());
+    }
+
+    @Test
+    public void testNonRetryableErrors() {
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(configMap)
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withModuleName("MPFTestBaseHelper").build();
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new MPFNonRetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals("com.tracelink.dnp.api.exceptions.MPFNonRetryableException"));
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testRetryableExceptionError() {
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(configMap)
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withModuleName("MPFTestBaseHelper").build();
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new MPFRetryableException("Expected"), mpfS3Helper)
+                .test()
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals("com.tracelink.dnp.api.exceptions.MPFRetryableException"));
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testRetryableExceptionByDefault() {
+        Map<String, Object> configMap = new HashMap<>();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(configMap)
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withModuleName("MPFTestBaseHelper").build();
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new IllegalArgumentException("Expected"), mpfS3Helper)
+                .test()
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().isRetryableError())
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals("java.lang.IllegalArgumentException"));
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 }

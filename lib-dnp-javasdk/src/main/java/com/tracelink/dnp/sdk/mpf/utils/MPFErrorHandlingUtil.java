@@ -69,8 +69,10 @@ public class MPFErrorHandlingUtil {
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
     public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
+    public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
+    public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
-    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
 
@@ -116,14 +118,14 @@ public class MPFErrorHandlingUtil {
      */
     public static boolean shouldFailImmediately(Throwable throwable, ModuleContext moduleContext) {
         boolean isRetryableByDefault = MapUtils.getBoolean(moduleContext.getConfigMap(),
-                "isRetryableByDefault", true);
+                IS_RETRYABLE_BY_DEFAULT, false);
         if (isRetryableByDefault) {
-            // old logic: fail if it is not in the list
-            return !(throwable instanceof MPFRetryableException || isExceptionInList(throwable, true));
-        } else {
             // new logic: fail if it is in the list
             NON_RETRYABLE_EXCEPTIONS = getNonRetryableExceptions(moduleContext);
-            return (throwable instanceof MPFNonRetryableException || isExceptionInList(throwable, false));
+            return (throwable instanceof MPFNonRetryableException || isExceptionInList(throwable, true));
+        } else {
+            // old logic: fail if it is not in the list
+            return !(throwable instanceof MPFRetryableException || isExceptionInList(throwable, false));
         }
 
     }
@@ -132,20 +134,20 @@ public class MPFErrorHandlingUtil {
      * Compare exception against configured list of exceptions that should be retried or not.
      *
      * @param throwable             Encountered Exception
-     * @param checkRetryableList  boolean to determine what list to compare against
+     * @param checkNonRetryableList  boolean to determine what list to compare against
      * @return true if exception is in the exception list based on checkRetryableList, else false
      */
-    private static boolean isExceptionInList(Throwable throwable, boolean checkRetryableList) {
+    private static boolean isExceptionInList(Throwable throwable, boolean checkNonRetryableList) {
         var exceptionFound = false;
         Class clazz = throwable.getClass();
         while (clazz != null) {
-            if (checkRetryableList) {
-                if (RETRYABLE_EXCEPTIONS.contains(clazz)) {
+            if (checkNonRetryableList) {
+                if (NON_RETRYABLE_EXCEPTIONS.contains(clazz)) {
                     exceptionFound = true;
                     break;
                 }
             } else {
-                if (NON_RETRYABLE_EXCEPTIONS.contains(clazz)) {
+                if (RETRYABLE_EXCEPTIONS.contains(clazz)) {
                     exceptionFound = true;
                     break;
                 }
@@ -178,7 +180,7 @@ public class MPFErrorHandlingUtil {
      * @return Set of Exception Classes that should be retried when encountered.
      */
     private static String getDefaultNonRetryableExceptions() {
-        return StringUtils.join(EnvironmentUtils.getMpfNonRetryableExceptions(), ",");
+        return EnvironmentUtils.getMpfNonRetryableExceptions();
     }
 
     /**
@@ -188,7 +190,7 @@ public class MPFErrorHandlingUtil {
      */
     private static Set<Class> getNonRetryableExceptions(ModuleContext moduleContext) {
         return Arrays.stream(split(MapUtils.getString(moduleContext.getConfigMap(),
-                "mpfNonRetryableExceptions", DEFAULT_NON_RETRYABLE_EXCEPTIONS), ","))
+                        MPF_NON_RETRYABLE_EXCEPTIONS, DEFAULT_NON_RETRYABLE_EXCEPTIONS), ","))
                 .map(MPFErrorHandlingUtil::getClassFromString)
                 .filter(Optional::isPresent)
                 .map(Optional::get)

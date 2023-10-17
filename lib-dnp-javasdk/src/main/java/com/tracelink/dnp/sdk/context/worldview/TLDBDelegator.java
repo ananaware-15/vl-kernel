@@ -1114,10 +1114,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContextPack contextPack) {
 
-        return getOne(key, contextPack).map(readResult -> {
-            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            return checkTransactionId(dbTxId,readResult);
-        });
+        return getOne(key, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
     }
 
     /**
@@ -1173,10 +1170,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       Set<String> schemaIds,
                                                       long dbTxId,
                                                       ReadContextPack contextPack) {
-        return getById(id, schemaIds, contextPack).map(readResult -> {
-            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            return checkTransactionId(dbTxId,readResult);
-        });
+        return getById(id, schemaIds, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
     }
 
     /**
@@ -1363,10 +1357,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of getting multiple records.
      */
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
-        return getMany(keys, contextPack).map(readResult -> {
-            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            return checkTransactionId(dbTxId,readResult);
-        });
+        return getMany(keys, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
     }
 
     /**
@@ -1420,10 +1411,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    int dbTxId, ReadContextPack contextPack) {
-        return scan(lastScanKey, pageSize, contextPack).map(readResult -> {
-            defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            return checkTransactionId(dbTxId, readResult);
-        });
+        return scan(lastScanKey, pageSize, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
     }
 
     /**
@@ -1469,14 +1457,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays the result of querying one or multiple records after the provided dbTxId.
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
-        return query(query, contextPack).map(readResult -> {
-            defaultLogger.debug("Requested txid: {}, Recieved txid: {}", dbTxId, readResult.getDbTxId());
-            return checkTransactionId(dbTxId, readResult);
-        });
+        return query(query, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
     }
 
-    @NotNull
-    private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult) throws BadRequestException {
+    private static ReadResult checkTransactionId(ContextLogger defaultLogger,long dbTxId, ReadResult readResult) throws BadRequestException {
+        defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
         if (readResult.getDbTxId() > dbTxId) {
             return readResult;
         } else {

@@ -84,6 +84,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.jetbrains.annotations.NotNull;
 
 import javax.persistence.PersistenceException;
 import java.util.ArrayList;
@@ -1115,11 +1116,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return getOne(key, contextPack).map(readResult -> {
             defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            if (readResult.getDbTxId() > dbTxId) {
-                return readResult;
-            } else {
-                throw new BadRequestException("Requested transaction id is not present with the node at this moment");
-            }
+            return checkTransactionId(dbTxId,readResult);
         });
     }
 
@@ -1178,11 +1175,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       ReadContextPack contextPack) {
         return getById(id, schemaIds, contextPack).map(readResult -> {
             defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            if (readResult.getDbTxId() > dbTxId) {
-                return readResult;
-            } else {
-                throw new BadRequestException("Requested transaction id is not present with the node at this moment");
-            }
+            return checkTransactionId(dbTxId,readResult);
         });
     }
 
@@ -1372,11 +1365,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
         return getMany(keys, contextPack).map(readResult -> {
             defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            if (readResult.getDbTxId() > dbTxId) {
-                return readResult;
-            } else {
-                throw new BadRequestException("Requested transaction id is not present with the node at this moment");
-            }
+            return checkTransactionId(dbTxId,readResult);
         });
     }
 
@@ -1433,12 +1422,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                    int dbTxId, ReadContextPack contextPack) {
         return scan(lastScanKey, pageSize, contextPack).map(readResult -> {
             defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
-            if (readResult.getDbTxId() > dbTxId) {
-                return readResult;
-            } else {
-                throw new BadRequestException("Requested transaction "
-                        + "id is not present with the node at this moment");
-            }
+            return checkTransactionId(dbTxId, readResult);
         });
     }
 
@@ -1487,13 +1471,17 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
         return query(query, contextPack).map(readResult -> {
             defaultLogger.debug("Requested txid: {}, Recieved txid: {}", dbTxId, readResult.getDbTxId());
-            if (readResult.getDbTxId() > dbTxId) {
-                return readResult;
-            } else {
-                throw new BadRequestException("Requested transaction "
-                        + "id is not present with the node at this moment");
-            }
+            return checkTransactionId(dbTxId, readResult);
         });
+    }
+
+    @NotNull
+    private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult) throws BadRequestException {
+        if (readResult.getDbTxId() > dbTxId) {
+            return readResult;
+        } else {
+            throw new BadRequestException("Requested transaction id is not present with the node at this moment");
+        }
     }
 
     /**

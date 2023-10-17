@@ -1118,26 +1118,22 @@ public class WorldviewWorkflowHelper {
     protected static Single<String> populateStartingState_multipleStates(
             DnpContextRx context, JsonObject newObject, CommonConditionV1 condition,
             List<WorkflowUtils.WorkflowState> possibleStartingStates) {
-        /*
-         - Base State populated, next states has just the base state -> transition
-         - Base State populated, next states has base and sub state -> error
-         - Base State populated, next states doesn't contain just base state -> error
-         - Base State not populated, error
-         - Base State and Sub State populated, next state contains pair -> transition
-         - Base State and Sub State populated, next state doesn't contain pair -> error
-         */
+        context.log().trace("Multiple starting states found, seeing if object's state match a starting state.");
         Optional<WorkflowUtils.WorkflowState> startingState = possibleStartingStates.stream()
                 .filter(possibleNextState -> StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE),
                         possibleNextState.getBaseState())
-                        && StringUtils.equals(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                        && !isSubStateChanged(newObject.getString(JsonAttributes.WORKFLOW_SUB_STATE),
                         possibleNextState.getSubState())).findAny();
         if (StringUtils.isEmpty(newObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
             return Single.error(new ValidationException(MULTIPLE_STARTING_STATES));
         } else if (startingState.isPresent()) {
+            context.log().debug("NextStateBaseState: " + startingState.get().getBaseState()
+                    + ", NextStateSubState: " + startingState.get().getSubState());
             populateConditionAndObject(newObject, condition, startingState.get());
             return Single.just(newObject.encode().get());
+        } else {
+            return Single.error(new ValidationException(INVALID_TRANSITION));
         }
-        return null;
     }
 
     /**

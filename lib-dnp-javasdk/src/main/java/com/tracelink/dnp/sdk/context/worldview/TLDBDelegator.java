@@ -1464,7 +1464,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     private static ReadResult checkTransactionId(ContextLogger defaultLogger,long dbTxId, ReadResult readResult)
             throws BadRequestException {
-        defaultLogger.debug("Requested txid: {}, Recieved txid: {}",dbTxId,readResult.getDbTxId());
+        defaultLogger.debug("checkTransactionId: Requested txid: {}, Received txid: {}", dbTxId,
+                readResult.getDbTxId());
         if (readResult.getDbTxId() > dbTxId) {
             return readResult;
         } else {

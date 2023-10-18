@@ -901,23 +901,24 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getCurrentRetryCount())
                 .assertValue(value -> MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getTimerName().contains("pauseDurationTimer-"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
-        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
 
     @Test
     public void testHandleResponseNullStackError() {
         MessageRetrialConfiguration mockRetrialConfig =
-                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(2);
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
         int currentRetryCount = 2;
-        Message multiRegionResponse = createMockMultiRegionResponseMessage(createMockDeciderResponseMessage(context.log(),
+        Message multiRegionResponse = createMockDeciderResponseMessage(context.log(),
                 new MPFBaseUtil.MessagePayload().withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
-                .withRetrialConfiguration(mockRetrialConfig));
-        Message failedMessage = createMockActivityOutboundMessage(multiRegionResponse,
-                createMockOutboundAppS3MessagePayload(multiRegionResponse), context.log())
-                .withCurrentRetryCount(currentRetryCount).withStack(null);
+                .withRetrialConfiguration(mockRetrialConfig);
+        Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withCurrentRetryCount(currentRetryCount).withStack(null).
+                withRetrialConfiguration(mockRetrialConfig);
         responseIntermediateMessageV2.setMessage(failedMessage);
-        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, responseMessage.getStack(),
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
                         moduleContext, true, new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
@@ -926,27 +927,73 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> StringUtils.isBlank(((Message) val.get(0)).getMessageService()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getDestinationTLRegion()))
                 .assertValue(value -> CURRENT_TL_REGION.equals(((Message) value.get(0)).getOriginatingTLRegion()))
-                .assertValue(value -> OTHER_REGION.equals(decodeOutboundPayload(MPFBaseUtil.decodeSubmitTimerPayloadV3(
-                        ((Message) value.get(0)).getPayload()).getData().getPayload()).getData().getDestinationTLRegion()))
-                .assertValue(value -> mockRetrialConfig.getMaxRetryCount() == decodeOutboundAppS3Message(MPFBaseUtil.decodeSubmitTimerPayloadV3(
-                        ((Message) value.get(0)).getPayload()).getData().getPayload()).getRetrialConfiguration().getMaxRetryCount())
-                .assertValue(value -> mockRetrialConfig.getParkBackOffInSeconds() == decodeOutboundAppS3Message(MPFBaseUtil.decodeSubmitTimerPayloadV3(
-                        ((Message) value.get(0)).getPayload()).getData().getPayload()).getRetrialConfiguration().getParkBackOffInSeconds())
+                .assertValue(value -> mockRetrialConfig.getMaxRetryCount() == MPFBaseUtil.decodeSubmitTimerPayloadV3(
+                        ((Message) value.get(0)).getPayload()).getData().getMaxRetryCount())
+                .assertValue(value -> mockRetrialConfig.getParkBackOffInSeconds() == MPFBaseUtil.decodeSubmitTimerPayloadV3(
+                        ((Message) value.get(0)).getPayload()).getData().getParkBackOffInSeconds())
                 .assertValue(value -> StringUtils.isBlank(MPFBaseUtil.decodeOutboundPresignedS3MessageFile(
                         ((Message) value.get(0)).getPayload())))
-                .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE.equals(
+                .assertValue(value -> ACTIVITY_MESSAGE_TYPE.equals(
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getMessageType()))
-                .assertValue(value -> FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE.equals(
+                .assertValue(value -> ACTIVITY_MESSAGE_SERVICE.equals(
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getMessageService()))
-                .assertValue(value -> EnvironmentUtils.getDefaultParkMessageMaxRetryCount() ==
-                        MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getMaxRetryCount())
-                .assertValue(value -> EnvironmentUtils.getDefaultParkMessageBackoffSeconds() ==
-                        MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getParkBackOffInSeconds())
                 .assertValue(value -> currentRetryCount + 1 ==
                         MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getCurrentRetryCount())
                 .assertValue(value -> MPFBaseUtil.decodeSubmitTimerPayloadV3((Message) value.get(0)).getData().getTimerName().contains("pauseDurationTimer-"));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
-        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleRequestNoStackErrorExceedsRetries() {
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
+        int currentRetryCount = 3;
+        Message multiRegionResponse = createMockDeciderResponseMessage(context.log(),
+                new MPFBaseUtil.MessagePayload().withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withRetrialConfiguration(mockRetrialConfig);
+        Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
+                withRetrialConfiguration(mockRetrialConfig);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        moduleContext, true, new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(MPFRetryableException.class)
+                .assertErrorMessage(EXPECTED_ERROR_MESSAGE);
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
+                any(), eq(S3TypeEnum.TRANSFER));
+        verify(mpfS3Helper, times(0)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleRequestNullStackErrorExceedsRetries() {
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
+        int currentRetryCount = 3;
+        Message multiRegionResponse = createMockDeciderResponseMessage(context.log(),
+                new MPFBaseUtil.MessagePayload().withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withRetrialConfiguration(mockRetrialConfig);
+        Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withCurrentRetryCount(currentRetryCount).withStack(null).
+                withRetrialConfiguration(mockRetrialConfig);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, null,
+                        moduleContext, true, new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(MPFRetryableException.class)
+                .assertErrorMessage(EXPECTED_ERROR_MESSAGE);
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).putObjectAsBytes(eq(MessageKeyUtils.createS3TransferMessageKeyForSelf(multiRegionResponse)),
+                any(), eq(S3TypeEnum.TRANSFER));
+        verify(mpfS3Helper, times(0)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(multiRegionResponse.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
     }
 

@@ -189,8 +189,7 @@ public class MPFErrorHandlingUtil {
                 return handleErrorForResponse(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
                 return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
-            }
-            else {
+            } else {
                 return Single.error(err);
             }
         }).flatMap(errorResponseMessage -> handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))

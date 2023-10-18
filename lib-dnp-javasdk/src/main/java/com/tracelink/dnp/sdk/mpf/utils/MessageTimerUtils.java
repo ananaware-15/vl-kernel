@@ -16,8 +16,9 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageFlowStatusTypeDefinition;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -105,7 +106,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         messageOptions.getRetrialConfiguration().getParkBackOffInSeconds(),
                         Collections.emptyList(),
                         null,
-                        getDestinationTLRegion(messageOptions).orElse(null)))));
+                        getDestinationTLRegion(messageOptions).orElse(null),
+                                null))));
     }
 
 
@@ -174,7 +176,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         message.getCurrentRetryCount(), timerMessage, translateClient, disableTranslate,
                                         contextLogger, finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds,
                                         updatedMessageStack, mpfIntermediateMessage.getMessage().getMessageFlow(),
-                                        destinationRegion.orElse(null))
+                                        destinationRegion.orElse(null),
+                                        mpfIntermediateMessage.getMessage().getS3MessageKey())
                                 )));
     }
 
@@ -233,15 +236,15 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, TLMessageFlowState messageFlowState,
-            String destinationRegion) {
+            String destinationRegion, String messageKey) {
 
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
                         (hasPartitionGroupName(timerMessage))
                                 ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
                                 : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV3()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Data()
+                        new MessageServiceManagerTimerMessagePayloadV4()
+                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.Data()
                                         .withTimerName(timerMessage.getTimerName())
                                         .withMessageType(timerMessage.getMessageType())
                                         .withMessageService(timerMessage.getMessageService())
@@ -257,6 +260,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withLocalizationCode(header.getLocalizationCode())
                                         .withProcessNetworkIdentifier(finalProcessNetworkId)
                                         .withContextualOwner(header.getContextualOwner())
+                                        .withMessageKey("yeahMessageKey")
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
                                         .withStack(Json.encode(updatedMessageStack).orElse(""))
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))

@@ -68,12 +68,14 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                 var factory = new JsonFactory();
                 var jsonParser = factory.createParser(inputStream);
                 boolean[] isDataNodePresent = new boolean[]{false};
+                boolean[] isSchemaIdAndSchemaVersionPresent = new boolean[]{false, false};
                 var jsonGenerator = factory.createGenerator(modifiedDataBuffer);
                 var pairsOfUploadPartResponses = uploadInputStreamInParts(jsonParser,
                         jsonGenerator,
                         isDataNodePresent);
                 transFormUploadResponsesToSingle(pairsOfUploadPartResponses);
-                if (!isDataNodePresent[0]) {
+                if (!isDataNodePresent[0] || (!isSchemaIdAndSchemaVersionPresent[0]
+                        || !isSchemaIdAndSchemaVersionPresent[1])) {
                     metadata.clear();
                 }
                 metadata.put(OWNER_ID, ownerId);
@@ -131,6 +133,10 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
         if (jsonParser.getCurrentToken() == JsonToken.START_OBJECT) {
             nestingLevel++;
         } else if (jsonParser.getCurrentToken() == JsonToken.END_OBJECT) {
+            nestingLevel--;
+        } else if (jsonParser.getCurrentToken() == JsonToken.START_ARRAY) {
+            nestingLevel++;
+        } else if (jsonParser.getCurrentToken() == JsonToken.END_ARRAY) {
             nestingLevel--;
         }
 

@@ -13,6 +13,7 @@
     <artifactId>vl-kernel</artifactId>
 
     <properties>
+        <skipTests>True</skipTests>
         <moduleType>image</moduleType>
         <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>

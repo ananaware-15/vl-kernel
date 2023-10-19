@@ -25,6 +25,8 @@ import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.OWNER_
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PARTNER_NETWORK_NODE_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.PROCESS_NETWORK_ID;
 import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.DATA_NODE;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_ID;
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.SCHEMA_VERSION;
 
 /**
  * This is class extends functionality of S3MultipartUpload to insert modelled inputstream.
@@ -72,7 +74,8 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                 var jsonGenerator = factory.createGenerator(modifiedDataBuffer);
                 var pairsOfUploadPartResponses = uploadInputStreamInParts(jsonParser,
                         jsonGenerator,
-                        isDataNodePresent);
+                        isDataNodePresent,
+                        isSchemaIdAndSchemaVersionPresent);
                 transFormUploadResponsesToSingle(pairsOfUploadPartResponses);
                 if (!isDataNodePresent[0] || (!isSchemaIdAndSchemaVersionPresent[0]
                         || !isSchemaIdAndSchemaVersionPresent[1])) {
@@ -196,7 +199,8 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
     private List<CompletableFuture<Pair<Integer, UploadPartResponse>>> uploadInputStreamInParts(
             JsonParser jsonParser,
             JsonGenerator jsonGenerator,
-            boolean[] isDataNodePresent)
+            boolean[] isDataNodePresent,
+            boolean[] isSchemaIdAndSchemaVersionPresent)
             throws IOException {
         List<CompletableFuture<Pair<Integer, UploadPartResponse>>> pairsOfUploadPartResponses = new ArrayList<>();
         int nestingLevel = 0;
@@ -228,6 +232,12 @@ public class S3MultiPartUploadWithJsonParser extends S3MultiPartUpload {
                     var fieldName = jsonParser.getCurrentName();
                     if (DATA_NODE.equals(fieldName)) {
                         isDataNodePresent[0] = true;
+                    }
+                    if (SCHEMA_ID.equals(fieldName)) {
+                        isSchemaIdAndSchemaVersionPresent[0] = true;
+                    }
+                    if (SCHEMA_VERSION.equals(fieldName)) {
+                        isSchemaIdAndSchemaVersionPresent[1] = true;
                     }
                     jsonParser.nextToken();
                     if (isJsonParserTokenNotFieldAndValue(jsonParser)) {

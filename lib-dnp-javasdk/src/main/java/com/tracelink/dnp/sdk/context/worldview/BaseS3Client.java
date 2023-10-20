@@ -57,6 +57,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
@@ -67,12 +68,15 @@ import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChai
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.json.JsonUtils;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
+import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -165,7 +169,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public static final String LATEST_VERSION_GUID = "00000000-0000-0000-0000-000000000000";
     public static final String VERSION_DELIMITER = "#";
     public static final int SIZE_5_MB = 1024 * 1024 * 5;
-
     protected final S3Presigner presigner;
     protected final S3Configuration s3Configuration;
     protected final S3Client s3Client;
@@ -2365,6 +2368,144 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             metaData.put(pair.getLeft(), pair.getRight().toString());
             jsonObject.put(pair.getLeft(), pair.getRight());
         }
+    }
+
+    /**
+     * Get subType from jsonObject
+     *
+     * @param jsonObject jsonObject
+     * @return subType
+     */
+    protected String getSubtypeFromJsonObject(JsonObject jsonObject) {
+
+        String subType = jsonObject.getString(SUBTYPE);
+        if (!StringUtils.isBlank(subType)) {
+            return subType;
+        } else if(subType==""){
+            return "";
+        } else {
+            return null;
+        }
+    }
+
+    /**
+     * prepare PipelineRequestContext for validation of subType field
+     * @param fullKey fullKey
+     * @param objectFromRequest objectFromRequest
+     * @param objectFromStore objectFromStore
+     * @param action action
+     * @return PipelineRequestContext
+     * @throws Exception
+     */
+    public Single<PipelineRequestContext> preparePipelineRequestContext(String fullKey,
+                                                                       JsonObject objectFromRequest,
+                                                                       JsonObject objectFromStore,
+                                                                       FactGenerator.Action action)
+            throws Exception {
+
+        PipelineRequestContextPack pack = new PipelineRequestContextPack();
+        pack.setContextLogger(contextLogger);
+
+        String schemaId = null;
+        String subType = null;
+        int schemaVersion = 0;
+
+        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                : ProcessChainUtils.createEmptyNode();
+
+        JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
+                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                : ProcessChainUtils.createEmptyNode();
+
+        JsonNode payloadFromRequestJson;
+        JsonNode payloadFromStoreJson;
+
+        if (action == FactGenerator.Action.DELETE) {
+            if (objectFromStore == null) {
+                String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
+                contextLogger.error(message);
+                throw new BadRequestException(message);
+            }
+            schemaId = getSchemaIdFromJsonObject(objectFromStore);
+            schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
+            subType = WvUtils.getSubTypeFromJsonObject(objectFromStore);
+            payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
+            payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
+        } else {
+            if (action == FactGenerator.Action.UPDATE && objectFromStore == null) {
+                String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
+                contextLogger.error(message);
+                throw new BadRequestException(message);
+            }
+            if (objectFromRequest == null) {
+                String message = "ProcessPipelineRequest: Object from request is null for action: " + action.toString();
+                contextLogger.error(message);
+                throw new BadRequestException(message);
+            }
+            schemaId = getSchemaIdFromJsonObject(objectFromRequest);
+            schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
+            subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
+            payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
+            payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
+                    ? objectFromStoreJson.get(DATA_NODE)
+                    : ProcessChainUtils.createEmptyNode();
+        }
+
+        //Checking isLargePayload
+        Boolean isLargeObject;
+        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
+        contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
+        if (payloadSize >= 512000) {
+            isLargeObject = true;
+        } else {
+            isLargeObject = false;
+        }
+
+        String reasonForChange = "";
+        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
+                ? application
+                : "";
+        PipelineRequestContext pipelineRequestContext = PipelineRequestContext.builder()
+                .setObjectId(fullKey)
+                .setObjectSchemaName(schemaId)
+                .setObjectSchemaVersion(schemaVersion)
+                .setOnBehalfOfApplication(onBehalfOfApplication)
+                .setObjectFromRequest(objectFromRequestJson)
+                .setObjectFromStore(objectFromStoreJson)
+                .setPayloadFromRequest(payloadFromRequestJson)
+                .setPayloadFromStore(payloadFromStoreJson)
+                .setAction(action)
+                .setReasonForChange(reasonForChange)
+                .setIsLargeObject(isLargeObject)
+                .setSubType(subType)
+                .build();
+
+        return Single.just(pipelineRequestContext);
+    }
+
+    /**
+     * Validates the subType field against schema for each {@link PipelineRequestContext} in the {@code contextMap}.
+     * @param pipelineRequestContextPack {@link PipelineRequestContextPack} to return after validation
+     * @param contextLogger the {@link ContextLogger} to use for logging
+     * @param schemaValidator
+     * @returna {@link Single} of {@link PipelineRequestContextPack}
+     */
+    public Single<PipelineRequestContext> validateSubTypeField(PipelineRequestContext
+                                                                           pipelineRequestContextPack,
+                                                                   ContextLogger contextLogger,
+                                                               SchemaValidator schemaValidator) {
+
+        List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
+        pipelineRequestContexts.add(pipelineRequestContextPack);
+        return Observable.fromIterable(pipelineRequestContexts)
+                .flatMap(entry ->
+                        Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
+                                        contextLogger, schemaValidator, null))
+                                .subscribeOn(Schedulers.computation())
+                )
+                .concatMapCompletable(completable -> completable)
+                .andThen(Single.just(pipelineRequestContextPack));
     }
 
 }

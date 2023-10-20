@@ -32,6 +32,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
+import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
@@ -118,6 +119,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     private final EventClientRx eventClientRx;
     private final DnpContextRx dnpContextRx;
     private final S3ClientRxCacheAdapter cacheAdapter;
+    private static SchemaManager schemaManager;
 
     /**
      * Package-private Constructor. Use S3ClientRxBuilder with build() method
@@ -1446,21 +1448,32 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }).flatMap(jsonObject -> {
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
+                    String subType = getSubtypeFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);
                     AtomicBoolean processNetworkIdExistsInSchema = new AtomicBoolean(false);
                     AtomicReference<String> solutionId = new AtomicReference<>(null);
                     AtomicReference<TLCustomizationCache.Customization> customization =
                             new AtomicReference<>(null);
 
+                    FactGenerator.Action actionForContext;
+                    if(!update) {
+                        actionForContext = FactGenerator.Action.CREATE;
+                    } else {
+                        actionForContext = FactGenerator.Action.UPDATE;
+                    }
                     // fetch schemas, models and business rules from Redis
                     Timer.Sample customizationSample = Timer.start();
                     Single<PutObjectResponse> putObjectResponseSingle =
-                            getLatestCustomizationFromRedis(getSolutionId(),
-                            schemaId, this.eventClientRx)
-                            .map(customizationFromRedis -> {
-                                customizationFromRedis.ifPresent(customization::set);
-                                return customization;
-                            })
+                            preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
+                                    actionForContext)
+                                    .map(prc ->  prc)
+                                    .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1, contextLogger, schemaValidator))
+                                    .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
+                                            schemaId, this.eventClientRx, subType))
+                                    .map(customizationFromRedis -> {
+                                        customizationFromRedis.ifPresent(customization::set);
+                                        return customization;
+                                    })
                             .doOnSuccess(c -> {
                                 recordTimerMetricData(S3MetricsEnum.GET_AND_PROCESS_CUSTOMIZATION, customizationSample,
                                         null);
@@ -1492,6 +1505,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
                                 byte[] bytes = jsonObject.toBytes().get();
+                                contextLogger.debug("Model for isDeltaCalculation: {}", customization.get());
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;
@@ -1789,9 +1803,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         var deleteObjectResponseSingle = getModeledObjectInternal(s3TypeEnum, keyRelative).flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
+            String subType = getSubtypeFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, eventClientRx)
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, eventClientRx, subType)
                     .map(customizationFromRedis -> {
                         customizationFromRedis.ifPresent(customization::set);
                         return customization;
@@ -1952,9 +1967,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         Single<DeleteObjectResponse> deleteObjectResponseSingle = getModeledObjectMaybe.flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
             String schemaId = getSchemaIdFromJsonObject(objectFromStore.get());
+            String subType = getSubtypeFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, eventClientRx)
+            return getLatestCustomizationFromRedis(getSolutionId(), schemaId, eventClientRx, subType)
                     .map(customizationFromRedis -> {
                         customizationFromRedis.ifPresent(customization::set);
                         return customization;

@@ -185,6 +185,8 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
+            } else if (CollectionUtils.isEmpty(messageInError.getStack())) {
+                return handleErrorForResponse(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
                 return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else {
@@ -356,7 +358,7 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getS3MessageKey());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
-                return handleOutboundErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper);
+                return handleErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper);
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper);
             }
@@ -373,16 +375,16 @@ public class MPFErrorHandlingUtil {
      * @param mpfS3Helper      MPF s3 helper
      * @return Single timer message for retry or single error if retries exhausted.
      */
-    private static Single<Message> handleOutboundErrorForResponse(MPFIntermediateMessageV2 messageV2, Message message,
-                                                                  Throwable err, boolean disableTranslate,
-                                                                  MPFS3Helper mpfS3Helper) {
+    private static Single<Message> handleErrorForResponse(MPFIntermediateMessageV2 messageV2, Message message,
+                                                          Throwable err, boolean disableTranslate,
+                                                          MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
 
                     if (currentRetryCount > maxRetryCount) {
-                        messageV2.getContextLogger().error("Outbound request message with s3MessageKey "
-                                + messageV2.getMessage().getS3MessageKey() + " and multi-region response "
+                        messageV2.getContextLogger().error("Request message with s3MessageKey "
+                                + messageV2.getMessage().getS3MessageKey() + " and response "
                                 + "s3MessageKey " + message.getS3MessageKey()
                                 + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
                         return Single.error(err);
@@ -390,10 +392,10 @@ public class MPFErrorHandlingUtil {
                         messageV2.getMessage().setCurrentRetryCount(currentRetryCount);
                         long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
                                 .getParkBackOffInSeconds() * 2 * currentRetryCount;
-                        messageV2.getContextLogger().error("Encountered error while processing forwarding outbound "
-                                + "request message for a multi-region response message with key: "
+                        messageV2.getContextLogger().error("Encountered error while processing"
+                                + " response message with key: "
                                 + message.getS3MessageKey()
-                                + ". Will submit an MPF timer to replay the outbound request message for retry number "
+                                + ". Will submit an MPF timer to replay the request message for retry number "
                                 + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
                         // Create timer message for replay
                         return updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)

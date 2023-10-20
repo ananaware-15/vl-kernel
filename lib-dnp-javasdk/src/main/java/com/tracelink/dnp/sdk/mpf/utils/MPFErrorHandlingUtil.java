@@ -473,7 +473,7 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getContextLogger()))
                                 .flatMap(originalParentMessage ->
                                         createMpfErrorMessageForFailedResponse(messageV2, originalParentMessage,
-                                                latestParentMessage, err, disableTranslate)
+                                                latestParentMessage, err, disableTranslate, mpfS3Helper)
                                 ))
                         .onErrorResumeNext(s3Err -> {
                             if (!s3Err.equals(err)) {
@@ -494,11 +494,12 @@ public class MPFErrorHandlingUtil {
      * @param latestRequestMessage   Latest version of request corresponding to outgoing response message
      * @param err                    Encountered error
      * @param disableTranslate       Disable translate for handler
+     * @param mpfS3Helper            s3 helper
      * @return Single error response message
      */
     private static Single<Message> createMpfErrorMessageForFailedResponse(
             MPFIntermediateMessageV2 messageV2, Message originalRequestMessage, Message latestRequestMessage,
-            Throwable err, boolean disableTranslate) {
+            Throwable err, boolean disableTranslate, MPFS3Helper mpfS3Helper) {
         if (!originalRequestMessage.getStack().isEmpty()) {
             String messageService = MessageUtils.getMessageServiceFromStack(originalRequestMessage);
             messageV2.getContextLogger().info("Message with s3MessageKey: "
@@ -511,9 +512,9 @@ public class MPFErrorHandlingUtil {
                     originalRequestMessage.getCurrentRetryCount() + 1, err);
         } else {
             messageV2.getContextLogger()
-                    .info("Message with s3MessageKey: {} has no stack. No parent to notify",
+                    .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return Single.error(err);
+            return handleErrorForResponse(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper);
         }
     }
 

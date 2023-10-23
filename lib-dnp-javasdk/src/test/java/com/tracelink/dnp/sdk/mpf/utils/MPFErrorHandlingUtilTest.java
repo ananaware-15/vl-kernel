@@ -1005,7 +1005,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new MPFRetryableException("Expected"),
                         mpfS3Helper)
                 .test()
-                .assertError(MPFRetryableException.class);
+                .assertNoErrors();
+        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test

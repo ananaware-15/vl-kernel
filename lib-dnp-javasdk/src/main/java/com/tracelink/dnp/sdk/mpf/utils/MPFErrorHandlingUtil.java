@@ -380,6 +380,8 @@ public class MPFErrorHandlingUtil {
                                                           MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
+                    messageV2.getMessage().setRetrialConfiguration(MessageUtils
+                            .createRetrialConfigurationIfNeeded(messageV2.getMessage().getRetrialConfiguration()));
                     int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
 
                     if (currentRetryCount > maxRetryCount) {

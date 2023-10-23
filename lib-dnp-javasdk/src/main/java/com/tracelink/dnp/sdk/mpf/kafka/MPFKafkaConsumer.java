@@ -197,6 +197,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             pollWhileConsumerIsPausedTimerId = pipelineManager.getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
                             (id) -> {
+                                contextLogger.debug(
+                                        () -> "Check condition for zero polling:"
+                                                + " isBackPressurePaused: " + offsetTracker.isBackPressurePaused()
+                                                + ", isConsumerPaused: " + isConsumerPaused.get()
+                                                + ", isProcessing: " + isProcessing()
+                                                );
                                 if ((isConsumerPaused.get() && !isProcessing())
                                         || (offsetTracker != null && offsetTracker.isBackPressurePaused())) {
                                     kafkaConsumer.poll(Duration.ZERO);

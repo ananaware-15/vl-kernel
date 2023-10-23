@@ -152,7 +152,7 @@ public class TLDefaultMpfErrorHandler implements
         List<String> errorArgs = errorPayload.getData().getErrorArgs().stream()
                 .map(args -> args.getKey() + ":" + args.getValue())
                 .collect(Collectors.toList());
-        if(context.configuration().getValue("isRetryableByDefault", false, Boolean.class)) {
+        if (context.configuration().getValue("isRetryableByDefault", false, Boolean.class)) {
             return new MPFNonRetryableException(errorArgs.toString());
         }
         return new MPFException(Json.encode(errorArgs).orElse(errorArgs.toString()), errorCode);

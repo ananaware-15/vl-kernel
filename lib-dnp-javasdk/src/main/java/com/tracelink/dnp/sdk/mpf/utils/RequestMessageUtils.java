@@ -313,6 +313,9 @@ public class RequestMessageUtils {
                                                           TimerRequestHolder timerHolder,
                                                           MPFS3Helper s3helper) {
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
+                .map(message -> message
+                        .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
+                        .withMessagePublishedTime(MessageUtils.getTimeNow()))
                 .flatMap(message -> validateMessageAgainstTimer(message, timerHolder));
     }
 

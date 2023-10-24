@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -486,6 +487,47 @@ public class MessageClientBase {
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
                         new EventClientHolder())));
     }
+
+    /**
+     * The method to publish Response via a timer payload.
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return Completable
+     */
+    private Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
+
+        return RequestMessageUtils.createResponseFromTimer(logger, requestHolder, mpfs3Helper)
+                .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
+                        new EventClientHolder(context)))
+                .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
+                        ? Single.just(updatedMessage)
+                        : createOutboundMessageIfNeeded(updatedMessage, updatedMessage.getOriginatingTLRegion()))
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
+                        new EventClientHolder()));
+    }
+
+    protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
+        // Validate messageType is present so that we can look up config in Redis
+        if (StringUtils.isEmpty(requestHolder.getMessageType())) {
+            throw new IllegalArgumentException("messageType is empty");
+        }
+
+        // Fetch the message class from Redis to determine if it is request or response
+        return MessageUtils.getMessageType(requestHolder.getMessageType())
+                .flatMapCompletable(messageTypeConfig -> {
+                    if (messageTypeConfig.getMessageClass() != null) {
+                        if (MPFMessageClass.valueOf(messageTypeConfig.getMessageClass().name()).isRequest) {
+                            return timerPublishRequestBase(requestHolder);
+                        } else if (MPFMessageClass.valueOf(messageTypeConfig.getMessageClass().name()).isResponse) {
+                            return timerPublishResponseBase(requestHolder);
+                        }
+                    }
+                    return Completable.error(new MPFBadRequestException("Invalid messageType "
+                            + messageTypeConfig.getMessageTypeFqn() + " for sending request."));
+                });
+    }
+
+
 
     /**
      * Unpauses a message flow with an updated payload.

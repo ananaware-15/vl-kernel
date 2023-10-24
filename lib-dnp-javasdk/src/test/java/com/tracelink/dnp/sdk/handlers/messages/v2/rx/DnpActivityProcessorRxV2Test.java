@@ -1078,6 +1078,29 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(any(), any());
     }
 
+    @Test
+    public void retryableByDefaultTestRetries() {
+        Whitebox.setInternalState(MPFErrorHandlingUtil.class, "DEFAULT_NON_RETRYABLE_EXCEPTIONS",
+                "java.lang.IllegalStateException");
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        configMap.put(MPF_NON_RETRYABLE_EXCEPTIONS, "");
+
+        when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new IllegalStateException("Expected")));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(IllegalStateException.class)
+                .assertErrorMessage("Expected");
+
+        verify(activityMessageHandlerRx, times(4))
+                .processMessage(any(), any());
+    }
+
     @TLMessageHandler(
             messageType = "app-name:activity:v1",
             messageService = "app-name:activity-service:v1"

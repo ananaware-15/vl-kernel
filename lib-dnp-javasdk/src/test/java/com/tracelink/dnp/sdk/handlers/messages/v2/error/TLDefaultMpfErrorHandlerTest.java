@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -14,11 +15,13 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
+import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -28,6 +31,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.vertx.core.json.Json;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -38,6 +42,7 @@ import org.junit.runner.RunWith;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.util.HashMap;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -92,6 +97,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
         when(context.headers().event()).thenReturn(eventHeaders);
         when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        ConfigurationClient cfg = new ConfigurationClientImpl(new JsonObject());
+        when(context.configuration()).thenReturn(cfg);
     }
 
     @After
@@ -192,5 +199,31 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .test()
                 .assertError(err -> err instanceof MPFException)
                 .assertError(err -> 500 == ((MPFException) err).getErrorCode());
+    }
+
+    @Test
+    public void defaultHandlerNonRetryableError() {
+        when(context.configuration()).thenReturn(new ConfigurationClientImpl(new JsonObject(Map.of("isRetryableByDefault", true))));
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(200);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("value", "key");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(1)
+                .withInitiatingMessageService("app:init-msg-srv:v1")
+                .withInitiatingMessageType("app:init-msg-type:v1")
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(false));
+        message.withPayload(Json.encode(payloadV2));
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+        defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
+                .test()
+                .assertError(err -> err instanceof MPFNonRetryableException)
+                .assertError(err -> 400 == ((MPFNonRetryableException) err).getErrorCode());
     }
 }

@@ -385,9 +385,7 @@ public class MPFErrorHandlingUtil {
                     int maxRetryCount = messageV2.getMessage().getRetrialConfiguration().getMaxRetryCount();
 
                     if (currentRetryCount > maxRetryCount) {
-                        messageV2.getContextLogger().error("Request message with s3MessageKey "
-                                + messageV2.getMessage().getS3MessageKey() + " and response "
-                                + "s3MessageKey " + message.getS3MessageKey()
+                        messageV2.getContextLogger().error(message.getS3MessageKey()
                                 + " has encountered an error and has exceeded the maxRetryCount " + maxRetryCount, err);
                         return Single.error(err);
                     } else {
@@ -395,14 +393,17 @@ public class MPFErrorHandlingUtil {
                         long waitIntervalSecs = messageV2.getMessage().getRetrialConfiguration()
                                 .getParkBackOffInSeconds() * 2 * currentRetryCount;
                         messageV2.getContextLogger().error("Encountered error while processing"
-                                + " response message with key: "
+                                + " message with key: "
                                 + message.getS3MessageKey()
-                                + ". Will submit an MPF timer to replay the request message for retry number "
+                                + ". Will submit an MPF timer to replay the message for retry number "
                                 + currentRetryCount + " with wait interval " + waitIntervalSecs + " seconds.");
                         // Create timer message for replay
-                        return updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
+                        return isForwardingOutboundMessage(messageV2.getMessage())
+                                ? updateMessagePayloadForOutboundRequestRetry(messageV2, message, mpfS3Helper)
                                 .flatMap(updatedMessage -> createTimerMessageForOutboundRequestReplay(messageV2,
-                                        waitIntervalSecs, disableTranslate));
+                                        waitIntervalSecs, disableTranslate))
+                                : createTimerMessageForOutboundRequestReplay(messageV2,
+                                waitIntervalSecs, disableTranslate);
                     }
                 });
     }
@@ -709,7 +710,8 @@ public class MPFErrorHandlingUtil {
                                             translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
-                                            originalRequestMessage.getMessageFlow())
+                                            originalRequestMessage.getMessageFlow(),
+                                            originalRequestMessage.getRetrialConfiguration())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)
                                     .withMessageError(messageError);

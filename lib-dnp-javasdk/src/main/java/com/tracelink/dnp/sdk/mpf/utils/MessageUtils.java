@@ -489,6 +489,7 @@ public class MessageUtils {
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
      * @param messageFlow                  - Workflow states for message
+     * @param retryConfig                  - retry config on message
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -501,7 +502,8 @@ public class MessageUtils {
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                TLMessageFlowState messageFlow) {
+                                                TLMessageFlowState messageFlow,
+                                                MessageRetrialConfiguration retryConfig) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -526,7 +528,8 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .withTotalMessageSize(0L);
+                .withTotalMessageSize(0L)
+                .withRetrialConfiguration(retryConfig);
     }
 
     /**

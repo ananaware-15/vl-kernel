@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
+import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -60,6 +61,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     protected Context vertxContext;
     protected PropertiesUtils propertiesUtils = new PropertiesUtils();
     protected ContextLogger baseLogger;
+    protected ApplicationContext applicationContext;
     protected ModuleContext moduleContext;
     private VerticleMessenger verticleMessenger;
     private PrefixLookupManager prefixLookupManager;
@@ -127,9 +129,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .withKernelConfiguration(KernelConfigMonitor.getCurrentConfig())
                 .build();
-        if (config.size() > 0) {
-            ApplicationContext.init(moduleContext);
-        }
 
         // Register items with the module collection
         verticleMessenger = new VerticleMessenger(vertx, moduleContext);
@@ -144,6 +143,9 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 new LeaderElectCollection(),
                 circuitBreakerRegistry);
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
+
+        applicationContext = ApplicationCollection.get(moduleContext);
+        applicationContext.addModule(moduleContext, verticleMessenger);
 
         // Create logger
         String className;
@@ -273,6 +275,7 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
                 .andThen(Completable.fromAction(() -> ModuleCollection.removeAll(moduleContext)))
                 .andThen(Completable.fromAction(() -> DefaultMetricRegistry.instance(moduleContext).removeAll()))
                 .andThen(Completable.fromAction(() -> ModuleConfigMonitor.unregisterAll(moduleContext)))
+                .andThen(Completable.fromAction(() -> applicationContext.removeModule(moduleContext)))
                 // close instance cleanly
                 .andThen(Completable.defer(this::shutdownInstance))
                 .doOnComplete(() -> baseLogger.info("Unregistered member from Opus Cluster Manager"))

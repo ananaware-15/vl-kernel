@@ -22,7 +22,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -44,6 +43,8 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.annotations.HostExport;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.opus.clustermanager.redis.RedisClusterManager;
+import com.tracelink.opus.clustermanager.redis.client.RedisClientConfig;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.reactivex.Single;
 import io.vertx.core.DeploymentOptions;
@@ -54,8 +55,6 @@ import io.vertx.micrometer.MicrometerMetricsOptions;
 import io.vertx.micrometer.VertxPrometheusOptions;
 import io.vertx.micrometer.backends.BackendRegistries;
 import io.vertx.reactivex.core.Vertx;
-import io.vertx.spi.cluster.redis.RedisClusterManager;
-import io.vertx.spi.cluster.redis.client.RedisClientConfig;
 import org.apache.commons.lang3.reflect.FieldUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
@@ -160,8 +159,7 @@ public class TLEventBusClientTest {
         RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         ModuleContext moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
@@ -207,7 +205,6 @@ public class TLEventBusClientTest {
         tlCircuitBreakerConfig =
                 deployConfig.at("moduleConfigMap.circuitBreakers.default", TLCircuitBreakerConfig.class);
 
-        ApplicationContext.init(moduleContext);
         contextLogger = Utils.createStartUpLogger(TLEventBusClientTest.class, moduleContext);
 
         SecretClientRx secretClientRx = mock(SecretClientRx.class);

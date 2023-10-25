@@ -65,8 +65,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         this.moduleContext = ModuleContext.builder()

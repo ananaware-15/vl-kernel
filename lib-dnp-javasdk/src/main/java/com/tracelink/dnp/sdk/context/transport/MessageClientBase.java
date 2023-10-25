@@ -447,7 +447,10 @@ public class MessageClientBase {
 
     /**
      * The method to publish Request via a timer payload.
-     * Also sets the inherited timer values
+     * Also sets the inherited timer values.
+     * Note:  Only use this method if assured that the timer is executing a request.
+     * If it may also be a response, then call
+     * {@link #timerPublishRequestOrResponseBase(TimerRequestHolder)}
      *
      * @param requestHolder timerRequestHolder with all params
      * @return - Completable
@@ -487,7 +490,9 @@ public class MessageClientBase {
     }
 
     /**
-     * The method to publish Response via a timer payload.
+     * The method to publish Response via a timer payload.  This method is private
+     * since there are no use cases where we know in advance the timer is publishing 
+     * a response.
      *
      * @param requestHolder timerRequestHolder with all params
      * @return Completable
@@ -499,6 +504,14 @@ public class MessageClientBase {
                         new EventClientHolder(context)));
     }
 
+    /**
+     * The method to publish a request or a response via a timer payload.  Whether it is
+     * a request or a response will be determined from the type config from Redis.
+     * If not a request, response, or error response, this method will throw an error.
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return Completable
+     */
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
         // Validate messageType is present so that we can look up config in Redis
         if (StringUtils.isEmpty(requestHolder.getMessageType())) {

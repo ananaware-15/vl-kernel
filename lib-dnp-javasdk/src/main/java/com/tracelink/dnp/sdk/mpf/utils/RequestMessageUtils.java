@@ -635,7 +635,7 @@ public class RequestMessageUtils {
                                                           MPFS3Helper s3helper,
                                                           Optional<TranslateClient> translateClient) {
         if (StringUtils.isBlank(timerHolder.getMessageKey())) {
-            throw new IllegalArgumentException("messageKey cannot be null");
+            return Single.error(new IllegalArgumentException("messageKey cannot be null"));
         }
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
                 .map(message -> message

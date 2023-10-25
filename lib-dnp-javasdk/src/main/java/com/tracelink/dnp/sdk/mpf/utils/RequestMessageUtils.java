@@ -302,6 +302,41 @@ public class RequestMessageUtils {
     }
 
     /**
+     * The method to create a v2 Response message from an executed timer.
+     *
+     * @param logger           - contextLogger to log errors
+     * @param timerHolder      - timer message holder
+     * @param s3helper         - the s3 helper to fetch the original message from S3.
+     * @return Message object for sending an MPF response
+     */
+    public static Single<Message> createResponseFromTimer(ContextLogger logger,
+                                                          TimerRequestHolder timerHolder,
+                                                          MPFS3Helper s3helper) {
+        return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
+                .map(message -> message
+                        .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
+                        .withMessagePublishedTime(MessageUtils.getTimeNow()))
+                .flatMap(message -> validateMessageAgainstTimer(message, timerHolder));
+    }
+
+    /**
+     * Validate that the timer fields match the message referenced by the timer's message key.
+     *
+     * @param message     the message to validate.
+     * @param timerHolder timer message holder
+     * @return The passed in message object.
+     */
+    private static Single<Message> validateMessageAgainstTimer(Message message, TimerRequestHolder timerHolder) {
+        if (! message.getMessageType().equals(timerHolder.getMessageType())) {
+            return Single.error(new MPFBadRequestException("Timer messageType does not match message."));
+        } else if (! message.getMessageService().equals(timerHolder.getMessageService())) {
+            return Single.error(new MPFBadRequestException("Timer messageService does not match message"));
+        }
+        // TODO:  Validate more fields?
+        return Single.just(message);
+    }
+
+    /**
      * Update the child list for the parent of a request message.
      *
      * @param logger          context logger

@@ -2421,10 +2421,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
-        subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
+        subType = getSubtypeFromJsonObject(objectFromRequest);
 
         if (action == FactGenerator.Action.UPDATE) {
-            subTypeFromStoredObject = WvUtils.getSubTypeFromJsonObject(objectFromStore);
+            subTypeFromStoredObject = getSubtypeFromJsonObject(objectFromStore);
             // Compare the subtypes and throw a BadRequestException
             // if they are not equal
             if (!Objects.equals(subType, subTypeFromStoredObject)) {

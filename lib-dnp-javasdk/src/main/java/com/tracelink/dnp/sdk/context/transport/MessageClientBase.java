@@ -77,6 +77,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
@@ -467,10 +468,7 @@ public class MessageClientBase {
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
-                        requestHolder.getMessageType(),
-                        requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty(), listFromGson, requestHolder,
-                                requestHolder.getMessageFlowState())))
+                        header, Optional.empty(), listFromGson, requestHolder)))
                 .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
                         new EventClientHolder(context))
                         .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
@@ -495,15 +493,10 @@ public class MessageClientBase {
      * @return Completable
      */
     private Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
-
-        return RequestMessageUtils.createResponseFromTimer(logger, requestHolder, mpfs3Helper)
-                .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
-                        new EventClientHolder(context)))
-                .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
-                        ? Single.just(updatedMessage)
-                        : createOutboundMessageIfNeeded(updatedMessage, updatedMessage.getOriginatingTLRegion()))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
-                        new EventClientHolder()));
+        return RequestMessageUtils.createResponseFromTimer(logger,
+                        requestHolder, mpfs3Helper, Optional.empty())
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder(context)));
     }
 
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
@@ -516,9 +509,11 @@ public class MessageClientBase {
         return MessageUtils.getMessageType(requestHolder.getMessageType())
                 .flatMapCompletable(messageTypeConfig -> {
                     if (messageTypeConfig.getMessageClass() != null) {
-                        if (MPFMessageClass.valueOf(messageTypeConfig.getMessageClass().name()).isRequest) {
+                        MPFMessageClass messageClass = MPFMessageClass.valueOf(
+                                messageTypeConfig.getMessageClass().name());
+                        if (messageClass.isRequest) {
                             return timerPublishRequestBase(requestHolder);
-                        } else if (MPFMessageClass.valueOf(messageTypeConfig.getMessageClass().name()).isResponse) {
+                        } else if (messageClass.isResponse || messageClass.equals(ERROR_RESPONSE)) {
                             return timerPublishResponseBase(requestHolder);
                         }
                     }

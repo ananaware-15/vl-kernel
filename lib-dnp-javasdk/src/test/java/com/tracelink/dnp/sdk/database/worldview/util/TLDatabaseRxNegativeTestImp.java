@@ -40,8 +40,6 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String INVALID_TRANSITION = "Invalid transition";
     public static String TRANSITION_FAILED = "The event saved changes to your object and transitioned, "
             + "but post-transition events failed.";
-    public static String INVALID_BASE_STATE_FOR_TRANSITION = "Invalid BaseState for Transition";
-    public static String WORKFLOW_MANAGER_ERROR = "Could not reach workflow manager";
 
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {

@@ -2409,6 +2409,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String schemaId = null;
         String subType = null;
         int schemaVersion = 0;
+        String subTypeFromStoredObject = null;
 
         JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
                 ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
@@ -2420,6 +2421,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
+        subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
+
+        if (action == FactGenerator.Action.UPDATE) {
+            subTypeFromStoredObject = WvUtils.getSubTypeFromJsonObject(objectFromStore);
+            // Compare the subtypes and throw a BadRequestException
+            // if they are not equal
+            if (!Objects.equals(subType, subTypeFromStoredObject)) {
+                throw new BadRequestException("Invalid subType=\""
+                        + subTypeFromStoredObject
+                        + "\" for key="
+                        + fullKey
+                        + " : must be same as the previous one");
+            }
+        }
 
         if (action == FactGenerator.Action.DELETE) {
             if (objectFromStore == null) {

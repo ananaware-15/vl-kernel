@@ -631,22 +631,8 @@ public class RequestMessageUtils {
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
                 outboundMessagePayload, message.getContext().getHeaders(), translateClient,
                 message.getStack(),
-                new MessageOptions().withRetrialConfiguration(getRetrialConfigForOutboundRequest(message)),
+                new MessageOptions().withRetrialConfiguration(message.getRetrialConfiguration()),
                 message.getMessageFlow());
-    }
-
-    /**
-     * Determine retrial config to use for outbound request message. Will use default configs for multi-region responses
-     *
-     * @param multiRegionMessage Multi-region message wrapped by outbound message to get retrial config for.
-     * @return the retrial configuration to use for the outbound request message.
-     */
-    private static MessageRetrialConfiguration getRetrialConfigForOutboundRequest(Message multiRegionMessage) {
-        return multiRegionMessage.getMessageClass().isRequest
-                ? multiRegionMessage.getRetrialConfiguration()
-                : new MessageRetrialConfiguration()
-                .withMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount())
-                .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
     }
 
     /**
@@ -708,6 +694,7 @@ public class RequestMessageUtils {
      * @param messageRequestDetail         - message request details to preserve
      * @param requestS3MessageKey          - s3MessageKey of request message where response will be stored
      * @param messageFlow                  - Workflow states for message
+     * @param retryConfig                  - retry configuration on the message
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -718,7 +705,8 @@ public class RequestMessageUtils {
                                                         Optional<TranslateClient> translateClient,
                                                         List<MessageStackEntry> stack,
                                                         MessageRequestDetail messageRequestDetail,
-                                                        String requestS3MessageKey, TLMessageFlowState messageFlow) {
+                                                        String requestS3MessageKey, TLMessageFlowState messageFlow,
+                                                        MessageRetrialConfiguration retryConfig) {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
                         .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
@@ -726,7 +714,7 @@ public class RequestMessageUtils {
                                 requestS3MessageKey,
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
                                 currentTLRegion.orElse(null), partitionGroupConfiguration,
-                                translateClient, stack, messageRequestDetail, messageFlow)));
+                                translateClient, stack, messageRequestDetail, messageFlow, retryConfig)));
     }
 
     /**

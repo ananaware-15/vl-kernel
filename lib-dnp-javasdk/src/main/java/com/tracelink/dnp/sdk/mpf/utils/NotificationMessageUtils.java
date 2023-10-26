@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -97,6 +98,7 @@ public class NotificationMessageUtils {
                 .flatMapCompletable(availableTLRegions ->
                         Completable.fromAction(() -> {
                             validateMessageOptions(messageOptions, availableTLRegions, logger);
+                            populateRetrialDefaultsIfNeeded(messageOptions);
                             updateProcessNetworkIdIfNeeded(header, messageOptions);
                         })).andThen(Single.defer(() ->
                         MultiRegionMessageUtils.getCurrentTLRegion(logger)))
@@ -131,8 +133,9 @@ public class NotificationMessageUtils {
                                     redisMessageType, messageProcessingId,
                                     MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                             .orElse(currentRegion), currentRegion,
-                                    messageOptions.getPartitionGroupConfiguration(),
-                                    translateClient, new ArrayList<>(), null);
+                                            messageOptions.getPartitionGroupConfiguration(), translateClient,
+                                            new ArrayList<>(), null)
+                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
                         }
                 );
     }

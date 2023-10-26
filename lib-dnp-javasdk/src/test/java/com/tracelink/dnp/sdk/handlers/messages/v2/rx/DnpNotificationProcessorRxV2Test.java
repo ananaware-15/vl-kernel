@@ -867,7 +867,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -893,7 +893,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(1)).saveMPFMessageToS3(any(Message.class),
                 anyString());
         verify(mpfS3Helper, times(1)).saveMPFMessageToTransferS3(any(Message.class));
-        verify(mpfS3Helper, times(3)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1023,7 +1023,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors();
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1049,7 +1049,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertNoErrors();
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1125,7 +1125,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1161,7 +1161,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
         assertEquals(singleMessageCaptor.getAllValues().stream().map(SingleMessage::getPayload)
                 .collect(Collectors.toList()), mockPresignedUrlPayloads);
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1177,7 +1177,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
         verify(notificationMessageHandlerRx, times(1))
                 .processMessage(any(), any());
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
@@ -1193,7 +1193,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         Mockito.verify(notificationMessageHandlerRx, times(1))
                 .processMessage(any(), any());
-        verify(mpfS3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 

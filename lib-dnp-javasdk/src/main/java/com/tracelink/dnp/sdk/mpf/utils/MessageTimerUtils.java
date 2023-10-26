@@ -245,7 +245,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
 
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        (hasRetrialConfiguration(timerMessage)) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
+                        !StringUtils.isEmpty(messageKey) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
                         (hasPartitionGroupName(timerMessage))
                                 ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
                                 : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
@@ -299,17 +299,6 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 && timerMessage.getMessageOptions().getPartitionGroupConfiguration() != null
                 && StringUtils.isNotBlank(timerMessage.getMessageOptions()
                 .getPartitionGroupConfiguration().getPartitionGroupName());
-    }
-
-    /**
-     * Return true if the timerMessage has message options with message retrial configuration.
-     *
-     * @param timerMessage the timer message to look at
-     * @return true if a valid retrial config is present
-     */
-    private static boolean hasRetrialConfiguration(TLTimerMessageV2 timerMessage) {
-        return timerMessage.getMessageOptions() != null
-                && timerMessage.getMessageOptions().getRetrialConfiguration() != null;
     }
 
     /**

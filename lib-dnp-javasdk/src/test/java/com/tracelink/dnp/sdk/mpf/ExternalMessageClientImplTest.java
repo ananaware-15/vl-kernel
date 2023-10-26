@@ -107,8 +107,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         super.beforeEach();
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)

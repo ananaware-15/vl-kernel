@@ -93,7 +93,7 @@ public abstract class DnpBaseActivityProcessorV2 extends DnpBaseMessageProcessor
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
-                        ? messageV2.getContextLogger() : defaultLogger))
+                        ? messageV2.getContextLogger() : defaultLogger, this.moduleContext))
                 .flatMap(activityReturn -> wrapMetricInSingle(postProcess(messageV2, activityReturn, mpfS3Helper),
                         postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2,

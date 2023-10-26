@@ -106,8 +106,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 FACT_MESSAGE_TYPE, new HelloRequest(), 60000L, 120000L, null, new MessageOptions(), contextLogger)
                 .test().assertNoErrors()
                 .assertValue(val -> null == val.getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V5.equals(val.getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v4.json".equals(val.getPayloadSchemaName()));
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v2.json".equals(val.getPayloadSchemaName()));
     }
 
     @Test

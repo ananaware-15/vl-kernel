@@ -23,6 +23,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
@@ -74,6 +75,7 @@ import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
@@ -105,6 +107,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotificationMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
@@ -201,7 +205,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         mpfIntermediateMessage.setContextLogger(logger);
         Mockito.when(messageHeaders.messageType()).thenReturn(message.getMessageType());
         messageStackCaptor = ArgumentCaptor.forClass(List.class);
-        PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
+        PowerMockito.spy(MPFErrorHandlingUtil.class);
         PowerMockito.when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class),
                         messageStackCaptor.capture(), any(ModuleContext.class), anyBoolean(), any(Throwable.class),
                         any(MPFS3Helper.class)))
@@ -209,8 +213,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                     Object[] args = invocationOnMock.getArguments();
                     return Single.error((Throwable) args[4]);
                 });
-        when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
-        when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
 
         responseMessage = MPFBaseUtil.createMockDeciderResponseMessage(logger);
         responseMpfIntermediateMessage = new MPFIntermediateMessageV2(responseMessage, contextReqs);
@@ -1559,6 +1561,63 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertErrorMessage("Illegal State");
 
         Mockito.verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void retryableByDefaultTestEmConfig() {
+        Whitebox.setInternalState(MPFErrorHandlingUtil.class, "DEFAULT_NON_RETRYABLE_EXCEPTIONS",
+                "java.lang.IllegalStateException");
+        PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new IllegalStateException("Expected")));
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(IllegalStateException.class)
+                .assertErrorMessage("Expected");
+
+        verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void retryableByDefaultTestMPFNonRetryableException() {
+        PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new MPFNonRetryableException("Expected")));
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(MPFNonRetryableException.class)
+                .assertErrorMessage("Expected");
+
+        verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void retryableByDefaultTestAppConfig() {
+        PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new IllegalStateException("Expected")));
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        configMap.put(MPF_NON_RETRYABLE_EXCEPTIONS, "java.lang.IllegalStateException");
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(IllegalStateException.class)
+                .assertErrorMessage("Expected");
+
+        verify(deciderMessageHandlerRx, times(1))
                 .processMessage(any(), any());
     }
 

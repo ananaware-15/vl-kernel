@@ -531,7 +531,7 @@ public class MessageClientBase {
                         }
                     }
                     return Completable.error(new MPFBadRequestException("Invalid messageType "
-                            + messageTypeConfig.getMessageTypeFqn() + " for sending request."));
+                            + messageTypeConfig.getMessageTypeFqn() + " for sending request or response."));
                 });
     }
 

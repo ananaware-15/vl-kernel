@@ -6,7 +6,9 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -15,9 +17,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -33,7 +33,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 
@@ -98,11 +97,10 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                       TLRequestMessageV2 tlRequestMessage,
                                                       TranslateClient translateClient,
                                                       List<MessageStackEntry> stack) {
-        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
-                        ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0)
-                .flatMap(currentRetryCount -> {
-                    if (Objects.nonNull(tlRequestMessage.getMessageOptions())
-                            && tlRequestMessage.getMessageOptions().useOriginalMessageProcessingId()) {
+        return Single.fromCallable(() -> Objects.nonNull(tlRequestMessage.getMessageOptions())
+                        && tlRequestMessage.getMessageOptions().useOriginalMessageProcessingId())
+                .flatMap(useOriginalMpId -> {
+                    if (useOriginalMpId) {
                         return Json.convertValue(mpfIntermediateMessage.getDecodedPayload(),
                                 EnvironmentManagerMpfErrorPayloadV2.class).toSingle()
                                 .flatMap(errorPayload ->
@@ -118,7 +116,8 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                                 tlRequestMessage.getMessageOptions(),
                                                 mpfIntermediateMessage.getMessage().getMessageFlow(),
                                                 errorPayload.getData().getMessageProcessingId()))
-                                .map(message -> message.withCurrentRetryCount(currentRetryCount));
+                                .map(message -> message.withCurrentRetryCount(mpfIntermediateMessage.getMessage()
+                                        .getCurrentRetryCount()));
                     } else {
                         return super.getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage,
                                 translateClient, stack);

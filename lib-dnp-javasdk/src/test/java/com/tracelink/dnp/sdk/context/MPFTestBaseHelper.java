@@ -378,6 +378,9 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV2()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE))
+                .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV4()));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 

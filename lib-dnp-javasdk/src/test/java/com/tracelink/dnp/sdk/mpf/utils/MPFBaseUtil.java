@@ -229,6 +229,13 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
+        return getMockMessageType()
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
+                .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getOutboundFactMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)

@@ -11,6 +11,7 @@ import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -73,8 +74,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_REQUEST;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -504,6 +508,89 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         capturedMessage = kafkaMessageCaptor.getValue();
         assertTrue(capturedMessage.getStack().isEmpty());
     }
+
+    @Test
+    public void timerPublishRequestOrResponseTest() {
+        // Simulate the case where the original message is stored in S3
+        Message origalMessage = new Message()
+                .withMessageProcessingId("messageProcessingId")
+                .withMessageProcessingStartedTime(1001)
+                .withS3Details(new MessageS3Detail().withRequestDetails(new MessageRequestDetail()
+                        .withRequestMessageClass(ACTIVITY_REQUEST)
+                        .withRequestMessageType("requestMessageType")
+                        .withRequestMessageService("requestMessageService")));
+        when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(origalMessage));
+
+        // Create timer holder
+        TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse("messageKey");
+
+        // Call the test method
+        spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+
+        // Verify captured message basic fields
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, capturedMessage.getMessageType());
+        assertEquals(ACTIVITY_RESPONSE, capturedMessage.getMessageClass());
+
+        // Verify that some of the fields are copied over from original message
+        assertEquals(ACTIVITY_REQUEST, capturedMessage.getS3Details().getRequestDetails().getRequestMessageClass());
+        assertEquals("requestMessageType", capturedMessage.getS3Details().getRequestDetails().getRequestMessageType());
+        assertEquals("requestMessageService", capturedMessage.getS3Details().getRequestDetails().getRequestMessageService());
+        assertEquals("messageProcessingId", capturedMessage.getMessageProcessingId());
+        assertEquals(1001, capturedMessage.getMessageProcessingStartedTime());
+
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                isNull());
+        capturedMessage = kafkaMessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+    }
+
+    @Test
+    public void timerPublishRequestOrResponseTest_NoMessageKey() {
+
+        TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse(null);
+
+        spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertError(IllegalArgumentException.class)
+                .assertErrorMessage("messageKey cannot be null");
+    }
+
+    private static TimerRequestHolder createTimerHolderForActivityResponse(String messageKey) {
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        return (TimerRequestHolder) new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setMessageKey(messageKey)
+                .build();
+    }
+
 
     /**
      * Verifying that multi-region message was called in saveMPFMessageToS3, uploadMessageToS3, and createKafkaMessage methods

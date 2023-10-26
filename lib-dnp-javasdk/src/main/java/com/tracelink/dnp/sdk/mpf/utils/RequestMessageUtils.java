@@ -691,10 +691,14 @@ public class RequestMessageUtils {
     }
 
     /**
-     * The method to create a v2 Response message from an executed timer.  The
-     * message will be downloaded from S3 based on message key and then timer
-     * values will be overlaid onto the message.  The goal is to preserve the
-     * S3 details of the response message.
+     * The method to create a v2 Response message from an executed timer.  Most of the fields on the timerHolder
+     * will be used to construct the message.  However, the message referenced by timerHolder.messageKey will be
+     * downloaded from S3 and its values will be used to set:
+     * <ul>
+     *     <li>messageProcessingId</li>
+     *     <li>messageProcessingStartedTime</li>
+     *     <li>s3Details</li>
+     * </ul>
      *
      * @param logger           - contextLogger to log errors
      * @param header           - the header
@@ -712,6 +716,14 @@ public class RequestMessageUtils {
             return Single.error(new IllegalArgumentException("messageKey cannot be null"));
         }
 
+        ArrayList<MessageStackEntry> stack = new Gson().fromJson(timerHolder.getStack(),
+                new TypeToken<ArrayList<MessageStackEntry>>() {
+                }.getType());
+
+        MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
+                .withMaxRetryCount(timerHolder.getMaxRetryCount())
+                .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
+
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
                 .flatMap(originalMessage -> createResponseMessage(logger,
                         timerHolder.getMessageType(),
@@ -722,12 +734,13 @@ public class RequestMessageUtils {
                         MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder),
                         new PartitionGroupConfiguration().withPartitionGroupName(timerHolder.getPartitionGroup()),
                         translateClient,
-                        new Gson().fromJson(timerHolder.getStack(),
-                                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()),
+                        stack,
                         null, /* messageRequestDetail will be set from original message */
                         timerHolder.getMessageKey(),
-                        timerHolder.getMessageFlowState())
-                            .map(message -> message.withS3Details(originalMessage.getS3Details())));
+                        timerHolder.getMessageFlowState(),
+                        retrialConfig)
+                            .map(message -> message.withS3Details(originalMessage.getS3Details()))
+                );
     }
 
 

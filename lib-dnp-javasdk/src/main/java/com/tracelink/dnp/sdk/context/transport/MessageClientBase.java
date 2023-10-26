@@ -77,7 +77,6 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
@@ -86,6 +85,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutb
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isOutgoingMessageMultiRegion;
+import static com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils.isResponseOrErrorMessageClass;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -520,18 +520,17 @@ public class MessageClientBase {
 
         // Fetch the message class from Redis to determine if it is request or response
         return MessageUtils.getMessageType(requestHolder.getMessageType())
-                .flatMapCompletable(messageTypeConfig -> {
-                    if (messageTypeConfig.getMessageClass() != null) {
-                        MPFMessageClass messageClass = MPFMessageClass.valueOf(
-                                messageTypeConfig.getMessageClass().name());
+                .flatMapCompletable(config -> {
+                    if (config.getMessageClass() != null) {
+                        MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
                         if (messageClass.isRequest) {
                             return timerPublishRequestBase(requestHolder);
-                        } else if (messageClass.isResponse || messageClass.equals(ERROR_RESPONSE)) {
+                        } else if (isResponseOrErrorMessageClass(messageClass)) {
                             return timerPublishResponseBase(requestHolder);
                         }
                     }
                     return Completable.error(new MPFBadRequestException("Invalid messageType "
-                            + messageTypeConfig.getMessageTypeFqn() + " for sending request or response."));
+                            + config.getMessageTypeFqn() + " for sending request or response."));
                 });
     }
 

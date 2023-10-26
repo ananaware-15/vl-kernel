@@ -38,6 +38,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -128,9 +129,16 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                       TranslateClient translateClient,
                                                       TLTimerMessageV2 timerMessage,
                                                       boolean disableTranslate, ContextLogger logger) {
-        return RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)
-                .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
-                                translateClient, timerMessage, disableTranslate, logger, null));
+        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getMessageType()
+                .startsWith(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                && Objects.nonNull(timerMessage.getMessageOptions())
+                && timerMessage.getMessageOptions().useOriginalMessageProcessingId())
+                .flatMap(includeMessageKey -> RequestMessageUtils
+                        .getUpdatedStackForRequestMessage(mpfIntermediateMessage)
+                        .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
+                                translateClient, timerMessage, disableTranslate, logger, includeMessageKey
+                                        ? mpfIntermediateMessage.getMessage().getS3MessageKey()
+                                        : null)));
     }
 
     /**

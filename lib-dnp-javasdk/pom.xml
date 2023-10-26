@@ -798,7 +798,6 @@
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>
-                    <schemaState>DRAFT</schemaState>
                 </configuration>
                 <executions>
                     <execution>

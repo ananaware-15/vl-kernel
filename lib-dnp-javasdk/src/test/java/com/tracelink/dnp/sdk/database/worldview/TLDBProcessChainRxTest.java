@@ -51,6 +51,7 @@ import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.schema.SchemaType;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.MockClock;
 import io.micrometer.core.instrument.Timer;
@@ -65,7 +66,12 @@ import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 import org.mockito.Mockito;
+import org.mockito.invocation.InvocationOnMock;
+import org.powermock.api.mockito.PowerMockito;
+import org.powermock.core.classloader.annotations.PrepareForTest;
+import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
@@ -87,6 +93,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -94,6 +101,8 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.doNothing;
 
+@PrepareForTest(SubTypeUtils.class)
+@RunWith(PowerMockRunner.class)
 public class TLDBProcessChainRxTest {
 
     private final ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
@@ -293,7 +302,7 @@ public class TLDBProcessChainRxTest {
         mockGetSchema("wv:dnp-user-schema_with-subType:v1");
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema_with-subType:v1.json");
         Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
@@ -308,6 +317,9 @@ public class TLDBProcessChainRxTest {
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Single.just(ext_schema))
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
         WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
 
@@ -495,7 +507,7 @@ public class TLDBProcessChainRxTest {
         mockGetSchema("wv:dnp-user-schema_with-subType:v1");
         String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema_with-subType:v1.json");
         Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
@@ -513,6 +525,9 @@ public class TLDBProcessChainRxTest {
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
         String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
         data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Single.just(ext_schema))
+                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
         WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
 

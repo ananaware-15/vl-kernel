@@ -1020,7 +1020,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Observable.fromIterable(contextMap.entrySet())
                 .flatMap(entry ->
                         Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(entry.getValue(),
-                                        contextLogger, null,schemaManager ))
+                                        contextLogger, null, schemaManager))
                                 .subscribeOn(Schedulers.computation())
                 )
                 .concatMapCompletable(completable -> completable)

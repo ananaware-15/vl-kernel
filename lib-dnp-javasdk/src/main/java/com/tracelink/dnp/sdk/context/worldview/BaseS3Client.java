@@ -2381,7 +2381,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         String subType = jsonObject.getString(SUBTYPE);
         if (!StringUtils.isBlank(subType)) {
             return subType;
-        } else if(subType==""){
+        } else if (subType == "") {
             return "";
         } else {
             return null;
@@ -2395,7 +2395,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromStore objectFromStore
      * @param action action
      * @return PipelineRequestContext
-     * @throws Exception
+     * @throws Exception exception
      */
     public Single<PipelineRequestContext> preparePipelineRequestContext(String fullKey,
                                                                        JsonObject objectFromRequest,
@@ -2488,8 +2488,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * Validates the subType field against schema for each {@link PipelineRequestContext} in the {@code contextMap}.
      * @param pipelineRequestContextPack {@link PipelineRequestContextPack} to return after validation
      * @param contextLogger the {@link ContextLogger} to use for logging
-     * @param schemaValidator
-     * @returna {@link Single} of {@link PipelineRequestContextPack}
+     * @param schemaValidator schemaValidator
+     * @return {@link Single} of {@link PipelineRequestContextPack}
      */
     public Single<PipelineRequestContext> validateSubTypeField(PipelineRequestContext
                                                                            pipelineRequestContextPack,
@@ -2500,7 +2500,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pipelineRequestContexts.add(pipelineRequestContextPack);
         return Observable.fromIterable(pipelineRequestContexts)
                 .flatMap(entry ->
-                        Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
+                        Observable.fromCallable(() ->
+                                        SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
                                         contextLogger, schemaValidator, null))
                                 .subscribeOn(Schedulers.computation())
                 )

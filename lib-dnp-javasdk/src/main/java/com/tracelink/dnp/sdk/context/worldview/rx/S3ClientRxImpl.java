@@ -1456,7 +1456,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             new AtomicReference<>(null);
 
                     FactGenerator.Action actionForContext;
-                    if(!update) {
+                    if (!update) {
                         actionForContext = FactGenerator.Action.CREATE;
                     } else {
                         actionForContext = FactGenerator.Action.UPDATE;
@@ -1467,7 +1467,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
                                     actionForContext)
                                     .map(prc ->  prc)
-                                    .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1, contextLogger, schemaValidator))
+                                    .flatMap(pipelineRequestContext1 -> validateSubTypeField(pipelineRequestContext1,
+                                            contextLogger, schemaValidator))
                                     .flatMap(prc -> getLatestCustomizationFromRedis(getSolutionId(),
                                             schemaId, this.eventClientRx, subType))
                                     .map(customizationFromRedis -> {
@@ -1505,7 +1506,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             // get byte array of the object to store on S3
                             .flatMap(metadataToS3 -> {
                                 byte[] bytes = jsonObject.toBytes().get();
-                                contextLogger.debug("Model for isDeltaCalculation: {}", customization.get());
                                 boolean isDeltaCalculationNeeded = isDeltaCalculationNeeded(customization.get());
                                 contextLogger.debug("Delta calculation needed:" + isDeltaCalculationNeeded);
                                 FactGenerator.Action action;

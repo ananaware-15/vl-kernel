@@ -30,7 +30,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -493,39 +492,6 @@ public class RequestMessageUtils {
     }
 
     /**
-     * The method to create a Message instance for send request message using an existing messageProcessingId.
-     *
-     * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
-     * @param header              - Headers for the message being created
-     * @param translateClient     - translateClient
-     * @param stack               - message stack to persist
-     * @param messageOptions      - Message config options
-     * @param messageFlow         - Message flow info
-     * @param messageProcessingId - Message flow info
-     * @return Message object for sending an MPF request
-     */
-    public static Single<Message> createRequestMessageWithId(ContextLogger logger, String messageType,
-                                                             String messageService, TLObject payload,
-                                                             HeadersInternalRequestHeaderV2 header,
-                                                             Optional<TranslateClient> translateClient,
-                                                             List<MessageStackEntry> stack,
-                                                             MessageOptions messageOptions,
-                                                             TLMessageFlowState messageFlow,
-                                                             String messageProcessingId) {
-        return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
-                .flatMap(currentRegionOptional -> {
-                    String currentRegion = currentRegionOptional.orElse(null);
-                    return MessageUtils.getMessageType(messageType)
-                            .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
-                                    header, translateClient, stack, messageOptions, messageFlow, redisMessageType,
-                                    messageProcessingId, currentRegion));
-                });
-    }
-
-    /**
      * The method to create a Message instance for send request message
      *
      * @param logger          - contextLogger to log errors
@@ -590,6 +556,39 @@ public class RequestMessageUtils {
                         messageOptions.getPartitionGroupConfiguration(),
                         translateClient, stack, messageFlow)
                 .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+    }
+
+    /**
+     * The method to create a Message instance for send request message using an existing messageProcessingId.
+     *
+     * @param logger              - contextLogger to log errors
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Headers for the message being created
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param messageOptions      - Message config options
+     * @param messageFlow         - Message flow info
+     * @param messageProcessingId - Message flow info
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRequestMessageWithId(ContextLogger logger, String messageType,
+                                                             String messageService, TLObject payload,
+                                                             HeadersInternalRequestHeaderV2 header,
+                                                             Optional<TranslateClient> translateClient,
+                                                             List<MessageStackEntry> stack,
+                                                             MessageOptions messageOptions,
+                                                             TLMessageFlowState messageFlow,
+                                                             String messageProcessingId) {
+        return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
+                .flatMap(currentRegionOptional -> {
+                    String currentRegion = currentRegionOptional.orElse(null);
+                    return MessageUtils.getMessageType(messageType)
+                            .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
+                                    header, translateClient, stack, messageOptions, messageFlow, redisMessageType,
+                                    messageProcessingId, currentRegion));
+                });
     }
 
     /**

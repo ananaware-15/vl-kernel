@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.google.common.reflect.TypeToken;
+import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -646,12 +648,13 @@ public class RequestMessageUtils {
                         timerHolder.getMessageService(),
                         timerHolder.getPayload(),
                         originalMessage.getMessageProcessingId(),
-                        MessageUtils.getTimeNow(),
-                        header,
+                        originalMessage.getMessageProcessingStartedTime(),
+                        MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder),
                         new PartitionGroupConfiguration().withPartitionGroupName(timerHolder.getPartitionGroup()),
                         translateClient,
-                        new ArrayList<>(),
-                        null, /* messageRequestDetail ? */
+                        new Gson().fromJson(timerHolder.getStack(),
+                                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()),
+                        null, /* messageRequestDetail will be set from original message */
                         timerHolder.getMessageKey(),
                         timerHolder.getMessageFlowState())
                             .map(message -> message.withS3Details(originalMessage.getS3Details())));

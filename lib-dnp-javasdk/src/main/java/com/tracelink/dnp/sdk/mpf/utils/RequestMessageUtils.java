@@ -625,27 +625,36 @@ public class RequestMessageUtils {
      * S3 details of the response message.
      *
      * @param logger           - contextLogger to log errors
+     * @param header           - the header
      * @param timerHolder      - timer message holder
      * @param s3helper         - the s3 helper to fetch the original message from S3.
      * @param translateClient  - the translate client
      * @return Message object for sending an MPF response
      */
     public static Single<Message> createResponseFromTimer(ContextLogger logger,
+                                                          HeadersInternalRequestHeaderV2 header,
                                                           TimerRequestHolder timerHolder,
                                                           MPFS3Helper s3helper,
                                                           Optional<TranslateClient> translateClient) {
         if (StringUtils.isBlank(timerHolder.getMessageKey())) {
             return Single.error(new IllegalArgumentException("messageKey cannot be null"));
         }
+
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
-                .map(message -> message
-                        .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
-                        .withMessageFlow(timerHolder.getMessageFlowState())
-                        .withMessagePublishedTime(MessageUtils.getTimeNow())
-                        .withMessageService(timerHolder.getMessageService())
-                        .withMessageType(timerHolder.getMessageType())
-                        .withPayload(MessageUtils.getPayload(logger, timerHolder.getPayload(),
-                                "sendRequest", translateClient)));
+                .flatMap(originalMessage -> createResponseMessage(logger,
+                        timerHolder.getMessageType(),
+                        timerHolder.getMessageService(),
+                        timerHolder.getPayload(),
+                        originalMessage.getMessageProcessingId(),
+                        MessageUtils.getTimeNow(),
+                        header,
+                        new PartitionGroupConfiguration().withPartitionGroupName(timerHolder.getPartitionGroup()),
+                        translateClient,
+                        new ArrayList<>(),
+                        null, /* messageRequestDetail ? */
+                        timerHolder.getMessageKey(),
+                        timerHolder.getMessageFlowState())
+                            .map(message -> message.withS3Details(originalMessage.getS3Details())));
     }
 
 

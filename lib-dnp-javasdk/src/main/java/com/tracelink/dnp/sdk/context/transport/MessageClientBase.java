@@ -498,7 +498,7 @@ public class MessageClientBase {
      * @return Completable
      */
     private Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
-        return RequestMessageUtils.createResponseFromTimer(logger,
+        return RequestMessageUtils.createResponseFromTimer(logger, header,
                         requestHolder, mpfs3Helper, Optional.empty())
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, true, true,
                         new EventClientHolder(context)));

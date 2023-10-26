@@ -177,10 +177,11 @@
                                 <runCmds>
                                     <!-- Helm v3 cli -->
                                     <run>apk --no-cache add curl</run>
+                                    <run>apk --no-cache add bash</run>
                                     <run>curl -sL https://get.helm.sh/helm-${docker.helm.version}-${docker.platform.os}.tar.gz | tar -xzO ${docker.platform.os}/helm > ${docker.local.bin}/helmv3</run>
                                     <run>chmod +x ${docker.local.bin}/helmv3</run>
-                                    <run>addgroup -g 1001 -S tlkernel</run>
-                                    <run>adduser -u 1001 -S tlkernel -G tlkernel</run>
+                                    <run>addgroup -g 1000 -S tlkernel</run>
+                                    <run>adduser -u 1000 -S tlkernel -G tlkernel</run>
                                     <run>chown tlkernel ${docker.verticle.home}</run>
                                     <run>chown tlkernel ${docker.local.bin}</run>
                                     <run>chown tlkernel /usr/local</run>

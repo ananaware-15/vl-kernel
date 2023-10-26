@@ -466,7 +466,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
-        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error, mpfS3Helper)
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error,
+                        mpfS3Helper, this.moduleContext)
                 .map(message -> {
                     incomingMessage.setMessageType(MPFErrorHandlingUtil
                             .getErrorMessageTypeFQN(moduleContext.getAppName()));

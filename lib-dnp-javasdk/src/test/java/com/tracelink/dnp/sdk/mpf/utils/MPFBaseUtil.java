@@ -229,6 +229,13 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
+        return getMockMessageType()
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v4.json")
+                .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getOutboundFactMessageType() {
         return getMockMessageType()
                 .withMessageTypeFqn(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE)
@@ -651,7 +658,7 @@ public class MPFBaseUtil {
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE), null)
+                                DATASPACE), null, new MessageRetrialConfiguration())
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -673,7 +680,7 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
-                        requestMessage.getS3MessageKey(), null)
+                        requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration())
                 .blockingGet();
     }
 

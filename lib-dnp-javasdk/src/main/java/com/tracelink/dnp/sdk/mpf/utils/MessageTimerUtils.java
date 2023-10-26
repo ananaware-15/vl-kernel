@@ -59,6 +59,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE =
             "message-service-manager:submit-message-timer:v4";
 
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE =
+            "message-service-manager:submit-message-timer:v5";
+
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
     private static final long LONG_ONE = 1L;
@@ -127,7 +130,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                       boolean disableTranslate, ContextLogger logger) {
         return RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)
                 .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
-                                translateClient, timerMessage, disableTranslate, logger));
+                                translateClient, timerMessage, disableTranslate, logger, null));
     }
 
     /**
@@ -139,12 +142,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param timerMessage              -Timer object to build message from
      * @param disableTranslate          -boolean for disabling translate
      * @param contextLogger             -logger to use
+     * @param messageKey                - s3 message key
      * @return  New submit timer message
      */
     public static Single<Message> createTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      List<MessageStackEntry> updatedMessageStack,
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
-                                                     boolean disableTranslate, ContextLogger contextLogger) {
+                                                     boolean disableTranslate, ContextLogger contextLogger,
+                                                     String messageKey) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         Message message = mpfIntermediateMessage.getMessage();
         Integer maxRetryCount = message.getRetrialConfiguration() != null
@@ -177,7 +182,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         contextLogger, finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds,
                                         updatedMessageStack, mpfIntermediateMessage.getMessage().getMessageFlow(),
                                         destinationRegion.orElse(null),
-                                        mpfIntermediateMessage.getMessage().getS3MessageKey())
+                                        messageKey)
                                 )));
     }
 
@@ -211,7 +216,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 }))
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
-                        intermediateMessage.getContextLogger()));
+                        intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey()));
     }
 
     /**
@@ -240,6 +245,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
 
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
+                        !StringUtils.isEmpty(messageKey) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
                         (hasPartitionGroupName(timerMessage))
                                 ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
                                 : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
@@ -260,7 +266,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withLocalizationCode(header.getLocalizationCode())
                                         .withProcessNetworkIdentifier(finalProcessNetworkId)
                                         .withContextualOwner(header.getContextualOwner())
-                                        .withMessageKey("yeahMessageKey")
+                                        .withMessageKey(StringUtils.isEmpty(messageKey) ? null : messageKey)
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
                                         .withStack(Json.encode(updatedMessageStack).orElse(""))
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))

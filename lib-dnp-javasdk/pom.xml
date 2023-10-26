@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.39.0</version>
+            <version>4.41.0-integration-TL-20620-out-of-pod-retries-should-use-s-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -798,6 +798,7 @@
                         <param>schemas/types/workflow-manager:rebuildCacheMessage:v1</param>
                         <param>schemas/types/health-monitor:moduleHealthData:v1</param>
                     </schemas>
+                    <schemaState>DRAFT</schemaState>
                 </configuration>
                 <executions>
                     <execution>

@@ -6,10 +6,14 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -17,14 +21,19 @@ import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
+import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 
 
@@ -73,6 +82,48 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                         deciderMessageReturn, mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
                         moduleContext, disableTranslate, err, mpfS3Helper));
+    }
+
+    /**
+     * Get outgoing message for sending a request. Allows for request to be created with an existing messageProcessingId
+     *
+     * @param mpfIntermediateMessage Intermediate Message
+     * @param tlRequestMessage       Request Message
+     * @param translateClient        Translate client
+     * @param stack                  Stack
+     * @return Single of Message
+     */
+    @Override
+    protected Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                      TLRequestMessageV2 tlRequestMessage,
+                                                      TranslateClient translateClient,
+                                                      List<MessageStackEntry> stack) {
+        return Single.fromCallable(() -> mpfIntermediateMessage.getMessage().getMessageClass() == ERROR_RESPONSE
+                        ? mpfIntermediateMessage.getMessage().getCurrentRetryCount() : 0)
+                .flatMap(currentRetryCount -> {
+                    if (Objects.nonNull(tlRequestMessage.getMessageOptions())
+                            && tlRequestMessage.getMessageOptions().useOriginalMessageProcessingId()) {
+                        return Json.convertValue(mpfIntermediateMessage.getDecodedPayload(),
+                                EnvironmentManagerMpfErrorPayloadV2.class).toSingle()
+                                .flatMap(errorPayload ->
+                                        RequestMessageUtils.createRequestMessageWithId(
+                                                mpfIntermediateMessage.getContextLogger(),
+                                                tlRequestMessage.getMessageType(), tlRequestMessage.getMessageService(),
+                                                tlRequestMessage.getPayload(),
+                                                mpfIntermediateMessage.getUpdatedHeader(),
+                                                disableTranslate
+                                                        ? Optional.empty()
+                                                        : Optional.of(translateClient),
+                                                stack,
+                                                tlRequestMessage.getMessageOptions(),
+                                                mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                                errorPayload.getData().getMessageProcessingId()))
+                                .map(message -> message.withCurrentRetryCount(currentRetryCount));
+                    } else {
+                        return super.getOutgoingRequestMessage(mpfIntermediateMessage, tlRequestMessage,
+                                translateClient, stack);
+                    }
+                });
     }
 
     /**

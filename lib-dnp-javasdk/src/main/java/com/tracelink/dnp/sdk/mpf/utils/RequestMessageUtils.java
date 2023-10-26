@@ -289,7 +289,13 @@ public class RequestMessageUtils {
         return MessageUtils.getMessageType(messageType)
                 .flatMap(redisMessageType -> {
                             String guid = Guid.type1();
-                            String messageProcessingId = generateRequestId(messageService, guid);
+                            String messageProcessingId;
+                            if (StringUtils.isBlank(timerHolder.getMessageKey())) {
+                                messageProcessingId = generateRequestId(messageService, guid);
+                            } else {
+                                String[] keySplit = timerHolder.getMessageKey().split("/");
+                                messageProcessingId = keySplit[keySplit.length - 1];
+                            }
                             return MessageUtils.createTimerRequestMessage(logger, messageType,
                                             messageService, payload,
                                             MessageUtils.createTimerMessageInternalRequestHeader(
@@ -487,6 +493,39 @@ public class RequestMessageUtils {
     }
 
     /**
+     * The method to create a Message instance for send request message using an existing messageProcessingId.
+     *
+     * @param logger              - contextLogger to log errors
+     * @param messageType         - message type
+     * @param messageService      - message service
+     * @param payload             - payload
+     * @param header              - Headers for the message being created
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param messageOptions      - Message config options
+     * @param messageFlow         - Message flow info
+     * @param messageProcessingId - Message flow info
+     * @return Message object for sending an MPF request
+     */
+    public static Single<Message> createRequestMessageWithId(ContextLogger logger, String messageType,
+                                                             String messageService, TLObject payload,
+                                                             HeadersInternalRequestHeaderV2 header,
+                                                             Optional<TranslateClient> translateClient,
+                                                             List<MessageStackEntry> stack,
+                                                             MessageOptions messageOptions,
+                                                             TLMessageFlowState messageFlow,
+                                                             String messageProcessingId) {
+        return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
+                .flatMap(currentRegionOptional -> {
+                    String currentRegion = currentRegionOptional.orElse(null);
+                    return MessageUtils.getMessageType(messageType)
+                            .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
+                                    header, translateClient, stack, messageOptions, messageFlow, redisMessageType,
+                                    messageProcessingId, currentRegion));
+                });
+    }
+
+    /**
      * The method to create a Message instance for send request message
      *
      * @param logger          - contextLogger to log errors
@@ -505,31 +544,74 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, TLMessageFlowState messageFlow) {
-        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
-                        .onErrorReturn(err -> List.of())
-                        .flatMapCompletable(availableTlRegions ->
-                                Completable.fromAction(() -> {
-                                    validateMessageOptions(messageOptions, availableTlRegions, logger);
-                                    populateRetrialDefaultsIfNeeded(messageOptions);
-                                    updateProcessNetworkIdIfNeeded(header, messageOptions);
-                                })).andThen(Single.defer(() ->
-                                MultiRegionMessageUtils.getCurrentTLRegion(logger)))
+        return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
                             .map(redisMessageType -> {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
-                                return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
-                                                redisMessageType, messageProcessingId,
-                                                MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                                        .orElse(currentRegion), currentRegion,
-                                                messageOptions.getPartitionGroupConfiguration(),
-                                                translateClient, stack, messageFlow)
-                                        .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+                                        return createRequestMessage(logger, messageType, messageService, payload,
+                                                header, translateClient, stack, messageOptions, messageFlow,
+                                                redisMessageType, messageProcessingId, currentRegion);
                                     }
                             );
                 });
+    }
+
+    /**
+     * Create a request message.
+     *
+     * @param logger                - contextLogger to log errors
+     * @param messageType           - message type
+     * @param messageService        - message service
+     * @param payload               - payload
+     * @param header                - Headers for the message being created
+     * @param translateClient       - translateClient
+     * @param stack                 - message stack to persist
+     * @param messageOptions        - Message config options
+     * @param messageFlow           - Message flow info
+     * @param redisMessageType      - Redis info for message type
+     * @param messageProcessingId   - message processing ID to create request with
+     * @param currentRegion         - current region
+     * @return Request Message
+     */
+    private static Message createRequestMessage(ContextLogger logger, String messageType, String messageService,
+                                                TLObject payload, HeadersInternalRequestHeaderV2 header,
+                                                Optional<TranslateClient> translateClient,
+                                                List<MessageStackEntry> stack, MessageOptions messageOptions,
+                                                TLMessageFlowState messageFlow,
+                                                ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
+                                                String messageProcessingId, String currentRegion) {
+        return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
+                        redisMessageType, messageProcessingId,
+                        MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                .orElse(currentRegion), currentRegion,
+                        messageOptions.getPartitionGroupConfiguration(),
+                        translateClient, stack, messageFlow)
+                .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+    }
+
+    /**
+     * Validate message options and get the current region
+     *
+     * @param logger            - Context logger
+     * @param header            - Headers for the message being created
+     * @param messageOptions    - Message config options
+     * @return Single of optional string region
+     */
+    private static Single<Optional<String>> validateMessageOptionsAndGetRegion(ContextLogger logger,
+                                                                               HeadersInternalRequestHeaderV2 header,
+                                                                               MessageOptions messageOptions) {
+        return MultiRegionMessageUtils.getAvailableTLRegions(logger)
+                .onErrorReturn(err -> List.of())
+                .flatMapCompletable(availableTlRegions ->
+                        Completable.fromAction(() -> {
+                            validateMessageOptions(messageOptions, availableTlRegions, logger);
+                            populateRetrialDefaultsIfNeeded(messageOptions);
+                            updateProcessNetworkIdIfNeeded(header, messageOptions);
+                        })).andThen(Single.defer(() ->
+                        MultiRegionMessageUtils.getCurrentTLRegion(logger)));
     }
 
     /**

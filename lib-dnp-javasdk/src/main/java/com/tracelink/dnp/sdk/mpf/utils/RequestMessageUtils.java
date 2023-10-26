@@ -32,7 +32,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -630,6 +629,14 @@ public class RequestMessageUtils {
             return Single.error(new IllegalArgumentException("messageKey cannot be null"));
         }
 
+        ArrayList<MessageStackEntry> stack = new Gson().fromJson(timerHolder.getStack(),
+                new TypeToken<ArrayList<MessageStackEntry>>() {
+                }.getType());
+
+        MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
+                .withMaxRetryCount(timerHolder.getMaxRetryCount())
+                .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
+
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
                 .flatMap(originalMessage -> createResponseMessage(logger,
                         timerHolder.getMessageType(),
@@ -640,12 +647,13 @@ public class RequestMessageUtils {
                         MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder),
                         new PartitionGroupConfiguration().withPartitionGroupName(timerHolder.getPartitionGroup()),
                         translateClient,
-                        new Gson().fromJson(timerHolder.getStack(),
-                                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()),
+                        stack,
                         null, /* messageRequestDetail will be set from original message */
                         timerHolder.getMessageKey(),
-                        timerHolder.getMessageFlowState())
-                            .map(message -> message.withS3Details(originalMessage.getS3Details())));
+                        timerHolder.getMessageFlowState(),
+                        retrialConfig)
+                            .map(message -> message.withS3Details(originalMessage.getS3Details()))
+                );
     }
 
 

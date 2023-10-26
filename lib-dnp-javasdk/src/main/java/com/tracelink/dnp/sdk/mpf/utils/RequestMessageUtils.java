@@ -608,10 +608,14 @@ public class RequestMessageUtils {
     }
 
     /**
-     * The method to create a v2 Response message from an executed timer.  The
-     * message will be downloaded from S3 based on message key and then timer
-     * values will be overlaid onto the message.  The goal is to preserve the
-     * S3 details of the response message.
+     * The method to create a v2 Response message from an executed timer.  Most of the fields on the timerHolder
+     * will be used to construct the message.  However, the message referenced by timerHolder.messageKey will be
+     * downloaded from S3 and its values will be used to set:
+     * <ul>
+     *     <li>messageProcessingId</li>
+     *     <li>messageProcessingStartedTime</li>
+     *     <li>s3Details</li>
+     * </ul>
      *
      * @param logger           - contextLogger to log errors
      * @param header           - the header

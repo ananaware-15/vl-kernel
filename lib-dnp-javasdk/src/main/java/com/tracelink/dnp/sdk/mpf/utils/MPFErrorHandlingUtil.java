@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -47,7 +48,6 @@ import org.reactivestreams.Publisher;
 import javax.annotation.Nonnull;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -75,6 +75,8 @@ public class MPFErrorHandlingUtil {
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
+
+    public static final String TL_17660_ERROR_RETRY = "TL_17660_OutOfPodErrorRetry";
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -239,8 +241,9 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (CollectionUtils.isEmpty(messageInError.getStack())) {
-                return handleErrorForResponse(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
+            } else if (FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
+                    (DnpContextRx) messageV2.getContext()) && CollectionUtils.isEmpty(messageInError.getStack())) {
+                return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
                 return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
                         moduleContext);
@@ -413,7 +416,7 @@ public class MPFErrorHandlingUtil {
                                 messageV2.getMessage().getS3MessageKey());
                 return Single.error(err);
             } else if (isForwardingOutboundMessage(messageV2.getMessage())) {
-                return handleErrorForResponse(messageV2, message, err, disableTranslate, mpfS3Helper);
+                return handleRetryForError(messageV2, message, err, disableTranslate, mpfS3Helper);
             } else {
                 return getAndUpdateParentMessage(messageV2, err, disableTranslate, mpfS3Helper, moduleContext);
             }
@@ -430,9 +433,9 @@ public class MPFErrorHandlingUtil {
      * @param mpfS3Helper      MPF s3 helper
      * @return Single timer message for retry or single error if retries exhausted.
      */
-    private static Single<Message> handleErrorForResponse(MPFIntermediateMessageV2 messageV2, Message message,
-                                                          Throwable err, boolean disableTranslate,
-                                                          MPFS3Helper mpfS3Helper) {
+    private static Single<Message> handleRetryForError(MPFIntermediateMessageV2 messageV2, Message message,
+                                                       Throwable err, boolean disableTranslate,
+                                                       MPFS3Helper mpfS3Helper) {
         return Single.fromCallable(() -> messageV2.getMessage().getCurrentRetryCount() + 1)
                 .flatMap(currentRetryCount -> {
                     messageV2.getMessage().setRetrialConfiguration(MessageUtils
@@ -574,7 +577,9 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return handleErrorForResponse(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper);
+            return FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
+                    (DnpContextRx) messageV2.getContext()) ? handleRetryForError(messageV2, messageV2.getMessage(),
+                    err, disableTranslate, mpfS3Helper) : Single.error(err);
         }
     }
 

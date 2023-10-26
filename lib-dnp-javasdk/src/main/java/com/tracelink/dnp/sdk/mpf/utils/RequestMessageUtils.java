@@ -6,6 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.google.common.reflect.TypeToken;
+import com.google.gson.Gson;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
@@ -264,82 +266,54 @@ public class RequestMessageUtils {
      * The method to create a v2 Request message from an executed timer.
      *
      * @param logger           - contextLogger to log errors
-     * @param messageType      - message type
-     * @param messageService   - message service
-     * @param payload          - payload
      * @param header           - Headers for the message being created
      * @param translateClient  - translateClient
      * @param stack            - message stack
      * @param timerHolder      - timer message holder
-     * @param messageFlowState - message flow state
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createRequestFromTimer(ContextLogger logger, String messageType,
-                                                         String messageService, TLObject payload,
+    public static Single<Message> createRequestFromTimer(ContextLogger logger,
                                                          HeadersInternalRequestHeaderV2 header,
                                                          Optional<TranslateClient> translateClient,
                                                          List<MessageStackEntry> stack,
-                                                         TimerRequestHolder timerHolder,
-                                                         TLMessageFlowState messageFlowState) {
+                                                         TimerRequestHolder timerHolder) {
 
-        MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
-                .withMaxRetryCount(timerHolder.getMaxRetryCount())
-                .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
-        return MessageUtils.getMessageType(messageType)
+        return MessageUtils.getMessageType(timerHolder.getMessageType())
                 .flatMap(redisMessageType -> {
-                            String guid = Guid.type1();
-                            String messageProcessingId;
-                            if (StringUtils.isBlank(timerHolder.getMessageKey())) {
-                                messageProcessingId = generateRequestId(messageService, guid);
-                            } else {
-                                String[] keySplit = timerHolder.getMessageKey().split("/");
-                                messageProcessingId = keySplit[keySplit.length - 1];
-                            }
-                            return MessageUtils.createTimerRequestMessage(logger, messageType,
-                                            messageService, payload,
-                                            MessageUtils.createTimerMessageInternalRequestHeader(
-                                                    header, timerHolder),
-                                            redisMessageType, messageProcessingId, translateClient,
-                                            stack, timerHolder, messageFlowState)
-                                    .map(message -> message.withRetrialConfiguration(retrialConfig));
+                    String guid = Guid.type1();
+                    String messageProcessingId = generateRequestId(timerHolder.getMessageService(), guid);
+
+                    HeadersInternalRequestHeaderV2 requestHeader =
+                            MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder);
+
+                    MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
+                            .withMaxRetryCount(timerHolder.getMaxRetryCount())
+                            .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
+
+                    if (StringUtils.isBlank(timerHolder.getMessageKey())) {
+                        messageProcessingId = generateRequestId(timerHolder.getMessageService(), guid);
+                    } else {
+                        String[] keySplit = timerHolder.getMessageKey().split("/");
+                        messageProcessingId = keySplit[keySplit.length - 1];
+                    }
+
+                    return MessageUtils.createTimerRequestMessage(logger,
+                                    timerHolder.getMessageType(),
+                                    timerHolder.getMessageService(),
+                                    timerHolder.getPayload(),
+                                    requestHeader,
+                                    redisMessageType,
+                                    messageProcessingId,
+                                    translateClient,
+                                    stack,
+                                    timerHolder,
+                                    timerHolder.getMessageFlowState())
+                            .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );
     }
 
-    /**
-     * The method to create a v2 Response message from an executed timer.
-     *
-     * @param logger           - contextLogger to log errors
-     * @param timerHolder      - timer message holder
-     * @param s3helper         - the s3 helper to fetch the original message from S3.
-     * @return Message object for sending an MPF response
-     */
-    public static Single<Message> createResponseFromTimer(ContextLogger logger,
-                                                          TimerRequestHolder timerHolder,
-                                                          MPFS3Helper s3helper) {
-        return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
-                .map(message -> message
-                        .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
-                        .withMessagePublishedTime(MessageUtils.getTimeNow()))
-                .flatMap(message -> validateMessageAgainstTimer(message, timerHolder));
-    }
 
-    /**
-     * Validate that the timer fields match the message referenced by the timer's message key.
-     *
-     * @param message     the message to validate.
-     * @param timerHolder timer message holder
-     * @return The passed in message object.
-     */
-    private static Single<Message> validateMessageAgainstTimer(Message message, TimerRequestHolder timerHolder) {
-        if (! message.getMessageType().equals(timerHolder.getMessageType())) {
-            return Single.error(new MPFBadRequestException("Timer messageType does not match message."));
-        } else if (! message.getMessageService().equals(timerHolder.getMessageService())) {
-            return Single.error(new MPFBadRequestException("Timer messageService does not match message"));
-        }
-        // TODO:  Validate more fields?
-        return Single.just(message);
-    }
 
     /**
      * Update the child list for the parent of a request message.
@@ -715,6 +689,47 @@ public class RequestMessageUtils {
                                 currentTLRegion.orElse(null), partitionGroupConfiguration,
                                 translateClient, stack, messageRequestDetail, messageFlow, retryConfig)));
     }
+
+    /**
+     * The method to create a v2 Response message from an executed timer.  The
+     * message will be downloaded from S3 based on message key and then timer
+     * values will be overlaid onto the message.  The goal is to preserve the
+     * S3 details of the response message.
+     *
+     * @param logger           - contextLogger to log errors
+     * @param header           - the header
+     * @param timerHolder      - timer message holder
+     * @param s3helper         - the s3 helper to fetch the original message from S3.
+     * @param translateClient  - the translate client
+     * @return Message object for sending an MPF response
+     */
+    public static Single<Message> createResponseFromTimer(ContextLogger logger,
+                                                          HeadersInternalRequestHeaderV2 header,
+                                                          TimerRequestHolder timerHolder,
+                                                          MPFS3Helper s3helper,
+                                                          Optional<TranslateClient> translateClient) {
+        if (StringUtils.isBlank(timerHolder.getMessageKey())) {
+            return Single.error(new IllegalArgumentException("messageKey cannot be null"));
+        }
+
+        return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
+                .flatMap(originalMessage -> createResponseMessage(logger,
+                        timerHolder.getMessageType(),
+                        timerHolder.getMessageService(),
+                        timerHolder.getPayload(),
+                        originalMessage.getMessageProcessingId(),
+                        originalMessage.getMessageProcessingStartedTime(),
+                        MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder),
+                        new PartitionGroupConfiguration().withPartitionGroupName(timerHolder.getPartitionGroup()),
+                        translateClient,
+                        new Gson().fromJson(timerHolder.getStack(),
+                                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()),
+                        null, /* messageRequestDetail will be set from original message */
+                        timerHolder.getMessageKey(),
+                        timerHolder.getMessageFlowState())
+                            .map(message -> message.withS3Details(originalMessage.getS3Details())));
+    }
+
 
     /**
      * Check whether a messageClass is a response or error response

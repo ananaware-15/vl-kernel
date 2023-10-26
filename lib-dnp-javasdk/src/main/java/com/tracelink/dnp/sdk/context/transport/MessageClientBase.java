@@ -77,6 +77,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
@@ -446,7 +447,10 @@ public class MessageClientBase {
 
     /**
      * The method to publish Request via a timer payload.
-     * Also sets the inherited timer values
+     * Also sets the inherited timer values.
+     * Note:  Only use this method if assured that the timer is executing a request.
+     * If it may also be a response, then call
+     * {@link #timerPublishRequestOrResponseBase(TimerRequestHolder)}
      *
      * @param requestHolder timerRequestHolder with all params
      * @return - Completable
@@ -467,10 +471,7 @@ public class MessageClientBase {
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
-                        requestHolder.getMessageType(),
-                        requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty(), listFromGson, requestHolder,
-                                requestHolder.getMessageFlowState())))
+                        header, Optional.empty(), listFromGson, requestHolder)))
                 .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
                         new EventClientHolder(context))
                         .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
@@ -489,41 +490,48 @@ public class MessageClientBase {
     }
 
     /**
-     * The method to publish Response via a timer payload.
+     * The method to publish Response via a timer payload.  This method is private
+     * since there are no use cases where we know in advance the timer is publishing
+     * a response.
      *
      * @param requestHolder timerRequestHolder with all params
      * @return Completable
      */
     private Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
-
-        return RequestMessageUtils.createResponseFromTimer(logger, requestHolder, mpfs3Helper)
-                .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
-                        new EventClientHolder(context)))
-                .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
-                        ? Single.just(updatedMessage)
-                        : createOutboundMessageIfNeeded(updatedMessage, updatedMessage.getOriginatingTLRegion()))
-                .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
-                        new EventClientHolder()));
+        return RequestMessageUtils.createResponseFromTimer(logger, header,
+                        requestHolder, mpfs3Helper, Optional.empty())
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder(context)));
     }
 
+    /**
+     * The method to publish a request or a response via a timer payload.  Whether it is
+     * a request or a response will be determined from the type config from Redis.
+     * If not a request, response, or error response, this method will throw an error.
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return Completable
+     */
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
         // Validate messageType is present so that we can look up config in Redis
         if (StringUtils.isEmpty(requestHolder.getMessageType())) {
-            throw new IllegalArgumentException("messageType is empty");
+            return Completable.error(new IllegalArgumentException("messageType is empty"));
         }
 
         // Fetch the message class from Redis to determine if it is request or response
         return MessageUtils.getMessageType(requestHolder.getMessageType())
                 .flatMapCompletable(messageTypeConfig -> {
                     if (messageTypeConfig.getMessageClass() != null) {
-                        if (MPFMessageClass.valueOf(messageTypeConfig.getMessageClass().name()).isRequest) {
+                        MPFMessageClass messageClass = MPFMessageClass.valueOf(
+                                messageTypeConfig.getMessageClass().name());
+                        if (messageClass.isRequest) {
                             return timerPublishRequestBase(requestHolder);
-                        } else if (MPFMessageClass.valueOf(messageTypeConfig.getMessageClass().name()).isResponse) {
+                        } else if (messageClass.isResponse || messageClass.equals(ERROR_RESPONSE)) {
                             return timerPublishResponseBase(requestHolder);
                         }
                     }
                     return Completable.error(new MPFBadRequestException("Invalid messageType "
-                            + messageTypeConfig.getMessageTypeFqn() + " for sending request."));
+                            + messageTypeConfig.getMessageTypeFqn() + " for sending request or response."));
                 });
     }
 

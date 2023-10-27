@@ -615,6 +615,7 @@ public class RequestMessageUtils {
      *     <li>messageProcessingId</li>
      *     <li>messageProcessingStartedTime</li>
      *     <li>s3Details</li>
+     *     <li>originatingTLRegion</li>
      * </ul>
      *
      * @param logger           - contextLogger to log errors

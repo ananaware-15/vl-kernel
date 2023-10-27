@@ -513,9 +513,13 @@ public class MessageClientBase {
      * @return Completable
      */
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
-        // Validate messageType is present so that we can look up config in Redis
+        // Validate messageType, payload, and messageService are all present as a sanity check.
         if (StringUtils.isEmpty(requestHolder.getMessageType())) {
             return Completable.error(new IllegalArgumentException("messageType is empty"));
+        } else if (requestHolder.getPayload() == null) {
+            throw new IllegalArgumentException("payload is empty");
+        } else if (StringUtils.isEmpty(requestHolder.getMessageService())) {
+            throw new IllegalArgumentException("messageService is empty");
         }
 
         // Fetch the message class from Redis to determine if it is request or response

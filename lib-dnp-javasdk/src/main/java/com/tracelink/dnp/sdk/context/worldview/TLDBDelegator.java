@@ -406,7 +406,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                             com.tracelink.wv.common.model.context.ReadContext readContext) {
         return new TLDBDataLoader(cacheAdapter.getWvCacheConfig()) {
 
-            ReadResult readResult;
             @Override
             public Single<LoadedData> load(Set<String> keys) {
                 defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
@@ -414,7 +413,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                   ContextUtils.getChildReadContext(readContext))
                         .observeOn(Schedulers.io())
                         .map(WorldviewReadResultImpl::new)
-                        .doOnSuccess(rr -> readResult = rr)
+                        .doOnSuccess(rr -> {
+                            defaultLogger.info("TLDBDelegator:createDataLoader:load: read result:" + rr.getDbTxId());
+                            this.setReadResult(rr); //new (mera wala)
+                        })
                         .doOnSuccess(rr -> defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size()))
                         .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
                                  toKeysToSchemaIds(rr.documents()))))
@@ -1114,7 +1116,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContextPack contextPack) {
 
-        return getOne(key, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
+                .map(rr -> checkTransactionId(contextPack.contextLogger,dbTxId, rr));
     }
 
     /**
@@ -1170,8 +1177,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       Set<String> schemaIds,
                                                       long dbTxId,
                                                       ReadContextPack contextPack) {
-        return getById(id, schemaIds, contextPack).map(readResult ->
-                checkTransactionId(defaultLogger, dbTxId, readResult));
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Triple.of(id,schemaIds , readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> getByIdWithDb(TLDatabaseRx, params))
+                .map(rr -> checkTransactionId(contextPack.contextLogger,dbTxId, rr));
     }
 
     /**
@@ -1358,7 +1370,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of getting multiple records.
      */
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
-        return getMany(keys, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext));
     }
 
     /**
@@ -1412,8 +1428,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
      */
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
                                                    int dbTxId, ReadContextPack contextPack) {
-        return scan(lastScanKey, pageSize, contextPack).map(readResult ->
-                checkTransactionId(defaultLogger, dbTxId, readResult));
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Pair<String, Integer> pair = Pair.of(lastScanKey, pageSize);
+        Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Pair.of(pair, readContext);
+
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> scanWithDb(TLDatabaseRx, params))
+                .map(rr -> checkTransactionId(contextPack.contextLogger,dbTxId, rr));
     }
 
     /**

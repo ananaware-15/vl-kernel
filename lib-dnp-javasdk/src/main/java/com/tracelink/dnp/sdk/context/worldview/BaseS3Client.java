@@ -1904,14 +1904,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         // get business rule validator from customization
         BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
-        pipelineRequestContext = PipelineRequestContext.builder()
-                .setDataModel(model)
-                .setBusinessRuleValidatorManager(businessRuleValidatorManager)
-                .setObjectId(fullKey)
-                .setAction(action)
-                .setAttributeMap(attributeMap)
-                .setIsAudited(isAudited)
-                .build();
+
+        pipelineRequestContext.setDataModel(model);
+        pipelineRequestContext.setBusinessRuleValidatorManager(businessRuleValidatorManager);
+        pipelineRequestContext.setObjectId(fullKey);
+        pipelineRequestContext.setAction(action);
+        pipelineRequestContext.setAttributeVsDataMeshFlagMap(attributeMap);
+        pipelineRequestContext.setIsAudited(isAudited);
+
         pack.setPipelineRequestContextList(Arrays.asList(pipelineRequestContext));
 
         contextLogger.debug("context: source: {}", pipelineRequestContext.getPayloadFromStore());

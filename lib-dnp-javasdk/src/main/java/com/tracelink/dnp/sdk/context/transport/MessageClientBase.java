@@ -456,16 +456,9 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
-        return Single.fromCallable(() -> {
-            if (StringUtils.isEmpty(requestHolder.getMessageType()) || requestHolder.getPayload() == null) {
-                throw new IllegalArgumentException("messageType or payload is empty");
-            }
-            if (StringUtils.isEmpty(requestHolder.getMessageService())) {
-                throw new IllegalArgumentException("messageService is empty");
-            }
-            return new Gson().fromJson(requestHolder.getStack(),
-                    new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
-        })
+        return validateTimerFields(requestHolder).andThen(
+                Single.just(new Gson().fromJson(requestHolder.getStack(),
+                        new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()))
         .flatMap(listFromGson ->
                 MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
@@ -486,7 +479,7 @@ public class MessageClientBase {
                             return message;
                         }))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
-                        new EventClientHolder())));
+                        new EventClientHolder()))));
     }
 
     /**
@@ -513,32 +506,30 @@ public class MessageClientBase {
      * @return Completable
      */
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
-        // Validate messageType, payload, and messageService are all present as a sanity check.
-        if (StringUtils.isEmpty(requestHolder.getMessageType())) {
-            return Completable.error(new IllegalArgumentException("messageType is empty"));
-        } else if (requestHolder.getPayload() == null) {
-            return Completable.error(new IllegalArgumentException("payload is empty"));
-        } else if (StringUtils.isEmpty(requestHolder.getMessageService())) {
-            return Completable.error(new IllegalArgumentException("messageService is empty"));
-        }
-
-        // Fetch the message class from Redis to determine if it is request or response
-        return MessageUtils.getMessageType(requestHolder.getMessageType())
-                .flatMapCompletable(config -> {
-                    if (config.getMessageClass() != null) {
-                        MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
-                        if (messageClass.isRequest) {
-                            return timerPublishRequestBase(requestHolder);
-                        } else if (isResponseOrErrorMessageClass(messageClass)) {
-                            return timerPublishResponseBase(requestHolder);
-                        }
-                    }
-                    return Completable.error(new MPFBadRequestException("Invalid messageType "
-                            + config.getMessageTypeFqn() + " for sending request or response."));
-                });
+        return validateTimerFields(requestHolder).andThen(Completable.defer(() ->
+                MessageUtils.getMessageType(requestHolder.getMessageType())
+                        .flatMapCompletable(config -> {
+                            if (config.getMessageClass() != null) {
+                                MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
+                                if (messageClass.isRequest) {
+                                    return timerPublishRequestBase(requestHolder);
+                                } else if (isResponseOrErrorMessageClass(messageClass)) {
+                                    return timerPublishResponseBase(requestHolder);
+                                }
+                            }
+                            return Completable.error(new MPFBadRequestException("Invalid messageType "
+                                    + config.getMessageTypeFqn() + " for sending request or response."));
+                        })));
     }
 
 
+    private Completable validateTimerFields(TimerRequestHolder requestHolder) {
+        return RequestMessageUtils.validateEmptyRequestFields(
+                requestHolder.getMessageType(),
+                requestHolder.getMessageService(),
+                requestHolder.getPayload()
+        );
+    }
 
     /**
      * Unpauses a message flow with an updated payload.

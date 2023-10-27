@@ -195,7 +195,7 @@ public class RequestMessageUtils {
      * @param payload        Payload
      * @return Completable
      */
-    private static Completable validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
+    public static Completable validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
         if (StringUtils.isEmpty(messageType)) {
             return Completable.error(new IllegalArgumentException("messageType on outgoing request is empty"));
         } else if (StringUtils.isEmpty(messageService)) {
@@ -635,8 +635,10 @@ public class RequestMessageUtils {
         }
 
         ArrayList<MessageStackEntry> stack = new Gson().fromJson(timerHolder.getStack(),
-                new TypeToken<ArrayList<MessageStackEntry>>() {
-                }.getType());
+                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
+        if (stack.isEmpty()) {
+            return Single.error(new IllegalArgumentException("stack cannot be empty for response created from timer."));
+        }
 
         MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())

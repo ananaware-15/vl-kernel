@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
@@ -1160,12 +1161,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     public void permanentExceptionFailureTest() {
 
         when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MessageProcessException("Permanent Exception", new HashMap<>())));
+                .thenReturn(Single.error(new AccessDeniedException("Permanent Exception", new HashMap<>())));
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MessageProcessException.class);
+                .assertError(AccessDeniedException.class);
         verify(notificationMessageHandlerRx, times(1))
                 .processMessage(any(), any());
     }

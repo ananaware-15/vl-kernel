@@ -19,6 +19,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -951,7 +952,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void permanentExceptionFailureTest() {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+                .thenReturn(Single.error(new AccessDeniedException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
@@ -965,7 +966,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);
                     return "PERMANENT_ERROR_MESSAGE".equals(payload.getData().getErrorMessage())
-                            && MessageProcessException.class.getCanonicalName().equals(payload.getData()
+                            && AccessDeniedException.class.getCanonicalName().equals(payload.getData()
                             .getExceptionClass());
                 });
 

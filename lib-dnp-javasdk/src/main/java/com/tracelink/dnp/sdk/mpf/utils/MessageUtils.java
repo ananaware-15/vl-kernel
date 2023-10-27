@@ -754,7 +754,8 @@ public class MessageUtils {
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
                                 .toSingle()
                                 .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
-                                        .getConfigForMessageType(timerPayload.getData().getMessageType())
+                                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                                timerPayload.getData().getMessageType()))
                                         .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
                                                 messageType.getPayloadSchemaName())))))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "

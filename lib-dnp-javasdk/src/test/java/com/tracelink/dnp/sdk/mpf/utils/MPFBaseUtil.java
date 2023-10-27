@@ -782,6 +782,12 @@ public class MPFBaseUtil {
                 .blockingGet();
     }
 
+    public static Message createMockTimerMessageError(ContextLogger logger, TLObject messagePayload) {
+        return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
+                        MPF_DECIDER_ERROR_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
+                .blockingGet();
+    }
+
     /**
      * Creates a clone of the given message without any recently added fields
      *

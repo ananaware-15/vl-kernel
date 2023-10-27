@@ -456,8 +456,8 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
-        return validateTimerFields(requestHolder).andThen(
-                Single.just(new Gson().fromJson(requestHolder.getStack(),
+        return validateTimerFields(requestHolder).toSingleDefault(
+                new Gson().fromJson(requestHolder.getStack(),
                         new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()))
         .flatMap(listFromGson ->
                 MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
@@ -479,7 +479,7 @@ public class MessageClientBase {
                             return message;
                         }))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
-                        new EventClientHolder()))));
+                        new EventClientHolder())));
     }
 
     /**

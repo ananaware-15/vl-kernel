@@ -522,7 +522,12 @@ public class MessageClientBase {
                         })));
     }
 
-
+    /**
+     * Validate that the fields present to create a request or response are present on the timer holder.
+     *
+     * @param requestHolder The timer holder.
+     * @return Completable representing validation result.
+     */
     private Completable validateTimerFields(TimerRequestHolder requestHolder) {
         return RequestMessageUtils.validateEmptyRequestFields(
                 requestHolder.getMessageType(),

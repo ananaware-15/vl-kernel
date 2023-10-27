@@ -952,7 +952,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void permanentExceptionFailureTest() {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new AccessDeniedException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+                .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
@@ -966,7 +966,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                     EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);
                     return "PERMANENT_ERROR_MESSAGE".equals(payload.getData().getErrorMessage())
-                            && AccessDeniedException.class.getCanonicalName().equals(payload.getData()
+                            && MPFBadRequestException.class.getCanonicalName().equals(payload.getData()
                             .getExceptionClass());
                 });
 

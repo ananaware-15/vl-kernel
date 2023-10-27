@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
@@ -1535,13 +1536,13 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void permanentExceptionFailureTest() {
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+                .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MessageProcessException.class)
+                .assertError(MPFBadRequestException.class)
                 .assertErrorMessage("PERMANENT_ERROR_MESSAGE");
 
 

@@ -979,12 +979,12 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void permanentExceptionFailureTest() {
         when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+                .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertError(MessageProcessException.class)
+                .assertError(MPFBadRequestException.class)
                 .assertErrorMessage("PERMANENT_ERROR_MESSAGE");
 
         verify(activityMessageHandlerRx, times(1))

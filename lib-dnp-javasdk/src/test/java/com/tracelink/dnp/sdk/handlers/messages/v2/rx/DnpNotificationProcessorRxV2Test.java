@@ -1161,12 +1161,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     public void permanentExceptionFailureTest() {
 
         when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new AccessDeniedException("Permanent Exception", new HashMap<>())));
+                .thenReturn(Single.error(new MPFBadRequestException("Permanent Exception", new HashMap<>())));
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(AccessDeniedException.class);
+                .assertError(MPFBadRequestException.class);
         verify(notificationMessageHandlerRx, times(1))
                 .processMessage(any(), any());
     }

@@ -642,6 +642,7 @@ public class RequestMessageUtils {
                 .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
 
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
+                // Note:  originalMessage might actually reflect a request in some re-processing edge cases.
                 .flatMap(originalMessage -> createResponseMessage(logger,
                         timerHolder.getMessageType(),
                         timerHolder.getMessageService(),
@@ -657,7 +658,11 @@ public class RequestMessageUtils {
                         timerHolder.getMessageFlowState(),
                         retrialConfig)
                             // Preserve the origin of the original message in case failure happened within destination.
-                            .map(message -> message.withOriginatingTLRegion(originalMessage.getOriginatingTLRegion()))
+                            .map(message -> message.withOriginatingTLRegion(
+                                    originalMessage.getMessageClass().isRequest
+                                    ? originalMessage.getDestinationTLRegion() /** Should be rare **/
+                                    : originalMessage.getOriginatingTLRegion()))
+
                             // Preserve the S3 details of the original message
                             .map(message -> message.withS3Details(originalMessage.getS3Details()))
                 );

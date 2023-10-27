@@ -21,7 +21,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
@@ -698,7 +698,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     public void transientExceptionUpdateParentTest() {
         MessageChildListEntry originalChildListEntry = parentMessage.getS3Details().getChildList().get(0);
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -736,7 +736,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.just(parentMessage));
 
         when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -757,7 +757,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RuntimeException()));
 
         when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
@@ -776,7 +776,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
         try {
             Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException("Expected", 503)));
+                    .thenReturn(Single.error(new RetryableException("Expected")));
 
             dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).blockingGet();
             fail();
@@ -795,10 +795,10 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1)
-                .assertError(err -> err instanceof MPFRetryableException);
+                .assertError(err -> err instanceof RetryableException);
         Mockito.verify(errorMessageHandlerRx, times(4))
                 .processMessage(any(), any());
         Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -813,7 +813,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         parentMessage.getS3Details().setChildList(Collections.emptyList());
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
@@ -834,7 +834,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .thenReturn(Single.error(new RuntimeException()));
 
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
@@ -883,7 +883,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void transientExceptionFailureTest() {
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("TRANSIENT_ERROR_MESSAGE")));
+                .thenReturn(Single.error(new RetryableException("TRANSIENT_ERROR_MESSAGE")));
 
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
@@ -899,7 +899,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                             EnvironmentManagerMpfErrorPayloadV1.class);
                     EnvironmentManagerMpfErrorPayloadV1 initiatingPayload = Json.decodeValue(payload.getData().getInitiatingPayload(),
                             EnvironmentManagerMpfErrorPayloadV1.class);
-                    return MPFRetryableException.class.getCanonicalName().equals(payload.getData().getExceptionClass())
+                    return RetryableException.class.getCanonicalName().equals(payload.getData().getExceptionClass())
                             && payload.getData().getErrorMessage().equals("TRANSIENT_ERROR_MESSAGE")
                             && initiatingPayload.getData().getMessageProcessingId().equals(message.getMessageProcessingId());
                 });
@@ -927,7 +927,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 mpfS3Payload, DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
         mpfIntermediateMessage.getMessage().setPayload(errorPayload);
         when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("TRANSIENT_ERROR_MESSAGE")));
+                .thenReturn(Single.error(new RetryableException("TRANSIENT_ERROR_MESSAGE")));
 
         dnpDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)

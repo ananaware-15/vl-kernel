@@ -18,7 +18,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
@@ -1112,12 +1112,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void transientExceptionFailureTest() {
         when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFRetryableException.class);
+                .assertError(RetryableException.class);
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
     }
@@ -1133,7 +1133,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         PowerMockito.when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
@@ -1147,7 +1147,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFRetryableException.class);
+                .assertError(RetryableException.class);
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), singleMessageCaptor.capture());
         verify(mpfS3Helper, times(EnvironmentUtils.getMessageRetries() + 1))

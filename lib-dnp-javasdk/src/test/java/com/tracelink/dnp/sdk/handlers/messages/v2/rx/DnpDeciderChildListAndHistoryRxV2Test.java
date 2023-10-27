@@ -24,8 +24,8 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -1186,7 +1186,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
-                .assertError(MPFRetryableException.class)
+                .assertError(RetryableException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1203,7 +1203,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
-                .assertError(MPFRetryableException.class)
+                .assertError(RetryableException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1811,7 +1811,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     @Test
     public void retryableByDefaultTestMPFNonRetryableException() {
         PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFNonRetryableException("Expected")));
+                .thenReturn(Single.error(new NonRetryableException("Expected")));
 
         var configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
@@ -1819,7 +1819,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFNonRetryableException.class)
+                .assertError(NonRetryableException.class)
                 .assertErrorMessage("Expected");
 
         verify(deciderMessageHandlerRx, times(1))

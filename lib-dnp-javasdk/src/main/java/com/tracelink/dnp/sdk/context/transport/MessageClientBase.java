@@ -517,9 +517,9 @@ public class MessageClientBase {
         if (StringUtils.isEmpty(requestHolder.getMessageType())) {
             return Completable.error(new IllegalArgumentException("messageType is empty"));
         } else if (requestHolder.getPayload() == null) {
-            throw new IllegalArgumentException("payload is empty");
+            return Completable.error(new IllegalArgumentException("payload is empty"));
         } else if (StringUtils.isEmpty(requestHolder.getMessageService())) {
-            throw new IllegalArgumentException("messageService is empty");
+            return Completable.error(new IllegalArgumentException("messageService is empty"));
         }
 
         // Fetch the message class from Redis to determine if it is request or response

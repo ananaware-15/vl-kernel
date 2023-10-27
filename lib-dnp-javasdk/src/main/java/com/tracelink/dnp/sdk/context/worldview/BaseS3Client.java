@@ -1882,7 +1882,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
             String fullKey, JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action,
-            TLCustomizationCache.Customization customization) throws Exception {
+            TLCustomizationCache.Customization customization,
+            PipelineRequestContext pipelineRequestContext) throws Exception {
 
         // build the Pipeline Context
         PipelineRequestContextPack pack = new PipelineRequestContextPack();
@@ -1898,93 +1899,23 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             contextLogger.debug("Attribute map for model {}", modelInString);
             attributeMap.forEach((key, val) -> contextLogger.debug("Key: {}, value: {}", key, val));
         }
-        // populate the required fields
-        String schemaId = null;
-        String subType = null;
         Boolean isAudited = ProcessChainUtils.isAudited(model);
         contextLogger.debug("BaseS3Client object level isAudited flag value is : {}", isAudited);
-        int schemaVersion = 0;
-
-        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
-                : ProcessChainUtils.createEmptyNode();
-
-        JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
-                : ProcessChainUtils.createEmptyNode();
-
-        JsonNode payloadFromRequestJson;
-        JsonNode payloadFromStoreJson;
-
-        if (action == FactGenerator.Action.DELETE) {
-            if (objectFromStore == null) {
-                String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
-                contextLogger.error(message);
-                throw new BadRequestException(message);
-            }
-            schemaId = getSchemaIdFromJsonObject(objectFromStore);
-            schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
-            subType = WvUtils.getSubTypeFromJsonObject(objectFromStore);
-            payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
-            payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
-        } else {
-            if (action == FactGenerator.Action.UPDATE && objectFromStore == null) {
-                String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
-                contextLogger.error(message);
-                throw new BadRequestException(message);
-            }
-            if (objectFromRequest == null) {
-                String message = "ProcessPipelineRequest: Object from request is null for action: " + action.toString();
-                contextLogger.error(message);
-                throw new BadRequestException(message);
-            }
-            schemaId = getSchemaIdFromJsonObject(objectFromRequest);
-            schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
-            subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
-            payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
-            payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
-                    ? objectFromStoreJson.get(DATA_NODE)
-                    : ProcessChainUtils.createEmptyNode();
-        }
-
-        //Checking isLargePayload
-        Boolean isLargeObject;
-        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
-        contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
-        if (payloadSize >= 512000) {
-            isLargeObject = true;
-        } else {
-            isLargeObject = false;
-        }
 
         // get business rule validator from customization
         BusinessRuleValidatorManager businessRuleValidatorManager = customization.getBusinessRuleValidatorManager();
-        String reasonForChange = "";
-        String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
-                ? application
-                : "";
-        PipelineRequestContext context = PipelineRequestContext.builder()
+        pipelineRequestContext = PipelineRequestContext.builder()
                 .setDataModel(model)
                 .setBusinessRuleValidatorManager(businessRuleValidatorManager)
                 .setObjectId(fullKey)
-                .setObjectSchemaName(schemaId)
-                .setObjectSchemaVersion(schemaVersion)
-                .setOnBehalfOfApplication(onBehalfOfApplication)
-                .setObjectFromRequest(objectFromRequestJson)
-                .setObjectFromStore(objectFromStoreJson)
-                .setPayloadFromRequest(payloadFromRequestJson)
-                .setPayloadFromStore(payloadFromStoreJson)
                 .setAction(action)
-                .setReasonForChange(reasonForChange)
                 .setAttributeMap(attributeMap)
                 .setIsAudited(isAudited)
-                .setIsLargeObject(isLargeObject)
-                .setSubType(subType)
                 .build();
-        pack.setPipelineRequestContextList(Arrays.asList(context));
+        pack.setPipelineRequestContextList(Arrays.asList(pipelineRequestContext));
 
-        contextLogger.debug("context: source: {}", context.getPayloadFromStore());
-        contextLogger.debug("context: dest: {} ", context.getObjectFromRequest());
+        contextLogger.debug("context: source: {}", pipelineRequestContext.getPayloadFromStore());
+        contextLogger.debug("context: dest: {} ", pipelineRequestContext.getObjectFromRequest());
 
         WriteRequestProcessorChain writeRequestProcessorChain = new WriteRequestProcessorChain(contextLogger);
         Single<PipelineRequestContextPack> contextPackSingle = writeRequestProcessorChain.handle(pack)
@@ -2402,9 +2333,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                        JsonObject objectFromStore,
                                                                        FactGenerator.Action action)
             throws Exception {
-
-        PipelineRequestContextPack pack = new PipelineRequestContextPack();
-        pack.setContextLogger(contextLogger);
 
         String schemaId = null;
         String subType = null;

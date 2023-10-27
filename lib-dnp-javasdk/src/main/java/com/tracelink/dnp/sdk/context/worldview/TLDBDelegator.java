@@ -1028,66 +1028,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     /**
-     * Validates the subType field against schema for each {@link PipelineRequestContext} in the
-     * given {@code pipelineRequestContexts}
-     * It uses a request level cache to improve processing time in case of a large list of documents.
-     *
-     * @param pipelineRequestContexts list of {@link PipelineRequestContext} objects to validate
-     * @param contextLogger           {@link ContextLogger} to use for logging
-     * @return {@link Completable}
-     */
-    private Completable validateSubTypeFieldAgainstSchema(List<PipelineRequestContext> pipelineRequestContexts,
-                                                          ContextLogger contextLogger) {
-        // It acts as a request level cache to improve processing time in case of a large list of documents
-        ConcurrentHashMap<String, Boolean> schemaVsSubTypeExistenceMap = new ConcurrentHashMap<>();
-        return Flowable.fromIterable(pipelineRequestContexts)
-                .flatMapCompletable(pipelineRequestContext -> {
-                    // subType validation is only needed for CREATE action
-                    if (!pipelineRequestContext.getObjectFromStore().isEmpty()) {
-                        return Completable.complete();
-                    }
-
-                    JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
-                    String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
-                    contextLogger.debug("SubType checking" + Thread.currentThread().getName());
-                    if (requestedSubType != null && !requestedSubType.isBlank()) {
-                        String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
-                        int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
-                        String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId,
-                                String.valueOf(requestedSchemaVersion));
-
-                        // It gets called only once for the first PipelineRequestContext and then the result is
-                        // stored in schemaVsSubTypeExistenceMap to prevent subsequent calls to getSchema for the
-                        // remaining PipelineRequestContexts to improving performance.
-                        Completable completable = getDbInstance(contextLogger)
-                                .flatMap(tlDatabaseRx -> tlDatabaseRx
-                                        .getSchema(requestedSchemaId, requestedSchemaVersion))
-                                .flatMapCompletable(schema -> {
-                                    JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(schema);
-                                    if (jsonNode.get("properties").get("subType") != null) {
-                                        contextLogger.debug("SubType exists for schema {}. Its value "
-                                                + "has been cached", primaryKey);
-                                        schemaVsSubTypeExistenceMap.put(primaryKey, true);
-                                        return Completable.complete();
-                                    } else {
-                                        String id = ProcessChainUtils.extractId(requestedPayloadJsonNode);
-                                        String dbPrimaryKey = DbUtils.generatePrimaryKey(requestedSchemaId, id);
-                                        String errorMsg = "Error: schema doesn't support subType. Primary Key: "
-                                                + dbPrimaryKey;
-                                        return Completable.error(new BadRequestException(errorMsg));
-                                    }
-                                });
-
-                        return (schemaVsSubTypeExistenceMap.containsKey(primaryKey)
-                                && schemaVsSubTypeExistenceMap.get(primaryKey))
-                                ? Completable.complete()
-                                : completable;
-                    }
-                    return Completable.complete();
-                });
-    }
-
-    /**
      * Get one record from LogicalDB.
      * The records may or may not be in DB.
      * If it does not exist, a null record will be returned.

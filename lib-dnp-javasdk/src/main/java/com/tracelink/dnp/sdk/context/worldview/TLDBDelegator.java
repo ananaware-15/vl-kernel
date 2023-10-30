@@ -414,7 +414,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .observeOn(Schedulers.io())
                         .map(WorldviewReadResultImpl::new)
                         .doOnSuccess(rr -> {
-                            defaultLogger.info("TLDBDelegator:createDataLoader:load: read result:" + rr.getDbTxId());
                             this.setReadResult(rr);
                         })
                         .doOnSuccess(rr -> defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size()))

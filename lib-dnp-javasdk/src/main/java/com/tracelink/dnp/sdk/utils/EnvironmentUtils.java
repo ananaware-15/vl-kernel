@@ -26,6 +26,9 @@ public class EnvironmentUtils {
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_PARK_MESSAGE_BACKOFF_SECONDS", 12343);
     private static final List<String> MPF_RETRYABLE_EXCEPTIONS =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_RETRYABLE_EXCEPTIONS", new ArrayList<>());
+    private static final String MPF_NON_RETRYABLE_EXCEPTIONS =
+            com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("MPF_NON_RETRYABLE_EXCEPTIONS",
+                    StringUtils.EMPTY);
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_COUNT =
             com.tracelink.dnp.adminutils.sdk.EnvironmentUtils.getValue("DEFAULT_APPCONFIG_EXCEPTION_RETRY_COUNT", 5L);
     private static final long DEFAULT_MPF_APPCONFIG_EXCEPTION_RETRY_INITIAL_DELAY_MS =
@@ -145,6 +148,15 @@ public class EnvironmentUtils {
      */
     public static List<String> getMpfRetryableExceptions() {
         return MPF_RETRYABLE_EXCEPTIONS;
+    }
+
+    /**
+     * Gets the list of MPF Non Retryable exceptions
+     *
+     * @return List of canonical exception classes
+     */
+    public static String getMpfNonRetryableExceptions() {
+        return MPF_NON_RETRYABLE_EXCEPTIONS;
     }
 
     /**

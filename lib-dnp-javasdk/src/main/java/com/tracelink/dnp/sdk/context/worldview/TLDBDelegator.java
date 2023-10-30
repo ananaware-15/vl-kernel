@@ -1490,7 +1490,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     private Single<Triple<QueryWithScope, com.tracelink.wv.common.model.context.ReadContext , List<String>>>
-    getQueryParams(Query query, com.tracelink.wv.common.model.context.ReadContext context, TLDatabaseRx database)
+            getQueryParams(Query query, com.tracelink.wv.common.model.context.ReadContext context,
+                           TLDatabaseRx database)
             throws WvReadException {
         var indexDefMap = database.getIndexDef(query);
         List<String> emptyAllowedIndexes = new ArrayList<>();

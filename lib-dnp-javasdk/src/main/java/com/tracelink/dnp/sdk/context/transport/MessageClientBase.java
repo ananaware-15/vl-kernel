@@ -456,16 +456,9 @@ public class MessageClientBase {
      * @return - Completable
      */
     protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
-        return Single.fromCallable(() -> {
-            if (StringUtils.isEmpty(requestHolder.getMessageType()) || requestHolder.getPayload() == null) {
-                throw new IllegalArgumentException("messageType or payload is empty");
-            }
-            if (StringUtils.isEmpty(requestHolder.getMessageService())) {
-                throw new IllegalArgumentException("messageService is empty");
-            }
-            return new Gson().fromJson(requestHolder.getStack(),
-                    new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
-        })
+        return validateTimerFields(requestHolder).toSingleDefault(
+                new Gson().fromJson(requestHolder.getStack(),
+                        new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()))
         .flatMap(listFromGson ->
                 MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
@@ -513,28 +506,35 @@ public class MessageClientBase {
      * @return Completable
      */
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
-        // Validate messageType is present so that we can look up config in Redis
-        if (StringUtils.isEmpty(requestHolder.getMessageType())) {
-            return Completable.error(new IllegalArgumentException("messageType is empty"));
-        }
-
-        // Fetch the message class from Redis to determine if it is request or response
-        return MessageUtils.getMessageType(requestHolder.getMessageType())
-                .flatMapCompletable(config -> {
-                    if (config.getMessageClass() != null) {
-                        MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
-                        if (messageClass.isRequest) {
-                            return timerPublishRequestBase(requestHolder);
-                        } else if (isResponseOrErrorMessageClass(messageClass)) {
-                            return timerPublishResponseBase(requestHolder);
-                        }
-                    }
-                    return Completable.error(new MPFBadRequestException("Invalid messageType "
-                            + config.getMessageTypeFqn() + " for sending request or response."));
-                });
+        return validateTimerFields(requestHolder).andThen(Completable.defer(() ->
+                MessageUtils.getMessageType(requestHolder.getMessageType())
+                        .flatMapCompletable(config -> {
+                            if (config.getMessageClass() != null) {
+                                MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
+                                if (messageClass.isRequest) {
+                                    return timerPublishRequestBase(requestHolder);
+                                } else if (isResponseOrErrorMessageClass(messageClass)) {
+                                    return timerPublishResponseBase(requestHolder);
+                                }
+                            }
+                            return Completable.error(new MPFBadRequestException("Invalid messageType "
+                                    + config.getMessageTypeFqn() + " for sending request or response."));
+                        })));
     }
 
-
+    /**
+     * Validate that the fields present to create a request or response are present on the timer holder.
+     *
+     * @param requestHolder The timer holder.
+     * @return Completable representing validation result.
+     */
+    private Completable validateTimerFields(TimerRequestHolder requestHolder) {
+        return RequestMessageUtils.validateEmptyRequestFields(
+                requestHolder.getMessageType(),
+                requestHolder.getMessageService(),
+                requestHolder.getPayload()
+        );
+    }
 
     /**
      * Unpauses a message flow with an updated payload.

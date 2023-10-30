@@ -195,7 +195,7 @@ public class RequestMessageUtils {
      * @param payload        Payload
      * @return Completable
      */
-    private static Completable validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
+    public static Completable validateEmptyRequestFields(String messageType, String messageService, TLObject payload) {
         if (StringUtils.isEmpty(messageType)) {
             return Completable.error(new IllegalArgumentException("messageType on outgoing request is empty"));
         } else if (StringUtils.isEmpty(messageService)) {
@@ -698,6 +698,7 @@ public class RequestMessageUtils {
      *     <li>messageProcessingId</li>
      *     <li>messageProcessingStartedTime</li>
      *     <li>s3Details</li>
+     *     <li>originatingTLRegion</li>
      * </ul>
      *
      * @param logger           - contextLogger to log errors
@@ -717,14 +718,17 @@ public class RequestMessageUtils {
         }
 
         ArrayList<MessageStackEntry> stack = new Gson().fromJson(timerHolder.getStack(),
-                new TypeToken<ArrayList<MessageStackEntry>>() {
-                }.getType());
+                new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
+        if (stack.isEmpty()) {
+            return Single.error(new IllegalArgumentException("stack cannot be empty for response created from timer."));
+        }
 
         MessageRetrialConfiguration retrialConfig = new MessageRetrialConfiguration()
                 .withMaxRetryCount(timerHolder.getMaxRetryCount())
                 .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
 
         return s3helper.getAndDecodeS3File(timerHolder.getMessageKey(), logger)
+                // Note:  originalMessage might actually reflect a request in some re-processing edge cases.
                 .flatMap(originalMessage -> createResponseMessage(logger,
                         timerHolder.getMessageType(),
                         timerHolder.getMessageService(),
@@ -739,6 +743,13 @@ public class RequestMessageUtils {
                         timerHolder.getMessageKey(),
                         timerHolder.getMessageFlowState(),
                         retrialConfig)
+                            // Preserve the origin of the original message in case failure happened within destination.
+                            .map(message -> message.withOriginatingTLRegion(
+                                    originalMessage.getMessageClass().isRequest
+                                    ? originalMessage.getDestinationTLRegion() /** Should be rare **/
+                                    : originalMessage.getOriginatingTLRegion()))
+
+                            // Preserve the S3 details of the original message
                             .map(message -> message.withS3Details(originalMessage.getS3Details()))
                 );
     }

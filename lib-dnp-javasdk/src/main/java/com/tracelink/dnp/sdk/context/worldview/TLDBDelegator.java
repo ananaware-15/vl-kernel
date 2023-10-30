@@ -415,7 +415,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(WorldviewReadResultImpl::new)
                         .doOnSuccess(rr -> {
                             defaultLogger.info("TLDBDelegator:createDataLoader:load: read result:" + rr.getDbTxId());
-                            this.setReadResult(rr); //new (mera wala)
+                            this.setReadResult(rr);
                         })
                         .doOnSuccess(rr -> defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size()))
                         .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
@@ -1489,11 +1489,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
             throws BadRequestException {
         defaultLogger.debug("checkTransactionId: Requested txid: {}, Received txid: {}", dbTxId,
                 readResult.getDbTxId());
-        if (readResult.getDbTxId() > dbTxId) {
-            return readResult;
-        } else {
+        if (readResult.getDbTxId() < dbTxId) {
             throw new BadRequestException("Requested transaction id is not present with the node at this moment");
         }
+        return readResult;
     }
 
     /**

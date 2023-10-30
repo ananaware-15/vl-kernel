@@ -57,9 +57,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
@@ -373,6 +375,17 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForOutgoingTimerMessageError() {
+        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, MPFBaseUtil
+                .createMockTlObjectWithPresignedUrls("pre-signed url"));
+        MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD))
                 .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
     }
 

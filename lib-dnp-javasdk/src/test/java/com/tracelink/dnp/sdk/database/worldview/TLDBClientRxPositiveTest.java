@@ -620,7 +620,7 @@ public class TLDBClientRxPositiveTest {
         String key = writeResult.documents().get(0).primaryKey();
 
         try {
-            clientRx.getOneAfterTransaction(key, writeResult.getDbTxId(), mockReadContext()).blockingGet();
+            clientRx.getOneAfterTransaction(key, 1, mockReadContext()).blockingGet();
             fail("getOneAfterTransactionPositiveTest failed. Should throw BadRequestException.");
         } catch (Exception e) {
             assertTrue(e.getMessage().contains("Requested transaction id is not present with the node at this moment"));

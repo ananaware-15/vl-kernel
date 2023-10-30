@@ -84,7 +84,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
-import org.jetbrains.annotations.NotNull;
 
 import javax.persistence.PersistenceException;
 import java.util.ArrayList;
@@ -1481,7 +1480,40 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays the result of querying one or multiple records after the provided dbTxId.
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
-        return query(query, contextPack).map(readResult -> checkTransactionId(defaultLogger, dbTxId, readResult));
+        var context = genInternalReadContext(contextPack);
+        return getDbInstance(context.getLogger())
+                .flatMap(
+                        database -> getQueryParams(query, context, database)
+                                .flatMap(params -> queryWithDbOnly(database, params.getLeft(),
+                                genInternalReadContext(contextPack))))
+                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
+    }
+
+    private Single<Triple<QueryWithScope, com.tracelink.wv.common.model.context.ReadContext , List<String>>>
+    getQueryParams(Query query, com.tracelink.wv.common.model.context.ReadContext context, TLDatabaseRx database)
+            throws WvReadException {
+        var indexDefMap = database.getIndexDef(query);
+        List<String> emptyAllowedIndexes = new ArrayList<>();
+        if (indexDefMap != null) {
+            indexDefMap.forEach((index,def) -> {
+                if (def.isEmptyAllowed()) {
+                    emptyAllowedIndexes.add(index);
+                }
+            });
+        }
+        Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
+        return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
+                .map(qws -> Pair.of(qws, context))
+                .onFailure(ex -> context.getLogger().error("Invalid query: "
+                        + Json.encode(modifiedQuery), ex))
+                .mapException(e -> new ValidationException("Bad query content.", e))
+                .toSingle()
+                .flatMap(pr -> database.getScopeIndexesFromQuery(modifiedQuery,
+                                WvUtils.QUERY_SCOPE_SCHEMA_ID)
+                        .map(ls -> ls.stream()
+                                .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
+                                .collect(Collectors.toList()))
+                        .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))));
     }
 
     private static ReadResult checkTransactionId(ContextLogger defaultLogger,long dbTxId, ReadResult readResult)
@@ -1510,31 +1542,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())
                 .flatMap(
-                        database -> {
-                            var indexDefMap = database.getIndexDef(query);
-                            List<String> emptyAllowedIndexes = new ArrayList<>();
-                            if (indexDefMap != null) {
-                                indexDefMap.forEach((index,def) -> {
-                                    if (def.isEmptyAllowed()) {
-                                        emptyAllowedIndexes.add(index);
-                                    }
-                                });
-                            }
-                            Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
-                            return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
-                                    .map(qws -> Pair.of(qws, context))
-                                    .onFailure(ex -> context.getLogger().error("Invalid query: "
-                                            + Json.encode(modifiedQuery), ex))
-                                    .mapException(e -> new ValidationException("Bad query content.", e))
-                                    .toSingle()
-                                    .flatMap(pr -> database.getScopeIndexesFromQuery(modifiedQuery,
-                                                    WvUtils.QUERY_SCOPE_SCHEMA_ID)
-                                            .map(ls -> ls.stream()
-                                                    .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
-                                                    .collect(Collectors.toList()))
-                                            .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
-                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
-                        });
+                        database -> getQueryParams(query, context, database)
+                                .flatMap(params -> chainAsync(database, params, this::queryWithDb)));
     }
 
     private Query getModifiedQuery(Query query,List<String> emptyAllowedIndexes) {

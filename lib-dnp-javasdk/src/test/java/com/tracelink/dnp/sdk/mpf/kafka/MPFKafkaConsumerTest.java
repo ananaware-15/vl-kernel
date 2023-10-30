@@ -70,6 +70,7 @@ import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -80,6 +81,7 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -823,6 +825,28 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenReturn(Future.failedFuture(new CommitFailedException()))
                 .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
+        verify(kafkaConsumer, times(1)).rxClose();
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+    }
+
+    @Test
+    public void testConsumerRecreateOnTimeoutException() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        when(kafkaConsumer.resume())
+                .thenThrow(new TimeoutException())
+                .thenReturn(kafkaConsumer);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 

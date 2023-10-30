@@ -350,11 +350,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return th instanceof CommitFailedException
-                            || th instanceof MPFMaxWaitCyclesExceededException
-                            || th instanceof MPFMessageTooLargeException
-                            ? handleOffsetCommitError(th)
-                            : Completable.complete();
+                    return handleOffsetCommitError(th);
                 });
     }
 
@@ -376,11 +372,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return th instanceof CommitFailedException
-                            || th instanceof MPFMaxWaitCyclesExceededException
-                            || th instanceof MPFMessageTooLargeException
-                            ? handleOffsetCommitError(th)
-                            : Completable.complete();
+                    return handleOffsetCommitError(th);
                 });
 
     }

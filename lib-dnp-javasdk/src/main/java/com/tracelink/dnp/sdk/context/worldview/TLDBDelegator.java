@@ -1121,7 +1121,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
-                .map(rr -> checkTransactionId(contextPack.contextLogger,dbTxId, rr));
+                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
     }
 
     /**
@@ -1183,7 +1183,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 Triple.of(id,schemaIds , readContext);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> getByIdWithDb(TLDatabaseRx, params))
-                .map(rr -> checkTransactionId(contextPack.contextLogger,dbTxId, rr));
+                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
     }
 
     /**
@@ -1372,9 +1372,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
         com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
-        Pair<List<String>, com.tracelink.wv.common.model.context.ReadContext> params = Pair.of(keys, readContext);
         return getDbInstance(readContext.getLogger())
-                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext));
+                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext)).map(rr ->
+                        checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId,rr));
     }
 
     /**
@@ -1436,7 +1436,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> scanWithDb(TLDatabaseRx, params))
-                .map(rr -> checkTransactionId(contextPack.contextLogger,dbTxId, rr));
+                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
     }
 
     /**

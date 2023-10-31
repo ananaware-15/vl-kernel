@@ -1119,7 +1119,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
-                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1181,7 +1181,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 Triple.of(id,schemaIds , readContext);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> getByIdWithDb(TLDatabaseRx, params))
-                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1372,7 +1372,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext)).map(rr ->
-                        checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId,rr));
+                        checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1434,7 +1434,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
         return getDbInstance(readContext.getLogger())
                 .flatMap(TLDatabaseRx -> scanWithDb(TLDatabaseRx, params))
-                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1486,7 +1486,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         database -> getQueryParams(query, context, database)
                                 .flatMap(params -> queryWithDbOnly(database, params.getLeft(),
                                 genInternalReadContext(contextPack))))
-                .map(rr -> checkTransactionId(contextPack.readContext.getContextLogger(), dbTxId, rr));
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     private Single<Triple<QueryWithScope, com.tracelink.wv.common.model.context.ReadContext , List<String>>>
@@ -1517,12 +1517,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))));
     }
 
-    private static ReadResult checkTransactionId(ContextLogger defaultLogger,long dbTxId, ReadResult readResult)
+    private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult)
             throws BadRequestException {
-        defaultLogger.debug("checkTransactionId: Requested txid: {}, Received txid: {}", dbTxId,
-                readResult.getDbTxId());
         if (readResult.getDbTxId() < dbTxId) {
-            throw new BadRequestException("Requested transaction id is not present with the node at this moment");
+            throw new BadRequestException("Requested transaction id is not present with the node at this moment."
+                    + " requested transaction id: " + dbTxId + ", Available transaction id: " + readResult.getDbTxId());
         }
         return readResult;
     }

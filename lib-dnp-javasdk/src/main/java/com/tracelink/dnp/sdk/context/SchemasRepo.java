@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -26,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -158,9 +163,27 @@ public class SchemasRepo implements TLCache {
     public List<String> getESMappingsForApp(String appName) {
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
-                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
-                        .map(Map.Entry::getValue)
-                        .collect(Collectors.toList());
+                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList())
+                .stream().map(val -> JsonObject.fromJson(val).get())
+                .map(property -> property.getJsonObject("properties").stream()
+                        .filter(entry -> entry.getKey().contains(":")).collect(Collectors.toList())
+                        .stream().map(entry -> {
+                            ObjectMapper mapper = new ObjectMapper();
+                            Map<String, Object> map = new HashMap<>();
+                            map.put(entry.getKey(), entry.getValue());
+                            JsonObject schema = JsonObject.mapFrom(entry).get();
+                            JsonNode schemaNode = mapper.valueToTree(schema);
+                            ObjectNode mappingNode = mapper.createObjectNode();
+                            if (schemaNode.has("map")) {
+                                schemaNode = schemaNode.get("map");
+                            }
+                            mappingNode.put("properties", schemaNode);
+                            JsonNode jsonNode = mapper.valueToTree(mappingNode);
+                            return jsonNode.toString();
+                        }).findFirst().get()).collect(Collectors.toList());
+
     }
 
     /**

@@ -280,9 +280,6 @@ public class RequestMessageUtils {
 
         return MessageUtils.getMessageType(timerHolder.getMessageType())
                 .flatMap(redisMessageType -> {
-                    String guid = Guid.type1();
-                    String messageProcessingId = generateRequestId(timerHolder.getMessageService(), guid);
-
                     HeadersInternalRequestHeaderV2 requestHeader =
                             MessageUtils.createTimerMessageInternalRequestHeader(header, timerHolder);
 
@@ -290,8 +287,9 @@ public class RequestMessageUtils {
                             .withMaxRetryCount(timerHolder.getMaxRetryCount())
                             .withParkBackOffInSeconds(timerHolder.getParkBackOffInSeconds());
 
+                    String messageProcessingId;
                     if (StringUtils.isBlank(timerHolder.getMessageKey())) {
-                        messageProcessingId = generateRequestId(timerHolder.getMessageService(), guid);
+                        messageProcessingId = generateRequestId(timerHolder.getMessageService(), Guid.type1());
                     } else {
                         String[] keySplit = timerHolder.getMessageKey().split("/");
                         messageProcessingId = keySplit[keySplit.length - 1];

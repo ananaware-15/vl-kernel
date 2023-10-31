@@ -46,7 +46,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.kafka.clients.consumer.CommitFailedException;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -77,6 +76,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private OffsetTracker offsetTracker;
+    private volatile long lastPollTime;
     private volatile boolean shuttingDown = false;
     private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
@@ -84,20 +84,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
 
+    private final AtomicBoolean isAppStarted = new AtomicBoolean(false);
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
+    private long healthCheckTimerId;
+    private final long healthCheckPollInterval;
+    private final long healthCheckThreshold;
+    private long numConsecutiveHealthCheckFailures;
     private final MPFController mpfController;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
-    private MPFBatchMetricRegistry mpfMetricRegistry;
-    private ContextLogger contextLogger;
-    private Counter waitCycleCounter;
-    private Counter maxWaitCyclesExceededCounter;
-    private Counter messageTooBigForMemoryAllocationCounter;
+    static final int HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD = 5;
+    private final MPFBatchMetricRegistry mpfMetricRegistry;
+    private final ContextLogger contextLogger;
+    private final Counter waitCycleCounter;
+    private final Counter maxWaitCyclesExceededCounter;
+    private final Counter messageTooBigForMemoryAllocationCounter;
+    private final Counter healthCheckFailureCounter;
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -135,6 +142,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 "message.max.wait.cycle.exceeded");
         messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
                 "message.over.memory.limit");
+        this.healthCheckPollInterval = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
+        this.healthCheckThreshold = healthCheckPollInterval * 3;
+        this.numConsecutiveHealthCheckFailures = 0;
+        this.healthCheckFailureCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+                "message.consumer.health.check.failure");
     }
 
     private void initializeOffsetTracker() {
@@ -227,8 +239,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable startPoll(boolean isAppStarted) {
-        return Single.fromCallable(() -> isAppStarted || PropertiesUtils.isLocal())
-                .flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete());
+        return Single.fromCallable(() -> {
+            this.isAppStarted.set(isAppStarted);
+            return isAppStarted || PropertiesUtils.isLocal();
+        }).flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete())
+                .doOnComplete(() -> {
+                    if (!isAppStarted) {
+                        this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollInterval,
+                                id -> checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe());
+                    }
+                });
     }
 
     private Completable initAndPoll() {
@@ -244,6 +264,45 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Checks that the polling loop has executed within the past 1.5 max processing time.
+     * If the consumer has not polled within that time, the consumer is recreated.
+     * If the consumer continues to not poll after re-creating the consumer 5 times, then liveness is set to false
+     * because it is likely that a pod restart is needed to resume message consumption at that point.
+     *
+     * @return Completable
+     */
+    private Completable checkConsumerPollingHealth() {
+        if (shuttingDown || (!isAppStarted.get() && !PropertiesUtils.isLocal())) {
+            return Completable.complete();
+        }
+        if (kafkaConsumer == null && isAppStarted.get()) {
+            healthCheckFailureCounter.increment();
+            numConsecutiveHealthCheckFailures++;
+            contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
+                    + " health check {} times in a row. Recreating the kafka consumer.");
+            return initAndPoll();
+        }
+        long timeSinceLastPoll = MessageUtils.getTimeNow() - lastPollTime;
+        if (timeSinceLastPoll > healthCheckThreshold) {
+            healthCheckFailureCounter.increment();
+            numConsecutiveHealthCheckFailures++;
+            contextLogger.warn("Kafka consumer has not polled kafka in {} ms. This MPF consumer has failed its"
+                            + " health check {} times in a row. Restarting the kafka consumer.",
+                    timeSinceLastPoll, numConsecutiveHealthCheckFailures);
+            if (numConsecutiveHealthCheckFailures > HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD) {
+                LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
+                        + numConsecutiveHealthCheckFailures + " times in a row.");
+            } else {
+                return recreateKafkaConsumer()
+                        .onErrorComplete();
+            }
+        } else {
+            numConsecutiveHealthCheckFailures = 0;
+        }
+        return Completable.complete();
+    }
+
+    /**
      * The method to stop poll.
      *
      * @return Completable
@@ -251,10 +310,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
+            pipelineManager.getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
+            pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
+            shuttingDown = true;
             boolean isPodShuttingDown = TLLauncher.isShutdownInProgress()
                     || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
-            pipelineManager.getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
-            shuttingDown = true;
             if (isPodShuttingDown || !isProcessing()) {
                 stop();
             }
@@ -599,6 +659,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a boolean
      */
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
+        lastPollTime = MessageUtils.getTimeNow();
         if (records == null || records.isEmpty()) {
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
@@ -638,6 +699,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable handleOffsetCommitError(Throwable throwable) {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
+        return recreateKafkaConsumer();
+    }
+
+    /**
+     * Recreates the kafka consumer if the consumer is not shutting down
+     *
+     * @return Completable of complete
+     */
+    private Completable recreateKafkaConsumer() {
         return Single.fromCallable(() -> isConsumerClosed.getAndSet(true))
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.complete()

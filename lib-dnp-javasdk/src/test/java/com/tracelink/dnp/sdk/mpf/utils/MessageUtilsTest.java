@@ -10,7 +10,6 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
@@ -59,11 +58,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ENVIRONMENT_MANAGER_MPF_ERROR_PAYLOAD;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
@@ -185,15 +182,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         spiedMessageClientRx = spy(messageClientRx);
         ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
 
-        TimerFactHolder factHolder = new TimerFactHolder(
-                spiedMessageClientRx, "type",
-                message, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localeOVERWRITE",
-                "pnId",
-                "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}")
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+                .setMessageClient(spiedMessageClientRx)
+                .setMessageType("type")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 

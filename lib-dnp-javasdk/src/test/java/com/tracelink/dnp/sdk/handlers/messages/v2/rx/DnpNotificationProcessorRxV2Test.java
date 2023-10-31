@@ -1119,7 +1119,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(RetryableException.class);
+                .assertError(MPFRetryableException.class);
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
     }

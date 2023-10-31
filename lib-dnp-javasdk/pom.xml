@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.41.0-integration-TL-21251-change-the-inheritance-hierachy-SNAPSHOT</version>
+            <version>4.41.0</version>
         </dependency>
 
         <dependency>

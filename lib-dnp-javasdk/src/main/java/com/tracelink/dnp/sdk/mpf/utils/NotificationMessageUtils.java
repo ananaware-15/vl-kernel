@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -70,12 +71,15 @@ public class NotificationMessageUtils {
      * @param payload         - payload
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
+     * @param retrialConfig   - retry config on the message
      * @return Message object for sending a fact
      */
     public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
-                                                    Optional<TranslateClient> translateClient) {
-        return createFactMessage(logger, messageType, payload, header, translateClient, new MessageOptions());
+                                                    Optional<TranslateClient> translateClient,
+                                                    MessageRetrialConfiguration retrialConfig) {
+        return createFactMessage(logger, messageType, payload, header, translateClient,
+                new MessageOptions().withRetrialConfiguration(retrialConfig));
     }
 
     /**
@@ -147,13 +151,15 @@ public class NotificationMessageUtils {
      * @param messageHeaders         - Message context headers to use for outbound message
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
+     * @param retrialConfig          - retrial config on the message
      * @return Outbound message object for sending a multi-region fact
      */
     public static Single<Message> createOutboundMpfFactMessage(ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                HeadersInternalRequestHeaderV2 messageHeaders,
                                                                ContextLogger logger,
-                                                               Optional<TranslateClient> translateClient) {
+                                                               Optional<TranslateClient> translateClient,
+                                                               MessageRetrialConfiguration retrialConfig) {
         return createFactMessage(logger, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, outboundMessagePayload,
-                messageHeaders, translateClient);
+                messageHeaders, translateClient, retrialConfig);
     }
 }

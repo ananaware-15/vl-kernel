@@ -751,8 +751,9 @@ public class MessageUtils {
                                 .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
                                         .getConfigForMessageType(getInitiatingMessageTypeFqn(
                                                 timerPayload.getData().getMessageType()))
-                                        .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
-                                                messageType.getPayloadSchemaName())))))
+                                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
+                                                timerPayload.getData().getPayload(),
+                                                messageType.getPayloadSchemaName()))))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());

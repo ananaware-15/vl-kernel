@@ -986,7 +986,8 @@ public class MessageClientBase {
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty())
+                                message.getContext().getHeaders(), logger, Optional.empty(),
+                                message.getRetrialConfiguration())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));

@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageFlowStatusTypeDefinition;
@@ -284,7 +285,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
                                 ),
                         header,
-                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient)));
+                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
+                        new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
+                                .withParkBackOffInSeconds(parkBackOffInSeconds)));
 
     }
 

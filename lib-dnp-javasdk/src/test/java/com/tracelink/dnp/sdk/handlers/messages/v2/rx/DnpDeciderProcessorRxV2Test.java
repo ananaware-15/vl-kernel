@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFRetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.MessageProcessException;
@@ -1426,6 +1427,19 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(same(mpfIntermediateMessage), eq(message.getStack()),
                 any(ModuleContext.class), anyBoolean(), any(MPFBadRequestException.class), any(MPFS3Helper.class));
+    }
+
+    @Test
+    public void transientExceptionFailureTestOld() {
+        when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+
+        dnpDeciderProcessorRx.processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(MPFRetryableException.class);
+        verify(deciderMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                .processMessage(any(), any());
     }
 
     @Test

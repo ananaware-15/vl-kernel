@@ -759,15 +759,17 @@ public class MPFBaseUtil {
 
     public static Message createMockNotificationMessage(ContextLogger logger, MessagePayload messagePayload) {
         return RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
-                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet()
+                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(),
+                        new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
+                                .withMaxRetryCount(2).withParkBackOffInSeconds(11))).blockingGet()
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
     public static Message createMockNotificationMultiRegionMessage(
             ContextLogger logger, Message factMessage, ForwardingOutboundMpfMessageV1 payload) {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
-                payload, factMessage.getContext().getHeaders(), logger, Optional.empty()
-        ).blockingGet();
+                payload, factMessage.getContext().getHeaders(), logger, Optional.empty(),
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(11).withMaxRetryCount(2)).blockingGet();
     }
 
     public static Message createMockMultiRegionResponseMessage(Message responseMessage) {

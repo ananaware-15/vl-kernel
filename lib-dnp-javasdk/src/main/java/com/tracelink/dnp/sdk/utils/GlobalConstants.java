@@ -82,6 +82,7 @@ public class GlobalConstants {
             return this.value;
         }
     }
+
     public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
     public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
 }

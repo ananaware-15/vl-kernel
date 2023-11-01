@@ -588,15 +588,31 @@ public class MessageUtils {
     public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
                                                                                          retrialConfiguration) {
         if (null == retrialConfiguration) {
-            retrialConfiguration = new MessageRetrialConfiguration();
+            return createRetrialConfiguration(0L, 0);
         }
-        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
-            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (retrialConfiguration.getMaxRetryCount() <= 0) {
-            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
+        return createRetrialConfiguration(retrialConfiguration.getParkBackOffInSeconds(),
+                retrialConfiguration.getMaxRetryCount());
+    }
+
+    /**
+     * Create and adjust the passed retrial configuration, setting default values and correcting out of bounds values
+     * as needed.
+     *
+     * @param parkBackOffSeconds the park back off time, must be > 0
+     * @param maxRetryCount      the retry count, must be > 0.
+     * @return the retrial configuration
+     */
+    public static MessageRetrialConfiguration createRetrialConfiguration(Long parkBackOffSeconds,
+                                                                         Integer maxRetryCount) {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration();
+        retrialConfiguration.setParkBackOffInSeconds((parkBackOffSeconds != null && parkBackOffSeconds > 0)
+                ? parkBackOffSeconds
+                : EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        retrialConfiguration.setMaxRetryCount((maxRetryCount != null && maxRetryCount > 0)
+                ? maxRetryCount
+                : EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         return retrialConfiguration;
+
     }
 
     /**

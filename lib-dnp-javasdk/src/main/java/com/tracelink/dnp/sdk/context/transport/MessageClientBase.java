@@ -79,6 +79,7 @@ import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
@@ -433,11 +434,17 @@ public class MessageClientBase {
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
                         + redisMessageType.getMessageTypeFqn()))
-                        : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
+                        : NotificationMessageUtils.createFactMessage(logger,
+                                factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty(), new AdminMessageOptions()
+                                Optional.empty(),
+                                new AdminMessageOptions()
                                         .withDestinationRegion(factHolder.getDestinationRegion())
+                                        .withRetrialConfiguration(createRetrialConfiguration(
+                                                factHolder.getParkBackOffInSeconds(),
+                                                factHolder.getMaxRetryCount()
+                                        ))
                                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                                 .withPartitionGroupName(factHolder.getPartitionGroup())
                                         ))

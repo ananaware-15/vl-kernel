@@ -449,7 +449,8 @@ public class MessageClientBase {
                                                 .withPartitionGroupName(factHolder.getPartitionGroup())
                                         ))
                         // Set the retry count on the message
-                        .map(message -> message.withCurrentRetryCount(factHolder.getCurrentRetryCount()))
+                        .map(message -> message.withCurrentRetryCount(
+                                Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }

@@ -10,7 +10,7 @@ import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
-import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -154,7 +154,7 @@ public class TLDefaultMpfErrorHandler implements
                 .map(args -> args.getKey() + ":" + args.getValue())
                 .collect(Collectors.toList());
         if (context.configuration().getValue(IS_RETRYABLE_BY_DEFAULT, false, Boolean.class)) {
-            return new MPFNonRetryableException(errorArgs.toString());
+            return new NonRetryableException(errorArgs.toString());
         }
         return new MPFException(Json.encode(errorArgs).orElse(errorArgs.toString()), errorCode);
     }

@@ -109,13 +109,13 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-k8sredis-cluster-manager</artifactId>
-            <version>1.14.0</version>
+            <version>1.15.0</version>
         </dependency>
 
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.41.0-integration-TL-20620-out-of-pod-retries-should-use-s-SNAPSHOT</version>
+            <version>4.42.0-CB-PR-472-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -170,7 +170,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-redis</artifactId>
-            <version>2.42.0</version>
+            <version>2.44.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>ch.qos.logback</groupId>

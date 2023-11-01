@@ -1893,8 +1893,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
                 : ProcessChainUtils.createEmptyNode();
 
-        JsonNode payloadFromRequestJson;
-        payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
+        JsonNode payloadFromRequestJson = null;
+        if (action !=  FactGenerator.Action.DELETE) {
+            payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
+        }
 
         // get model from customization
         String modelInString = customization.getModel();
@@ -1919,7 +1921,9 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pipelineRequestContext.setAttributeVsDataMeshFlagMap(attributeMap);
         pipelineRequestContext.setIsAudited(isAudited);
         pipelineRequestContext.setObjectFromRequest(objectFromRequestJson);
-        pipelineRequestContext.setPayloadFromRequest(payloadFromRequestJson);
+        if (action !=  FactGenerator.Action.DELETE) {
+            pipelineRequestContext.setPayloadFromRequest(payloadFromRequestJson);
+        }
         pack.setPipelineRequestContextList(Arrays.asList(pipelineRequestContext));
 
         contextLogger.debug("context: source: {}", pipelineRequestContext.getPayloadFromStore());

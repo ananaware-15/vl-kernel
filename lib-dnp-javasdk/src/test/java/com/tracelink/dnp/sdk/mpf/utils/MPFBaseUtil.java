@@ -222,14 +222,14 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV3() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v2.json")
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV5() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v4.json")

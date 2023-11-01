@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -347,7 +347,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(MPFRetryableException.class);
+                .assertError(RetryableException.class);
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
@@ -367,7 +367,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(MPFRetryableException.class)
+                .assertError(RetryableException.class)
                 .assertError(err -> err.getCause() instanceof RuntimeException);
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));

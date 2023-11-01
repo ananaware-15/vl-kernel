@@ -192,8 +192,8 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                         Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.get(0).getMessageService())
-                .assertValue(val -> TIMER_MESSAGE_TYPE_V3.equals(val.get(0).getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v2.json".equals(val.get(0).getPayloadSchemaName()))
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V4.equals(val.get(0).getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.get(0).getPayloadSchemaName()))
                 .assertValue(val -> {
                     MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
                             MessageServiceManagerTimerMessagePayloadV4.class).get();

@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -922,7 +921,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.setMessage(failedMessage);
         responseIntermediateMessageV2.setContext(contextJs);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
-                        moduleContext, true, new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()
@@ -1020,7 +1019,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         responseIntermediateMessageV2.setMessage(failedMessage);
         responseIntermediateMessageV2.setContext(contextJs);
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
-                        moduleContext, true, new MPFRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertValue(val -> val.size() == 1)
                 .assertValue(val -> ((Message) val.get(0)).getMessageType()

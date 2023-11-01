@@ -17,7 +17,8 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -124,10 +125,11 @@ public class MPFErrorHandlingUtil {
         if (isRetryableByDefault) {
             // new logic: fail if it is in the list
             NON_RETRYABLE_EXCEPTIONS = getNonRetryableExceptions(moduleContext);
-            return (throwable instanceof MPFNonRetryableException || isExceptionInList(throwable, true));
+            return (throwable instanceof NonRetryableException || isExceptionInList(throwable, true));
         } else {
             // old logic: fail if it is not in the list
-            return !(throwable instanceof MPFRetryableException || isExceptionInList(throwable, false));
+            return !(throwable instanceof RetryableException || throwable instanceof MPFRetryableException
+                    || isExceptionInList(throwable, false));
         }
 
     }
@@ -241,8 +243,9 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    (DnpContextRx) messageV2.getContext()) && CollectionUtils.isEmpty(messageInError.getStack())) {
+            } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
+                    false, getDnpContextRx(messageV2))
+                    && CollectionUtils.isEmpty(messageInError.getStack())) {
                 return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
                 return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
@@ -577,8 +580,8 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    (DnpContextRx) messageV2.getContext()) ? handleRetryForError(messageV2, messageV2.getMessage(),
+            return null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
+                    getDnpContextRx(messageV2)) ? handleRetryForError(messageV2, messageV2.getMessage(),
                     err, disableTranslate, mpfS3Helper) : Single.error(err);
         }
     }
@@ -847,5 +850,11 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    protected static DnpContextRx getDnpContextRx(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return mpfIntermediateMessage.getContext() instanceof DnpContextRx
+                ? ((DnpContextRx) mpfIntermediateMessage.getContext())
+                : ((DnpContextJs) mpfIntermediateMessage.getContext()).contextRx();
     }
 }

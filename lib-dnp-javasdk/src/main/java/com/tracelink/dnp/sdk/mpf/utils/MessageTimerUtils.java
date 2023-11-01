@@ -54,8 +54,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestina
  * Util class for message timers
  */
 public class MessageTimerUtils extends NotificationMessageUtils {
-    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE =
-            "message-service-manager:submit-message-timer:v3";
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE =
             "message-service-manager:submit-message-timer:v4";
@@ -247,9 +245,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
                         !StringUtils.isEmpty(messageKey) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
-                        (hasPartitionGroupName(timerMessage))
-                                ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
-                                : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
+                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE,
                         new MessageServiceManagerTimerMessagePayloadV4()
                                 .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.Data()
                                         .withTimerName(timerMessage.getTimerName())

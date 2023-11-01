@@ -241,8 +241,9 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    (DnpContextRx) messageV2.getContext()) && CollectionUtils.isEmpty(messageInError.getStack())) {
+            } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
+                    false, getDnpContextRx(messageV2))
+                    && CollectionUtils.isEmpty(messageInError.getStack())) {
                 return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
                 return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
@@ -847,5 +848,11 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
+    }
+
+    protected static DnpContextRx getDnpContextRx(MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return mpfIntermediateMessage.getContext() instanceof DnpContextRx
+                ? ((DnpContextRx) mpfIntermediateMessage.getContext())
+                : ((DnpContextJs) mpfIntermediateMessage.getContext()).contextRx();
     }
 }

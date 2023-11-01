@@ -668,6 +668,9 @@ public class RequestMessageUtils {
 
                             // Preserve the S3 details of the original message
                             .map(message -> message.withS3Details(originalMessage.getS3Details()))
+                            // Set the retry count on the message
+                            .map(message -> message.withCurrentRetryCount(timerHolder.getCurrentRetryCount()))
+
                 );
     }
 

@@ -2322,11 +2322,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String getSubtypeFromJsonObject(JsonObject jsonObject) {
 
         String subType = jsonObject.getString(SUBTYPE);
-        if (subType != null || !subType.trim().isEmpty()) {
-            return subType;
-        } else {
-            return null;
+        if (subType != null) {
+            if (!subType.trim().isEmpty()) {
+                return subType;
+            }
         }
+        return null;
     }
 
     /**

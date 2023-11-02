@@ -733,6 +733,167 @@ public class TLDBClientJs {
     }
 
     /**
+     * Get record with pk after the provided database transaction id from LogicalDB.
+     *
+     * @param pk        primary key of the record that will be fetched.
+     * @param dbTxId    database transaction id
+     * @param context   read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Get records after the provided database transaction id from LogicalDB.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "pk",
+                            description = "Primary key"
+                    ),
+                    @JsParameter(
+                            type = Long.class,
+                            name = "dbTxId",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database read context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value getOneAfterTransaction(String pk, long dbTxId, TLDBReadContext context) {
+        var result = toInternalContextSafe(context)
+                .flatMap(ctx -> tldbClient.getOneAfterTransaction(pk, dbTxId, ctx));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Get records with id and schema ids after the provided database transaction id from LogicalDB.
+     *
+     * @param pks        primary keys of the records that will be got.
+     * @param dbTxId    database transaction id
+     * @param context   read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Get records after the provided database transaction id from LogicalDB.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "id",
+                            description = "The record Id."
+                    ),
+                    @JsParameter(
+                            type = String.class,
+                            isArray = true,
+                            name = "schemaIds",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = Long.class,
+                            name = "dbTxId",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database read context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value getManyAfterTransaction(List<String> pks, long dbTxId, TLDBReadContext context) {
+        var result = toInternalContextSafe(context)
+                .flatMap(ctx -> tldbClient.getManyAfterTransaction(pks, dbTxId, ctx));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Scan docs after the provided database transaction id from LogicalDB.
+     *
+     * @param lastScanKey        lastScankey.
+     * @param pageSize     Page size.
+     * @param dbTxId    database transaction id
+     * @param context   read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Get records after the provided database transaction id from LogicalDB.",
+            parameters = {
+                    @JsParameter(
+                            type = String.class,
+                            name = "lastScanKey",
+                            description = "lastScanKey"
+                    ),
+                    @JsParameter(
+                            type = Integer.class,
+                            isArray = true,
+                            name = "pageSize",
+                            description = "Page size"
+                    ),
+                    @JsParameter(
+                            type = Integer.class,
+                            name = "dbTxId",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database read context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, TLDBReadContext context) {
+        var result = toInternalContextSafe(context)
+                .flatMap(ctx -> tldbClient.scanAfterTransaction(lastScanKey, pageSize , dbTxId, ctx));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
+     * Scan docs after the provided database transaction id from LogicalDB.
+     *
+     * @param query        Query.
+     * @param dbTxId    database transaction id
+     * @param context   read request context
+     * @return The read result.
+     */
+    @JsFunction(description = "Get records after the provided database transaction id from LogicalDB.",
+            parameters = {
+                    @JsParameter(
+                            type = Query.class,
+                            name = "query",
+                            description = "query"
+                    ),
+                    @JsParameter(
+                            type = Long.class,
+                            name = "dbTxId",
+                            description = "Schema ids of the documents."
+                    ),
+                    @JsParameter(
+                            type = TLDBReadContext.class,
+                            name = "context",
+                            description = "The TraceLink database read context."
+                    )
+            },
+            returnType = @JsReturnType(
+                    type = JsPromise.class,
+                    genericType = WorldviewReadResultImpl.class,
+                    description = "The TraceLink database read result."))
+    @HostAccess.Export
+    public Value queryAfterTransaction(Query query, Long dbTxId, TLDBReadContext context) {
+        var result = toInternalContextSafe(context)
+                .flatMap(ctx -> tldbClient.queryAfterTransaction(query, dbTxId, ctx));
+        return jsJava.toPromiseJson(result);
+    }
+
+    /**
      * Get the records with id and schema ids from the latest LogicalDB view
      *
      * @param id        id of the records that will be got.

@@ -14,10 +14,12 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageFlowStatusTypeDefinition;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageFlowStatusTypeDefinition;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -52,11 +54,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestina
  * Util class for message timers
  */
 public class MessageTimerUtils extends NotificationMessageUtils {
-    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE =
-            "message-service-manager:submit-message-timer:v3";
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE =
             "message-service-manager:submit-message-timer:v4";
+
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE =
+            "message-service-manager:submit-message-timer:v5";
 
     private static final String PAUSE_TIMER_NAME = "pauseDurationTimer-";
     private static final String TIMER_NAME_PATTERN = "^[a-zA-Z0-9_\\-]+$";
@@ -105,7 +108,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                         messageOptions.getRetrialConfiguration().getParkBackOffInSeconds(),
                         Collections.emptyList(),
                         null,
-                        getDestinationTLRegion(messageOptions).orElse(null)))));
+                        getDestinationTLRegion(messageOptions).orElse(null),
+                                null))));
     }
 
 
@@ -125,7 +129,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                       boolean disableTranslate, ContextLogger logger) {
         return RequestMessageUtils.getUpdatedStackForRequestMessage(mpfIntermediateMessage)
                 .flatMap(updatedStack -> createTimerMessage(mpfIntermediateMessage, updatedStack,
-                                translateClient, timerMessage, disableTranslate, logger));
+                                translateClient, timerMessage, disableTranslate, logger, null));
     }
 
     /**
@@ -137,12 +141,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param timerMessage              -Timer object to build message from
      * @param disableTranslate          -boolean for disabling translate
      * @param contextLogger             -logger to use
+     * @param messageKey                - s3 message key
      * @return  New submit timer message
      */
     public static Single<Message> createTimerMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                      List<MessageStackEntry> updatedMessageStack,
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
-                                                     boolean disableTranslate, ContextLogger contextLogger) {
+                                                     boolean disableTranslate, ContextLogger contextLogger,
+                                                     String messageKey) {
         HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
         Message message = mpfIntermediateMessage.getMessage();
         Integer maxRetryCount = message.getRetrialConfiguration() != null
@@ -174,7 +180,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         message.getCurrentRetryCount(), timerMessage, translateClient, disableTranslate,
                                         contextLogger, finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds,
                                         updatedMessageStack, mpfIntermediateMessage.getMessage().getMessageFlow(),
-                                        destinationRegion.orElse(null))
+                                        destinationRegion.orElse(null),
+                                        messageKey)
                                 )));
     }
 
@@ -208,7 +215,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                 }))
                 .flatMap(timerMessage -> createTimerMessage(intermediateMessage,
                         intermediateMessage.getMessage().getStack(), translateClient, timerMessage, disableTranslate,
-                        intermediateMessage.getContextLogger()));
+                        intermediateMessage.getContextLogger(), intermediateMessage.getMessage().getS3MessageKey()));
     }
 
     /**
@@ -233,15 +240,14 @@ public class MessageTimerUtils extends NotificationMessageUtils {
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
             List<MessageStackEntry> updatedMessageStack, TLMessageFlowState messageFlowState,
-            String destinationRegion) {
+            String destinationRegion, String messageKey) {
 
         return Json.encode(timerMessage.getPayload()).toSingle()
                 .flatMap(payloadJson -> NotificationMessageUtils.createFactMessage(contextLogger,
-                        (hasPartitionGroupName(timerMessage))
-                                ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE
-                                : MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE,
-                        new MessageServiceManagerTimerMessagePayloadV3()
-                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.Data()
+                        !StringUtils.isEmpty(messageKey) ? MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V5_TYPE :
+                                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE,
+                        new MessageServiceManagerTimerMessagePayloadV4()
+                                .withData(new com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.Data()
                                         .withTimerName(timerMessage.getTimerName())
                                         .withMessageType(timerMessage.getMessageType())
                                         .withMessageService(timerMessage.getMessageService())
@@ -257,6 +263,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withLocalizationCode(header.getLocalizationCode())
                                         .withProcessNetworkIdentifier(finalProcessNetworkId)
                                         .withContextualOwner(header.getContextualOwner())
+                                        .withMessageKey(StringUtils.isEmpty(messageKey) ? null : messageKey)
                                         .withOwnerIdentifier(header.getContext().getOwnerId())
                                         .withStack(Json.encode(updatedMessageStack).orElse(""))
                                         .withHeaderStack(Json.encode(header.getStack()).orElse(""))
@@ -274,7 +281,9 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                 .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
                                 ),
                         header,
-                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient)));
+                        disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),
+                        new MessageRetrialConfiguration().withMaxRetryCount(maxRetryCount)
+                                .withParkBackOffInSeconds(parkBackOffInSeconds)));
 
     }
 

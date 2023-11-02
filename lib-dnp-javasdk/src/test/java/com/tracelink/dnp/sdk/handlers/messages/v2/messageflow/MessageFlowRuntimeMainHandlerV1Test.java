@@ -187,7 +187,7 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
                         "mockEndMessageFlowTypeFqn", response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> StringUtils.equals(
                         "mockEndMessageFlowService", response.getRequestList().get(0).getMessageService()))
-                .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
     }

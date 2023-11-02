@@ -467,8 +467,14 @@ public class MPFController {
                                         repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
                                     case MESSAGEFLOW_REQUEST:
-                                    case MESSAGEFLOW_RESPONSE:
                                         repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                        break;
+                                    case MESSAGEFLOW_RESPONSE:
+                                        if (messageAdapter.hasCompletedMessageFlow()) {
+                                            repository = messageHandlerRegistry.getDeciderHandlers();
+                                        } else {
+                                            repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                        }
                                         break;
                                     case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getErrorHandlers();

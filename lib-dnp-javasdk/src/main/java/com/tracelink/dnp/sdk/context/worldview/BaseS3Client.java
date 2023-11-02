@@ -2322,10 +2322,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     protected String getSubtypeFromJsonObject(JsonObject jsonObject) {
 
         String subType = jsonObject.getString(SUBTYPE);
-        if (!StringUtils.isBlank(subType)) {
+        if (subType != null || !subType.trim().isEmpty()) {
             return subType;
-        } else if (subType == "") {
-            return "";
         } else {
             return null;
         }
@@ -2369,7 +2367,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             schemaId = getSchemaIdFromJsonObject(objectFromStore);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
-            subType = WvUtils.getSubTypeFromJsonObject(objectFromStore);
+            subType = getSubtypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
             payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
@@ -2385,7 +2383,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             }
             schemaId = getSchemaIdFromJsonObject(objectFromRequest);
             schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
-            subType = WvUtils.getSubTypeFromJsonObject(objectFromRequest);
+            subType = getSubtypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
             payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
                     ? objectFromStoreJson.get(DATA_NODE)

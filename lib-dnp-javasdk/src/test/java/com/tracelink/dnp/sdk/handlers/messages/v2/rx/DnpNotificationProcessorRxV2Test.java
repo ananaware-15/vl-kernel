@@ -1131,7 +1131,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void transientExceptionFailureTest() {
+    public void transientExceptionRetryTest() {
         when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
         dnpNotificationProcessorRx
@@ -1141,10 +1141,12 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
         verify(notificationMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
+        verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                anyString(), any(Message.class), any(ContextLogger.class));
     }
 
     @Test
-    public void transientExceptionFailurePresignedUrlTest() {
+    public void transientExceptionRetryPresignedUrlTest() {
         try {
             Class clazz = PresignedUrlTestClass.class;
             when(classLoader.loadClass(anyString())).thenReturn(clazz);
@@ -1180,7 +1182,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void permanentExceptionFailureTest() {
+    public void permanentExceptionRetryTest() {
 
         when(notificationMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new MPFBadRequestException("Permanent Exception", new HashMap<>())));

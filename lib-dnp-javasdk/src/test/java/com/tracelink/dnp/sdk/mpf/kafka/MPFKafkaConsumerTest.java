@@ -975,6 +975,37 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .setAliveStatusFalse(contains("Message consumer has failed health check"));
     }
 
+    @Test
+    public void testConsumerHealthCheckSuccess() {
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.never());
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        clock = Clock.offset(clock, Duration.ofSeconds(POLLING_INTERVAL_SEC * 3));
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP * 5, TimeUnit.MILLISECONDS);
+        healthCheckHandler.get().handle(0L);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        clock = Clock.offset(clock, Duration.ofSeconds(POLLING_INTERVAL_SEC * 3));
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP * 5, TimeUnit.MILLISECONDS);
+        healthCheckHandler.get().handle(0L);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(0);
+        verify(kafkaConsumer, times(0)).rxClose();
+        spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
+        verify(kafkaConsumer, times(1)).rxClose();
+    }
+
     /**
      * Mock a poll of the consumer health check
      *

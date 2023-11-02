@@ -289,4 +289,16 @@ public class MessageClientRxImpl extends MessageClientBase implements MessageCli
         return super.timerPublishRequestBase(requestHolder)
                 .doOnError(err -> logger.error("Fail to publish request from timer", err));
     }
+
+    /**
+     * ONLY FOR TIMER MANAGER USAGE.
+     * Publish a request or response message to the current environment, using fields from a message timer.
+     *
+     * @param requestHolder    timerRequestHolder with timer params
+     * @return Completable that indicates success or failure of the operation
+     */
+    public Completable timerPublishRequestOrResponse(TimerRequestHolder requestHolder) {
+        return super.timerPublishRequestOrResponseBase(requestHolder)
+                .doOnError(err -> logger.error("Fail to publish request or response from timer", err));
+    }
 }

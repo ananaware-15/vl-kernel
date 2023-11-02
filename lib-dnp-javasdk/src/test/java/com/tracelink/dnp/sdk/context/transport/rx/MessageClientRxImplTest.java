@@ -1093,15 +1093,21 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishFactSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        TimerFactHolder factHolder = new TimerFactHolder(
-                messageClientRx, FACT_MESSAGE_TYPE,
-                tlObject, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localCode",
-                "pnId",
-                "contextualOwner",
-                "ownerId", "", "{\"id\":\"value\"}")
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+                .setMessageClient(messageClientRx)
+                .setMessageType(FACT_MESSAGE_TYPE)
+                .setPayload(tlObject)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localCode")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
         spiedMessageClientRx.timerPublishFact(factHolder)
                 .doOnComplete(() -> System.out.println("publish fact succeeded."))
                 .doOnError(e -> System.out.println("publish fact error encountered: " + e))
@@ -1117,15 +1123,20 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishFactNullDestinationRegionTest() {
         TLObject tlObject = new HelloRequest();
-        TimerFactHolder factHolder = new TimerFactHolder(
-                messageClientRx, FACT_MESSAGE_TYPE,
-                tlObject, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localCode",
-                "pnId",
-                "contextualOwner",
-                "ownerId", "", "{\"id\":\"value\"}")
-                .withDestinationRegion(null);
+        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+                .setMessageClient(messageClientRx)
+                .setMessageType(FACT_MESSAGE_TYPE)
+                .setPayload(tlObject)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localCode")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(null)
+                .build();
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
 
@@ -1150,15 +1161,20 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishFactMultiRegionSuccessTest() {
         TLObject tlObject = new HelloRequest();
-        TimerFactHolder factHolder = new TimerFactHolder(
-                messageClientRx, FACT_MESSAGE_TYPE,
-                tlObject, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localCode",
-                "pnId",
-                "contextualOwner",
-                "ownerId", "", "{\"id\":\"value\"}")
-                .withDestinationRegion(OTHER_REGION);
+        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+                .setMessageClient(messageClientRx)
+                .setMessageType(FACT_MESSAGE_TYPE)
+                .setPayload(tlObject)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localCode")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(OTHER_REGION)
+                .build();
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
 
@@ -1224,7 +1240,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         factBuilder2.setPartitionGroup(PARTITION_GROUP_NAME2);
 
         Message parentMessage = createMockDeciderMessage(contextLogger);
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage).build();
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .andThen(spiedMessageClientRx.timerPublishFact(factBuilder.build()))
                 .andThen(spiedMessageClientRx.timerPublishFact(factBuilder2.build()))
@@ -1246,7 +1262,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage).build();
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -1271,7 +1287,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestNullRegionSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage, null);
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage, null).build();
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
         when(adapter.createKafkaMessage(eq(parentMessage.getMessageProcessingId()), any(Message.class), isNull()))
                 .thenReturn(Single.just(new KafkaOutboundMessageWrapper("topic_name", "payload_json", "message_type")));
@@ -1304,7 +1320,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestMultiRegionSuccessTest() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage, OTHER_REGION);
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage, OTHER_REGION).build();
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -1340,12 +1356,14 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
         Message parentMessage = createMockDeciderMessage(contextLogger);
         String multiRegionMessage = Json.encode(createMockActivityMultiRegionResponseMessage(contextLogger,
                 Guid.type1()));
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
-        requestHolder.setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE);
-        requestHolder.setMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE);
-        requestHolder.setPayload(new ForwardingOutboundMpfMessageV1()
-                .withData(new Data().withDestinationTLRegion(OTHER_REGION)
-                        .withAppS3Message(multiRegionMessage)));
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage)
+                .setMessageType(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)
+                .setMessageService(FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE)
+                .setPayload(new ForwardingOutboundMpfMessageV1()
+                .withData(new Data()
+                        .withDestinationTLRegion(OTHER_REGION)
+                        .withAppS3Message(multiRegionMessage)))
+                .build();
         ArgumentCaptor<Message> outgoingMessageCaptor = ArgumentCaptor.forClass(Message.class);
 
         spiedMessageClientRx.timerPublishRequest(requestHolder)
@@ -1370,11 +1388,13 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestSuccessTest_stackWithAdditionalFields() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
 
-        JsonArray jsonStack = JsonArray.fromJson(requestHolder.getStack()).get();
+        JsonArray jsonStack = JsonArray.fromJson(createStack(parentMessage)).get();
         jsonStack.getJsonObject(0).put("additionalKey", "additionalValue");
-        requestHolder.setStack(jsonStack.encode().get());
+        String stack = jsonStack.encode().get();
+
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage).setStack(stack).build();
+
         ArgumentCaptor<Message> updatedMessage = ArgumentCaptor.forClass(Message.class);
         when(mpfs3Helper.saveMPFMessageToS3(updatedMessage.capture(), anyString()))
                 .thenReturn(Single.just(parentMessage.getMessageProcessingId()));
@@ -1400,17 +1420,26 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestSuccessTest_emptyStack() {
         TLObject tlObject = new HelloRequest();
-        TimerRequestHolder requestHolder = new TimerRequestHolder(
-                messageClientRx, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
-                tlObject, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localCode",
-                "pnId",
-                "contextualOwner",
-                "ownerId", Json.encode(List.of()), "{\"id\":\"value\"}",
-                3, 1, 1000L,
-                null)
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerRequestHolder requestHolder = new TimerRequestHolder.Builder()
+                .setMessageClient(messageClientRx)
+                .setMessageService(DECIDER_MESSAGE_SERVICE)
+                .setMessageType(DECIDER_MESSAGE_TYPE)
+                .setPayload(tlObject)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateRequestOVERWRITE")
+                .setLocalizationCode("localCode")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(Json.encode(List.of()))
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setMaxRetryCount(3)
+                .setCurrentRetryCount(1)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
         spiedMessageClientRx.timerPublishRequest(requestHolder)
                 .doOnComplete(() -> System.out.println("publish request succeeded."))
                 .doOnError(e -> System.out.println("publish request error encountered: " + e))
@@ -1424,7 +1453,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestSuccessTest_getParentFailure() {
         Message parentMessage = createMockDeciderMessage(contextLogger);
-        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage);
+        TimerRequestHolder requestHolder = mockTimerRequestHolder(parentMessage).build();
         when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
                 any(ContextLogger.class)))
                 .thenReturn(Single.error(new DecodeException("Failed to decode message from s3")));
@@ -1446,12 +1475,41 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
      * @param parentMessage Parent decider message of the mock request being published by the timer.
      * @return a mock timer request holder with the given parent message
      */
-    private TimerRequestHolder mockTimerRequestHolder(Message parentMessage) {
+    private TimerRequestHolder.Builder mockTimerRequestHolder(Message parentMessage) {
         return mockTimerRequestHolder(parentMessage, CURRENT_TL_REGION);
     }
 
-    private TimerRequestHolder mockTimerRequestHolder(Message parentMessage, String region) {
+    private TimerRequestHolder.Builder mockTimerRequestHolder(Message parentMessage, String region) {
         TLObject tlObject = new HelloRequest();
+        String stack = createStack(parentMessage);
+
+        // Mock the fetching of parent message from child message stack.
+        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
+
+        TimerRequestHolder.Builder builder = new TimerRequestHolder.Builder()
+                .setPartitionGroup(PARTITION_GROUP_NAME)
+                .setMessageClient(messageClientRx)
+                .setMessageService(DECIDER_MESSAGE_SERVICE)
+                .setMessageType(DECIDER_MESSAGE_TYPE)
+                .setPayload(tlObject)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateRequestOVERWRITE")
+                .setLocalizationCode("localCode")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stack)
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setMaxRetryCount(3)
+                .setCurrentRetryCount(1)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setDestinationRegion(region);
+
+        return builder;
+    }
+
+    private static String createStack(Message parentMessage) {
         MessageStackEntry stack = new MessageStackEntry()
                 .withMessageProcessingId(parentMessage.getMessageProcessingId())
                 .withMessageType(parentMessage.getMessageType())
@@ -1463,30 +1521,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .withDataspace(parentMessage.getContext().getHeaders().getDataspace())
                 .withOriginatingTLRegion(parentMessage.getOriginatingTLRegion())
                 .withOriginatingApplication(parentMessage.getContext().getHeaders().getContext().getAppName());
-
-        // Mock the fetching of parent message from child message message stack.
-        when(mpfs3Helper.getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
-
-        TimerRequestHolder.Builder builder = new TimerRequestHolder.Builder();
-        builder.setPartitionGroup(PARTITION_GROUP_NAME);
-        builder.setMessageClient(messageClientRx);
-        builder.setMessageService(DECIDER_MESSAGE_SERVICE);
-        builder.setMessageType(DECIDER_MESSAGE_TYPE);
-        builder.setPayload(tlObject);
-        builder.setAuthzToken("AuthTokenOVERWRITE");
-        builder.setLicensePlate("licensePlateRequestOVERWRITE");
-        builder.setLocalizationCode("localCode");
-        builder.setProcessNetworkId("pnId");
-        builder.setContextualOwner("contextualOwner");
-        builder.setOwnerId("ownerId");
-        builder.setStack(Json.encode(List.of(stack)));
-        builder.setHeaderStack("{\"id\":\"value\"}");
-        builder.setMaxRetryCount(3);
-        builder.setCurrentRetryCount(1);
-        builder.setParkBackOffInSeconds(1000L);
-        builder.setTlMessageFlowState(null);
-        builder.setDestinationRegion(region);
-        return builder.build();
+        return Json.encode(List.of(stack));
     }
 
     @Test

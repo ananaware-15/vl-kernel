@@ -215,17 +215,17 @@ public class MPFBaseUtil {
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json");
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV2() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json")
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV3() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV5() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v2.json")
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v4.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
@@ -651,7 +651,7 @@ public class MPFBaseUtil {
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE), null)
+                                DATASPACE), null, new MessageRetrialConfiguration())
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -673,7 +673,7 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
-                        requestMessage.getS3MessageKey(), null)
+                        requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration())
                 .blockingGet();
     }
 
@@ -752,15 +752,17 @@ public class MPFBaseUtil {
 
     public static Message createMockNotificationMessage(ContextLogger logger, MessagePayload messagePayload) {
         return RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
-                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet()
+                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(),
+                        new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
+                                .withMaxRetryCount(2).withParkBackOffInSeconds(11))).blockingGet()
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
     public static Message createMockNotificationMultiRegionMessage(
             ContextLogger logger, Message factMessage, ForwardingOutboundMpfMessageV1 payload) {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
-                payload, factMessage.getContext().getHeaders(), logger, Optional.empty()
-        ).blockingGet();
+                payload, factMessage.getContext().getHeaders(), logger, Optional.empty(),
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(11).withMaxRetryCount(2)).blockingGet();
     }
 
     public static Message createMockMultiRegionResponseMessage(Message responseMessage) {
@@ -772,6 +774,12 @@ public class MPFBaseUtil {
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
                 FACT_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
+                .blockingGet();
+    }
+
+    public static Message createMockTimerMessageError(ContextLogger logger, TLObject messagePayload) {
+        return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
+                        MPF_DECIDER_ERROR_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
                 .blockingGet();
     }
 

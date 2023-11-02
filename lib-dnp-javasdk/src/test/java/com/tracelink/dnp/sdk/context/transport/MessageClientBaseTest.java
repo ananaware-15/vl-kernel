@@ -76,7 +76,6 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_REQUEST;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
@@ -563,7 +562,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestOrResponseTest_Response() {
         // Simulate the case where the original message is stored in S3
-        Message origalMessage = new Message()
+        Message originalMessage = new Message()
                 .withMessageProcessingId("messageProcessingId")
                 .withMessageProcessingStartedTime(1001)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_RESPONSE)
@@ -573,7 +572,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         .withRequestMessageClass(ACTIVITY_REQUEST)
                         .withRequestMessageType("requestMessageType")
                         .withRequestMessageService("requestMessageService")));
-        when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(origalMessage));
+        when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(originalMessage));
 
         // Create timer holder
         TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse("messageKey");
@@ -587,19 +586,18 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message capturedMessage = s3MessageCaptor.getValue();
 
-        // Verify captured message basic fields
-        assertFalse(capturedMessage.getStack().isEmpty());
-        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
-        assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, capturedMessage.getMessageType());
-        assertEquals(ACTIVITY_RESPONSE, capturedMessage.getMessageClass());
+        // Verify captured message basic fields are copied over from the timer holder
+        assertEquals(timerRequestHolder.getMessageType(), capturedMessage.getMessageType());
+        assertEquals(timerRequestHolder.getMessageService(), capturedMessage.getMessageService());
+        assertEquals(timerRequestHolder.getCurrentRetryCount().intValue(), capturedMessage.getCurrentRetryCount());
 
         // Verify that some of the fields are copied over from original message
-        assertEquals(ACTIVITY_REQUEST, capturedMessage.getS3Details().getRequestDetails().getRequestMessageClass());
-        assertEquals("requestMessageType", capturedMessage.getS3Details().getRequestDetails().getRequestMessageType());
-        assertEquals("requestMessageService", capturedMessage.getS3Details().getRequestDetails().getRequestMessageService());
-        assertEquals("messageProcessingId", capturedMessage.getMessageProcessingId());
-        assertEquals(1001, capturedMessage.getMessageProcessingStartedTime());
-        assertEquals(OTHER_REGION, capturedMessage.getOriginatingTLRegion());
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(originalMessage.getS3Details(), capturedMessage.getS3Details());
+        assertEquals(originalMessage.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
+        assertEquals(originalMessage.getMessageProcessingStartedTime(), capturedMessage.getMessageProcessingStartedTime());
+        assertEquals(originalMessage.getOriginatingTLRegion(), capturedMessage.getOriginatingTLRegion());
 
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
@@ -618,7 +616,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     @Test
     public void timerPublishRequestOrResponse_ResponseButS3MessageIsRequest() {
         // Simulate the case where the original message is stored in S3
-        Message origalMessage = new Message()
+        Message originalMessage = new Message()
                 .withMessageProcessingId("messageProcessingId")
                 .withMessageProcessingStartedTime(1001)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_REQUEST) // The only difference
@@ -628,7 +626,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                         .withRequestMessageClass(ACTIVITY_REQUEST)
                         .withRequestMessageType("requestMessageType")
                         .withRequestMessageService("requestMessageService")));
-        when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(origalMessage));
+        when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(originalMessage));
 
         // Create timer holder
         TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse("messageKey");
@@ -642,20 +640,18 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
         Message capturedMessage = s3MessageCaptor.getValue();
 
-        // Verify captured message basic fields
-        assertFalse(capturedMessage.getStack().isEmpty());
-        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
-        assertEquals(ACTIVITY_RESPONSE_MESSAGE_TYPE, capturedMessage.getMessageType());
-        assertEquals(ACTIVITY_RESPONSE, capturedMessage.getMessageClass());
+        // Verify captured message basic fields are copied over from the timer holder
+        assertEquals(timerRequestHolder.getMessageType(), capturedMessage.getMessageType());
+        assertEquals(timerRequestHolder.getMessageService(), capturedMessage.getMessageService());
+        assertEquals(timerRequestHolder.getCurrentRetryCount().intValue(), capturedMessage.getCurrentRetryCount());
 
         // Verify that some of the fields are copied over from original message
-        assertEquals(ACTIVITY_REQUEST, capturedMessage.getS3Details().getRequestDetails().getRequestMessageClass());
-        assertEquals("requestMessageType", capturedMessage.getS3Details().getRequestDetails().getRequestMessageType());
-        assertEquals("requestMessageService", capturedMessage.getS3Details().getRequestDetails().getRequestMessageService());
-        assertEquals("messageProcessingId", capturedMessage.getMessageProcessingId());
-        assertEquals(1001, capturedMessage.getMessageProcessingStartedTime());
-        assertEquals(CURRENT_TL_REGION, capturedMessage.getOriginatingTLRegion()); // The only difference
-
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(originalMessage.getS3Details(), capturedMessage.getS3Details());
+        assertEquals(originalMessage.getMessageProcessingId(), capturedMessage.getMessageProcessingId());
+        assertEquals(originalMessage.getMessageProcessingStartedTime(), capturedMessage.getMessageProcessingStartedTime());
+        assertEquals(originalMessage.getDestinationTLRegion(), capturedMessage.getOriginatingTLRegion()); // the only difference
 
         verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
                 isNull());
@@ -683,11 +679,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     private static TimerRequestHolder createTimerHolderForActivityResponse(String messageKey) {
-        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
-        String stackJson = Json.encode(List.of(messageStackEntry));
-        return (TimerRequestHolder) new TimerRequestHolder.Builder()
+        return new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
-                .setCurrentRetryCount(0)
+                .setCurrentRetryCount(1)
                 .setParkBackOffInSeconds(1000L)
                 .setTlMessageFlowState(null)
                 .setMessageService(ACTIVITY_MESSAGE_SERVICE)
@@ -700,7 +694,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setProcessNetworkId("procNetworkId")
                 .setContextualOwner("contextualOwner")
                 .setOwnerId("ownerId")
-                .setStack(stackJson)
+                .setStack(Json.encode(List.of(new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE))))
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
                 .setMessageKey(messageKey)

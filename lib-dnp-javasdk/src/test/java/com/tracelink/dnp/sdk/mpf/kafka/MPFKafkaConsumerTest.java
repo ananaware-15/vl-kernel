@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -36,10 +37,12 @@ import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
@@ -81,7 +84,6 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -91,6 +93,10 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -99,7 +105,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
@@ -121,6 +130,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
@@ -150,7 +160,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PrepareForTest({MPFKafkaConsumer.class, WorldviewClientRxImpl.class, ClassLoader.class, TimerClientRxImpl.class,
         TransportClientRxImpl.class, KafkaConsumer.class, SMClientRxFactory.class, JsonSchemaManager.class,
         MPFController.class, MPFKafkaProducer.class, TLAuthzTokenFactory.class, LivenessManager.class,
-        TLLauncher.class, RedisClientHolder.class})
+        TLLauncher.class, RedisClientHolder.class, Instant.class, MessageUtils.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Rule
@@ -166,9 +176,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private static MPFController controller;
+    private LivenessManager livenessManager;
     private LivenessStatus livenessStatus;
     private static TestScheduler testScheduler;
     private static Vertx vertx;
+    private static volatile AtomicInteger numHealthCheckFailures;
+    private AtomicReference<Handler<Long>> healthCheckHandler;
+    private Clock clock;
+    private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
@@ -212,7 +227,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler = new TestScheduler();
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
-        vertx = Vertx.vertx();
+        vertx = spy(Vertx.vertx());
+        numHealthCheckFailures = new AtomicInteger(0);
     }
 
     @AfterClass
@@ -237,13 +253,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         ModuleContext.ModuleContextBuilder builder = ModuleContext.builder(config).withModuleClassLoader(classLoader);
 
+        ModuleContext moduleContext = MPFTestBaseHelper.moduleContext;
         // Special case
         if (name.getMethodName().contains("MaxWaitCycles")) {
             builder = builder.withKernelConfiguration(new KernelConfigurationSettingsTypeDefinition()
                     .withMpfConfigurationSetting(new MpfConfigurationSettingTypeDefinition()
                             .withMaxWaitCycles(6)));
+            moduleContext = builder.build();
         }
-        ModuleContext moduleContext = builder.build();
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
@@ -333,7 +350,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         mockStatic(KafkaConsumer.class);
         when(KafkaConsumer.create(any(Vertx.class), anyMap())).thenReturn(mockKafkaConsumer);
 
-        LivenessManager livenessManager = mock(LivenessManager.class);
+        livenessManager = mock(LivenessManager.class);
         mockStatic(LivenessManager.class);
         when(LivenessManager.getInstance()).thenReturn(livenessManager);
         livenessStatus = mock(LivenessStatus.class);
@@ -370,6 +387,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+
+        healthCheckHandler = new AtomicReference<>();
+        doAnswer(invocation -> {
+            healthCheckHandler.compareAndSet(null, invocation.getArgument(1));
+            return 0L;
+        }).when(vertx).setPeriodic(anyLong(), any());
+        clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
+        mockStatic(Instant.class);
+        when(Instant.now()).thenAnswer(inv -> clock.instant());
     }
 
     @Test
@@ -860,6 +886,111 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+    }
+
+    @Test
+    public void testConsumerCreationFailureRecovery() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress())
+                .thenReturn(Single.error(new KeyNotFoundException("bootstrapserveraddress")))
+                .thenReturn(Single.just("localhost"));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        mockHealthCheckPolls(1);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(1);
+        verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
+        verify(kafkaConsumer, times(0)).rxClose();
+    }
+
+    @Test
+    public void testConsumerRecreateFailureRecovery() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        when(kafkaConsumer.resume())
+                .thenThrow(new TimeoutException())
+                .thenReturn(kafkaConsumer);
+
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress())
+                .thenReturn(Single.just("localhost"))
+                .thenReturn(Single.error(new KeyNotFoundException("bootstrapserveraddress")))
+                .thenReturn(Single.just("localhost"));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        mockHealthCheckPolls(2);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        mockHealthCheckPolls(1);
+        assertAndIncrementHealthCheckFailureCounter(1);
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
+        verify(kafkaConsumer, times(1)).rxClose();
+        verify(spiedMpfKafkaConsumer, times(3)).startPoll(true);
+    }
+
+    @Test
+    public void testConsumerHealthCheckSetLivenessFalse() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        when(kafkaConsumer.resume())
+                .thenThrow(new TimeoutException())
+                .thenReturn(kafkaConsumer);
+
+        when(mpfConfigRetriever.getKafkaBootstrapServerAddress())
+                .thenReturn(Single.just("localhost"))
+                .thenReturn(Single.error(new KeyNotFoundException("bootstrapserveraddress")));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        mockHealthCheckPolls(2);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        mockHealthCheckPolls(6);
+        assertAndIncrementHealthCheckFailureCounter(6);
+        verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
+        verify(kafkaConsumer, times(1)).rxClose();
+        verify(spiedMpfKafkaConsumer, times(7)).startPoll(true);
+        verify(livenessManager, times(1))
+                .setAliveStatusFalse(contains("Message consumer has failed health check"));
+    }
+
+    /**
+     * Mock a poll of the consumer health check
+     *
+     * @param numPolls Number of polls to mock
+     */
+    private void mockHealthCheckPolls(int numPolls) {
+        for(int poll = 0; poll < numPolls; poll++) {
+            clock = Clock.offset(clock, Duration.ofSeconds(POLLING_INTERVAL_SEC));
+            healthCheckHandler.get().handle(0L);
+            testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    private void assertAndIncrementHealthCheckFailureCounter(int numFailures) {
+        assertEquals(numHealthCheckFailures.addAndGet(numFailures), DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFKafkaConsumer.class, MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT).count(), 0.0);
     }
 
     @Test

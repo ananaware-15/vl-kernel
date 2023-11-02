@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -105,6 +105,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
+    public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -146,7 +147,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.healthCheckThreshold = healthCheckPollInterval * 3;
         this.numConsecutiveHealthCheckFailures = 0;
         this.healthCheckFailureCounter = metricRegistry.counter(MPFKafkaConsumer.class,
-                "message.consumer.health.check.failure");
+                MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
     }
 
     private void initializeOffsetTracker() {
@@ -279,21 +280,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
-                    + " health check {} times in a row. Recreating the kafka consumer.");
-            return initAndPoll();
+                    + " health check {} times in a row. Recreating the kafka consumer.",
+                    numConsecutiveHealthCheckFailures);
+            return startPoll(true);
         }
         long timeSinceLastPoll = MessageUtils.getTimeNow() - lastPollTime;
-        if (timeSinceLastPoll > healthCheckThreshold) {
+        if (timeSinceLastPoll >= healthCheckThreshold) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer has not polled kafka in {} ms. This MPF consumer has failed its"
                             + " health check {} times in a row. Restarting the kafka consumer.",
                     timeSinceLastPoll, numConsecutiveHealthCheckFailures);
             if (numConsecutiveHealthCheckFailures > HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD) {
+                contextLogger.error("This MPF consumer has failed its health check more than {} times in a row. "
+                                + "Restarting the kafka consumer by setting liveness to false.",
+                        timeSinceLastPoll, numConsecutiveHealthCheckFailures);
                 LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
-                return recreateKafkaConsumer()
+                return closeKafkaConsumer()
+                        .onErrorComplete()
+                        .andThen(Completable.defer(this::recreateKafkaConsumer))
                         .onErrorComplete();
             }
         } else {
@@ -699,22 +706,31 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable handleOffsetCommitError(Throwable throwable) {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
-        return recreateKafkaConsumer();
+        return closeKafkaConsumer()
+                .andThen(Completable.defer(this::recreateKafkaConsumer));
     }
 
     /**
-     * Recreates the kafka consumer if the consumer is not shutting down
+     * Close the kafka consumer if it's not already closed.
      *
-     * @return Completable of complete
+     * @return Completable indicating success of closing the consumer.
      */
-    private Completable recreateKafkaConsumer() {
+    private Completable closeKafkaConsumer() {
         return Single.fromCallable(() -> isConsumerClosed.getAndSet(true))
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.complete()
                         : kafkaConsumer.rxClose()
                         .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
-                .andThen(Completable.defer(() -> shuttingDown ? Completable.complete() : startPoll(true)));
+                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)));
+    }
+
+    /**
+     * Recreates the kafka consumer if the consumer is not shutting down
+     *
+     * @return Completable indicating success of re-creating consumer
+     */
+    private Completable recreateKafkaConsumer() {
+        return shuttingDown ? Completable.complete() : startPoll(true);
     }
 
     /**

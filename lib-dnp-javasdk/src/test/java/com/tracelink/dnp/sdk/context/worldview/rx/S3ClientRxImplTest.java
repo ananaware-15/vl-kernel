@@ -99,7 +99,7 @@ import static org.mockito.Mockito.when;
 /**
  * Tests for the S3ClientRxImpl class
  */
-//@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
+@Ignore("Ignored until localstack can run on cluster - TLNK-18542")
 @PrepareForTest({DefaultMetricRegistry.class})
 public class S3ClientRxImplTest extends S3ClientTestBase {
     static S3ClientRxImpl s3ClientRxUnderTest;
@@ -130,7 +130,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     /**
      * Create the s3Client to be tested
      */
-//    @BeforeClass
+    @BeforeClass
     public static void createS3ClientUnderTest() throws Exception {
         TestUtils.setupMicrometerMetrics();
 

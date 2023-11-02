@@ -454,6 +454,8 @@ public class ElasticsearchIndexUtils {
 
             return policyJson.toString();
         } catch (Exception e) {
+            staticLogger.error(String.format(
+                    "Error while updating the index pattern for ISM Policy for %s alias", alias), e);
             throw new ElasticsearchInitializationException(String.format(
                     "Error while updating the index pattern for ISM Policy for %s alias", alias), e);
         }

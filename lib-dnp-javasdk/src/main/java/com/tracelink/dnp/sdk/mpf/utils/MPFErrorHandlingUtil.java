@@ -17,7 +17,8 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -122,10 +123,11 @@ public class MPFErrorHandlingUtil {
         if (isRetryableByDefault) {
             // new logic: fail if it is in the list
             NON_RETRYABLE_EXCEPTIONS = getNonRetryableExceptions(moduleContext);
-            return (throwable instanceof MPFNonRetryableException || isExceptionInList(throwable, true));
+            return (throwable instanceof NonRetryableException || isExceptionInList(throwable, true));
         } else {
             // old logic: fail if it is not in the list
-            return !(throwable instanceof MPFRetryableException || isExceptionInList(throwable, false));
+            return !(throwable instanceof RetryableException || throwable instanceof MPFRetryableException
+                    || isExceptionInList(throwable, false));
         }
 
     }

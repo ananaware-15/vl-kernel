@@ -47,8 +47,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
         context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
         TLMessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
         boolean startingMessageFlow = Objects.isNull(messageFlow);
-        TLDeciderReturnV2 response = new TLDeciderReturnV2()
-                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
         return handleMessageFlowDelegation(
                 context, message, messageFlow, startingMessageFlow, response)
                 .map(tlRequestMessageV2 -> {
@@ -91,6 +90,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         } else if (StringUtils.equals(END_OF_WORKFLOW, messageFlow.getCurrentBaseState())) {
             context.log().debug("Message flow is ending for: {}", messageFlow.getWorkflowObjectType());
+            response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             messageFlow.setMessageSentForBstpa(END_OF_WORKFLOW);
             ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(messageFlow);
             return checkEndOfWorkflow(context, messageFlow, deciderMessage);

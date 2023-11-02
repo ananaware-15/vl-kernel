@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -82,6 +83,8 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
     public Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase intermediateMessage,
                                                        MPFS3Helper mpfs3Helper) {
         MPFIntermediateMessageV2 messageV2 = (MPFIntermediateMessageV2) intermediateMessage;
+        List<MessageStackEntry> originalMessageStack = messageV2.getMessage().getStack().isEmpty()
+                ? new ArrayList<>() :  new ArrayList<>(messageV2.getMessage().getStack());
         return Single.just(messageV2)
                 .flatMap(this::updateHeaders)
                 .flatMap(this::populateLogger)
@@ -92,7 +95,9 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
                         ? messageV2.getContextLogger() : defaultLogger, this.moduleContext))
                 .flatMap(notificationReturn -> wrapMetricInSingle(postProcess(messageV2, notificationReturn,
-                                mpfs3Helper), postProcessingTimer));
+                                mpfs3Helper), postProcessingTimer))
+                .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
+                        moduleContext, disableTranslate, err, mpfs3Helper));
     }
 
     protected Single<MPFIntermediateMessageV2> preProcess(MPFIntermediateMessageV2 mpfIntermediateMessage,

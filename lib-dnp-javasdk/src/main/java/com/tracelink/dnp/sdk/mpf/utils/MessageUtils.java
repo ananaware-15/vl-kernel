@@ -489,6 +489,7 @@ public class MessageUtils {
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
      * @param messageFlow                  - Workflow states for message
+     * @param retryConfig                  - retry config on message
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -501,7 +502,8 @@ public class MessageUtils {
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                TLMessageFlowState messageFlow) {
+                                                TLMessageFlowState messageFlow,
+                                                MessageRetrialConfiguration retryConfig) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -526,7 +528,8 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .withTotalMessageSize(0L);
+                .withTotalMessageSize(0L)
+                .withRetrialConfiguration(retryConfig);
     }
 
     /**
@@ -751,9 +754,11 @@ public class MessageUtils {
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
                                 .toSingle()
                                 .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
-                                        .getConfigForMessageType(timerPayload.getData().getMessageType())
-                                        .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
-                                                messageType.getPayloadSchemaName())))))
+                                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                                timerPayload.getData().getMessageType()))
+                                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
+                                                timerPayload.getData().getPayload(),
+                                                messageType.getPayloadSchemaName()))))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());

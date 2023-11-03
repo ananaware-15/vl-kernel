@@ -294,7 +294,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             if (numConsecutiveHealthCheckFailures > HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD) {
                 contextLogger.error("This MPF consumer has failed its health check more than {} times in a row. "
                                 + "Restarting the kafka consumer by setting liveness to false.",
-                        timeSinceLastPoll, numConsecutiveHealthCheckFailures);
+                        HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD);
                 LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {

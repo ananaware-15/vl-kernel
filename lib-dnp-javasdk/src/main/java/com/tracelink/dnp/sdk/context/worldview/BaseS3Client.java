@@ -2326,6 +2326,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (!subType.trim().isEmpty()) {
                 return subType;
             }
+            return subType;
         }
         return null;
     }

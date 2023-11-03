@@ -239,6 +239,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getDestinationTLRegion());
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertFalse(payloadWrapper.isPaused());
+        assertNotNull(payloadWrapper.getRetryConfiguration());
 
         try {
             payloadWrapper.getRequestId();

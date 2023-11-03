@@ -84,7 +84,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
 
-    private final AtomicBoolean isAppStarted = new AtomicBoolean(false);
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
@@ -247,8 +246,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs,
                                 id -> checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe());
                     }
-                })
-                .doOnEvent(err -> this.isAppStarted.set(isAppStarted));
+                });
     }
 
     private Completable initAndPoll() {
@@ -272,16 +270,20 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     private Completable checkConsumerPollingHealth() {
-        if (shuttingDown || (!isAppStarted.get() && !PropertiesUtils.isLocal())) {
+        if (shuttingDown || (pipelineManager.isPausedForStartup() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
-        if (kafkaConsumer == null && isAppStarted.get()) {
+        if (kafkaConsumer == null && !pipelineManager.isPausedForStartup()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
-            contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
-                    + " health check {} times in a row. Recreating the kafka consumer.",
-                    numConsecutiveHealthCheckFailures);
-            return startPoll(true);
+            // Allow for one failure to occur between when startup completes and when consumer is created
+            if (numConsecutiveHealthCheckFailures > 1) {
+                contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
+                                + " health check {} times in a row. Recreating the kafka consumer.",
+                        numConsecutiveHealthCheckFailures);
+                return startPoll(true);
+            }
+            return Completable.complete();
         }
         long timeSinceLastPollMs = MessageUtils.getTimeNow() - lastPollTimeEpochMs;
         if (timeSinceLastPollMs >= healthCheckFailureThresholdMs) {

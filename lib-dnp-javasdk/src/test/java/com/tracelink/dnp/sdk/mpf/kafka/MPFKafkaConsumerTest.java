@@ -173,6 +173,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static KafkaConsumer<String, String> kafkaConsumer;
     private static io.vertx.kafka.client.consumer.KafkaConsumer<String, String> kafkaConsumerDelegate;
+    private TLMessagePipelineManager spiedPipelineManager;
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private static MPFController controller;
@@ -378,8 +379,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry),
-                consumerConfig, controller);
+        spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
+        when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+
+        mpfKafkaConsumer = new MPFKafkaConsumer(spiedPipelineManager, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         mockStatic(RedisClientHolder.class);
@@ -906,8 +909,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         mockHealthCheckPolls(1);
-        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(1);
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        mockHealthCheckPolls(1);
+        assertAndIncrementHealthCheckFailureCounter(1);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(0)).rxClose();
     }
@@ -1001,6 +1007,33 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(0);
+        verify(kafkaConsumer, times(0)).rxClose();
+        spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
+        verify(kafkaConsumer, times(1)).rxClose();
+    }
+
+    @Test
+    public void testNoRestartUntilStartupComplete() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+        when(spiedPipelineManager.isPausedForStartup())
+                .thenReturn(true, true, true, true, false);
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        mockHealthCheckPolls(4);
+        verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(0);
+        mockHealthCheckPolls(1);
+        verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(1);
+        mockHealthCheckPolls(1);
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(1);
         verify(kafkaConsumer, times(0)).rxClose();
         spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
         verify(kafkaConsumer, times(1)).rxClose();

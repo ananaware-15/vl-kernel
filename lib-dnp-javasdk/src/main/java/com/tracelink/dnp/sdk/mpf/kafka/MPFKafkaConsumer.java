@@ -76,7 +76,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private OffsetTracker offsetTracker;
-    private volatile long lastPollTime;
+    private volatile long lastPollTimeEpochMs;
     private volatile boolean shuttingDown = false;
     private final AtomicBoolean isConsumerClosed = new AtomicBoolean(true);
     private Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable;
@@ -90,15 +90,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
-    private final long healthCheckPollInterval;
-    private final long healthCheckThreshold;
+    private final long healthCheckPollIntervalMs;
+    private final long healthCheckFailureThresholdMs;
     private long numConsecutiveHealthCheckFailures;
     private final MPFController mpfController;
 
     private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
-    static final int HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD = 5;
+    static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
     private final MPFBatchMetricRegistry mpfMetricRegistry;
     private final ContextLogger contextLogger;
     private final Counter waitCycleCounter;
@@ -143,8 +143,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 "message.max.wait.cycle.exceeded");
         messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
                 "message.over.memory.limit");
-        this.healthCheckPollInterval = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
-        this.healthCheckThreshold = healthCheckPollInterval * 3;
+        this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
+        this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
         this.healthCheckFailureCounter = metricRegistry.counter(MPFKafkaConsumer.class,
                 MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
@@ -246,7 +246,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }).flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete())
                 .doOnComplete(() -> {
                     if (!isAppStarted) {
-                        this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollInterval,
+                        this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs,
                                 id -> checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe());
                     }
                 });
@@ -284,17 +284,17 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     numConsecutiveHealthCheckFailures);
             return startPoll(true);
         }
-        long timeSinceLastPoll = MessageUtils.getTimeNow() - lastPollTime;
-        if (timeSinceLastPoll >= healthCheckThreshold) {
+        long timeSinceLastPollMs = MessageUtils.getTimeNow() - lastPollTimeEpochMs;
+        if (timeSinceLastPollMs >= healthCheckFailureThresholdMs) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer has not polled kafka in {} ms. This MPF consumer has failed its"
                             + " health check {} times in a row. Restarting the kafka consumer.",
-                    timeSinceLastPoll, numConsecutiveHealthCheckFailures);
-            if (numConsecutiveHealthCheckFailures > HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD) {
+                    timeSinceLastPollMs, numConsecutiveHealthCheckFailures);
+            if (numConsecutiveHealthCheckFailures > HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD) {
                 contextLogger.error("This MPF consumer has failed its health check more than {} times in a row. "
                                 + "Restarting the kafka consumer by setting liveness to false.",
-                        HEALTH_CHECK_FAILURE_LIVENESS_THRESHOLD);
+                        HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
                 LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
@@ -666,7 +666,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a boolean
      */
     private boolean shouldProcessRecords(List<KafkaConsumerRecord<String, String>> records) {
-        lastPollTime = MessageUtils.getTimeNow();
+        lastPollTimeEpochMs = MessageUtils.getTimeNow();
         if (records == null || records.isEmpty()) {
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;

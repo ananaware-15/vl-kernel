@@ -240,16 +240,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable startPoll(boolean isAppStarted) {
-        return Single.fromCallable(() -> {
-            this.isAppStarted.set(isAppStarted);
-            return isAppStarted || PropertiesUtils.isLocal();
-        }).flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete())
+        return Single.fromCallable(() -> isAppStarted || PropertiesUtils.isLocal())
+                .flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete())
                 .doOnComplete(() -> {
                     if (!isAppStarted) {
                         this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs,
                                 id -> checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe());
                     }
-                });
+                })
+                .doOnEvent(err -> this.isAppStarted.set(isAppStarted));
     }
 
     private Completable initAndPoll() {

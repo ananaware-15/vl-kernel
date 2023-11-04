@@ -243,8 +243,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete())
                 .doOnComplete(() -> {
                     if (!isAppStarted) {
-                        this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs,
-                                id -> checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe());
+                        // Start health check timer after a delay to allow consumer to be created
+                        this.healthCheckTimerId = pipelineManager.getVertx()
+                                .setTimer(healthCheckPollIntervalMs * 2, timerId ->
+                                        pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs, id ->
+                                                checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe()));
                     }
                 });
     }
@@ -276,14 +279,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (kafkaConsumer == null && !pipelineManager.isPausedForStartup()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
-            // Allow for one failure to occur between when startup completes and when consumer is created
-            if (numConsecutiveHealthCheckFailures > 1) {
-                contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
-                                + " health check {} times in a row. Recreating the kafka consumer.",
-                        numConsecutiveHealthCheckFailures);
-                return startPoll(true);
-            }
-            return Completable.complete();
+            contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
+                            + " health check {} times in a row. Recreating the kafka consumer.",
+                    numConsecutiveHealthCheckFailures);
+            return startPoll(true);
         }
         long timeSinceLastPollMs = MessageUtils.getTimeNow() - lastPollTimeEpochMs;
         if (timeSinceLastPollMs >= healthCheckFailureThresholdMs) {

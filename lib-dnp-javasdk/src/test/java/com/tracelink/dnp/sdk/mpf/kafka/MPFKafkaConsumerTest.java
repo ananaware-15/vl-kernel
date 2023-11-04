@@ -396,6 +396,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
             healthCheckHandler.compareAndSet(null, invocation.getArgument(1));
             return 0L;
         }).when(vertx).setPeriodic(anyLong(), any());
+        doAnswer(invocation -> {
+            Handler<Long> handler = invocation.getArgument(1);
+            handler.handle(0L);
+            return 0L;
+        }).when(vertx).setTimer(anyLong(), any());
         clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
         mockStatic(Instant.class);
         when(Instant.now()).thenAnswer(inv -> clock.instant());
@@ -910,9 +915,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         mockHealthCheckPolls(1);
         assertAndIncrementHealthCheckFailureCounter(1);
-        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
-        mockHealthCheckPolls(1);
-        assertAndIncrementHealthCheckFailureCounter(1);
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(0)).rxClose();
@@ -1028,9 +1030,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         mockHealthCheckPolls(4);
         verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(0);
-        mockHealthCheckPolls(1);
-        verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
-        assertAndIncrementHealthCheckFailureCounter(1);
         mockHealthCheckPolls(1);
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(1);

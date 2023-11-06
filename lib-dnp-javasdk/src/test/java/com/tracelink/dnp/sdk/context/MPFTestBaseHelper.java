@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
@@ -151,6 +152,8 @@ public class MPFTestBaseHelper {
     private static final String MSG_TYPE = "app-name:activity:v1";
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
+    // TODO:  Move this into MPFConstants in lib-admin-utils
+    public static final String MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED = "environment-manager:mpf-decider-error-message:v1";
 
     public static class TransformablePayload implements TLObject {
        public Map<String, String> keyValues = new HashMap<>();
@@ -379,6 +382,9 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV5()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .thenReturn(Single.error(new MPFBadRequestException("The config for Message Type does not exist")));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))

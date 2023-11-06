@@ -14,10 +14,12 @@ import java.util.Set;
  * Created by alyman on 27Oct2021
  */
 public class MPFKafkaConfig {
+    private Boolean isBatchProcessingEnabled;
     private int consumerPollIntervalMs;
     private int consumerMaxPollRecords;
-    private int batchMaxSize = 100; // TODO: TL-5056 Make this value configurable
-    private int batchIntervalMs = 20000; // TODO: TL-5056 Make this value configurable
+    private int batchMaxSize;
+    private int batchIntervalMs;
+    private int trackerPauseSize;
     private int maxMessageProcessingTimeInMins;
     private String consumerGroupName;
     private Set<String> topicsToPoll;
@@ -96,6 +98,25 @@ public class MPFKafkaConfig {
         this.batchIntervalMs = batchIntervalMs;
         return this;
     }
+
+    public Boolean getIsBatchProcessingEnabled() {
+        return isBatchProcessingEnabled;
+    }
+
+    public MPFKafkaConfig withBatchProcessingEnabled(Boolean isBatchProcessingEnabled) {
+        this.isBatchProcessingEnabled = isBatchProcessingEnabled;
+        return this;
+    }
+
+    public int getTrackerPauseSize() {
+        return trackerPauseSize;
+    }
+
+    public MPFKafkaConfig withTrackerPauseSize(int trackerPauseSize) {
+        this.trackerPauseSize = trackerPauseSize;
+        return this;
+    }
+
 
     @Override
     public String toString() {

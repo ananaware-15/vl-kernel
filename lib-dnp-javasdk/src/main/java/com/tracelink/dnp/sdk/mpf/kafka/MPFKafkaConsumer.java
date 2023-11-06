@@ -302,29 +302,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = false;
-        Object tlContext = pipelineManager.getTLContext();
-
-        // Check if TL context is an instance of DnpContext or DnpContextRx
-        if (tlContext instanceof DnpContext) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContext) tlContext);
-            contextLogger.debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
-        } else if (tlContext instanceof DnpContextRx) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContextRx) tlContext);
-            contextLogger.debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
-        }
-
-        // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
-        String appName = pipelineManager.getModuleContext().getAppName();
-        boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
-        contextLogger.debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
-                appName, isMPFBatchEnabledForApp);
-
-        isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
-        contextLogger.debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
-
+        boolean isBatchProcessing = config.getIsBatchProcessingEnabled();
+        contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
         return isBatchProcessing;
     }
 

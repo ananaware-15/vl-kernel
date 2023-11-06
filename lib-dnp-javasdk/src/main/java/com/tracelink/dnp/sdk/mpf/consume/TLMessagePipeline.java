@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
@@ -99,7 +99,10 @@ public class TLMessagePipeline {
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
                 .withConsumerGroupName(this.name)
                 .withTopicsToPoll(kafkaTopics)
-                .withDeadletterQueueTopicName(deadletterQueueTopicName);
+                .withDeadletterQueueTopicName(deadletterQueueTopicName)
+                .withBatchMaxSize(config.getBatchMaxSize())
+                .withBatchIntervalMs(config.getBatchIntervalMillisec())
+                .withBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
     }
 
     private ContextLogger getLogger() {

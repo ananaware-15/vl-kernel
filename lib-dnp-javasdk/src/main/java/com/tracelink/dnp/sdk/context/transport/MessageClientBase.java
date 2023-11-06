@@ -79,9 +79,9 @@ import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.checkDeciderErrorMessageTypeFQN;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getErrorResponseMessageTypeFqn;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
@@ -517,7 +517,7 @@ public class MessageClientBase {
      */
     protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
         return validateTimerFields(requestHolder).andThen(Completable.defer(() ->
-                MessageUtils.getMessageType(checkDeciderErrorMessageTypeFQN(requestHolder.getMessageType()))
+                MessageUtils.getMessageType(getErrorResponseMessageTypeFqn(requestHolder.getMessageType()))
                         .flatMapCompletable(config -> {
                             if (config.getMessageClass() != null) {
                                 MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());

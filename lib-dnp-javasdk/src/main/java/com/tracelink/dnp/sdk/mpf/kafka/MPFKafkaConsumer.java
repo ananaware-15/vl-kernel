@@ -244,9 +244,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .doOnComplete(() -> {
                     if (!isAppStarted) {
                         // Start health check timer after a delay to allow consumer to be created
-                        this.healthCheckTimerId = pipelineManager.getVertx()
-                                .setTimer(healthCheckPollIntervalMs * 2, timerId ->
-                                        pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs, id ->
+                        pipelineManager.getVertx().setTimer(healthCheckPollIntervalMs * 2, timerId ->
+                                this.healthCheckTimerId = pipelineManager.getVertx()
+                                        .setPeriodic(healthCheckPollIntervalMs, id ->
                                                 checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe()));
                     }
                 });
@@ -273,7 +273,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     private Completable checkConsumerPollingHealth() {
-        if (shuttingDown || (pipelineManager.isPausedForStartup() && !PropertiesUtils.isLocal())) {
+        if (shuttingDown || isPodShuttingDown()
+                || (pipelineManager.isPausedForStartup() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
         if (kafkaConsumer == null && !pipelineManager.isPausedForStartup()) {
@@ -295,6 +296,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 contextLogger.error("This MPF consumer has failed its health check more than {} times in a row. "
                                 + "Restarting the kafka consumer by setting liveness to false.",
                         HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
+                pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
                 LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
@@ -310,6 +312,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Determine if the pod is in the process of shutting down.
+     *
+     * @return True if the pod is shutting down. False if it is not shutting down.
+     */
+    private boolean isPodShuttingDown() {
+        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
+    }
+
+    /**
      * The method to stop poll.
      *
      * @return Completable
@@ -320,9 +331,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             pipelineManager.getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
             shuttingDown = true;
-            boolean isPodShuttingDown = TLLauncher.isShutdownInProgress()
-                    || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
-            if (isPodShuttingDown || !isProcessing()) {
+            if (isPodShuttingDown() || !isProcessing()) {
                 stop();
             }
         });

@@ -185,6 +185,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private AtomicReference<Handler<Long>> healthCheckHandler;
     private Clock clock;
     private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
+    private static final long HEALTH_CHECK_TIMER_ID = 1L;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
@@ -394,7 +395,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         healthCheckHandler = new AtomicReference<>();
         doAnswer(invocation -> {
             healthCheckHandler.compareAndSet(null, invocation.getArgument(1));
-            return 0L;
+            return HEALTH_CHECK_TIMER_ID;
         }).when(vertx).setPeriodic(anyLong(), any());
         doAnswer(invocation -> {
             Handler<Long> handler = invocation.getArgument(1);
@@ -981,6 +982,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(spiedMpfKafkaConsumer, times(7)).startPoll(true);
         verify(livenessManager, times(1))
                 .setAliveStatusFalse(contains("Message consumer has failed health check"));
+        // verify that if there is a poll, such as from another consumer, after liveness is set to false,
+        // it doesn't execute the poll again.
+        when(livenessStatus.getIsAlive()).thenReturn(false);
+        mockHealthCheckPolls(1);
+        assertAndIncrementHealthCheckFailureCounter(0);
     }
 
     @Test

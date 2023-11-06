@@ -17,9 +17,9 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLActivityMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -922,13 +922,25 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void transientExceptionFailureTest() {
+    public void transientExceptionFailureTestOld() {
         when(activityMessageHandlerRx.processMessage(any(), any()))
-                    .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new MPFRetryableException("Expected")));
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
                 .assertError(MPFRetryableException.class);
+        verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void transientExceptionFailureTest() {
+        when(activityMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new RetryableException("Expected")));
+        dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(RetryableException.class);
         verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
     }
@@ -944,7 +956,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
                 .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
         when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                .thenReturn(Single.error(new RetryableException("Expected")));
         List<PresignedUrlTestClass> mockPresignedUrlPayloads =
                 MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1);
         when(mpfS3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
@@ -956,11 +968,11 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
         mpfIntermediateMessage.getMessage().setPayload(mpfS3Payload);
         when(activityMessageHandlerRx.processMessage(any(), singleMessageCaptor.capture()))
-                    .thenReturn(Single.error(new MPFRetryableException("Expected")));
+                    .thenReturn(Single.error(new RetryableException("Expected")));
         dnpActivityProcessorRx.processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFRetryableException.class);
+                .assertError(RetryableException.class);
         verify(activityMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
                 .processMessage(any(), any());
         verify(mpfS3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
@@ -972,19 +984,19 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 ArgumentCaptor.forClass(MPFIntermediateMessageV2.class);
         verifyStatic(MPFErrorHandlingUtil.class, times(1));
         MPFErrorHandlingUtil.handleMessageError(failedMessageCaptor.capture(), eq(message.getStack()),
-                any(ModuleContext.class), anyBoolean(), any(MPFRetryableException.class), any(MPFS3Helper.class));
+                any(ModuleContext.class), anyBoolean(), any(RetryableException.class), any(MPFS3Helper.class));
         assertEquals(failedMessageCaptor.getValue().getMessage().getPayload(), mpfS3Payload);
     }
 
     @Test
     public void permanentExceptionFailureTest() {
         when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MessageProcessException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+                .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertError(MessageProcessException.class)
+                .assertError(MPFBadRequestException.class)
                 .assertErrorMessage("PERMANENT_ERROR_MESSAGE");
 
         verify(activityMessageHandlerRx, times(1))
@@ -1044,7 +1056,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Test
     public void retryableByDefaultTestMPFNonRetryableException() {
         when(activityMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFNonRetryableException("Expected")));
+                .thenReturn(Single.error(new NonRetryableException("Expected")));
 
         var configMap = moduleContext.getConfigMap();
         configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
@@ -1052,7 +1064,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .awaitCount(1)
-                .assertError(MPFNonRetryableException.class)
+                .assertError(NonRetryableException.class)
                 .assertErrorMessage("Expected");
 
         verify(activityMessageHandlerRx, times(1))

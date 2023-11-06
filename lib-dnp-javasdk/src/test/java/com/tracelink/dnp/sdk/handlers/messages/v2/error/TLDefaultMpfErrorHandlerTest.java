@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.error;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
@@ -15,7 +16,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
-import com.tracelink.dnp.api.exceptions.MPFNonRetryableException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
@@ -25,7 +26,6 @@ import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -42,7 +42,6 @@ import org.junit.runner.RunWith;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
-import java.util.HashMap;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -137,6 +136,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .test()
                 .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
                 .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> val.getTimerList().get(0).getMessageOptions().useOriginalMessageProcessingId())
                 .assertValue(val -> spyPayload.getPayloadWrapper().getPublishedTime() == 10)
                 .assertValue(val -> spyPayload.getPayloadWrapper().getMessageProcessingStartedTime() == 11)
                 .assertValue(val -> spyPayload.getPayloadWrapper().getMessageService().equals("test_expose_field"))
@@ -223,7 +223,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
 
         defaultMpfErrorHandler.processMessage(context, new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2))
                 .test()
-                .assertError(err -> err instanceof MPFNonRetryableException)
-                .assertError(err -> 400 == ((MPFNonRetryableException) err).getErrorCode());
+                .assertError(err -> err instanceof NonRetryableException)
+                .assertError(err -> 400 == ((NonRetryableException) err).getErrorCode());
     }
 }

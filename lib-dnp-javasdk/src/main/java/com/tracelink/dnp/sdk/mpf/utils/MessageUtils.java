@@ -39,11 +39,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
-import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -489,6 +484,7 @@ public class MessageUtils {
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
      * @param messageFlow                  - Workflow states for message
+     * @param retryConfig                  - retry config on message
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -501,7 +497,8 @@ public class MessageUtils {
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                TLMessageFlowState messageFlow) {
+                                                TLMessageFlowState messageFlow,
+                                                MessageRetrialConfiguration retryConfig) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -526,7 +523,8 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .withTotalMessageSize(0L);
+                .withTotalMessageSize(0L)
+                .withRetrialConfiguration(retryConfig);
     }
 
     /**
@@ -590,15 +588,31 @@ public class MessageUtils {
     public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
                                                                                          retrialConfiguration) {
         if (null == retrialConfiguration) {
-            retrialConfiguration = new MessageRetrialConfiguration();
+            return createRetrialConfiguration(0L, 0);
         }
-        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
-            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (retrialConfiguration.getMaxRetryCount() <= 0) {
-            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
+        return createRetrialConfiguration(retrialConfiguration.getParkBackOffInSeconds(),
+                retrialConfiguration.getMaxRetryCount());
+    }
+
+    /**
+     * Create and adjust the passed retrial configuration, setting default values and correcting out of bounds values
+     * as needed.
+     *
+     * @param parkBackOffSeconds the park back off time, must be > 0
+     * @param maxRetryCount      the retry count, must be > 0.
+     * @return the retrial configuration
+     */
+    public static MessageRetrialConfiguration createRetrialConfiguration(Long parkBackOffSeconds,
+                                                                         Integer maxRetryCount) {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration();
+        retrialConfiguration.setParkBackOffInSeconds((parkBackOffSeconds != null && parkBackOffSeconds > 0)
+                ? parkBackOffSeconds
+                : EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        retrialConfiguration.setMaxRetryCount((maxRetryCount != null && maxRetryCount > 0)
+                ? maxRetryCount
+                : EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         return retrialConfiguration;
+
     }
 
     /**
@@ -751,9 +765,11 @@ public class MessageUtils {
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
                                 .toSingle()
                                 .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
-                                        .getConfigForMessageType(timerPayload.getData().getMessageType())
-                                        .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
-                                                messageType.getPayloadSchemaName())))))
+                                        .getConfigForMessageType(getInitiatingMessageTypeFqn(
+                                                timerPayload.getData().getMessageType()))
+                                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
+                                                timerPayload.getData().getPayload(),
+                                                messageType.getPayloadSchemaName()))))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());

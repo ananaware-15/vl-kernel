@@ -118,6 +118,7 @@ public class TLDefaultMpfErrorHandler implements
                     .withProcessNetworkId(initiatingProcessNetworkId));
         }
 
+        messageOptions.setUseOriginalMessageProcessingId(true);
         TLTimerMessageV2 timer = new TLTimerMessageV2()
                 .withMsUntilExecute(waitIntervalSecs * 1000)
                 .withMessageOptions(messageOptions)

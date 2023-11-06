@@ -233,7 +233,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
             String rules = ResourceUtils.loadResource("s3/rules/test-rules.json");
             customization.setBusinessRuleValidatorManager(new BusinessRuleValidatorManager(rules, contextLogger));
             return Single.just(Optional.of(customization));
-        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString(), any());
+        }).when((BaseS3Client) s3ClientRxUnderTest, "getLatestCustomizationFromRedis", anyString(), anyString(), any(), any());
 
         // add a test modeled json object
         String testKey1 = "test-json-object";
@@ -3073,18 +3073,19 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any());
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE).blockingGet();
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
-         Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization);
+         Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();
         List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
-        assertEquals(pack.get(0).getSubType(),null);
+        assertEquals(null ,pack.get(0).getSubType());
     }
 
     @Test
@@ -3146,15 +3147,16 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any());
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject2, null, FactGenerator.Action.CREATE).blockingGet();
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
-        Object result = retrieveItems.invoke(mock,testKey, jsonObject2, null, FactGenerator.Action.CREATE, customization);
+        Object result = retrieveItems.invoke(mock,testKey, jsonObject2, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();
         List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
         assertEquals(pack.get(0).getSubType(),"validSubType");
@@ -3219,18 +3221,95 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         };
 
         S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
-        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any());
+//        PowerMockito.when(mock.preparePipelineRequestContext(anyString(), any(), any(), any())).thenCallRealMethod();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE).blockingGet();
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         String model = ResourceUtils.loadResource("s3/models/test-model.json");
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
-        Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization);
+        Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();
         List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
-        assertEquals(pack.get(0).getSubType(),null);
+        assertEquals("", pack.get(0).getSubType());
+    }
+
+    @Test
+    public void testProcessPipelineRequestWithSubTypeBlankSpaces() throws Exception {
+
+        String testKey = "testPutAndGetModeledData";
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("subType", "  ")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        boolean isLinkingOn = false;
+        Set<String> linkingOffObjectTypes = new HashSet<>();
+        TLAuthzTokenClient tokenClientMock = WorldviewClientTestUtil.mockOwnerMemberships(ownerId, appName, null);
+        Mockito.when(tokenClientMock.getNetworkNodeId()).thenReturn(ownerId);
+        Mockito.when(tokenClientMock.getUserId()).thenReturn(userId);
+        WvAccessControls wvAccessControls = WvAccessControls.create(tokenClientMock, isLinkingOn, linkingOffObjectTypes, contextLogger);
+        EventHeaders eventHeadersMock = Mockito.mock(EventHeaders.class);
+        Mockito.when(eventHeadersMock.appName()).thenReturn(appName);
+        Mockito.when(eventHeadersMock.dataSpace()).thenReturn(dataspace);
+        Mockito.when(eventHeadersMock.ownerId()).thenReturn(ownerId);
+        Mockito.when(eventHeadersMock.contextualOwner()).thenReturn(contextualOwnerId);
+        SchemaValidator schemaValidator = new SchemaValidator(SchemaType.S3);
+        S3ClientRxImpl s3ClientRx = new S3ClientRxImpl(
+                Vertx.vertx(),
+                DnpHeaderDataAdapter.from(eventHeadersMock),
+                awsClientConfiguration,
+                awsS3Client,
+                awsAsyncS3Client,
+                worldviewMetricRegistryMock,
+                schemaValidator,
+                dnpPolicyClientRxImplMock,
+                solutionClientMock,
+                Mockito.mock(RedisClient.class),
+                eventClientRxMock,
+                messageClientRxMock,
+                WvFactGenerationConfig.create(false, false),
+                wvAccessControls,
+                contextLogger,
+                moduleContext,
+                cacheAdapterMock,
+                dnpContextRxMock) {
+        };
+
+        S3ClientRxImpl mock = PowerMockito.spy(s3ClientRx);
+//        PowerMockito.when(mock.preparePipelineRequestContext(anyString(), any(), any(), any())).thenCallRealMethod();
+        PipelineRequestContext pipelineRequestContext = mock.preparePipelineRequestContext(testKey, jsonObject, null, FactGenerator.Action.CREATE).blockingGet();
+        PowerMockito.doCallRealMethod().when(mock, "processPipelineRequest" ,anyString(), any(), any(), any(), any(), any());
+        TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
+        String model = ResourceUtils.loadResource("s3/models/test-model.json");
+        customization.setModel(model);
+
+        Class<BaseS3Client> clazz = BaseS3Client.class;
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
+        retrieveItems.setAccessible(true);
+        Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
+        Object list = ((SingleObserveOn) result).blockingGet();
+        List<PipelineRequestContext> pack = ((PipelineRequestContextPack) list).getPipelineRequestContextList();
+        assertEquals("  ",pack.get(0).getSubType());
     }
 
     @Test(expected = BadRequestException.class)

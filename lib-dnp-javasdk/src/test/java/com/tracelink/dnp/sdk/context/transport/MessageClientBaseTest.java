@@ -697,6 +697,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertResult();
         verify(mpfConfigRetriever).getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1");
+        verify(spiedMessageClientBase).timerPublishResponseBase(timerRequestHolder);
     }
 
     private static TimerRequestHolder.Builder createTimerHolderBuilder() {

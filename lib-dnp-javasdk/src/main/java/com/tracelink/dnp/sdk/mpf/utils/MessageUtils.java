@@ -94,18 +94,19 @@ public class MessageUtils {
      * @return payload schema name
      */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+        return getMessageType(messageType)
                 .map(ActionFetchMessageTypeMessageTypeTypeDef::getPayloadSchemaName);
     }
 
     /**
-     * Retrieves the message type from Redis.
+     * Retrieves the message type from Redis.  Replaces the messageType with its corresponding message type FQN
+     * before doing the lookup.
      *
      * @param messageType message type name
      * @return Message type
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType));
     }
 
     /**
@@ -118,8 +119,7 @@ public class MessageUtils {
      */
     public static Single<String> getKafkaTopicForMessage(boolean isFact, String messageType, String messageService) {
         return isFact
-                ? MPFConfigRetriever.getInstance()
-                .getConfigForMessageType(messageType)
+                ? getMessageType(messageType)
                 .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 : MPFConfigRetriever.getInstance()
@@ -764,9 +764,9 @@ public class MessageUtils {
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
                                 .toSingle()
-                                .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
-                                        .getConfigForMessageType(getMessageTypeFqn(
-                                                timerPayload.getData().getMessageType()))
+                                .flatMap(payloadToUpdate ->
+                                        getMessageType(
+                                                timerPayload.getData().getMessageType())
                                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
                                                 timerPayload.getData().getPayload(),
                                                 messageType.getPayloadSchemaName()))))
@@ -834,9 +834,8 @@ public class MessageUtils {
             String payload, String payloadSchemaName) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
-                        .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                                .getConfigForMessageType(getMessageTypeFqn(
-                                        errorPayload.getData().getInitiatingMessageType()))
+                        .toSingle().flatMap(errorPayload ->
+                        getMessageType(errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
                                         errorPayload.getData().getInitiatingPayload(),
                                         messageType.getPayloadSchemaName())))
@@ -891,9 +890,9 @@ public class MessageUtils {
                                                                String updatedInnerPayload) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
-                        .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                                .getConfigForMessageType(getMessageTypeFqn(
-                                        errorPayload.getData().getInitiatingMessageType()))
+                        .toSingle().flatMap(errorPayload ->
+                                getMessageType(
+                                        errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> updateNestedPayloadForMessage(
                                         errorPayload.getData().getInitiatingPayload(),
                                         messageType.getPayloadSchemaName(), updatedInnerPayload))

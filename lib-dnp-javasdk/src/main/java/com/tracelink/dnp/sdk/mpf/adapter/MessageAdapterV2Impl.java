@@ -509,7 +509,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper)
                 .onErrorResumeNext(ex -> ex instanceof TimeoutException
                         ? Single.error(new TimeoutException(
-                                "Timeout executing " + processor.getName() + ":handleMessage"))
+                                "Timeout executing " + processor.getClass().getSimpleName() + ":handleMessage"))
                         : Single.error(ex));
 
     }

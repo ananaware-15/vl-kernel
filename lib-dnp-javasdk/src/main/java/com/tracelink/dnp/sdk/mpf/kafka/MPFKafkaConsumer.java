@@ -85,7 +85,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
 
-    private final AtomicBoolean isAppStarted = new AtomicBoolean(false);
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
@@ -254,11 +253,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapCompletable(doInit -> doInit ? initAndPoll() : Completable.complete())
                 .doOnComplete(() -> {
                     if (!isAppStarted) {
-                        this.healthCheckTimerId = pipelineManager.getVertx().setPeriodic(healthCheckPollIntervalMs,
-                                id -> checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe());
+                        // Start health check timer after a delay to allow consumer to be created
+                        pipelineManager.getVertx().setTimer(healthCheckPollIntervalMs * 2, timerId ->
+                                this.healthCheckTimerId = pipelineManager.getVertx()
+                                        .setPeriodic(healthCheckPollIntervalMs, id ->
+                                                checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe()));
                     }
-                })
-                .doOnEvent(err -> this.isAppStarted.set(isAppStarted));
+                });
     }
 
     private Completable initAndPoll() {
@@ -282,14 +283,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     private Completable checkConsumerPollingHealth() {
-        if (shuttingDown || (!isAppStarted.get() && !PropertiesUtils.isLocal())) {
+        if (shuttingDown || isPodShuttingDown()
+                || (pipelineManager.isPausedForStartup() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
-        if (kafkaConsumer == null && isAppStarted.get()) {
+        if (kafkaConsumer == null && !pipelineManager.isPausedForStartup()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
-                    + " health check {} times in a row. Recreating the kafka consumer.",
+                            + " health check {} times in a row. Recreating the kafka consumer.",
                     numConsecutiveHealthCheckFailures);
             return startPoll(true);
         }
@@ -304,6 +306,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 contextLogger.error("This MPF consumer has failed its health check more than {} times in a row. "
                                 + "Restarting the kafka consumer by setting liveness to false.",
                         HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
+                pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
                 LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
@@ -319,6 +322,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Determine if the pod is in the process of shutting down.
+     *
+     * @return True if the pod is shutting down. False if it is not shutting down.
+     */
+    private boolean isPodShuttingDown() {
+        return TLLauncher.isShutdownInProgress() || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
+    }
+
+    /**
      * The method to stop poll.
      *
      * @return Completable
@@ -329,9 +341,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             pipelineManager.getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
             shuttingDown = true;
-            boolean isPodShuttingDown = TLLauncher.isShutdownInProgress()
-                    || !LivenessManager.getInstance().getLivenessStatus().getIsAlive();
-            if (isPodShuttingDown || !isProcessing()) {
+            if (isPodShuttingDown() || !isProcessing()) {
                 stop();
             }
         });

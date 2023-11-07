@@ -173,6 +173,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private static KafkaConsumer<String, String> kafkaConsumer;
     private static io.vertx.kafka.client.consumer.KafkaConsumer<String, String> kafkaConsumerDelegate;
+    private TLMessagePipelineManager spiedPipelineManager;
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private static MPFController controller;
@@ -184,6 +185,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private AtomicReference<Handler<Long>> healthCheckHandler;
     private Clock clock;
     private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
+    private static final long HEALTH_CHECK_TIMER_ID = 1L;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
@@ -378,8 +380,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry),
-                consumerConfig, controller);
+        spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
+        when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+
+        mpfKafkaConsumer = new MPFKafkaConsumer(spiedPipelineManager, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         mockStatic(RedisClientHolder.class);
@@ -391,8 +395,13 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         healthCheckHandler = new AtomicReference<>();
         doAnswer(invocation -> {
             healthCheckHandler.compareAndSet(null, invocation.getArgument(1));
-            return 0L;
+            return HEALTH_CHECK_TIMER_ID;
         }).when(vertx).setPeriodic(anyLong(), any());
+        doAnswer(invocation -> {
+            Handler<Long> handler = invocation.getArgument(1);
+            handler.handle(0L);
+            return 0L;
+        }).when(vertx).setTimer(anyLong(), any());
         clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
         mockStatic(Instant.class);
         when(Instant.now()).thenAnswer(inv -> clock.instant());
@@ -906,8 +915,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         mockHealthCheckPolls(1);
-        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(1);
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(0)).rxClose();
     }
@@ -973,6 +982,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(spiedMpfKafkaConsumer, times(7)).startPoll(true);
         verify(livenessManager, times(1))
                 .setAliveStatusFalse(contains("Message consumer has failed health check"));
+        // verify that if there is a poll, such as from another consumer, after liveness is set to false,
+        // it doesn't execute the poll again.
+        when(livenessStatus.getIsAlive()).thenReturn(false);
+        mockHealthCheckPolls(1);
+        assertAndIncrementHealthCheckFailureCounter(0);
     }
 
     @Test
@@ -1001,6 +1015,30 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         assertAndIncrementHealthCheckFailureCounter(0);
+        verify(kafkaConsumer, times(0)).rxClose();
+        spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
+        verify(kafkaConsumer, times(1)).rxClose();
+    }
+
+    @Test
+    public void testNoRestartUntilStartupComplete() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+        when(spiedPipelineManager.isPausedForStartup())
+                .thenReturn(true, true, true, true, false);
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        mockHealthCheckPolls(4);
+        verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(0);
+        mockHealthCheckPolls(1);
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(1);
         verify(kafkaConsumer, times(0)).rxClose();
         spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
         verify(kafkaConsumer, times(1)).rxClose();

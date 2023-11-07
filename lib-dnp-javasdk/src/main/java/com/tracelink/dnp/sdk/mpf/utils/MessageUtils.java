@@ -765,7 +765,7 @@ public class MessageUtils {
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
                                 .toSingle()
                                 .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
-                                        .getConfigForMessageType(getErrorResponseMessageTypeFqn(
+                                        .getConfigForMessageType(getMessageTypeFqn(
                                                 timerPayload.getData().getMessageType()))
                                         .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
                                                 timerPayload.getData().getPayload(),
@@ -835,7 +835,7 @@ public class MessageUtils {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
                         .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                                .getConfigForMessageType(getErrorResponseMessageTypeFqn(
+                                .getConfigForMessageType(getMessageTypeFqn(
                                         errorPayload.getData().getInitiatingMessageType()))
                                 .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
                                         errorPayload.getData().getInitiatingPayload(),
@@ -892,7 +892,7 @@ public class MessageUtils {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
                         .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                                .getConfigForMessageType(getErrorResponseMessageTypeFqn(
+                                .getConfigForMessageType(getMessageTypeFqn(
                                         errorPayload.getData().getInitiatingMessageType()))
                                 .flatMap(messageType -> updateNestedPayloadForMessage(
                                         errorPayload.getData().getInitiatingPayload(),
@@ -968,12 +968,13 @@ public class MessageUtils {
     }
 
     /**
-     * Get the message type fqn for a given error payload's initiatingMessageType.
+     * Get the fqn for a given messageType.  Currently, this method only replaces the version-free decider error
+     * message type with a versioned one, and returns the passed-in parameter unaltered otherwise.
      *
-     * @param messageType Initiating message type to get FQN for.
+     * @param messageType Message type to get FQN for.
      * @return Given message type or message type appended with version suffix for error response message type.
      */
-    public static String getErrorResponseMessageTypeFqn(String messageType) {
+    public static String getMessageTypeFqn(String messageType) {
         return messageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
                 : messageType;

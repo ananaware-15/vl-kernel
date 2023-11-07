@@ -148,7 +148,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             || payload.getMessage().getMessageClass() == MESSAGEFLOW_RESPONSE
                             || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
                         if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
-                            return Single.error(new RetryableException("Message stack is empty for response message"
+                            return Single.error(new IllegalStateException("Message stack is empty for response message"
                                     + " with id " + payload.getMessage().getMessageProcessingId()
                                     + ", something must have gone wrong."));
                         } else {

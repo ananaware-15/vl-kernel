@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MPFMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -147,7 +148,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             || payload.getMessage().getMessageClass() == MESSAGEFLOW_RESPONSE
                             || payload.getMessage().getMessageClass() == ERROR_RESPONSE) {
                         if (CollectionUtils.isEmpty(payload.getMessage().getStack())) {
-                            return Single.error(new IllegalStateException("Message stack is empty for response message"
+                            return Single.error(new RetryableException("Message stack is empty for response message"
                                     + " with id " + payload.getMessage().getMessageProcessingId()
                                     + ", something must have gone wrong."));
                         } else {

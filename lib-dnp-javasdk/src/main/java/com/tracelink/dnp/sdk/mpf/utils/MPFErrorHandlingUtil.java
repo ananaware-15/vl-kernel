@@ -243,7 +243,8 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
+            } else if (!shouldFailImmediately(err, moduleContext)
+                    && null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
                     false, getDnpContextRx(messageV2))
                     && CollectionUtils.isEmpty(messageInError.getStack())) {
                 return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
@@ -580,7 +581,8 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
+            return !shouldFailImmediately(err, moduleContext) && null != messageV2.getContext()
+                    && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
                     getDnpContextRx(messageV2)) ? handleRetryForError(messageV2, messageV2.getMessage(),
                     err, disableTranslate, mpfS3Helper) : Single.error(err);
         }

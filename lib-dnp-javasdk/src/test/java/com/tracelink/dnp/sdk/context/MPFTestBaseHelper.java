@@ -21,6 +21,7 @@ import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.handlers.messages.TLActivityMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLDeciderMessageHandler;
 import com.tracelink.dnp.api.handlers.messages.TLNotificationMessageHandler;
@@ -104,6 +105,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
@@ -151,6 +153,9 @@ public class MPFTestBaseHelper {
     private static final String MSG_TYPE = "app-name:activity:v1";
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
+
+    // TODO:  Move this into MPFConstants in lib-admin-utils
+    private static final String MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED = MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1";
 
     public static class TransformablePayload implements TLObject {
        public Map<String, String> keyValues = new HashMap<>();
@@ -379,6 +384,9 @@ public class MPFTestBaseHelper {
                 .thenReturn(Single.just(MPFBaseUtil.getTimerMessageTypeV5()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .thenReturn(Single.error(new MPFBadRequestException("The config for Message Type does not exist")));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
@@ -561,6 +569,7 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "message.skip");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "presignedurl.cache.removals");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "appmsginfo.retrieval.failures");
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"message.process.latency");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"kafka.offset.request.latency");

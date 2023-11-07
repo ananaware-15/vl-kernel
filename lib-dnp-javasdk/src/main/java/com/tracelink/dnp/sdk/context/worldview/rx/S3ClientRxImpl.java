@@ -1467,7 +1467,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Timer.Sample customizationSample = Timer.start();
                     Single<PutObjectResponse> putObjectResponseSingle =
                             preparePipelineRequestContext(fullKey, originalJsonObject, objectFromStore,
-                                    actionForContext)
+                                    actionForContext, keyRelative)
                                     .map(prc -> {
                                         pipelineRequestContext.set(prc);
                                         return prc;
@@ -1814,7 +1814,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
             return preparePipelineRequestContext(fullKey, new JsonObject(), objectFromStore.get(),
-                    FactGenerator.Action.DELETE)
+                    FactGenerator.Action.DELETE, keyRelative)
                     .map(prc -> {
                         pipelineRequestContext.set(prc);
                         return prc;
@@ -1987,9 +1987,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             Timer.Sample customizationSample = Timer.start();
             return Single.just(deletingADeleteMarker.get()
                     ? preparePipelineRequestContext(fullKey, objectFromStore.get(), new JsonObject(),
-                    FactGenerator.Action.CREATE)
+                    FactGenerator.Action.CREATE, keyRelative)
                     : preparePipelineRequestContext(fullKey, new JsonObject(), objectFromStore.get(),
-                    FactGenerator.Action.DELETE))
+                    FactGenerator.Action.DELETE, keyRelative))
                     .flatMap(prc -> prc)
                     .map(prc -> {
                         pipelineRequestContext.set(prc);

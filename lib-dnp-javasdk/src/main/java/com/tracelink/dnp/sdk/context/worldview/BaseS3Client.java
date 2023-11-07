@@ -2337,13 +2337,15 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromRequest objectFromRequest
      * @param objectFromStore objectFromStore
      * @param action action
+     * @param keyRelative keyRelative
      * @return PipelineRequestContext
      * @throws Exception exception
      */
     public Single<PipelineRequestContext> preparePipelineRequestContext(String fullKey,
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
-                                                                       FactGenerator.Action action)
+                                                                       FactGenerator.Action action,
+                                                                       String keyRelative)
             throws Exception {
 
         String schemaId = null;
@@ -2371,7 +2373,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 throw new BadRequestException("Invalid subType=\""
                         + subType
                         + "\" for key="
-                        + fullKey
+                        + keyRelative
                         + " : must be same as the previous one");
             }
         }

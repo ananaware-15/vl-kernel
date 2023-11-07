@@ -580,10 +580,11 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return !shouldFailImmediately(err, moduleContext) && null != messageV2.getContext()
+            return  null != messageV2.getContext()
                     && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    getDnpContextRx(messageV2)) ? handleRetryForError(messageV2, messageV2.getMessage(),
-                    err, disableTranslate, mpfS3Helper) : Single.error(err);
+                    getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
+                    ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper)
+                    : Single.error(err);
         }
     }
 

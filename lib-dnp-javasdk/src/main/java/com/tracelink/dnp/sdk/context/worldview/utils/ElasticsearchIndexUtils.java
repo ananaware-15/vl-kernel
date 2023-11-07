@@ -10,6 +10,8 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
@@ -442,14 +444,14 @@ public class ElasticsearchIndexUtils {
      */
     private static String updateIndexPattern(String componentDef, String alias, String elasticsearchEndpoint) {
         try {
-            // Parse the ISM policy JSON string into a JSONObject
-            JSONObject policyJson = new JSONObject(componentDef);
-            JSONArray indexPatternsArray = new JSONArray();
+            // Parse the ISM policy JSON string into a JsonObject
+            JsonObject policyJson = JsonObject.fromJson(componentDef).get();
+            JsonArray indexPatternsArray = new JsonArray();
             String indexPattern = getIndexPattern(alias, elasticsearchEndpoint);
 
-            indexPatternsArray.put(indexPattern);
-            policyJson.getJSONObject("policy")
-                    .getJSONObject("ism_template")
+            indexPatternsArray.add(indexPattern);
+            policyJson.getJsonObject("policy")
+                    .getJsonObject("ism_template")
                     .put("index_patterns", indexPatternsArray);
 
             return policyJson.toString();
@@ -484,8 +486,8 @@ public class ElasticsearchIndexUtils {
 
             if (response.statusCode() == 200) {
                 String responseBody = response.body();
-                JSONObject aliasInfo = new JSONObject(responseBody);
-                Optional<String> firstOptionalValue = aliasInfo.keySet().stream().findFirst();
+                JsonObject aliasInfo = JsonObject.fromJson(responseBody).get();
+                Optional<String> firstOptionalValue = aliasInfo.getMap().keySet().stream().findFirst();
 
                 String result = firstOptionalValue
                         .map(value -> value.startsWith("alt_") ? altIndexPattern : defaultIndexPattern)

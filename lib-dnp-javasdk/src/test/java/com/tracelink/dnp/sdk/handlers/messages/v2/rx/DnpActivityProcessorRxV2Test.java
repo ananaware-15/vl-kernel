@@ -6,6 +6,11 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -25,6 +30,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -35,13 +41,9 @@ import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MessagePayload;
@@ -83,6 +85,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
@@ -241,9 +244,13 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 any(ContextLogger.class))).thenReturn(Single.just(multiRegionMessage));
         Vertx vertx = mock(Vertx.class);
         JsonObject moduleConfig = mock(JsonObject.class);
+        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        Mockito.when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(1));
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         when(pipelineManager.getContextLogger()).thenReturn(logger);
+        when(pipelineManager.getMessagePipelines()).thenReturn(Collections.singletonList(pipeline));
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(activityMessageHandlerRx)
@@ -325,6 +332,18 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+    }
+
+    @Test
+    public void activityTimeoutTest() {
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new TimeoutException("Request timeout")));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertError(TimeoutException.class);
+        verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 
     @Test

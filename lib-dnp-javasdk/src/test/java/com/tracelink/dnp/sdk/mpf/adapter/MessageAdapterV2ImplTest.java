@@ -68,6 +68,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
@@ -336,6 +337,21 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertResult(List.of(outgoingMessage));
+
+        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
+    }
+
+    @Test
+    public void testProcessMessageTimeout() {
+//        when(dnpBaseDeciderProcessor.processMessage(any(), any()))
+//                .thenReturn(Single.error(new TimeoutException("Request timeout")));
+        doReturn(Single.error(new TimeoutException("Request timeout"))).when(dnpBaseDeciderProcessor)
+                .processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
+                .test()
+                .awaitCount(1)
+                .assertError(TimeoutException.class);
 
         verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
     }

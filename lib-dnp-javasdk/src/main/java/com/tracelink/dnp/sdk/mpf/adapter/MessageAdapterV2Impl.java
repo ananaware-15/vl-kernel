@@ -48,6 +48,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -505,7 +506,11 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper)
+                .onErrorResumeNext(ex -> ex instanceof TimeoutException
+                        ? Single.error(new TimeoutException(
+                                "Timeout executing " + processor.getName() + ":handleMessage"))
+                        : Single.error(ex));
 
     }
 }

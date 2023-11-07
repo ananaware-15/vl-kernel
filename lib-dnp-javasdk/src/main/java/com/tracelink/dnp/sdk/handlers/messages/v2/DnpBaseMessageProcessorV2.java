@@ -866,6 +866,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .toList();
     }
 
+    /**
+     * Get MS the value to set for handler timeout.
+     *
+     * @return Configured MaxMessageProcessingTimeInMins converted to MS.
+     */
     protected long getHandlerExecutionTimeout() {
         int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
                 .map(TLMessagePipeline::getConfig)

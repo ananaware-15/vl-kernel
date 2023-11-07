@@ -343,8 +343,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     @Test
     public void testProcessMessageTimeout() {
-//        when(dnpBaseDeciderProcessor.processMessage(any(), any()))
-//                .thenReturn(Single.error(new TimeoutException("Request timeout")));
         doReturn(Single.error(new TimeoutException("Request timeout"))).when(dnpBaseDeciderProcessor)
                 .processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));

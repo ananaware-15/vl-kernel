@@ -243,9 +243,8 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (!shouldFailImmediately(err, moduleContext)
-                    && null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
-                    false, getDnpContextRx(messageV2))
+            } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
+                    false, getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
                     && CollectionUtils.isEmpty(messageInError.getStack())) {
                 return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {

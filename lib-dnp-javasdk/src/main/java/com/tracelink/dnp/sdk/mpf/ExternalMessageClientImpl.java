@@ -470,6 +470,17 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
         return getMessageClient(timerRequestHolder).timerPublishRequest(timerRequestHolder);
     }
 
+    /**
+     * Publish a timer request or response.
+     *
+     * @param timerRequestHolder - Request info
+     * @return Completable
+     */
+    @Override
+    public Completable timerPublishRequestOrResponse(TimerRequestHolder timerRequestHolder) {
+        return getMessageClient(timerRequestHolder).timerPublishRequestOrResponse(timerRequestHolder);
+    }
+
     @Override
     public MPFVersion getMpfVersion() {
         return context.transport().messages().getMpfVersion();

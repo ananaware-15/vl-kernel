@@ -10,6 +10,8 @@ import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonArray;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
@@ -341,7 +343,7 @@ public class ElasticsearchIndexUtils {
         String finalPolicyUrl = policyUrl;
         skipDueToVersionConflict(() -> {
             if (policyGetResponse.statusCode() == 404) {
-                createElasticsearchISMComponent(indexType, finalComponentType, finalPolicyUrl);// update based on uw
+                createElasticsearchISMComponent(indexType, finalComponentType, finalPolicyUrl, elasticsearchEndpoint);
             } else {
                 // if existed, always update with the latest version coming from the binary
                 Json.decodeValue(policyGetResponse.body(), GenericTLObject.class)
@@ -351,7 +353,7 @@ public class ElasticsearchIndexUtils {
                             var seqNo = policy.get("_seq_no");
                             var primaryTerm = policy.get("_primary_term");
                             createElasticsearchISMComponent(indexType, finalComponentType,
-                                    String.format(policyUpdateUrl, seqNo, primaryTerm));
+                                    String.format(policyUpdateUrl, seqNo, primaryTerm), elasticsearchEndpoint);
                         });
 
             }
@@ -367,7 +369,7 @@ public class ElasticsearchIndexUtils {
                 RequestOptions.DEFAULT);
 
         if (!indexTemplateExists) {
-            createElasticsearchISMComponent(indexType, "template", templateUrl);
+            createElasticsearchISMComponent(indexType, "template", templateUrl, elasticsearchEndpoint);
         } else {
             // This section is a temporary code to handle the deprecation of
             // index.opendistro.index_state_management.policy_id
@@ -380,7 +382,7 @@ public class ElasticsearchIndexUtils {
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                 if (getTemplatesResponse.getIndexTemplates().get(0).settings()
                         .get("index.opendistro.index_state_management.policy_id") != null) {
-                    createElasticsearchISMComponent(indexType, "template", templateUrl);
+                    createElasticsearchISMComponent(indexType, "template", templateUrl, elasticsearchEndpoint);
                 }
             }
         }
@@ -389,16 +391,27 @@ public class ElasticsearchIndexUtils {
 
     protected static void createElasticsearchISMComponent(ESIndexTypeEnum indexType,
                                                           String componentType,
-                                                          String componentUrl) {
+                                                          String componentUrl,
+                                                          String elasticsearchEndpoint) {
+        // To determine which index pattern should be applied and then create / update policy in OS.
         getElasticsearchFile(indexType, componentType)
-                .map(componentDef ->
-                        Try.of(() -> HttpRequest.newBuilder()
-                                .header("Content-Type", "application/json")
-                                .uri(new URI(componentUrl))
-                                .PUT(HttpRequest.BodyPublishers.ofString(componentDef))
-                                .build())
-                                .orElseThrow(ex -> new ElasticsearchInitializationException(
-                                        "Cannot load Elasticsearch " + componentType, ex)))
+                .map(componentDef -> {
+                    String alias = BaseElasticsearchClient.getIndexByType(indexType) + "_write";
+                    String updatedcomponentDef;
+                    // To update the policy with latest index pattern. It's only applicable for write_once alias.
+                    if (alias.equalsIgnoreCase("write_once_write") && componentType.startsWith("policy")) {
+                        updatedcomponentDef = updateIndexPattern(componentDef, alias, elasticsearchEndpoint);
+                    } else {
+                        updatedcomponentDef = componentDef;
+                    }
+                    return Try.of(() -> HttpRequest.newBuilder()
+                                    .header("Content-Type", "application/json")
+                                    .uri(new URI(componentUrl))
+                                    .PUT(HttpRequest.BodyPublishers.ofString(updatedcomponentDef))
+                                    .build())
+                            .orElseThrow(ex -> new ElasticsearchInitializationException(
+                                    "Cannot load Elasticsearch " + componentType, ex));
+                })
                 .map(request -> Try.of(() -> HttpClient.newBuilder()
                         .build()
                         .send(request, HttpResponse.BodyHandlers.ofString()))
@@ -417,6 +430,79 @@ public class ElasticsearchIndexUtils {
                         })
                         .orElseThrow(ex -> new ElasticsearchInitializationException(
                                 "Cannot create Elasticsearch " + componentType, ex)));
+    }
+
+    /**
+     * Updates an index pattern in an ISM policy based on the provided component definition, alias.
+     *
+     * @param componentDef          The component definition as a JSON string.
+     * @param alias                 The alias for which the index pattern should be updated.
+     * @param elasticsearchEndpoint The Elasticsearch endpoint URL.
+     * @return A JSON string representing the updated ISM policy.
+     */
+    private static String updateIndexPattern(String componentDef, String alias, String elasticsearchEndpoint) {
+        try {
+            // Parse the ISM policy JSON string into a JsonObject
+            JsonObject policyJson = JsonObject.fromJson(componentDef).get();
+            JsonArray indexPatternsArray = new JsonArray();
+            String indexPattern = getIndexPattern(alias, elasticsearchEndpoint);
+
+            indexPatternsArray.add(indexPattern);
+            policyJson.getJsonObject("policy")
+                    .getJsonObject("ism_template")
+                    .put("index_patterns", indexPatternsArray);
+
+            return policyJson.toString();
+        } catch (Exception e) {
+            staticLogger.error(String.format(
+                    "Error while updating the index pattern for ISM Policy for %s alias", alias), e);
+            throw new ElasticsearchInitializationException(String.format(
+                    "Error while updating the index pattern for ISM Policy for %s alias", alias), e);
+        }
+    }
+
+    /**
+     * Retrieves the index pattern for a given alias from Elasticsearch.
+     *
+     * @param alias                 The alias for which the index pattern should be retrieved.
+     * @param elasticsearchEndpoint The Elasticsearch endpoint URL.
+     * @return The retrieved index pattern as a string.
+     */
+    private static String getIndexPattern(String alias, String elasticsearchEndpoint) {
+        String defaultIndexPattern = "write_once*";
+        String altIndexPattern = "alt_write_once*";
+
+        HttpClient httpClient = HttpClient.newHttpClient();
+        String aliasUrl = elasticsearchEndpoint + "/_alias/" + alias;
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(aliasUrl))
+                .GET()
+                .build();
+
+        try {
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() == 200) {
+                String responseBody = response.body();
+                JsonObject aliasInfo = JsonObject.fromJson(responseBody).get();
+                Optional<String> firstOptionalValue = aliasInfo.getMap().keySet().stream().findFirst();
+
+                String result = firstOptionalValue
+                        .map(value -> value.startsWith("alt_") ? altIndexPattern : defaultIndexPattern)
+                        .orElse(defaultIndexPattern);
+
+                return result;
+            } else {
+                throw new ElasticsearchInitializationException(String.format(
+                        "Cannot fetch indices for alias %s: Http Code %s: %s",
+                        alias,
+                        response.statusCode(),
+                        response.body()));
+            }
+        } catch (Exception e) {
+            throw new ElasticsearchInitializationException(String.format(
+                    "Error while fetching the indices for alias %s", alias), e);
+        }
     }
 
     /**

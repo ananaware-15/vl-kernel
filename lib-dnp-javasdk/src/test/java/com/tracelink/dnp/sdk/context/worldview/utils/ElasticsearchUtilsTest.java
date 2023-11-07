@@ -134,7 +134,7 @@ public class ElasticsearchUtilsTest {
         var indexTemplate = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.WRITE_ONCE) + "_template";
         String templateUrl = elasticsearchEndpoint + "/_template/" + indexTemplate;
         ElasticsearchIndexUtils.createElasticsearchISMComponent(ESIndexTypeEnum.WRITE_ONCE, "template_test",
-                templateUrl);
+                templateUrl, elasticsearchEndpoint);
 
         IndexTemplatesExistRequest indexTemplatesExistRequest =
                 new IndexTemplatesExistRequest(indexTemplate);

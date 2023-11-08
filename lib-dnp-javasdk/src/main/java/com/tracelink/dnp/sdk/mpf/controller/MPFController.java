@@ -359,8 +359,9 @@ public class MPFController {
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))) {
+        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || (MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)
+                && !messageAdapter.hasCompletedMessageFlow())) {
             if (!StringUtils.contains(messageFlowServicesArray, messageService)) {
                 messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
                         messageService);

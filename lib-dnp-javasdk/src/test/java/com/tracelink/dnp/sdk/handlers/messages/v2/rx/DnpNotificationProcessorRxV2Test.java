@@ -34,6 +34,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -57,6 +58,8 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -82,7 +85,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
@@ -151,6 +153,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
     private ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor;
+    private static TestScheduler testScheduler;
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -158,6 +161,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -348,13 +353,29 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void notificationTimeoutTest() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
         Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new TimeoutException("Request timed out")));
+                        .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(2, TimeUnit.MINUTES))
+                                .andThen(Single.fromCallable(() -> returnSuccess)));
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .doOnSuccess(val -> {
+                    Message message = (Message) val.get(0);
+                    MessageServiceManagerTimerMessagePayloadV4 timerPayload = Json.decodeValue(message.getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class);
+                    assertEquals(TIMER_MESSAGE_TYPE_V5, message.getMessageType());
+                    assertEquals(FACT_MESSAGE_TYPE, timerPayload.getData().getMessageType());
+                    assertEquals(1, (int) timerPayload.getData().getCurrentRetryCount());
+                    assertTrue(timerPayload.getData().getTimerName().startsWith("pauseDurationTimer-"));
+                })
                 .test()
-                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(TIMER_MESSAGE_TYPE_V5));
+                .assertNoErrors();
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

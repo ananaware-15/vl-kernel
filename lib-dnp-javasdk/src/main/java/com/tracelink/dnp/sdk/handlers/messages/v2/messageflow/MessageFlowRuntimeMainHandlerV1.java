@@ -16,6 +16,7 @@ import java.util.Objects;
 
 import io.reactivex.Single;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
@@ -58,14 +59,14 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
     }
 
     /**
-     * Determines the next destination for the message flow. Can be to the runtime transition handler or the
-     * type/service configured for the end of a MessageFlow.
+     * Determines the next destination for the message flow. Can be to the runtime transition handler,
+     * a message for a BSTPA, or the type/service configured for the end of a MessageFlow.
      *
-     * @param context DNP Context
-     * @param message Incoming message
-     * @param messageFlow Message flow status
+     * @param context             DNP Context
+     * @param message             Incoming message
+     * @param messageFlow         Message flow status
      * @param startingMessageFlow If the message flow status is blank
-     * @param response Response object to update action type accordingly
+     * @param response            Response object to update action type accordingly
      * @return Response body that will get sent out. Can be empty
      */
     private Single<TLRequestMessageV2> handleMessageFlowDelegation(
@@ -88,7 +89,9 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
             //This ends the chain.
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-        } else if (StringUtils.equals(END_OF_WORKFLOW, messageFlow.getCurrentBaseState())) {
+        } else if (StringUtils.isNotEmpty(messageFlow.getMessageSentForBstpa())) {
+            handleBstpaOperations(message, deciderMessage, messageFlow);
+        }  else if (StringUtils.equals(END_OF_WORKFLOW, messageFlow.getCurrentBaseState())) {
             context.log().debug("Message flow is ending for: {}", messageFlow.getWorkflowObjectType());
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
             messageFlow.setMessageSentForBstpa(END_OF_WORKFLOW);
@@ -96,6 +99,27 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
             return checkEndOfWorkflow(context, messageFlow, deciderMessage);
         }
         return Single.just(deciderMessage);
+    }
+
+    /**
+     * If BSTPA is populated from transition handler response, send the BSTPA request.
+     * If the BSTPA is the one responding, clear the BSTPA sent variable from messageflow.
+     *
+     * @param message        Incoming message
+     * @param deciderMessage Outgoing response
+     * @param messageFlow    Current state information
+     */
+    private void handleBstpaOperations(
+            SingleMessage<? extends TLObject> message, TLRequestMessageV2 deciderMessage,
+            TLMessageFlowState messageFlow) {
+        if (StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())) {
+            String[] serviceAndType = messageFlow.getMessageSentForBstpa().split("\\|");
+            deciderMessage.setMessageService(serviceAndType[0]);
+            deciderMessage.setMessageType(serviceAndType[1]);
+        } else {
+            messageFlow.setMessageSentForBstpa(null);
+            ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).updateMessageFlowState(messageFlow);
+        }
     }
 
     /**

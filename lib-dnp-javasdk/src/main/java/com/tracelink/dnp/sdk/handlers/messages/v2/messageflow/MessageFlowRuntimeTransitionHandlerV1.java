@@ -79,17 +79,13 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
         return Objects.isNull(mfStatus) ? Single.error(new BadRequestException(
                 "Message flow transition handler invoked with null MessageFlowState"))
                 : transitionMessageFlow(context, mfStatus, message)
-                        .flatMap(transitionAndUpdatedStatus -> {
+                        .map(transitionAndUpdatedStatus -> {
                             context.log().debug(
                                     "MF Status after next states: {}", transitionAndUpdatedStatus.getRight());
                             ((PayloadWrapperImpl<?>) message.getPayloadWrapper())
                                     .updateMessageFlowState(transitionAndUpdatedStatus.getRight());
-                            if (StringUtils.equals(END_OF_WORKFLOW,
-                                    transitionAndUpdatedStatus.getRight().getCurrentBaseState())) {
-                                return endOfWorkflow(context, message);
-                            } else {
-                                return continueWorkflow(context, message, transitionAndUpdatedStatus.getLeft());
-                            }
+                            return Pair.of(message.getPayloadWrapper().getMessageService(),
+                                    MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE);
                         })
                         .onErrorResumeNext(error -> error instanceof MessageFlowProcessingException
                                 ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage()))
@@ -326,7 +322,6 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findPerformedTransition(
             DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow,
             TLMessageFlowState mfStatus) {
-
         return findBaseStateTransition(context, condition, workflow)
                 .flatMap(transition -> findSubStateTransition(condition, workflow, mfStatus, transition));
     }
@@ -344,7 +339,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findSubStateTransition(
             CommonConditionV1 condition, WorkflowData workflow, TLMessageFlowState mfStatus,
             WorkflowData.Transition baseStateTransition) {
-        if (!Objects.isNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
+        if (Objects.nonNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
                             .filter(substateTransition ->
                                     StringUtils.equals(condition.getData().getFromState().getBaseState(),
@@ -365,7 +360,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                     optionalCustomTransition.get()
                                             .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
                                             .withMessageService(baseStateTransition.messageService),
-                                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)
+                                    mfStatus.withMessageSentForBstpa(getMessageSentForBstpaString(
+                                            baseStateTransition.messageService, baseStateTransition.messageTypeFqn))
                                             .withExecutionCompleteForSstpa(
                                                     optionalCustomTransition.get().fromBaseState + ","
                                                             + optionalCustomTransition.get().fromSubState + ":"
@@ -373,12 +369,14 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                                             + optionalCustomTransition.get().toSubState)));
                         } else {
                             return Single.just(Pair.of(baseStateTransition,
-                                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)));
+                                    mfStatus.withMessageSentForBstpa(getMessageSentForBstpaString(
+                                            baseStateTransition.messageService, baseStateTransition.messageTypeFqn))));
                         }
                     });
         } else {
             return Single.just(Pair.of(baseStateTransition,
-                    mfStatus.withMessageSentForBstpa(baseStateTransition.messageTypeFqn)));
+                    mfStatus.withMessageSentForBstpa(getMessageSentForBstpaString(
+                            baseStateTransition.messageService, baseStateTransition.messageTypeFqn))));
         }
     }
 
@@ -391,8 +389,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param workflow  Whole workflow
      * @return Single transition object. Returns a new object if a matching one was not found.
      */
-    private Single<WorkflowData.Transition> findBaseStateTransition(DnpContextRx context, CommonConditionV1 condition,
-                                                                    WorkflowData workflow) {
+    private Single<WorkflowData.Transition> findBaseStateTransition(
+            DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow) {
         return Single.fromCallable(() -> workflow.getTransitions().stream().filter(transition ->
                                 StringUtils.equals(condition.getData().getFromState().getBaseState(),
                                         transition.fromBaseState)
@@ -400,8 +398,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                         condition.getData().getToState().getBaseState(), transition.toBaseState))
                         .findAny())
                 .map(transition -> {
-                    if (!transition.isPresent()) {
-                        context.log().warn("No base state transition found. Checking for sub state transition");
+                    if (transition.isEmpty()) {
+                        context.log().debug("No base state transition found. Checking for sub state transition");
                         return new WorkflowData.Transition();
                     } else {
                         return transition.get();
@@ -531,41 +529,6 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     }
 
     /**
-     * Put the message flow status in S3 and then send a request to the next handler.
-     * Can be a BSTPA if one exists, or decider response to self otherwise.
-     *
-     * @param context    DNP context
-     * @param message    Where to send the payload next
-     * @param transition Transition that was performed
-     * @return Pair of message service, message type
-     */
-    private Single<Pair<String, String>> continueWorkflow(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, WorkflowData.Transition transition) {
-        context.log().debug("Message flow for {} is continuing...", message.getMessageProcessingId());
-        if (StringUtils.isEmpty(transition.messageTypeFqn) || StringUtils.isEmpty(transition.messageService)
-                || StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_TYPE, transition.messageTypeFqn)) {
-            return Single.just(
-                    Pair.of(message.getPayloadWrapper().getMessageService(), MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE));
-        } else {
-            return Single.just(Pair.of(transition.messageService, transition.messageTypeFqn));
-        }
-    }
-
-    /**
-     * Message flow is ending, return a message back main handler which will invoke calling application.
-     *
-     * @param context DNP context
-     * @param message object payload
-     * @return Pair of message service, message type
-     */
-    private Single<Pair<String, String>> endOfWorkflow(
-            DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().debug("Message flow for {} is ENDING!!", message.getMessageProcessingId());
-        return Single.just(
-                Pair.of(message.getPayloadWrapper().getMessageService(), MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE));
-    }
-
-    /**
      * Formats the response going out for MessageFlow after a transition.
      *
      * @param context         DNP context
@@ -584,16 +547,11 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                     } else {
                         context.log().debug("Where is MF going now? : {}=|={}",
                                 serviceTypePair.getLeft(), serviceTypePair.getRight());
-                        //DECIDER_RESPONSE here to main handler to continue workflow or to send message to end workflow.
-                        // If BSTPA is being invoked, check message type and update action to SEND_REQUEST accordingly.
                         TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
                         deciderMessage.setMessageService(serviceTypePair.getLeft());
                         deciderMessage.setMessageType(serviceTypePair.getRight());
                         deciderMessage.setPayload(message.getPayload());
                         response.withRequest(deciderMessage);
-                        if (!StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, serviceTypePair.getRight())) {
-                            response.withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-                        }
                         return Single.just(response);
                     }
                 })
@@ -636,5 +594,17 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                 .map(pausePayload -> new TLFactMessageV2()
                         .withMessageType(pauseType)
                         .withPayload(pausePayload));
+    }
+
+    /**
+     * Standardizes the construction of the string populated for messageSentForBstpa
+     * @param messageService MessageService to send to
+     * @param messageType MessageType to send to
+     * @return messageService|messageType, can be null
+     */
+    private String getMessageSentForBstpaString(String messageService, String messageType) {
+        return (StringUtils.isNotEmpty(messageService) && StringUtils.isNotEmpty(messageType))
+                ? String.join("|", messageService, messageType)
+                : null;
     }
 }

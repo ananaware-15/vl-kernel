@@ -40,8 +40,11 @@ public class HandlerConfigurationHelper {
      * @return TLCircuitBreakerConfig
      */
     public TLCircuitBreakerConfig getConfig(String topicName) {
+        Set<String> depends = Sets.newHashSet(globalDependencies);
+        depends.remove(topicName);
+
         return TLCircuitBreakerConfig.fromHandlerConfig(getHandlerConfigForTopic(topicName))
-                .addDependsOn(globalDependencies);
+                .addDependsOn(depends);
     }
 
     /**

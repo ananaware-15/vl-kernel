@@ -156,7 +156,6 @@ public class MPFTestBaseHelper {
     private static final String DATASPACE = "default";
     private static final Boolean ignoreSolutionIdLookupException = true;
 
-    // TODO:  Move this into MPFConstants in lib-admin-utils
     private static final String MPF_DECIDER_ERROR_MESSAGE_TYPE_VERSIONED = MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1";
 
     public static class TransformablePayload implements TLObject {

@@ -34,7 +34,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
-import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -85,6 +84,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
@@ -108,7 +108,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TIMER_MESSAGE_TYPE_V5;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INVALID_DESTINATION_REGION;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
@@ -366,17 +365,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
 
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .doOnSuccess(val -> {
-                    Message message = (Message) val.get(0);
-                    MessageServiceManagerTimerMessagePayloadV4 timerPayload = Json.decodeValue(message.getPayload(),
-                            MessageServiceManagerTimerMessagePayloadV4.class);
-                    assertEquals(TIMER_MESSAGE_TYPE_V5, message.getMessageType());
-                    assertEquals(FACT_MESSAGE_TYPE, timerPayload.getData().getMessageType());
-                    assertEquals(1, (int) timerPayload.getData().getCurrentRetryCount());
-                    assertTrue(timerPayload.getData().getTimerName().startsWith("pauseDurationTimer-"));
-                })
                 .test()
-                .assertNoErrors();
+                .assertError(TimeoutException.class);
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

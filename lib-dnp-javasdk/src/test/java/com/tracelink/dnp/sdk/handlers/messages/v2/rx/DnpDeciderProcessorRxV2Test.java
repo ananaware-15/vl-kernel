@@ -355,7 +355,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
-                // MPFErrorHandlingUtil is mocked, so exception will bubble up
                 .assertError(TimeoutException.class);
         verify(deciderMessageHandlerRx, times(1)).processMessage(any(), any());
     }

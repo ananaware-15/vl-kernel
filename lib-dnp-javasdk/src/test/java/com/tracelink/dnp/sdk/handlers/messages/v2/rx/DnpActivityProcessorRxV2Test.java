@@ -356,7 +356,6 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                // MPFErrorHandlingUtil is mocked, so exception will bubble up
                 .assertError(TimeoutException.class);
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
     }

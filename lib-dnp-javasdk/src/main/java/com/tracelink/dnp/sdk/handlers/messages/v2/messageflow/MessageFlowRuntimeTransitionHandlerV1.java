@@ -603,7 +603,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @return messageService|messageType, can be null
      */
     private String getMessageSentForBstpaString(String messageService, String messageType) {
-        return (StringUtils.isNotEmpty(messageService) && StringUtils.isNotEmpty(messageType))
+        return (StringUtils.isNotEmpty(messageService) && StringUtils.isNotEmpty(messageType)
+                && !StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_TYPE, messageType))
                 ? String.join("|", messageService, messageType)
                 : null;
     }

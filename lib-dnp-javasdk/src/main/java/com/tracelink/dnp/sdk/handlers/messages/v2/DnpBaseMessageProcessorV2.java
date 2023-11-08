@@ -867,7 +867,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Get MS the value to set for handler timeout.
+     * Get the value in MS to set for handler timeout.
      *
      * @return Configured MaxMessageProcessingTimeInMins converted to MS.
      */

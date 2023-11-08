@@ -1,43 +1,49 @@
 package com.tracelink.dnp.sdk.pubsub.messages;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.utils.parser.JsonObject;
 
 import java.util.Optional;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class MessageHelper {
 
-    private static final String PUBLISH_TIMESTAMP = "_publishTimestamp";
+    private static final String SEQUENCE_NUMBER = "_sequenceNumber";
+    private static final ConcurrentMap<String, AtomicLong> ADDRESS_SEQUENCE_MAP = Maps.newConcurrentMap();
 
     /**
-     * Get the publish timestamp.
+     * Get the sequence number.
      *
      * @param data - Message data
-     * @return Timestamp, or 0 if not set
+     * @return Sequence number, or 0 if not set
      */
-    public static long getPublishTimestamp(JsonObject data) {
+    public static long getSequenceNumber(JsonObject data) {
         return Optional.ofNullable(data)
-                .map(d -> d.getLong(PUBLISH_TIMESTAMP, 0L))
+                .map(d -> d.getLong(SEQUENCE_NUMBER, 0L))
                 .orElse(0L);
     }
 
     /**
-     * Set the publish timestamp to now.
+     * Set the sequence number to the next in the sequence.
      *
+     * @param address - Message address
      * @param data - Message data
      * @return The given message data
      */
-    public static JsonObject setPublishTimestampNow(JsonObject data) {
-        return data.put(PUBLISH_TIMESTAMP, System.currentTimeMillis());
+    public static JsonObject setSequenceNumberNext(String address, JsonObject data) {
+        AtomicLong seq = ADDRESS_SEQUENCE_MAP.computeIfAbsent(address, addr -> new AtomicLong());
+        return data.put(SEQUENCE_NUMBER, seq.incrementAndGet());
     }
 
     /**
-     * Remove the publish timestamp from the message data.
+     * Remove the sequence number from the message data.
      *
      * @param data - Message data
      * @return The given message data
      */
-    public static JsonObject removePublishTimestamp(JsonObject data) {
-        data.remove(PUBLISH_TIMESTAMP);
+    public static JsonObject removeSequenceNumber(JsonObject data) {
+        data.remove(SEQUENCE_NUMBER);
         return data;
     }
 }

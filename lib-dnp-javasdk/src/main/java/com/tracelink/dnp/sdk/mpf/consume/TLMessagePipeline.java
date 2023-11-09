@@ -128,7 +128,7 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(pipelineManager, consumerConfig, mpfController));
+            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController));
         }
         return startHealthCheckTimer()
                 .andThen(startPolls());
@@ -327,6 +327,15 @@ public class TLMessagePipeline {
 
     public ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
         return config;
+    }
+
+    /**
+     * Get the TlMessagePipelineManager that owns this pipeline.
+     *
+     * @return TLMessagePipelineManager
+     */
+    public TLMessagePipelineManager getPipelineManager() {
+        return this.pipelineManager;
     }
 
     /**

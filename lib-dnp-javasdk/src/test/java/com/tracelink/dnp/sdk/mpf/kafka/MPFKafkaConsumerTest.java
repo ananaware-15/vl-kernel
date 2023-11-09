@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -382,8 +383,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        when(pipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(spiedPipelineManager, consumerConfig, controller);
+        mpfKafkaConsumer = new MPFKafkaConsumer(pipeline, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         mockStatic(RedisClientHolder.class);

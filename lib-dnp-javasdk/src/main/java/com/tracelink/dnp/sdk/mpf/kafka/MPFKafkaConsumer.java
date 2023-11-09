@@ -24,7 +24,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -71,7 +71,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCE
  */
 public class MPFKafkaConsumer implements TLKafkaConsumer {
 
-    private final TLMessagePipelineManager pipelineManager;
+    private final TLMessagePipeline messagePipeline;
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
     private final CountDownLatch shutdownLatch = new CountDownLatch(1);
@@ -109,32 +109,34 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * Construct new TLKafkaConsumer instance.
      *
-     * @param pipelineManager        Pipeline Manager for app
+     * @param messagePipeline        Pipeline to which the consumer belongs
      * @param config                 MPFConsumerConfig
      * @param mpfController          MPFController instance
      * @return New TLKafkaConsumer
      */
-    public static TLKafkaConsumer createConsumer(TLMessagePipelineManager pipelineManager,
+    public static TLKafkaConsumer createConsumer(TLMessagePipeline messagePipeline,
                                                  MPFKafkaConfig config,
                                                  MPFController mpfController) {
-        MPFKafkaConsumer consumer = new MPFKafkaConsumer(pipelineManager, config, mpfController);
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController);
         return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
     }
 
     /**
      * Constructor for MPFKafkaConsumer.
      *
-     * @param pipelineManager        Pipeline Manager for app
+     * @param messagePipeline        Pipeline to which the consumer belongs
      * @param config                 MPFConsumerConfig
      * @param mpfController          MPFController instance
      */
-    MPFKafkaConsumer(TLMessagePipelineManager pipelineManager, MPFKafkaConfig config, MPFController mpfController) {
-        this.pipelineManager = pipelineManager;
-        this.contextLogger = pipelineManager.getContextLogger();
+    MPFKafkaConsumer(TLMessagePipeline messagePipeline, MPFKafkaConfig config, MPFController mpfController) {
+        this.messagePipeline = messagePipeline;
+        this.contextLogger = messagePipeline.getPipelineManager().getContextLogger();
         this.config = config;
         this.mpfController = mpfController;
-        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,pipelineManager.getModuleContext());
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
+                messagePipeline.getPipelineManager().getModuleContext());
+        DefaultMetricRegistry metricRegistry = 
+                DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
         messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
         kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
         waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, "message.wait.cycle");
@@ -152,8 +154,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private void initializeOffsetTracker() {
         contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), contextLogger, pipelineManager.getContextReqs(),
-                pipelineManager.getModuleContext());
+                config.getBatchIntervalMs(), contextLogger, messagePipeline.getPipelineManager().getContextReqs(),
+                messagePipeline.getPipelineManager().getModuleContext());
     }
 
     /**
@@ -199,14 +201,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             //TODO TLNK-56780 Replace this with a field in TLKafkaConsumerConfig
             consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
 
-            kafkaConsumer = KafkaConsumer.create(pipelineManager.getVertx(), consumerConfigs);
+            kafkaConsumer = KafkaConsumer.create(messagePipeline.getPipelineManager().getVertx(), consumerConfigs);
             isConsumerClosed.set(false);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
 
-            pollWhileConsumerIsPausedTimerId = pipelineManager.getVertx()
+            pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
                             (id) -> {
                                 if (isConsumerPaused.get() && !isProcessing()) {
@@ -244,10 +246,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .doOnComplete(() -> {
                     if (!isAppStarted) {
                         // Start health check timer after a delay to allow consumer to be created
-                        pipelineManager.getVertx().setTimer(healthCheckPollIntervalMs * 2, timerId ->
-                                this.healthCheckTimerId = pipelineManager.getVertx()
-                                        .setPeriodic(healthCheckPollIntervalMs, id ->
-                                                checkConsumerPollingHealth().subscribeOn(Schedulers.io()).subscribe()));
+                        messagePipeline.getPipelineManager().getVertx()
+                                .setTimer(healthCheckPollIntervalMs * 2, timerId ->
+                                        this.healthCheckTimerId = messagePipeline.getPipelineManager().getVertx()
+                                                .setPeriodic(healthCheckPollIntervalMs, id ->
+                                                        checkConsumerPollingHealth()
+                                                                .subscribeOn(Schedulers.io()).subscribe()));
                     }
                 });
     }
@@ -274,10 +278,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable checkConsumerPollingHealth() {
         if (shuttingDown || isPodShuttingDown()
-                || (pipelineManager.isPausedForStartup() && !PropertiesUtils.isLocal())) {
+                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
-        if (kafkaConsumer == null && !pipelineManager.isPausedForStartup()) {
+        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
@@ -296,7 +300,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 contextLogger.error("This MPF consumer has failed its health check more than {} times in a row. "
                                 + "Restarting the kafka consumer by setting liveness to false.",
                         HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD);
-                pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
+                messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
                 LivenessManager.getInstance().setAliveStatusFalse("Message consumer has failed health check "
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
@@ -328,8 +332,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
-            pipelineManager.getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
-            pipelineManager.getVertx().cancelTimer(healthCheckTimerId);
+            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
+            messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
             shuttingDown = true;
             if (isPodShuttingDown() || !isProcessing()) {
                 stop();
@@ -379,7 +383,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private boolean isBatchProcessing() {
         boolean isBatchProcessing = false;
-        Object tlContext = pipelineManager.getTLContext();
+        Object tlContext = messagePipeline.getPipelineManager().getTLContext();
 
         // Check if TL context is an instance of DnpContext or DnpContextRx
         if (tlContext instanceof DnpContext) {
@@ -393,7 +397,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
 
         // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
-        String appName = pipelineManager.getModuleContext().getAppName();
+        String appName = messagePipeline.getPipelineManager().getModuleContext().getAppName();
         boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
         contextLogger.debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
                 appName, isMPFBatchEnabledForApp);
@@ -461,10 +465,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single of MessageAdapter
      */
     private Single<MessageAdapter> decodeMessageAndCreateAdapter(String recordValue) {
-        return Completable.fromAction(() -> {
-            contextLogger.debug("Decoding input record: {}", MessageUtils.censorAuthZToken(recordValue));
-        }).andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
-                .flatMapSingle(decodedMessage -> MessageAdapterV2Impl.createAdapter(decodedMessage, pipelineManager))))
+        return Completable.fromAction(() -> contextLogger.debug("Decoding input record: {}",
+                        MessageUtils.censorAuthZToken(recordValue)))
+                .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
+                        .flatMapSingle(decodedMessage -> MessageAdapterV2Impl
+                                .createAdapter(decodedMessage, messagePipeline.getPipelineManager()))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
                         + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
@@ -580,7 +585,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private int getMaxWaitCycles() {
 
-        return Optional.ofNullable(pipelineManager.getModuleContext().getKernelConfiguration())
+        return Optional.ofNullable(messagePipeline.getPipelineManager().getModuleContext().getKernelConfiguration())
                 .map(KernelConfigurationSettingsTypeDefinition::getMpfConfigurationSetting)
                 .map(MpfConfigurationSettingTypeDefinition::getMaxWaitCycles)
                 .orElse(DEFAULT_MAX_WAIT_CYCLES);
@@ -600,7 +605,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return pairs.stream().collect(Collectors.groupingBy(pair -> {
             Message message = (Message) pair.getRight().getMessage();
             if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
-                    getMemoryMapKey(message), contextLogger, pipelineManager.getTLContext())) {
+                    getMemoryMapKey(message), contextLogger, messagePipeline.getPipelineManager().getTLContext())) {
                 contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()
@@ -629,7 +634,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return String key
      */
     private String getMemoryMapKey(Message message) {
-        return String.format("%s-%s", message.getS3VersionId(), pipelineManager.getModuleContext().getAppName());
+        return String.format("%s-%s", message.getS3VersionId(),
+                messagePipeline.getPipelineManager().getModuleContext().getAppName());
     }
 
     /**

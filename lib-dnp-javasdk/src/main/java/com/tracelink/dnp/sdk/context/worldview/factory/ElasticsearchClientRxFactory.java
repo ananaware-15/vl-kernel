@@ -187,11 +187,11 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             } else { // when run Elasticsearch locally
                 Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, esEndpoint,
-                shouldPushISMPolicyAndUltrawarmEnabled);
+                        shouldPushISMPolicyAndUltrawarmEnabled);
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
-                esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+                        esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, esEndpoint,
-                shouldPushISMPolicyAndUltrawarmEnabled);
+                        shouldPushISMPolicyAndUltrawarmEnabled);
             }
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);

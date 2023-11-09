@@ -95,6 +95,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESS
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
@@ -356,7 +357,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         dnpActivityProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertError(TimeoutException.class);
+                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        activityMessageHandlerRx.getClass().getSimpleName()));
         verify(activityMessageHandlerRx, times(1)).processMessage(any(), any());
     }
 

@@ -6,7 +6,10 @@
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
@@ -22,10 +25,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -48,7 +48,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -506,11 +505,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper)
-                .onErrorResumeNext(ex -> ex instanceof TimeoutException
-                        ? Single.error(new TimeoutException(
-                                "Timeout executing " + processor.getClass().getSimpleName() + ":handleMessage"))
-                        : Single.error(ex));
-
+        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
     }
 }

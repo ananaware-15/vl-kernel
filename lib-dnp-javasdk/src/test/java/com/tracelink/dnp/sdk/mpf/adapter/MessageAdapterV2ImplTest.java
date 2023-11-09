@@ -342,19 +342,6 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testProcessMessageTimeout() {
-        doReturn(Single.error(new TimeoutException("Request timeout"))).when(dnpBaseDeciderProcessor)
-                .processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
-        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
-        spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
-                .test()
-                .awaitCount(1)
-                .assertError(TimeoutException.class);
-
-        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
-    }
-
-    @Test
     public void testCreateKafkaMessageLarge() {
         StringBuilder stepName = new StringBuilder();
         stepName.append("a".repeat(10000));

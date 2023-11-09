@@ -63,6 +63,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
@@ -94,8 +95,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final long healthCheckFailureThresholdMs;
     private long numConsecutiveHealthCheckFailures;
     private final MPFController mpfController;
-
-    private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
     static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
@@ -181,7 +180,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private int getMaxPollIntervalWithBuffer() {
         int maxPollInterval = (config.getMaxMessageProcessingTimeInMins() > 0
                 ? config.getMaxMessageProcessingTimeInMins()
-                : MAX_PROCESSING_TIME_DEFAULT) * MS_PER_MIN;
+                : MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT) * MS_PER_MIN;
         return maxPollInterval + MAX_PROCESSING_TIME_BUFFER;
     }
 

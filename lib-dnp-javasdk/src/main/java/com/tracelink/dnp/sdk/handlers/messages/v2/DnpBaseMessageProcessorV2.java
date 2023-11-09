@@ -86,6 +86,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
@@ -220,6 +221,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
                             .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
+    }
+
+    /**
+     * Add handler name to timeout exception in case of timeout exception, else return error as is.
+     *
+     * @param error Error to format if it is a TimeoutException
+     * @return Single.error
+     */
+    protected Single<T> formatTimeoutError(Throwable error) {
+        return error instanceof TimeoutException
+                ? Single.error(new TimeoutException("Timeout executing " + messageHandlerRx.getClass().getSimpleName()
+                + ":handleMessage"))
+                : Single.error(error);
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,

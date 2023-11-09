@@ -20,6 +20,7 @@ import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
@@ -104,6 +105,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -116,12 +118,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -175,6 +177,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private static KafkaConsumer<String, String> kafkaConsumer;
     private static io.vertx.kafka.client.consumer.KafkaConsumer<String, String> kafkaConsumerDelegate;
     private TLMessagePipelineManager spiedPipelineManager;
+    private TLMessagePipeline messagePipeline;
     private static MPFKafkaConsumer mpfKafkaConsumer;
     private static MPFKafkaConsumer spiedMpfKafkaConsumer;
     private static MPFController controller;
@@ -274,7 +277,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
-        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+        contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
 
         TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
@@ -383,10 +386,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
-        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
-        when(pipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
+        messagePipeline = mock(TLMessagePipeline.class);
+        when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(pipeline, consumerConfig, controller);
+        mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         mockStatic(RedisClientHolder.class);
@@ -1200,11 +1203,97 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxCommit();
     }
 
-    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
+    @Test
+    public void throttleOptOutAllPgs() {
+        when(messagePipeline.getPartitionGroupOptOutsForTopic(anyString())).thenReturn(Optional.of(new HashSet<>()));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(msgPipelineManagerRegistry, never()).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
+        verify(msgPipelineManagerRegistry, never()).getMaxConfiguredMemory();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+    }
+
+    @Test
+    public void throttleOptOutPgExists() {
+        Set<String> optOuts = new HashSet<>();
+        optOuts.add("PG1");
+        when(messagePipeline.getPartitionGroupOptOutsForTopic(anyString())).thenReturn(Optional.of(optOuts));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() ->
+                Observable.just(getMockKafkaConsumerRecord(new PartitionGroupConfiguration().withPartitionGroupName("PG1"))));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
+        verify(msgPipelineManagerRegistry, never()).getMaxConfiguredMemory();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+    }
+
+    @Test
+    public void throttleOptOutDefaultGroup() {
+        Set<String> optOuts = new HashSet<>();
+        optOuts.add(DEFAULT_PARTITION_GROUP);
+        when(messagePipeline.getPartitionGroupOptOutsForTopic(anyString())).thenReturn(Optional.of(optOuts));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() ->
+                Observable.just(getMockKafkaConsumerRecord(new PartitionGroupConfiguration().withPartitionGroupName("PG1"))));
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable2 = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.merge(consumerRecordObservable, consumerRecordObservable2));
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        // First record with PG1 will be throttled, second record without group specified will be because default group is opted out
+        verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
+        verify(msgPipelineManagerRegistry, never()).getMaxConfiguredMemory();
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, atLeastOnce()).resume();
+        verify(kafkaConsumer, atLeastOnce()).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
+        verify(kafkaConsumer, never()).rxCommit();
+    }
+
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig) {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
         MessageContext messageContext = new MessageContext().withHeaders(headers);
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
+        PartitionGroupConfiguration partitionGroupConfiguration = Optional.ofNullable(pgConfig)
+                .orElse(new PartitionGroupConfiguration());
+        String key = Json.encode(partitionGroupConfiguration);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,
                 Json.encode(createMockDeciderMessage(contextLogger).withContext(messageContext)
                         .withTotalMessageSize(500L)));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
@@ -1218,7 +1307,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord() {
-        return getMockKafkaConsumerRecords().recordAt(0);
+        return getMockKafkaConsumerRecords(null).recordAt(0);
+    }
+
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord(PartitionGroupConfiguration pgConfig) {
+        return getMockKafkaConsumerRecords(pgConfig).recordAt(0);
     }
 }
 

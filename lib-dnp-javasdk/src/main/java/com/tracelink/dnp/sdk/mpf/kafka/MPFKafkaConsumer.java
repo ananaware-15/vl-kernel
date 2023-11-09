@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
@@ -63,6 +64,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
@@ -603,10 +605,35 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
             filterList(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
         return pairs.stream().collect(Collectors.groupingBy(pair -> {
+            Optional<Set<String>> optOuts = messagePipeline.getPartitionGroupOptOutsForTopic(pair.getLeft().topic());
+            if (optOuts.isPresent()) {
+                if (optOuts.get().isEmpty()) {
+                    // TODO Change to debug
+                    contextLogger.info(() -> "PartitionGroups list is empty for topic " + pair.getLeft().topic()
+                            + ". Message will not be considered for throttling");
+                    return true;
+                }
+                PartitionGroupConfiguration pgConfig = Json.decodeValue(pair.getLeft().key(),
+                        PartitionGroupConfiguration.class).orElse(new PartitionGroupConfiguration());
+                String pgName = StringUtils.isNotBlank(pgConfig.getPartitionGroupName())
+                        ? pgConfig.getPartitionGroupName()
+                        : DEFAULT_PARTITION_GROUP;
+                if (optOuts.get().contains(pgName)) {
+                    // TODO Change to debug
+                    contextLogger.info(() -> "PartitionGroup " + pgName + " is opted out of throttling for topic "
+                            + pair.getLeft().topic() + ". Message will not be considered for throttling");
+                    return true;
+                }
+                // TODO Change to debug
+                contextLogger.info(() -> "Topic " + pair.getLeft().topic()
+                        + " has throttlingOptOuts, but partitionGroup " + pgName + " is not present in the "
+                        + "partitionGroups list. Message will be considered for throttling");
+            }
             Message message = (Message) pair.getRight().getMessage();
             if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
                     getMemoryMapKey(message), contextLogger, messagePipeline.getPipelineManager().getTLContext())) {
-                contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
+                // TODO Change to debug
+                contextLogger.info(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()
                     .getMaxConfiguredMemory()) {

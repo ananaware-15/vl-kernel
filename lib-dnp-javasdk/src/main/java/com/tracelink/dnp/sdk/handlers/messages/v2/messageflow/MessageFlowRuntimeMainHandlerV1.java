@@ -60,7 +60,8 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
 
     /**
      * Determines the next destination for the message flow. Can be to the runtime transition handler,
-     * a message for a BSTPA, or the type/service configured for the end of a MessageFlow.
+     * a message for a Base state transition post action (BSTPA), or the type/service configured for the end
+     * of a MessageFlow.
      *
      * @param context             DNP Context
      * @param message             Incoming message

@@ -196,7 +196,6 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Invoke the condition snippets for each condition
      *
-     *
      * @param workflowData  - workflow data
      * @param conditions    - list of conditions
      * @param message       - message
@@ -329,6 +328,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Take the transition that was made for the object and try to find the whole substate transition
      * object in the sub workflow if it exists.
+     * If a Base state transition post action (BSTPA) exists, populate it on the TLMessageFlowState so
+     * the main handler can send that request after this handler returns a response to it.
      *
      * @param condition           From and To state
      * @param workflow            Whole workflow
@@ -597,7 +598,8 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     }
 
     /**
-     * Standardizes the construction of the string populated for messageSentForBstpa
+     * Standardizes the construction of the string populated for messageSentForBstpa.
+     *
      * @param messageService MessageService to send to
      * @param messageType MessageType to send to
      * @return messageService|messageType, can be null

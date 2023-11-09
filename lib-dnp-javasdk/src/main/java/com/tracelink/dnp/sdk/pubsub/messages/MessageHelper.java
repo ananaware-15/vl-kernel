@@ -28,7 +28,7 @@ public class MessageHelper {
      * Set the sequence number to the next in the sequence.
      *
      * @param address - Message address
-     * @param data - Message data
+     * @param data    - Message data
      * @return The given message data
      */
     public static JsonObject setSequenceNumberNext(String address, JsonObject data) {

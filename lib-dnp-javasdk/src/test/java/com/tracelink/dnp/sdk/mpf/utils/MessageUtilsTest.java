@@ -12,11 +12,11 @@ import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -388,7 +388,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         int numNestedErrorPayloads = 1;
         String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
                 DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, Json.decodeValue(payload, EnvironmentManagerMpfErrorPayloadV1.class));
+        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, payload, mock(TranslateClient.class));
         MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .test()
                 .assertNoErrors()

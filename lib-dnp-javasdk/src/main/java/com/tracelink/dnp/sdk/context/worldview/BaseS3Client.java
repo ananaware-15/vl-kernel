@@ -2321,14 +2321,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      */
     protected String getSubtypeFromJsonObject(JsonObject jsonObject) {
 
-        String subType = jsonObject.getString(SUBTYPE);
-        if (subType != null) {
-            if (subType.trim().equals("")) {
-                return subType;
-            }
-            return subType;
-        }
-        return null;
+        return jsonObject.getString(SUBTYPE);
     }
 
     /**
@@ -2344,23 +2337,25 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
     public Single<PipelineRequestContext> preparePipelineRequestContext(String fullKey,
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
-                                                                       FactGenerator.Action action,
-                                                                       String keyRelative)
-            throws Exception {
+                                                                       FactGenerator.Action action) {
 
         String schemaId = null;
         String subType = null;
         int schemaVersion = 0;
         String subTypeFromStoredObject = null;
 
-        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
-                : ProcessChainUtils.createEmptyNode();
-
-        JsonNode objectFromStoreJson = Objects.nonNull(objectFromStore)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
-                : ProcessChainUtils.createEmptyNode();
-
+        JsonNode objectFromRequestJson = null;
+        JsonNode objectFromStoreJson = null;
+        try {
+            objectFromRequestJson = Objects.nonNull(objectFromRequest)
+                    ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                    : ProcessChainUtils.createEmptyNode();
+            objectFromStoreJson = Objects.nonNull(objectFromStore)
+                    ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
+                    : ProcessChainUtils.createEmptyNode();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
         subType = getSubtypeFromJsonObject(objectFromRequest);
@@ -2382,25 +2377,34 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (objectFromStore == null) {
                 String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
                 contextLogger.error(message);
-                throw new BadRequestException(message);
+                return Single.error(new Throwable(new BadRequestException(message)));
             }
-            schemaId = getSchemaIdFromJsonObject(objectFromStore);
-            schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
+            try {
+                schemaId = getSchemaIdFromJsonObject(objectFromStore);
+                schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
+            } catch (BadRequestException e) {
+                throw new RuntimeException(e);
+            }
+
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
             payloadFromStoreJson = objectFromStoreJson.get(DATA_NODE);
         } else {
             if (action == FactGenerator.Action.UPDATE && objectFromStore == null) {
                 String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
                 contextLogger.error(message);
-                throw new BadRequestException(message);
+                return Single.error(new Throwable(new BadRequestException(message)));
             }
             if (objectFromRequest == null) {
                 String message = "ProcessPipelineRequest: Object from request is null for action: " + action.toString();
                 contextLogger.error(message);
-                throw new BadRequestException(message);
+                return Single.error(new Throwable(new BadRequestException(message)));
             }
-            schemaId = getSchemaIdFromJsonObject(objectFromRequest);
-            schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
+            try {
+                schemaId = getSchemaIdFromJsonObject(objectFromRequest);
+                schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
+            } catch (BadRequestException e) {
+                throw new RuntimeException(e);
+            }
             subType = getSubtypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
             payloadFromStoreJson = objectFromStoreJson.has(DATA_NODE)
@@ -2454,13 +2458,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
         pipelineRequestContexts.add(pipelineRequestContextPack);
-        return Observable.fromIterable(pipelineRequestContexts)
-                .flatMap(entry ->
-                        Observable.fromCallable(() ->
-                                        SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
-                                        contextLogger, schemaValidator, null))
-                                .subscribeOn(Schedulers.computation())
-                )
+        return Observable.fromCallable(() ->
+                        SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
+                                contextLogger, schemaValidator, null))
+                .subscribeOn(Schedulers.io())
                 .concatMapCompletable(completable -> completable)
                 .andThen(Single.just(pipelineRequestContextPack));
     }

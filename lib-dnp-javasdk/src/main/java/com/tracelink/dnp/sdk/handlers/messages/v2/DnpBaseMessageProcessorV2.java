@@ -26,6 +26,7 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -46,6 +47,8 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
@@ -77,16 +80,20 @@ import org.apache.commons.lang3.tuple.Pair;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.ParameterizedType;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -120,6 +127,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected static final String MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE = "rx";
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
     protected final ObjectMapper mapper;
+    private final TLMessagePipelineManager pipelineManager;
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
@@ -133,6 +141,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "preprocess.latency");
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), "postprocess.latency");
         this.mapper = new ObjectMapper();
+        this.pipelineManager = builder.getPipelineManager();
         setAnnotationInformation(builder.getScanRecord());
     }
 
@@ -213,6 +222,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
                             .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
+    }
+
+    /**
+     * Add handler name to timeout exception in case of timeout exception, else return error as is.
+     *
+     * @param error Error to format if it is a TimeoutException
+     * @return Single.error
+     */
+    protected Single<T> formatTimeoutError(Throwable error) {
+        return error instanceof TimeoutException
+                ? Single.error(new TimeoutException(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                    messageHandlerRx.getClass().getSimpleName())))
+                : Single.error(error);
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,
@@ -858,6 +880,21 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .filter(message -> !MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message))
                 .map(message -> (MPFPayloadBase) message)
                 .toList();
+    }
+
+    /**
+     * Get the value in MS to set for handler timeout.
+     *
+     * @return Configured MaxMessageProcessingTimeInMins converted to MS.
+     */
+    protected long getHandlerExecutionTimeout() {
+        int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
+                .map(TLMessagePipeline::getConfig)
+                .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT);
+        return (long) maxMessageProcessingTimeInMins * 60 * 1000;     // Convert to milliseconds
     }
 
     @Override

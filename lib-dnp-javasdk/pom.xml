@@ -13,7 +13,6 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
-        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -116,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.41.0</version>
+            <version>4.42.0</version>
         </dependency>
 
         <dependency>
@@ -145,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.99.0</version>
+            <version>1.101.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -189,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.67.0-integration-TL-18636-subType-validation-changes-SNAPSHOT</version>
+            <version>1.68.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -790,6 +789,7 @@
                         <param>schemas/types/opensearch-manager:opensearchBulkRequest:v2</param>
                         <param>schemas/types/message-service-manager:timerMessagePayload:v2</param>
                         <param>schemas/types/message-service-manager:timerMessagePayload:v3</param>
+                        <param>schemas/types/message-service-manager:timerMessagePayload:v4</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer:v1</param>
                         <param>schemas/events/message-service-manager:cancel-message-timer-response:v1</param>
                         <param>schemas/types/environment-manager:mpfErrorPayload:v1</param>

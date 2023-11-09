@@ -91,6 +91,7 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
@@ -877,7 +878,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
                 .filter(Objects::nonNull)
                 .max(Comparator.naturalOrder())
-                .orElse(0);
+                .orElse(MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT);
         return (long) maxMessageProcessingTimeInMins * 60 * 1000;     // Convert to milliseconds
     }
 

@@ -53,6 +53,7 @@ public class GlobalConstants {
     public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
             "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
+    public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

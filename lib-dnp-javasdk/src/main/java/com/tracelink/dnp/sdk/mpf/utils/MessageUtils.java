@@ -39,11 +39,6 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
-import com.tracelink.dnp.adminutils.mpf.message.MessageRequestDetail;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -99,18 +94,19 @@ public class MessageUtils {
      * @return payload schema name
      */
     public static Single<String> getPayloadSchemaNameForMessageType(String messageType) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType)
+        return getMessageType(messageType)
                 .map(ActionFetchMessageTypeMessageTypeTypeDef::getPayloadSchemaName);
     }
 
     /**
-     * Retrieves the message type from Redis.
+     * Retrieves the message type from Redis.  Replaces the messageType with its corresponding message type FQN
+     * before doing the lookup.
      *
      * @param messageType message type name
      * @return Message type
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(messageType);
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType));
     }
 
     /**
@@ -123,8 +119,7 @@ public class MessageUtils {
      */
     public static Single<String> getKafkaTopicForMessage(boolean isFact, String messageType, String messageService) {
         return isFact
-                ? MPFConfigRetriever.getInstance()
-                .getConfigForMessageType(messageType)
+                ? getMessageType(messageType)
                 .map(ActionFetchMessageTypeMessageTypeTypeDef::getDefaultTopicFqn)
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 : MPFConfigRetriever.getInstance()
@@ -489,6 +484,7 @@ public class MessageUtils {
      * @param stack                        - message stack to persist
      * @param messageRequestDetail         - message request details to preserve
      * @param messageFlow                  - Workflow states for message
+     * @param retryConfig                  - retry config on message
      * @return Message object for sending an MPF response
      */
     public static Message createResponseMessage(ContextLogger logger, String messageType, String messageService,
@@ -501,7 +497,8 @@ public class MessageUtils {
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack,
                                                 MessageRequestDetail messageRequestDetail,
-                                                TLMessageFlowState messageFlow) {
+                                                TLMessageFlowState messageFlow,
+                                                MessageRetrialConfiguration retryConfig) {
         long timeNow = MessageUtils.getTimeNow();
         if (null == stack) {
             stack = new ArrayList<>();
@@ -526,7 +523,8 @@ public class MessageUtils {
                 .withMessageClass(redisMessageType.getMessageClass())
                 .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
                 .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
-                .withTotalMessageSize(0L);
+                .withTotalMessageSize(0L)
+                .withRetrialConfiguration(retryConfig);
     }
 
     /**
@@ -590,15 +588,31 @@ public class MessageUtils {
     public static MessageRetrialConfiguration createRetrialConfigurationIfNeeded(MessageRetrialConfiguration
                                                                                          retrialConfiguration) {
         if (null == retrialConfiguration) {
-            retrialConfiguration = new MessageRetrialConfiguration();
+            return createRetrialConfiguration(0L, 0);
         }
-        if (retrialConfiguration.getParkBackOffInSeconds() <= 0) {
-            retrialConfiguration.setParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
-        }
-        if (retrialConfiguration.getMaxRetryCount() <= 0) {
-            retrialConfiguration.setMaxRetryCount(EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
-        }
+        return createRetrialConfiguration(retrialConfiguration.getParkBackOffInSeconds(),
+                retrialConfiguration.getMaxRetryCount());
+    }
+
+    /**
+     * Create and adjust the passed retrial configuration, setting default values and correcting out of bounds values
+     * as needed.
+     *
+     * @param parkBackOffSeconds the park back off time, must be > 0
+     * @param maxRetryCount      the retry count, must be > 0.
+     * @return the retrial configuration
+     */
+    public static MessageRetrialConfiguration createRetrialConfiguration(Long parkBackOffSeconds,
+                                                                         Integer maxRetryCount) {
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration();
+        retrialConfiguration.setParkBackOffInSeconds((parkBackOffSeconds != null && parkBackOffSeconds > 0)
+                ? parkBackOffSeconds
+                : EnvironmentUtils.getDefaultParkMessageBackoffSeconds());
+        retrialConfiguration.setMaxRetryCount((maxRetryCount != null && maxRetryCount > 0)
+                ? maxRetryCount
+                : EnvironmentUtils.getDefaultParkMessageMaxRetryCount());
         return retrialConfiguration;
+
     }
 
     /**
@@ -750,10 +764,12 @@ public class MessageUtils {
                 .flatMap(timerPayload ->
                         Json.IMPL.decodeValueRelaxed(timerPayload.getData().getPayload(), GenericTLObject.class)
                                 .toSingle()
-                                .flatMap(payloadToUpdate -> MPFConfigRetriever.getInstance()
-                                        .getConfigForMessageType(timerPayload.getData().getMessageType())
-                                        .flatMap(messageType -> Single.just(Pair.of(payloadToUpdate,
-                                                messageType.getPayloadSchemaName())))))
+                                .flatMap(payloadToUpdate ->
+                                        getMessageType(
+                                                timerPayload.getData().getMessageType())
+                                        .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
+                                                timerPayload.getData().getPayload(),
+                                                messageType.getPayloadSchemaName()))))
                 .onErrorResumeNext(err -> Single.error(new MPFBadRequestException("Failed to get "
                         + "payload and schema of timer payload to update for presigned urls.", err)))
                 : getNestedPayloadToUpdateForMessage(message.getPayload(), message.getPayloadSchemaName());
@@ -818,9 +834,8 @@ public class MessageUtils {
             String payload, String payloadSchemaName) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
-                        .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                                .getConfigForMessageType(getInitiatingMessageTypeFqn(
-                                        errorPayload.getData().getInitiatingMessageType()))
+                        .toSingle().flatMap(errorPayload ->
+                        getMessageType(errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
                                         errorPayload.getData().getInitiatingPayload(),
                                         messageType.getPayloadSchemaName())))
@@ -875,9 +890,9 @@ public class MessageUtils {
                                                                String updatedInnerPayload) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
                 ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
-                        .toSingle().flatMap(errorPayload -> MPFConfigRetriever.getInstance()
-                                .getConfigForMessageType(getInitiatingMessageTypeFqn(
-                                        errorPayload.getData().getInitiatingMessageType()))
+                        .toSingle().flatMap(errorPayload ->
+                                getMessageType(
+                                        errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> updateNestedPayloadForMessage(
                                         errorPayload.getData().getInitiatingPayload(),
                                         messageType.getPayloadSchemaName(), updatedInnerPayload))
@@ -952,15 +967,16 @@ public class MessageUtils {
     }
 
     /**
-     * Get the message type fqn for a given error payload's initiatingMessageType.
+     * Get the fqn for a given messageType.  Currently, this method only replaces the version-free decider error
+     * message type with a versioned one, and returns the passed-in parameter unaltered otherwise.
      *
-     * @param initiatingMessageType Initiating message type to get FQN for.
+     * @param messageType Message type to get FQN for.
      * @return Given message type or message type appended with version suffix for error response message type.
      */
-    private static String getInitiatingMessageTypeFqn(String initiatingMessageType) {
-        return initiatingMessageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
+    public static String getMessageTypeFqn(String messageType) {
+        return messageType.contains(MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE)
                 ? MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()
-                : initiatingMessageType;
+                : messageType;
     }
 
     /**

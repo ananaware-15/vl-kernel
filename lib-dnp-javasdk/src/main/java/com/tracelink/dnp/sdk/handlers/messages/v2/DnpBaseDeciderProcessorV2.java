@@ -64,6 +64,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getDestinationTLRegion;
@@ -125,7 +126,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .flatMap(message -> wrapMetricInSingle(preProcess(message, mpfS3Helper), preProcessingTimer))
                 .flatMap(intMessage -> handleMessageBase(intMessage, intMessage.getDecodedPayload()))
                 .retryWhen(MPFErrorHandlingUtil.mpfRetryFunctionV2(messageV2.getContextLogger() != null
-                        ? messageV2.getContextLogger() : defaultLogger))
+                        ? messageV2.getContextLogger() : defaultLogger, this.moduleContext))
                 .flatMap(deciderMessageReturn -> wrapMetricInSingle(postProcess(messageV2, deciderMessageReturn,
                                 mpfS3Helper), postProcessingTimer))
                 .onErrorResumeNext(err -> MPFErrorHandlingUtil.handleMessageError(messageV2, originalMessageStack,
@@ -484,8 +485,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         : Optional.of(translateClient),
                 stack,
                 mpfIntermediateMessage.getMessage().createMessageRequestDetailForSelf(),
-                s3MessageKey,
-                mpfIntermediateMessage.getMessage().getMessageFlow())
+                s3MessageKey, mpfIntermediateMessage.getMessage().getMessageFlow(),
+                        populateRetrialDefaultsIfNeeded(tlRequestMessage.getMessageOptions()).getRetrialConfiguration())
                 .doOnSuccess(responseMessage -> {
                     String givenDestinationRegion = getDestinationTLRegion(tlRequestMessage.getMessageOptions())
                             .orElse(null);
@@ -508,7 +509,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param stack                  Stack
      * @return Single of Message
      */
-    private Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
+    protected Single<Message> getOutgoingRequestMessage(MPFIntermediateMessageV2 mpfIntermediateMessage,
                                                       TLRequestMessageV2 tlRequestMessage,
                                                       TranslateClient translateClient,
                                                       List<MessageStackEntry> stack) {

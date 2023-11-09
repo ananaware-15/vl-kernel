@@ -24,7 +24,8 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
@@ -75,6 +76,7 @@ import org.mockito.stubbing.Answer;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
@@ -109,7 +111,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Mes
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeSubmitTimerPayloadV3;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRYABLE_EXCEPTIONS;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.decodeMessageStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -218,15 +222,13 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         parentDeciderMessage = MPFBaseUtil.createMockParentDeciderMessage(context.log(), responseMessage, false);
 
         when(messageHeaders.messageType()).thenReturn(message.getMessageType());
-        PowerMockito.mockStatic(MPFErrorHandlingUtil.class);
+        PowerMockito.spy(MPFErrorHandlingUtil.class);
         when(MPFErrorHandlingUtil.handleMessageError(any(MPFIntermediateMessageV2.class), anyList(),
                         any(ModuleContext.class), anyBoolean(), any(Throwable.class), any(MPFS3Helper.class)))
                 .thenAnswer((Answer<Single<List<MPFPayloadBase>>>) invocationOnMock -> {
                     Object[] args = invocationOnMock.getArguments();
                     return Single.error((Throwable) args[4]);
                 });
-        when(MPFErrorHandlingUtil.mpfRetryFunctionV2(any(ContextLogger.class))).thenCallRealMethod();
-        when(MPFErrorHandlingUtil.shouldFailImmediately(any(Throwable.class))).thenCallRealMethod();
 
         mpfs3Helper = mock(MPFS3Helper.class);
         try {
@@ -710,7 +712,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(1, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE);
+                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE);
     }
 
     @Test
@@ -742,7 +744,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(),
-                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE);
+                MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE);
     }
 
     @Test
@@ -1184,7 +1186,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
                 .test()
-                .assertError(MPFRetryableException.class)
+                .assertError(RetryableException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1201,7 +1203,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         dnpDeciderProcessorRx
                 .processMessage(responseMpfIntermediateMessage, mpfs3Helper)
                 .test()
-                .assertError(MPFRetryableException.class)
+                .assertError(RetryableException.class)
                 .assertErrorMessage(INVALID_ORIGINATING_REGION_FOR_REQUEST);
         verify(mpfs3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
         verify(mpfs3Helper, times(1)).saveMPFMessageToS3(any(Message.class), anyString());
@@ -1358,7 +1360,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> Objects.isNull(((Message) value.get(0)).getMessageService()))
                 .assertValue(value -> CollectionUtils.isEmpty(((Message) value.get(0)).getStack()))
-                .assertValue(value -> ((Message) value.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V3_TYPE))
+                .assertValue(value -> ((Message) value.get(0)).getMessageType().equals(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE))
                 .assertValue(value -> decodeMessageStack(decodeSubmitTimerPayloadV3((Message) value.get(0)))
                         .get(0).getMessageService().equals(DECIDER_MESSAGE_SERVICE_ONE))
                 .assertValue(value -> decodeMessageStack(decodeSubmitTimerPayloadV3((Message) value.get(0)))
@@ -1784,6 +1786,63 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         verify(deciderMessageHandlerRx, times(1))
                 .processMessage(any(DnpContextRx.class), updatedSingleMessage.capture());
         assertEquals(updatedSingleMessage.getValue().getContextVariables(), contextVariables);
+    }
+
+    @Test
+    public void retryableByDefaultTestEmConfig() {
+        Whitebox.setInternalState(MPFErrorHandlingUtil.class, "DEFAULT_NON_RETRYABLE_EXCEPTIONS",
+                "java.lang.IllegalStateException");
+        PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new IllegalStateException("Expected")));
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(IllegalStateException.class)
+                .assertErrorMessage("Expected");
+
+        verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void retryableByDefaultTestMPFNonRetryableException() {
+        PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new NonRetryableException("Expected")));
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(NonRetryableException.class)
+                .assertErrorMessage("Expected");
+
+        verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
+    }
+
+    @Test
+    public void retryableByDefaultTestAppConfig() {
+        PowerMockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.error(new IllegalStateException("Expected")));
+
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
+        configMap.put(MPF_NON_RETRYABLE_EXCEPTIONS, "java.lang.IllegalStateException");
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertError(IllegalStateException.class)
+                .assertErrorMessage("Expected");
+
+        verify(deciderMessageHandlerRx, times(1))
+                .processMessage(any(), any());
     }
 
     /**

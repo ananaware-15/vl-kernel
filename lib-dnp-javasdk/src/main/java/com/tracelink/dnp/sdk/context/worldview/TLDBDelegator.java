@@ -6,10 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
-import com.tracelink.dnp.api.context.worldview.tldb.query.ComparisonOperator;
-import com.tracelink.dnp.api.context.worldview.tldb.query.Predicate;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
-import com.tracelink.dnp.api.context.worldview.tldb.query.Term;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteOptions;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
@@ -93,10 +90,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
@@ -105,10 +99,9 @@ import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWra
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.DELETE;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.INSERT;
 import static com.tracelink.dnp.sdk.context.worldview.TLDBDelegator.WriteDataWrapper.Type.SAVE;
+import static com.tracelink.wv.common.util.DnpQueryUtils.getModifiedQuery;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKey;
 import static com.tracelink.wv.common.util.WorldviewDatabaseUtils.toEffectiveKeys;
-import static com.tracelink.wv.common.util.schema.SchemaUtils.TL_EMPTY_VALUE;
-import static com.tracelink.wv.common.util.schema.SchemaUtils.TL_NULL_VALUE;
 
 public class TLDBDelegator implements SchemaRepoObserver {
 
@@ -1499,143 +1492,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                             .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
                                     .flatMap(params -> chainAsync(database, params, this::queryWithDb));
                         });
-    }
-
-    private Query getModifiedQuery(Query query,List<String> emptyAllowedIndexes) {
-        if (emptyAllowedIndexes.isEmpty()) {
-            return query;
-        }
-        List<Predicate> predicates = query.getPredicates();
-        for (int i = 0; i < predicates.size(); i++) {
-            var predicate = predicates.get(i);
-            predicates.set(i,modifyPredicate(predicate,emptyAllowedIndexes));
-        }
-        return query;
-    }
-
-    private Predicate modifyPredicate(Predicate predicate,List<String> emptyAllowedIndexes) {
-        var clauses = predicate.getClauses().stream().map(clause -> {
-            if (clause instanceof Predicate) {
-                return modifyPredicate((Predicate) clause, emptyAllowedIndexes);
-            } else {
-                var term = (Term) clause;
-                var attributeName = term.getAttributeName();
-                var constants = term.getConstants();
-                var comparisonOp = term.getComparisonOperator();
-                if (comparisonOp == ComparisonOperator.LUCENE_FTS
-                        || comparisonOp == ComparisonOperator.LUCENE_FACETED) {
-                    return modifiedLuceneTerm(term,emptyAllowedIndexes);
-                }
-                if (emptyAllowedIndexes.contains(attributeName)) {
-                    if (constants.length == 0) {
-                        constants = new Object[]{TL_NULL_VALUE};
-                    } else {
-                        for (int i = 0; i < constants.length; i++) {
-                            if (constants[i] == null) {
-                                constants[i] = TL_NULL_VALUE;
-                            } else if (((String)constants[i]).length() == 0) {
-                                constants[i] = TL_EMPTY_VALUE;
-                            }
-                        }
-                    }
-                }
-                return Term.builder()
-                        .setSchemaId(term.getSchemaId())
-                        .setComparisonOperator(term.getComparisonOperator())
-                        .setFtsInfo(term.getFtsInfo())
-                        .setAttributeName(attributeName)
-                        .setConstants(constants)
-                        .build();
-            }
-        }).collect(Collectors.toList());
-        return Predicate.builder().setClauses(clauses).setLogicalOperator(predicate.getLogicalOperator()).build();
-    }
-
-    private Term modifiedLuceneTerm(Term term, List<String> emptyAllowedIndexes) {
-        Term.FtsInfo ftsInfo = term.getFtsInfo();
-        var ftsValue = ftsInfo.getValue();
-        if (ftsValue.contains("&facet.field")) {
-            String modifiedFtsValue = handleEmptyFacetedValues(ftsValue,emptyAllowedIndexes);
-            ftsInfo.setValue(modifiedFtsValue);
-            return term;
-        }
-        String modifiedFtsValue = handleEmptyFtsValues(ftsValue,emptyAllowedIndexes);
-        ftsInfo.setValue(modifiedFtsValue);
-        return term;
-
-    }
-
-    private static String modifyFtsValue(String queryValue, List<String> emptyAllowedIndexes, Boolean isFaceted) {
-        var sepIndex = queryValue.indexOf(":");
-        var key = queryValue.substring(0,sepIndex);
-        if (queryValue.length() > sepIndex + 1) {
-            var value = queryValue.substring(sepIndex + 1);
-            if (emptyAllowedIndexes.contains(key)) {
-                if (value.equals("\"\"")) {
-                    return key + ":\"TL_EMPTY_VALUE\"";
-                } else if (value.equalsIgnoreCase("null")) {
-                    return key + ":\"TL_NULL_VALUE\"";
-                }
-            }
-        } else {
-            return key + ":\"TL_NULL_VALUE\"";
-        }
-
-        return queryValue;
-    }
-
-    private static String handleEmptyFtsValues(String input, List<String> emptyAllowedIndexes) {
-        boolean proceedWithModification = emptyAllowedIndexes.stream().anyMatch(input::contains);
-        if (proceedWithModification) {
-            String regex = "\\w+(?:-\\w+)*:\\s*(\\[.+?\\]|\".*?\"|[^\"\\s])+";
-            Pattern pattern = Pattern.compile(regex);
-            Matcher matcher = pattern.matcher(input);
-            while (matcher.find()) {
-                var oldValue = matcher.group();
-                var newValue = modifyFtsValue(oldValue, emptyAllowedIndexes, false);
-                input = input.replaceAll(oldValue,newValue);
-            }
-        }
-        return input;
-    }
-
-    private static String handleEmptyFacetedValues(String input, List<String> emptyAllowedIndexes) {
-        String regex = "&facet.field=.[^&]*";
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(input);
-        while (matcher.find()) {
-            var oldQuery = matcher.group();
-            var newQuery = modifyFacetedQuery(oldQuery,emptyAllowedIndexes);
-            input = input.replaceAll(oldQuery,newQuery);
-        }
-        System.out.println("Modified:" + input);
-        return input;
-    }
-
-    private static String modifyFacetedQuery(String oldQuery, List<String> emptyAllowedIndexes) {
-        String [] oldQueryArr = oldQuery.split("=");
-        var facetFieldKey = oldQueryArr[0];
-        var facetFieldValues = Arrays.asList(oldQueryArr[1].split("/"));
-        var indexName = facetFieldValues.get(0);
-        for (int i = 1; i < facetFieldValues.size(); i++) {
-            if (emptyAllowedIndexes.contains(indexName)) {
-                if (facetFieldValues.get(i).equals("\"\"")) {
-                    facetFieldValues.set(i, TL_EMPTY_VALUE);
-                } else if (facetFieldValues.get(i).equalsIgnoreCase("null")) {
-                    facetFieldValues.set(i, TL_NULL_VALUE);
-                }
-            }
-        }
-        StringBuilder sb = new StringBuilder(facetFieldKey + "=");
-        var iterator = facetFieldValues.iterator();
-        while (iterator.hasNext()) {
-            sb.append(iterator.next());
-            if (iterator.hasNext()) {
-                sb.append("/");
-            }
-        }
-        return sb.toString();
-
     }
 
     /**

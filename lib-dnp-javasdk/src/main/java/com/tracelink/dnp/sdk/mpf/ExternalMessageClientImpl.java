@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -65,8 +65,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         this.moduleContext = ModuleContext.builder()
@@ -373,13 +372,13 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 outboundMpfMessage.getData().getPresignedS3MessageFile())
                                 .doOnEvent((ign, ex) -> sample.stop(presignedS3MessageTimer))
                                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err ->
-                                Single.error(new MPFRetryableException("Failed to access presignedS3MessageFile")
+                                Single.error(new RetryableException("Failed to access presignedS3MessageFile")
                                         .initCause(err)));
                     }
                 }).flatMap(presignedMessageContents -> {
                     Single<String> messageFileJson;
                     if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
-                        messageFileJson = Single.error(new MPFRetryableException(
+                        messageFileJson = Single.error(new RetryableException(
                                 "Request for presignedS3MessageFile has expired"));
                     } else {
                         messageFileJson = Single.just(presignedMessageContents);
@@ -469,6 +468,17 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     @Override
     public Completable timerPublishRequest(TimerRequestHolder timerRequestHolder) {
         return getMessageClient(timerRequestHolder).timerPublishRequest(timerRequestHolder);
+    }
+
+    /**
+     * Publish a timer request or response.
+     *
+     * @param timerRequestHolder - Request info
+     * @return Completable
+     */
+    @Override
+    public Completable timerPublishRequestOrResponse(TimerRequestHolder timerRequestHolder) {
+        return getMessageClient(timerRequestHolder).timerPublishRequestOrResponse(timerRequestHolder);
     }
 
     @Override

@@ -870,11 +870,11 @@ public class WorldviewWorkflowHelper {
                                         if (err instanceof BadRequestException) {
                                             bulkOperationHelper.getBadRequestErrorList()
                                                     .add(JsonObject.fromJson(modifiedJson).get()
-                                                    .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                                            .getString(JsonAttributes.ID) + ": " + err.getMessage());
                                         } else {
                                             bulkOperationHelper.getErrorList()
                                                     .add(JsonObject.fromJson(modifiedJson).get()
-                                                    .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                                            .getString(JsonAttributes.ID) + ": " + err.getMessage());
                                         }
                                         return Single.just(modifiedJson);
                                     });

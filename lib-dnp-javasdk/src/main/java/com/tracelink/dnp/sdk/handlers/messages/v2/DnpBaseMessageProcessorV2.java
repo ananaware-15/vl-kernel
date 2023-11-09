@@ -92,6 +92,7 @@ import java.util.function.Function;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -231,8 +232,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<T> formatTimeoutError(Throwable error) {
         return error instanceof TimeoutException
-                ? Single.error(new TimeoutException("Timeout executing " + messageHandlerRx.getClass().getSimpleName()
-                + ":handleMessage"))
+                ? Single.error(new TimeoutException(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                    messageHandlerRx.getClass().getSimpleName())))
                 : Single.error(error);
     }
 

@@ -165,7 +165,6 @@ public class MPFBaseUtil {
 
     public static final long HEALTH_CHECK_FREQUENCY_MS = 1000;
     public static final String EXPECTED_ERROR_MESSAGE = "expected error";
-    public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
 
     /**************
      * Helper methods

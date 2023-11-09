@@ -54,6 +54,7 @@ public class GlobalConstants {
             "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
+    public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),

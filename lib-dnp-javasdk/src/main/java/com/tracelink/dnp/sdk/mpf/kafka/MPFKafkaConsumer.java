@@ -63,6 +63,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
@@ -71,6 +72,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCE
  */
 public class MPFKafkaConsumer implements TLKafkaConsumer {
 
+    private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
     private final TLMessagePipelineManager pipelineManager;
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
@@ -93,8 +95,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final long healthCheckFailureThresholdMs;
     private long numConsecutiveHealthCheckFailures;
     private final MPFController mpfController;
-
-    private static final int MAX_PROCESSING_TIME_DEFAULT = 1;
     private static final int MS_PER_MIN = 60 * 1000;
     private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
     static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
@@ -172,6 +172,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Get the actual maxPollInterval that will be set on the consumer. A buffer is added to the actual value set on the
+     * messagePipeline so when a timeout occurs the record can still be committed.
+     *
+     * @return Int max poll interval with buffer
+     */
+    private int getMaxPollIntervalWithBuffer() {
+        int maxPollInterval = (config.getMaxMessageProcessingTimeInMins() > 0
+                ? config.getMaxMessageProcessingTimeInMins()
+                : MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT) * MS_PER_MIN;
+        return maxPollInterval + MAX_PROCESSING_TIME_BUFFER;
+    }
+
+    /**
      * Create kafka consumer.
      *
      * @param bootstrapServerAddress bootstrap server address
@@ -187,11 +200,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     .withIsolationLevel(TLKafkaConsumerConfig.TLKafkaConsumerIsolationLevel.READ_COMMITTED)
                     //TODO Enable this once field is added in TLKafkaConsumerConfig
                     //.withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
-                    .withMaxPollIntervalMs(
-                            (config.getMaxMessageProcessingTimeInMins() > 0
-                                    ? config.getMaxMessageProcessingTimeInMins()
-                                    : MAX_PROCESSING_TIME_DEFAULT)
-                                    * MS_PER_MIN)
+                    .withMaxPollIntervalMs(getMaxPollIntervalWithBuffer())
                     .build();
 
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
@@ -207,7 +216,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             }
 
             pollWhileConsumerIsPausedTimerId = pipelineManager.getVertx()
-                    .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2,
+                    .setPeriodic(getMaxPollIntervalWithBuffer() / 2,
                             (id) -> {
                                 if (isConsumerPaused.get() && !isProcessing()) {
                                     kafkaConsumer.poll(Duration.ZERO);

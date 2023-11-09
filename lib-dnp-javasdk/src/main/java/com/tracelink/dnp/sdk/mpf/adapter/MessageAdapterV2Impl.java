@@ -518,6 +518,5 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
-
     }
 }

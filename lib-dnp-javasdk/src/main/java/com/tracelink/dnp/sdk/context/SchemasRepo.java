@@ -162,7 +162,8 @@ public class SchemasRepo implements TLCache {
      * @return List of Json Schemas as strings
      */
     public List<String> getESMappingsForApp(String appName) {
-        //Removing top level fields from mapping. Top level fields will be sent now through OSM. Jira for this change TL-21169
+        //Removing top level fields from mapping. Top level fields will be sent now through OSM.
+        // Jira for this change TL-21169
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))

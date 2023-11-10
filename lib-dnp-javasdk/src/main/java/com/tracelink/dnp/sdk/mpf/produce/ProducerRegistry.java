@@ -78,7 +78,9 @@ public class ProducerRegistry {
 
                                     kafkaProducer = KafkaProducer.create(vertx, configMap);
                                     return kafkaProducer;
-                                });
+                                })
+                                // Allow potential for new url in case of failure due to invalid url.
+                                .doOnError(err -> bootstrapServerAddress = null);
                     }
                 }
             }

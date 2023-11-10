@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -161,6 +162,7 @@ public class SchemasRepo implements TLCache {
      * @return List of Json Schemas as strings
      */
     public List<String> getESMappingsForApp(String appName) {
+        //TL-21141 removing top level fields from mapping. Top level fields will be sent now through OSM
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
@@ -170,7 +172,7 @@ public class SchemasRepo implements TLCache {
                 .map(property -> property.containsKey("properties") ? property.getJsonObject("properties").stream()
                         .filter(entry -> entry.getKey().contains(":")).collect(Collectors.toList())
                         .stream().map(entry -> {
-                            ObjectMapper mapper = new ObjectMapper();
+                            ObjectMapper mapper = Json.IMPL.getMapper();
                             Map<String, Object> map = new HashMap<>();
                             map.put(entry.getKey(), entry.getValue());
                             JsonObject schema = JsonObject.mapFrom(entry).get();

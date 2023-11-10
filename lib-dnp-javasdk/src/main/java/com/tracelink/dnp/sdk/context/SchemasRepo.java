@@ -166,8 +166,8 @@ public class SchemasRepo implements TLCache {
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toList())
-                .stream().map(val -> JsonObject.fromJson(val).get())
-                .map(property -> property.getJsonObject("properties").stream()
+                .stream().map(val -> val.isEmpty() ? new JsonObject() : JsonObject.fromJson(val).get())
+                .map(property -> property.containsKey("properties") ? property.getJsonObject("properties").stream()
                         .filter(entry -> entry.getKey().contains(":")).collect(Collectors.toList())
                         .stream().map(entry -> {
                             ObjectMapper mapper = new ObjectMapper();
@@ -181,8 +181,8 @@ public class SchemasRepo implements TLCache {
                             }
                             mappingNode.put("properties", schemaNode);
                             JsonNode jsonNode = mapper.valueToTree(mappingNode);
-                            return jsonNode.toString();
-                        }).findFirst().get()).collect(Collectors.toList());
+                            return jsonNode != null ? jsonNode.toString() : "";
+                        }).findFirst().orElse("") : "").collect(Collectors.toList());
 
     }
 

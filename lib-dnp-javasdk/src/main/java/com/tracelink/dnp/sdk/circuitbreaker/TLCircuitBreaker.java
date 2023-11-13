@@ -71,9 +71,6 @@ public class TLCircuitBreaker implements Closeable {
         this.closeCallback = builder.getCloseCallback();
         this.displayName = getDisplayNameInternal(circuitBreaker.getName());
 
-        // Remove ourselves from the dependency list
-        this.dependsOn.remove(builder.getName());
-
         // Setup metrics
         logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), displayName);
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),

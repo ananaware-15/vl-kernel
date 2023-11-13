@@ -183,7 +183,7 @@ public class DebugControllerImplTest {
     private static Completable onDebugConfigChange(JsonObject data) {
         return Completable.fromAction(() -> {
             System.out.println("**** onDebugConfigChange " + data);
-            DEBUG_CONFIG_DATA.set(MessageHelper.removePublishTimestamp(data));
+            DEBUG_CONFIG_DATA.set(MessageHelper.removeSequenceNumber(data));
         });
     }
 

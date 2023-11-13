@@ -385,7 +385,7 @@ public class TLMessagePipelineManager {
      *
      * @return true if app startup is complete, else false
      */
-    protected boolean isPausedForStartup() {
+    public boolean isPausedForStartup() {
         return !appStartupComplete.get();
     }
 

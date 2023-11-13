@@ -1,11 +1,16 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -26,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -156,11 +162,31 @@ public class SchemasRepo implements TLCache {
      * @return List of Json Schemas as strings
      */
     public List<String> getESMappingsForApp(String appName) {
+        //Removing top level fields from mapping. Top level fields will be sent now through OSM.
+        // Jira for this change TL-21169
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
-                        .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
-                        .map(Map.Entry::getValue)
-                        .collect(Collectors.toList());
+                .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList())
+                .stream().map(val -> val.isEmpty() ? new JsonObject() : JsonObject.fromJson(val).get())
+                .map(property -> property.containsKey("properties") ? property.getJsonObject("properties").stream()
+                        .filter(entry -> entry.getKey().contains(":")).collect(Collectors.toList())
+                        .stream().map(entry -> {
+                            ObjectMapper mapper = Json.IMPL.getMapper();
+                            Map<String, Object> map = new HashMap<>();
+                            map.put(entry.getKey(), entry.getValue());
+                            JsonObject schema = JsonObject.mapFrom(entry).get();
+                            JsonNode schemaNode = mapper.valueToTree(schema);
+                            ObjectNode mappingNode = mapper.createObjectNode();
+                            if (schemaNode.has("map")) {
+                                schemaNode = schemaNode.get("map");
+                            }
+                            mappingNode.put("properties", schemaNode);
+                            JsonNode jsonNode = mapper.valueToTree(mappingNode);
+                            return jsonNode != null ? jsonNode.toString() : "";
+                        }).findFirst().orElse("") : "").collect(Collectors.toList());
+
     }
 
     /**

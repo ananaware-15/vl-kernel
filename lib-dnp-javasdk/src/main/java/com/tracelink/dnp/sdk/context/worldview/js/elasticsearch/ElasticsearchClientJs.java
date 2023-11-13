@@ -287,4 +287,47 @@ public class ElasticsearchClientJs {
         return jsJava.toPromiseElasticsearchSearchResultJson(result);
 
     }
+
+    /**
+     * Searches for documents within a specified document creation date range in the Elasticsearch index
+     * of the given type.
+     *
+     * @param esIndexType              The type of Elasticsearch index to search within. Should be WRITE_ONCE only.
+     * @param queryObject              The query object used to filter search results.
+     * @param fromDocumentCreationDate The starting date (YYYY-MM-DD) of the document creation date range for filtering.
+     * @param toDocumentCreationDate   The ending date (YYYY-MM-DD) of the document creation date range for filtering.
+     * @return A Single representing the search results within the specified date range.
+     * @throws BadRequestException BadRequestException
+     */
+    @JsFunction(description = "Searches for documents within a specified document creation date range in the "
+            + "Elasticsearch index of the given type.",
+            parameters = {
+                    @JsParameter(type = JsESIndexType.class,
+                            name = "esIndexType",
+                            description = "Elasticsearch index to search within"),
+                    @JsParameter(type = JsQueryObject.class,
+                            name = "queryObject",
+                            description = "Query object used to filter search results"),
+                    @JsParameter(type = String.class,
+                            name = "fromDocumentCreationDate",
+                            description = "Starting date (YYYY-MM-DD) of the document creation date range for "
+                                    + "filtering"),
+                    @JsParameter(type = String.class,
+                            name = "toDocumentCreationDate",
+                            description = "Ending date (YYYY-MM-DD) of the document creation date range for filtering")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsSearchResponse.class,
+                    description = "Search response for search action"))
+    @HostAccess.Export
+    public Value searchWithinDateRange(String esIndexType,
+                                       JsonObject queryObject,
+                                       String fromDocumentCreationDate,
+                                       String toDocumentCreationDate) throws BadRequestException {
+        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+        var result = delegate.searchWithinDateRange(indexType,
+                        JsQueryObject.toQueryObject(queryObject), fromDocumentCreationDate, toDocumentCreationDate)
+                .map(JsSearchResponse::fromElasticsearchResponse);
+        return jsJava.toPromiseElasticsearchSearchResultJson(result);
+    }
 }

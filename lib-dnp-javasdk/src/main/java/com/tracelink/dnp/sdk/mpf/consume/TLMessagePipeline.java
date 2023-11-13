@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -20,6 +19,7 @@ import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import org.codehaus.plexus.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -94,7 +94,7 @@ public class TLMessagePipeline {
     private Map<String, Set<String>> createThrottlingOptOuts(
             ActionFetchAppMessageInfoMessagePipelineTypeDef config) {
         return config.getThrottlingOptOuts().stream()
-                .collect(Collectors.toMap(ThrottlingOptOutTypeDefinition::getTopicName,
+                .collect(Collectors.toMap(optPut -> StringUtils.replace(optPut.getTopicName(), ":", "."),
                         optOut -> optOut.getPartitionGroupNames().stream().collect(Collectors.toUnmodifiableSet())));
     }
 

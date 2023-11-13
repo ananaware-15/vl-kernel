@@ -19,20 +19,21 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
-import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.appregister.HandlerStyle;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -41,6 +42,7 @@ import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -55,6 +57,8 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
@@ -93,8 +97,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_V4_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
@@ -134,6 +140,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfs3Helper;
     private ArgumentCaptor<Message> messageCaptor;
+    private static TestScheduler testScheduler;
 
     @BeforeClass
     public static void before() {
@@ -142,6 +149,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
+        testScheduler = new TestScheduler();
+        RxJavaPlugins.setComputationSchedulerHandler(s -> testScheduler);
     }
 
     @AfterClass
@@ -242,9 +251,13 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         messageHandler.setHandlerStyle(HandlerStyle.RX);
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
+        TLMessagePipeline pipeline = mock(TLMessagePipeline.class);
+        when(pipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMaxMessageProcessingTimeInMins(1));
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
         PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(logger);
+        when(pipelineManager.getMessagePipelines()).thenReturn(Collections.singletonList(pipeline));
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(errorMessageHandlerRx)
@@ -348,7 +361,84 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), ACTIVITY_MESSAGE_SERVICE))
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
-                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2);
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
+                .assertValue(value -> {
+                    EnvironmentManagerMpfErrorPayloadV2 errorPayload = com.tracelink.dnp.utils.parser.Json
+                            .convertValue(mpfIntermediateMessage.getDecodedPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get();
+                    return !errorPayload.getData().getMessageProcessingId().equals(((Message) value.get(0)).getMessageProcessingId());
+                });
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentMessage.getS3MessageKey()),
+                any(ContextLogger.class));
+        verify(mpfs3Helper, times(2)).saveMPFMessageToS3(messageCaptor.capture(),
+                eq(parentMessage.getS3MessageKey()));
+        Message savedMessage = messageCaptor.getValue();
+        assertEquals(savedMessage.getMessageProcessingId(), parentMessage.getMessageProcessingId());
+        assertEquals(savedMessage.getS3MessageKey(), parentMessage.getS3MessageKey());
+        assertEquals(savedMessage.getContextVariables().size(), 2);
+        assertEquals(savedMessage.getContextVariables().get("TestKey1"), "TestValue1");
+        assertEquals(savedMessage.getContextVariables().get("TestKey2"), "TestValue2");
+    }
+
+    @Test
+    public void errorTimeoutTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("TestKey1", "TestValue1");
+        returnSuccess.withContextVariable("TestKey2", "TestValue2");
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                        .thenAnswer(inv -> Completable.fromAction(() -> testScheduler.advanceTimeBy(3, TimeUnit.MINUTES))
+                                .andThen(Single.fromCallable(() -> returnSuccess)));
+
+        dnpDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .doOnSuccess(val -> {
+                    Message message = (Message) val.get(0);
+                    EnvironmentManagerMpfErrorPayloadV2 errorPayload = Json.decodeValue(message.getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class);
+                    assertEquals(MPF_DECIDER_ERROR_MESSAGE_TYPE, message.getMessageType());
+                    assertEquals(MPF_DECIDER_ERROR_MESSAGE_TYPE, errorPayload.getData().getInitiatingMessageType());
+                    assertEquals(1, (int) errorPayload.getData().getCurrentRetryCount());
+                })
+                .test()
+                .assertNoErrors();
+        verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
+    }
+
+    @Test
+    public void errorPositiveTestUseSameMpId() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
+        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
+        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
+        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
+        requestMessage.setPayload(new MessagePayload());
+        requestMessage.setMessageOptions(new MessageOptions().withUseOriginalMessageProcessingId(true));
+        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
+        returnSuccess.setRequestList(List.of(requestMessage));
+        returnSuccess.withContextVariable("TestKey1", "TestValue1");
+        returnSuccess.withContextVariable("TestKey2", "TestValue2");
+
+        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getMessageService(), ACTIVITY_MESSAGE_SERVICE))
+                .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getStack().get(1).getMessageService(), DECIDER_MESSAGE_SERVICE))
+                .assertValue(value -> ((Message) value.get(0)).getStack().size() == 2)
+                .assertValue(value -> {
+                    EnvironmentManagerMpfErrorPayloadV2 errorPayload = com.tracelink.dnp.utils.parser.Json
+                            .convertValue(mpfIntermediateMessage.getDecodedPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get();
+                    return errorPayload.getData().getMessageProcessingId().equals(((Message) value.get(0)).getMessageProcessingId());
+                });
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(mpfs3Helper, times(1)).getAndDecodeS3File(eq(parentMessage.getS3MessageKey()),
@@ -672,6 +762,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void noDecisionMessageWithoutStackTest() {
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -773,6 +865,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
 
     @Test
     public void messageInErrorNoStackTest() {
+        var configMap = moduleContext.getConfigMap();
+        configMap.put(IS_RETRYABLE_BY_DEFAULT, true);
         message.setStack(Collections.emptyList());
         Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.error(new RetryableException("Expected")));
@@ -786,14 +880,14 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
-    @Test
-    public void messageInErrorParentNoStackTest() {
-        parentMessage.setStack(Collections.emptyList());
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
-                any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
+        @Test
+        public void messageInErrorParentNoStackTest () {
+            parentMessage.setStack(Collections.emptyList());
+            when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
+                    any(ContextLogger.class))).thenReturn(Single.just(parentMessage));
 
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new RetryableException("Expected")));
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new RetryableException("Expected")));
 
         dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1)
                 .assertNoErrors();
@@ -808,244 +902,244 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 anyString(), any(Message.class), any(ContextLogger.class));
     }
 
-    @Test
-    public void parentNoChildListTest() {
-        parentMessage.getS3Details().setChildList(Collections.emptyList());
+        @Test
+        public void parentNoChildListTest () {
+            parentMessage.getS3Details().setChildList(Collections.emptyList());
 
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new RetryableException("Expected")));
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new RetryableException("Expected")));
 
-        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1).assertNoErrors()
-                .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()));
+            dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1).assertNoErrors()
+                    .assertValue(val -> "app-name:decider-service:v1".equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()));
 
-        Mockito.verify(errorMessageHandlerRx, times(4))
-                .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
-                any(ContextLogger.class));
-        Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
-    }
+            Mockito.verify(errorMessageHandlerRx, times(4))
+                    .processMessage(any(), any());
+            Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
+            Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(),
+                    any(ContextLogger.class));
+            Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        }
 
-    @Test
-    public void errorS3WriteTest() {
-        when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(), anyString()))
-                .thenReturn(Single.error(new RuntimeException()));
+        @Test
+        public void errorS3WriteTest () {
+            when(mpfs3Helper.saveMPFMessageToS3(messageCaptor.capture(), anyString()))
+                    .thenReturn(Single.error(new RuntimeException()));
 
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new RetryableException("Expected")));
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new RetryableException("Expected")));
 
-        dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1).assertNoErrors()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()));
+            dnpDeciderErrorMessageProcessorRxV2.processMessage(mpfIntermediateMessage, mpfs3Helper).test().awaitCount(1).assertNoErrors()
+                    .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()));
 
-        Mockito.verify(errorMessageHandlerRx, times(4))
-                .processMessage(any(), any());
-        Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
-        Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
-        Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
-    }
+            Mockito.verify(errorMessageHandlerRx, times(4))
+                    .processMessage(any(), any());
+            Mockito.verify(mpfs3Helper, times(4)).saveMPFMessageToS3(any(Message.class), anyString());
+            Mockito.verify(mpfs3Helper, times(5)).getAndDecodeS3File(any(MessageStackEntry.class), anyBoolean(), any(ContextLogger.class));
+            Mockito.verify(mpfs3Helper, times(4)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        }
 
 
-    @Test
-    public void errorInvalidPresignedUrlFailureTest() {
-        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("invalidPresignedUrl");
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
-                .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
-                .withRequest(new TLRequestMessageV2()
-                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
-                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
-                        .withPayload(originalPayload))
-                .withFact(new TLFactMessageV2()
-                        .withMessageType(FACT_MESSAGE_TYPE)
-                        .withPayload(originalPayload));
+        @Test
+        public void errorInvalidPresignedUrlFailureTest () {
+            PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls("invalidPresignedUrl");
+            TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                    .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
+                    .withRequest(new TLRequestMessageV2()
+                            .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                            .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                            .withPayload(originalPayload))
+                    .withFact(new TLFactMessageV2()
+                            .withMessageType(FACT_MESSAGE_TYPE)
+                            .withPayload(originalPayload));
 
-        when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
+            when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.just(returnSuccess));
 
-        PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                        anyString(), any(Message.class), any(ContextLogger.class)))
-                .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
+            PowerMockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                            anyString(), any(Message.class), any(ContextLogger.class)))
+                    .thenReturn(Completable.error(new MPFBadRequestException("Failed to copy presigned url field")));
 
-        dnpDeciderErrorMessageProcessorRxV2
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .assertError(BadRequestException.class)
-                .assertErrorMessage("Failed to copy presigned url field");
+            dnpDeciderErrorMessageProcessorRxV2
+                    .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                    .test()
+                    .assertError(BadRequestException.class)
+                    .assertErrorMessage("Failed to copy presigned url field");
 
-        verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(ContextLogger.class));
-        verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
-    }
+            verify(mpfs3Helper, times(2)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                    anyString(), any(Message.class), any(ContextLogger.class));
+            verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
+        }
 
-    @Test
-    public void transientExceptionFailureTest() {
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new RetryableException("TRANSIENT_ERROR_MESSAGE")));
+        @Test
+        public void transientExceptionFailureTest () {
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new RetryableException("TRANSIENT_ERROR_MESSAGE")));
 
-        dnpDeciderErrorMessageProcessorRxV2
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()))
-                .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
-                .assertValue(val -> {
-                    EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class);
-                    EnvironmentManagerMpfErrorPayloadV1 initiatingPayload = Json.decodeValue(payload.getData().getInitiatingPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class);
-                    return RetryableException.class.getCanonicalName().equals(payload.getData().getExceptionClass())
-                            && payload.getData().getErrorMessage().equals("TRANSIENT_ERROR_MESSAGE")
-                            && initiatingPayload.getData().getMessageProcessingId().equals(message.getMessageProcessingId());
-                });
+            dnpDeciderErrorMessageProcessorRxV2
+                    .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors()
+                    .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()))
+                    .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError())
+                    .assertValue(val -> {
+                        EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class);
+                        EnvironmentManagerMpfErrorPayloadV1 initiatingPayload = Json.decodeValue(payload.getData().getInitiatingPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class);
+                        return RetryableException.class.getCanonicalName().equals(payload.getData().getExceptionClass())
+                                && payload.getData().getErrorMessage().equals("TRANSIENT_ERROR_MESSAGE")
+                                && initiatingPayload.getData().getMessageProcessingId().equals(message.getMessageProcessingId());
+                    });
 
-        Mockito.verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
-                .processMessage(any(), any());
-    }
+            Mockito.verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .processMessage(any(), any());
+        }
 
-    @Test
-    public void transientExceptionFailurePresignedUrlTest() {
-        String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
-                .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
-        List<String> mockPresignedUrlPayloads =
-                MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1)
-                        .stream().map(Json::encode).collect(Collectors.toList());
-        PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
-                        anyString(), anyBoolean()))
-                .thenReturn(Single.just(mockPresignedUrlPayloads.get(0)))
-                .thenReturn(Single.just(mockPresignedUrlPayloads.get(1)))
-                .thenReturn(Single.just(mockPresignedUrlPayloads.get(2)))
-                .thenReturn(Single.just(mockPresignedUrlPayloads.get(3)));
-        ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
-        int numNestedErrorPayloads = 1;
-        String errorPayload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads,
-                mpfS3Payload, DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
-        mpfIntermediateMessage.getMessage().setPayload(errorPayload);
-        when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new RetryableException("TRANSIENT_ERROR_MESSAGE")));
+        @Test
+        public void transientExceptionFailurePresignedUrlTest () {
+            String mpfS3Payload = com.tracelink.dnp.utils.parser.Json
+                    .encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpfS3Location")).get();
+            List<String> mockPresignedUrlPayloads =
+                    MPFBaseUtil.createMockTlObjectsWithPresignedUrls(EnvironmentUtils.getMessageRetries() + 1)
+                            .stream().map(Json::encode).collect(Collectors.toList());
+            PowerMockito.when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(),
+                            anyString(), anyBoolean()))
+                    .thenReturn(Single.just(mockPresignedUrlPayloads.get(0)))
+                    .thenReturn(Single.just(mockPresignedUrlPayloads.get(1)))
+                    .thenReturn(Single.just(mockPresignedUrlPayloads.get(2)))
+                    .thenReturn(Single.just(mockPresignedUrlPayloads.get(3)));
+            ArgumentCaptor<SingleMessage<TLObject>> singleMessageCaptor = ArgumentCaptor.forClass(SingleMessage.class);
+            int numNestedErrorPayloads = 1;
+            String errorPayload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads,
+                    mpfS3Payload, DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+            mpfIntermediateMessage.getMessage().setPayload(errorPayload);
+            when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new RetryableException("TRANSIENT_ERROR_MESSAGE")));
 
-        dnpDeciderErrorMessageProcessorRxV2
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()))
-                .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError());
+            dnpDeciderErrorMessageProcessorRxV2
+                    .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors()
+                    .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()))
+                    .assertValue(val -> !((Message) val.get(0)).getMessageError().isRetryableError());
 
-        verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
-                .processMessage(any(), singleMessageCaptor.capture());
-        verify(mpfs3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
-                .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
-        verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
-                anyString(), any(Message.class), any(ContextLogger.class));
+            verify(errorMessageHandlerRx, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .processMessage(any(), singleMessageCaptor.capture());
+            verify(mpfs3Helper, times(EnvironmentUtils.getMessageRetries() + 1))
+                    .generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean());
+            verify(mpfs3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
+                    anyString(), any(Message.class), any(ContextLogger.class));
 
-    }
+        }
 
-    @Test
-    public void permanentExceptionFailureTest() {
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
+        @Test
+        public void permanentExceptionFailureTest () {
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.error(new MPFBadRequestException("PERMANENT_ERROR_MESSAGE", new HashMap<>())));
 
-        dnpDeciderErrorMessageProcessorRxV2
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()))
-                .assertValue(val -> {
-                    EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class);
-                    return "PERMANENT_ERROR_MESSAGE".equals(payload.getData().getErrorMessage())
-                            && MPFBadRequestException.class.getCanonicalName().equals(payload.getData()
-                            .getExceptionClass());
-                });
+            dnpDeciderErrorMessageProcessorRxV2
+                    .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors()
+                    .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()))
+                    .assertValue(val -> {
+                        EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class);
+                        return "PERMANENT_ERROR_MESSAGE".equals(payload.getData().getErrorMessage())
+                                && MPFBadRequestException.class.getCanonicalName().equals(payload.getData()
+                                .getExceptionClass());
+                    });
 
-        Mockito.verify(errorMessageHandlerRx, times(1))
-                .processMessage(any(), any());
-    }
+            Mockito.verify(errorMessageHandlerRx, times(1))
+                    .processMessage(any(), any());
+        }
 
-    @Test
-    public void invalidResponseMessageFailureTest() {
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(new TLDeciderReturnV2()
-                        .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
-                        .withRequest(new TLRequestMessageV2().withPayload(new MessagePayload()))));
+        @Test
+        public void invalidResponseMessageFailureTest () {
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenReturn(Single.just(new TLDeciderReturnV2()
+                            .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE)
+                            .withRequest(new TLRequestMessageV2().withPayload(new MessagePayload()))));
 
-        dnpDeciderErrorMessageProcessorRxV2
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()))
-                .assertValue(val -> {
-                    EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class);
-                    return "messageType on outgoing response is empty".equals(payload.getData().getErrorMessage())
-                            && IllegalArgumentException.class.getCanonicalName().equals(payload.getData()
-                            .getExceptionClass());
-                });
+            dnpDeciderErrorMessageProcessorRxV2
+                    .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors()
+                    .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()))
+                    .assertValue(val -> {
+                        EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class);
+                        return "messageType on outgoing response is empty".equals(payload.getData().getErrorMessage())
+                                && IllegalArgumentException.class.getCanonicalName().equals(payload.getData()
+                                .getExceptionClass());
+                    });
 
-        Mockito.verify(errorMessageHandlerRx, times(1))
-                .processMessage(any(), any());
-    }
+            Mockito.verify(errorMessageHandlerRx, times(1))
+                    .processMessage(any(), any());
+        }
 
-    @Test
-    public void handlerThrowExceptionFailureTest() {
-        Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
-                .thenThrow(new IllegalStateException("Illegal State"));
+        @Test
+        public void handlerThrowExceptionFailureTest () {
+            Mockito.when(errorMessageHandlerRx.processMessage(any(), any()))
+                    .thenThrow(new IllegalStateException("Illegal State"));
 
-        dnpDeciderErrorMessageProcessorRxV2
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
-                .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
-                        .getMessageType()))
-                .assertValue(val -> {
-                    EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class);
-                    return "Illegal State".equals(payload.getData().getErrorMessage())
-                            && IllegalStateException.class.getCanonicalName().equals(payload.getData()
-                            .getExceptionClass());
-                });
+            dnpDeciderErrorMessageProcessorRxV2
+                    .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors()
+                    .assertValue(val -> DECIDER_MESSAGE_SERVICE.equals(((Message) val.get(0)).getMessageService()))
+                    .assertValue(val -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(((Message) val.get(0))
+                            .getMessageType()))
+                    .assertValue(val -> {
+                        EnvironmentManagerMpfErrorPayloadV1 payload = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                                EnvironmentManagerMpfErrorPayloadV1.class);
+                        return "Illegal State".equals(payload.getData().getErrorMessage())
+                                && IllegalStateException.class.getCanonicalName().equals(payload.getData()
+                                .getExceptionClass());
+                    });
 
-        Mockito.verify(errorMessageHandlerRx, times(1))
-                .processMessage(any(), any());
-    }
+            Mockito.verify(errorMessageHandlerRx, times(1))
+                    .processMessage(any(), any());
+        }
 
-    @TLMPFDeciderErrorHandler(
-            messageService = "app:test-msg-srv"
-    )
-    public static class ErrorDecider implements TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> {
+        @TLMPFDeciderErrorHandler(
+                messageService = "app:test-msg-srv"
+        )
+        public static class ErrorDecider implements TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> {
 
-        @Override
-        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
-            return null;
+            @Override
+            public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx, SingleMessage<TLObject> payload) {
+                return null;
+            }
+        }
+
+        @TLMPFDeciderErrorHandler(
+                messageService = "app-name:notification-service:v1"
+        )
+        public static class HandlerPayloadNotification implements TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> {
+
+            @Override
+            public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                            SingleMessage<MessagePayload> payload) {
+                MessagePayload payload1 = payload.getPayload();
+                return Single.just(new TLDeciderReturnV2());
+            }
         }
     }
-
-    @TLMPFDeciderErrorHandler(
-            messageService = "app-name:notification-service:v1"
-    )
-    public static class HandlerPayloadNotification implements TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> {
-
-        @Override
-        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
-                                                             SingleMessage<MessagePayload> payload) {
-            MessagePayload payload1 = payload.getPayload();
-            return Single.just(new TLDeciderReturnV2());
-        }
-    }
-}

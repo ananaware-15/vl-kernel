@@ -11,11 +11,11 @@ public abstract class BaseMessage extends JsonObject {
     }
 
     /**
-     * Get the publish timestamp.
+     * Get the sequence number.
      *
-     * @return Timestamp, or 0 if not set
+     * @return Sequence number, or 0 if not set
      */
-    public long getPublishTimestamp() {
-        return MessageHelper.getPublishTimestamp(this);
+    public long getSequenceNumber() {
+        return MessageHelper.getSequenceNumber(this);
     }
 }

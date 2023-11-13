@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -176,7 +176,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         return Json.encode(message).toSingle()
                 .map(encodedMsg -> {
-                    uploadMessage.increaseTotalMessageSize((long) encodedMsg.length());
+                    uploadMessage.increaseTotalMessageSize(encodedMsg.length());
                     return message;
                 })
                 .flatMap(updatedMsg -> isErrorMessageForDLQ(uploadMessage)
@@ -270,6 +270,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
                                             String topic) {
         if (Objects.nonNull(message.getPartitionGroupConfiguration())
+                && Objects.nonNull(message.getPartitionGroupConfiguration().getPartitionGroupName())
                 && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
             if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
                 throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",

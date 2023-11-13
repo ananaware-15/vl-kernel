@@ -636,7 +636,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 // TODO Change to debug
                 contextLogger.info(() -> "Topic " + pair.getLeft().topic()
                         + " has throttlingOptOuts, but partitionGroup " + pgName + " is not present in the "
-                        + "partitionGroups list. Message will be considered for throttling");
+                        + "partitionGroupNames list. Message will be considered for throttling");
             }
             Message message = (Message) pair.getRight().getMessage();
             if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),

@@ -349,7 +349,7 @@ public class MPFBaseUtil {
 
     public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipeline() {
         List<String> topicsList = new ArrayList<>();
-        topicsList.add(TOPIC);
+        topicsList.add("mpf-test:default-topic");
         return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName(MESSAGE_PIPELINE_NAME)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)

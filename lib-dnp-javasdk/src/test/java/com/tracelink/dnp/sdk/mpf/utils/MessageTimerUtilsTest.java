@@ -16,6 +16,7 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv4.MessageServiceManagerTimerMessagePayloadV4;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.HelloRequest;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -41,6 +43,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
@@ -146,7 +149,56 @@ public class MessageTimerUtilsTest extends MPFTestBaseHelper{
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> null == val.get(0).getMessageService())
                 .assertValue(val -> TIMER_MESSAGE_TYPE_V4.equals(val.get(0).getMessageType()))
-                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.get(0).getPayloadSchemaName()));
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.get(0).getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
+                });
+    }
+
+    @Test
+    public void validateAndCreateTimerMessagesTestReplayUseSameId() {
+        TranslateClient translateClient = mock(TranslateClient.class);
+        mpfIntermediateMessage.getMessage().setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        TLTimerMessageV2 timer = new TLTimerMessageV2()
+                .withTimerName("timer-1")
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withMessageOptions(new MessageOptions().withUseOriginalMessageProcessingId(true))
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMsUntilExecute(60000);
+        MessageTimerUtils.validateAndCreateTimerMessages(Single.just(translateClient),
+                        Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
+                .test().awaitCount(1).assertNoErrors()
+                .assertValue(val -> null == val.get(0).getMessageService())
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V5.equals(val.get(0).getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v4.json".equals(val.get(0).getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class).get();
+                   return mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
+                });
+    }
+
+    @Test
+    public void validateAndCreateTimerMessagesTestReplayUseDifferentId() {
+        TranslateClient translateClient = mock(TranslateClient.class);
+        mpfIntermediateMessage.getMessage().setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE);
+        TLTimerMessageV2 timer = new TLTimerMessageV2()
+                .withTimerName("timer-1")
+                .withMessageService(DECIDER_MESSAGE_SERVICE)
+                .withMessageOptions(new MessageOptions().withUseOriginalMessageProcessingId(false))
+                .withMessageType(DECIDER_MESSAGE_TYPE).withMsUntilExecute(60000);
+        MessageTimerUtils.validateAndCreateTimerMessages(Single.just(translateClient),
+                        Collections.singletonList(timer), mpfIntermediateMessage, true, contextLogger)
+                .test().awaitCount(1).assertNoErrors()
+                .assertValue(val -> null == val.get(0).getMessageService())
+                .assertValue(val -> TIMER_MESSAGE_TYPE_V4.equals(val.get(0).getMessageType()))
+                .assertValue(val -> "message-service-manager:timerMessagePayload:v3.json".equals(val.get(0).getPayloadSchemaName()))
+                .assertValue(val -> {
+                    MessageServiceManagerTimerMessagePayloadV4 timerMsg = Json.decodeValue(val.get(0).getPayload(),
+                            MessageServiceManagerTimerMessagePayloadV4.class).get();
+                    return !mpfIntermediateMessage.getMessage().getS3MessageKey().equals(timerMsg.getData().getMessageKey());
+                });
     }
 
     @Test

@@ -75,6 +75,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_REQUEST;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
@@ -385,6 +386,52 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void timerPublishRequestTestWithKey() {
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        String messageKey = MPFBaseUtil.createMockActivityMessage(contextLogger).getS3MessageKey();
+        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId2")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setMessageKey(messageKey)
+                .build();
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+        assertEquals(messageKey, capturedMessage.getS3MessageKey());
+        String[] keySplit = messageKey.split("/");
+        assertEquals(keySplit[keySplit.length - 1], capturedMessage.getMessageProcessingId());
+
+        verify(adapter, times(1)).createKafkaMessage(anyString(), kafkaMessageCaptor.capture(),
+                isNull());
+        capturedMessage = kafkaMessageCaptor.getValue();
+        assertFalse(capturedMessage.getStack().isEmpty());
+        assertEquals(DECIDER_MESSAGE_TYPE, capturedMessage.getStack().get(0).getMessageType());
+    }
+
+    @Test
     public void timerPublishRequestMultiRegionTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry()
                 .withMessageType(DECIDER_MESSAGE_TYPE)
@@ -529,7 +576,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(originalMessage));
 
         // Create timer holder
-        TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse("messageKey");
+        TimerRequestHolder timerRequestHolder = createTimerHolderBuilder().build();
 
         // Call the test method
         spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
@@ -583,7 +630,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(mpfs3Helper.getAndDecodeS3File("messageKey", contextLogger)).thenReturn(Single.just(originalMessage));
 
         // Create timer holder
-        TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse("messageKey");
+        TimerRequestHolder timerRequestHolder = createTimerHolderBuilder().build();
 
         // Call the test method
         spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
@@ -622,8 +669,9 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
      */
     @Test
     public void timerPublishRequestOrResponseTest_ResponseButNoMessageKey() {
-
-        TimerRequestHolder timerRequestHolder = createTimerHolderForActivityResponse(null);
+        TimerRequestHolder timerRequestHolder = createTimerHolderBuilder()
+                .setMessageKey(null)
+                .build();
 
         spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
                 .test()
@@ -632,7 +680,27 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .assertErrorMessage("messageKey cannot be null");
     }
 
-    private static TimerRequestHolder createTimerHolderForActivityResponse(String messageKey) {
+    /**
+     * Validate the case of timerPublishRequestOrResponse() being called with an error response.  Simply
+     * verify that the lookup correctly adds the version suffix ":v1" in the case of a decider error message type
+     * when looking up config.
+     */
+    @Test
+    public void timerPublishRequestOrResponse_ErrorResponse() {
+        TimerRequestHolder timerRequestHolder = createTimerHolderBuilder()
+                .setMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE)
+                .build();
+        doReturn(Completable.complete()).when(spiedMessageClientBase).timerPublishResponseBase(timerRequestHolder);
+
+        spiedMessageClientBase.timerPublishRequestOrResponseBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(mpfConfigRetriever).getConfigForMessageType(MPF_DECIDER_ERROR_MESSAGE_TYPE + ":v1");
+        verify(spiedMessageClientBase).timerPublishResponseBase(timerRequestHolder);
+    }
+
+    private static TimerRequestHolder.Builder createTimerHolderBuilder() {
         return new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(1)
@@ -651,10 +719,8 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .setStack(Json.encode(List.of(new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE))))
                 .setHeaderStack("headerStack")
                 .setDestinationRegion(CURRENT_TL_REGION)
-                .setMessageKey(messageKey)
-                .build();
+                .setMessageKey("messageKey");
     }
-
 
     /**
      * Verifying that multi-region message was called in saveMPFMessageToS3, uploadMessageToS3, and createKafkaMessage methods

@@ -93,9 +93,9 @@ public class TLMessagePipeline {
      */
     private Map<String, Set<String>> createThrottlingOptOuts(
             ActionFetchAppMessageInfoMessagePipelineTypeDef config) {
-        return config.getThrottlingOptOut().stream()
+        return config.getThrottlingOptOuts().stream()
                 .collect(Collectors.toMap(ThrottlingOptOutTypeDefinition::getTopicName,
-                        optOut -> optOut.getPartitionGroupName().stream().collect(Collectors.toUnmodifiableSet())));
+                        optOut -> optOut.getPartitionGroupNames().stream().collect(Collectors.toUnmodifiableSet())));
     }
 
     private MPFKafkaConfig createMPFKafkaConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef config,

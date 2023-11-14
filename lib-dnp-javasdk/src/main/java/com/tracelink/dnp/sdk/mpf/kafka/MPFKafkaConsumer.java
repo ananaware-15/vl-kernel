@@ -617,8 +617,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             Optional<Set<String>> optOuts = messagePipeline.getPartitionGroupOptOutsForTopic(pair.getLeft().topic());
             if (optOuts.isPresent()) {
                 if (optOuts.get().isEmpty()) {
-                    // TODO Change to debug
-                    contextLogger.info(() -> "PartitionGroups list is empty for topic " + pair.getLeft().topic()
+                    contextLogger.debug(() -> "PartitionGroups list is empty for topic " + pair.getLeft().topic()
                             + ". Message will not be considered for throttling");
                     return true;
                 }
@@ -628,25 +627,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         ? pgConfig.getPartitionGroupName()
                         : DEFAULT_PARTITION_GROUP;
                 if (optOuts.get().contains(pgName)) {
-                    // TODO Change to debug
-                    contextLogger.info(() -> "PartitionGroup " + pgName + " is opted out of throttling for topic "
+                    contextLogger.debug(() -> "PartitionGroup " + pgName + " is opted out of throttling for topic "
                             + pair.getLeft().topic() + ". Message will not be considered for throttling");
                     return true;
                 }
-                // TODO Change to debug
-                contextLogger.info(() -> "Topic " + pair.getLeft().topic()
+                contextLogger.debug(() -> "Topic " + pair.getLeft().topic()
                         + " has throttlingOptOuts, but partitionGroup " + pgName + " is not present in the "
                         + "partitionGroupNames list. Message will be considered for throttling");
             } else {
-                // TODO Change to debug
-                contextLogger.info(() -> "No throttlingOptOuts set for topic " + pair.getLeft().topic()
+                contextLogger.debug(() -> "No throttlingOptOuts set for topic " + pair.getLeft().topic()
                         + ". Message will be considered for throttling");
             }
             Message message = (Message) pair.getRight().getMessage();
             if (MPFMessagePipelineManagerRegistry.getInstance().checkAndUpdateSize(message.getTotalMessageSize(),
                     getMemoryMapKey(message), contextLogger, messagePipeline.getPipelineManager().getTLContext())) {
-                // TODO Change to debug
-                contextLogger.info(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
+                contextLogger.debug(() -> "There is enough memory to consume key: " + message.getS3MessageKey());
                 return true;
             } else if (message.getTotalMessageSize() > MPFMessagePipelineManagerRegistry.getInstance()
                     .getMaxConfiguredMemory()) {

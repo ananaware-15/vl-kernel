@@ -94,7 +94,7 @@ public class TLMessagePipeline {
     private Map<String, Set<String>> createThrottlingOptOuts(
             ActionFetchAppMessageInfoMessagePipelineTypeDef config) {
         return config.getThrottlingOptOuts().stream()
-                .collect(Collectors.toMap(optPut -> StringUtils.replace(optPut.getTopicName(), ":", "."),
+                .collect(Collectors.toMap(optOut -> StringUtils.replace(optOut.getTopicName(), ":", "."),
                         optOut -> optOut.getPartitionGroupNames().stream().collect(Collectors.toUnmodifiableSet())));
     }
 

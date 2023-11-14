@@ -1418,7 +1418,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of table scan after the provided dbTxId.
      */
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
-                                                   int dbTxId, ReadContextPack contextPack) {
+                                                   long dbTxId, ReadContextPack contextPack) {
         com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
         readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
         Pair<String, Integer> pair = Pair.of(lastScanKey, pageSize);

@@ -835,7 +835,7 @@ public class TLDBClientJs {
                             description = "Page size"
                     ),
                     @JsParameter(
-                            type = Integer.class,
+                            type = Long.class,
                             name = "dbTxId",
                             description = "Schema ids of the documents."
                     ),
@@ -850,7 +850,7 @@ public class TLDBClientJs {
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
-    public Value scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, TLDBReadContext context) {
+    public Value scanAfterTransaction(String lastScanKey, int pageSize, long dbTxId, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.scanAfterTransaction(lastScanKey, pageSize , dbTxId, ctx));
         return jsJava.toPromiseJson(result);

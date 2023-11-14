@@ -260,7 +260,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testHandleErrorNoMessage() {
-        String npe = "NullPointerException";
+        String npe = NullPointerException.class.getSimpleName();
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
                         new NullPointerException(), mpfS3Helper)
@@ -271,7 +271,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("java.lang.NullPointerException"))
+                        .equals(NullPointerException.class.getCanonicalName()))
                 .assertValue(val -> npe.equals(((Message) val.get(0)).getMessageError()
                         .getErrorMessage()))
                 .assertValue(val -> {
@@ -298,7 +298,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("java.lang.NullPointerException"))
+                        .equals(NullPointerException.class.getCanonicalName()))
                 .assertValue(val -> errorMsg.equals(((Message) val.get(0)).getMessageError()
                         .getErrorMessage()))
                 .assertValue(val -> {

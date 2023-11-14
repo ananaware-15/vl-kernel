@@ -28,7 +28,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.apache.commons.lang3.StringUtils.defaultString;
+import static org.apache.commons.lang3.StringUtils.defaultIfEmpty;
 
 /**
  * Class to facilitate asynchronous communication between components on the same Verticle.
@@ -65,9 +65,9 @@ public class VerticleMessenger implements Closeable {
     public VerticleMessenger(Vertx vertx, ModuleContext moduleContext, Action subCompleteCallback) {
         this.vertx = vertx;
         this.addressPrefix = String.format("%s.%s.%s.",
-                defaultString(moduleContext.getApplicationId(), DNP_RUNTIME_APP_NAME),
-                defaultString(moduleContext.getManifestId(), DNP_RUNTIME_MODULE_NAME),
-                defaultString(moduleContext.getModuleName(), "kernel"));
+                defaultIfEmpty(moduleContext.getApplicationId(), DNP_RUNTIME_APP_NAME),
+                defaultIfEmpty(moduleContext.getManifestId(), DNP_RUNTIME_MODULE_NAME),
+                defaultIfEmpty(moduleContext.getModuleName(), "kernel"));
         this.subCompleteCallback = subCompleteCallback;
         this.logger = Utils.createLogger(STARTUP_DATASPACE, "local-pubsub", LOGGER_OWNER_ID,
                 getClass(), INITIAL_LP, moduleContext);
@@ -132,8 +132,9 @@ public class VerticleMessenger implements Closeable {
         Objects.requireNonNull(data);
 
         String address = getAddressForTopic(topic);
+        String message = MessageHelper.setSequenceNumberNext(address, data).toString();
         DeliveryOptions deliveryOptions = new DeliveryOptions().setLocalOnly(true);
-        vertx.eventBus().publish(address, MessageHelper.setPublishTimestampNow(data).toString(), deliveryOptions);
+        vertx.eventBus().publish(address, message, deliveryOptions);
         logger.info(() -> String.format("Published to [%s]: %s", address, data));
     }
 

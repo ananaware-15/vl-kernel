@@ -108,7 +108,6 @@ public class WorldviewWorkflowHelper {
             + "Please provide desired state to transition to.";
 
 
-
     /**
      * Determine if workflows needs to be processed, and handle the conditions if applicable.
 
@@ -868,16 +867,31 @@ public class WorldviewWorkflowHelper {
                                             bulkOperationHelper.getRedisClient(),
                                             Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()))
                                     .onErrorResumeNext(err -> {
-                                        bulkOperationHelper.getErrorList().add(JsonObject.fromJson(modifiedJson).get()
-                                                .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                        if (err instanceof BadRequestException) {
+                                            bulkOperationHelper.getBadRequestErrorList()
+                                                    .add(JsonObject.fromJson(modifiedJson).get()
+                                                            .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                        } else {
+                                            bulkOperationHelper.getErrorList()
+                                                    .add(JsonObject.fromJson(modifiedJson).get()
+                                                            .getString(JsonAttributes.ID) + ": " + err.getMessage());
+                                        }
                                         return Single.just(modifiedJson);
                                     });
                         }))
                 .toList()
-                .flatMap(writeJson -> bulkOperationHelper.getErrorList().isEmpty()
-                        ? Single.just(writeJson)
-                        : Single.error(new WorkflowProcessingException(String.join(", ",
-                                bulkOperationHelper.getErrorList()))));
+                .flatMap(writeJson -> {
+                    if (bulkOperationHelper.getErrorList().isEmpty()
+                            && bulkOperationHelper.getBadRequestErrorList().isEmpty()) {
+                        return Single.just(writeJson);
+                    } else if (!bulkOperationHelper.getBadRequestErrorList().isEmpty()) {
+                        return Single.error(new BadRequestException(String.join(", ",
+                                bulkOperationHelper.getBadRequestErrorList())));
+                    } else {
+                        return Single.error(new WorkflowProcessingException(String.join(", ",
+                                bulkOperationHelper.getErrorList())));
+                    }
+                });
     }
 
     /**
@@ -1047,7 +1061,7 @@ public class WorldviewWorkflowHelper {
                 + newObject.getString(JsonAttributes.OBJECT_TYPE)
                 + ", subType: " + newObject.getString(JsonAttributes.SUB_TYPE));
         return getFirstStateInWorkflow(context, json, newObject, condition, workflowVersionId, redisClient,
-                    workflowType)
+                workflowType)
                 .flatMap(response -> {
                     if (response.size() == 1) {
                         return populateStartingState_oneState(context, newObject, condition, response.get(0));
@@ -1665,6 +1679,7 @@ public class WorldviewWorkflowHelper {
         private boolean bypassWorkflow;
         private Map<String, CommonConditionV1> conditionMap = new HashMap<>();
         private List<String> errorList;
+        private List<String> badRequestErrorList;
         private RedisClient redisClient;
         private TLDBClientRxImpl tldbClient;
         private Map<FactGenerator.Action, List<String>> jsonMap;
@@ -1690,6 +1705,27 @@ public class WorldviewWorkflowHelper {
         /**
          * Instantiates a new Bulk operation helper.
          *
+         * @param modifiedJsons       A list of jsons, each json represents one record to insert.
+         * @param bypassWorkflow      set to true to ignore workflow-related calls if workflow isn't necessary
+         * @param errorList           List of errors that occur during operation
+         * @param badRequestErrorList List of bad request errors that occur during operation
+         * @param redisClient         the redis client
+         */
+        public BulkOperationHelper(List<String> modifiedJsons, boolean bypassWorkflow,
+                                   List<String> errorList,
+                                   List<String> badRequestErrorList,
+                                   RedisClient redisClient) {
+            this.modifiedJsons = modifiedJsons;
+            this.bypassWorkflow = bypassWorkflow;
+            this.errorList = errorList;
+            this.badRequestErrorList = badRequestErrorList;
+            this.redisClient = redisClient;
+            this.conditionMap = buildConditionMap(modifiedJsons);
+        }
+
+        /**
+         * Instantiates a new Bulk operation helper.
+         *
          * @param jsonMap        A map of actions and list of jsons.
          * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
          * @param errorList      List of errors that occur during operation
@@ -1701,6 +1737,25 @@ public class WorldviewWorkflowHelper {
             this.jsonMap = jsonMap;
             this.bypassWorkflow = bypassWorkflow;
             this.errorList = errorList;
+            this.redisClient = redisClient;
+            this.conditionMap = buildConditionMap(getBatchWriteWorkflowJsons(jsonMap));
+        }
+
+        /**
+         * Instantiates a new Bulk operation helper.
+         *
+         * @param jsonMap        A map of actions and list of jsons.
+         * @param bypassWorkflow set to true to ignore workflow-related calls if workflow isn't necessary
+         * @param errorList      List of errors that occur during operation
+         * @param badRequestErrorList      List of bad request errors that occur during operation
+         * @param redisClient    the redis client
+         */
+        public BulkOperationHelper(Map<FactGenerator.Action, List<String>> jsonMap, boolean bypassWorkflow,
+                                   List<String> errorList, List<String> badRequestErrorList, RedisClient redisClient) {
+            this.jsonMap = jsonMap;
+            this.bypassWorkflow = bypassWorkflow;
+            this.errorList = errorList;
+            this.badRequestErrorList = badRequestErrorList;
             this.redisClient = redisClient;
             this.conditionMap = buildConditionMap(getBatchWriteWorkflowJsons(jsonMap));
         }
@@ -1861,6 +1916,24 @@ public class WorldviewWorkflowHelper {
          */
         public void setJsonMap(Map<FactGenerator.Action, List<String>> jsonMap) {
             this.jsonMap = jsonMap;
+        }
+
+        /**
+         * Gets error list of bad request messages.
+         *
+         * @return list of bad request error messages
+         */
+        public List<String> getBadRequestErrorList() {
+            return badRequestErrorList;
+        }
+
+        /**
+         * Sets error list of bad request messages.
+         *
+         * @param badRequestErrorList - bad request error messages
+         */
+        public void setBadRequestErrorList(List<String> badRequestErrorList) {
+            this.badRequestErrorList = badRequestErrorList;
         }
     }
 

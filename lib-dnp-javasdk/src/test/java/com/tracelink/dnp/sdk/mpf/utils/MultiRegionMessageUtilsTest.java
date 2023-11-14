@@ -144,7 +144,9 @@ public class MultiRegionMessageUtilsTest extends MPFTestBaseHelper{
                 .awaitCount(1)
                 .assertValue(val -> val.getS3MessageKey().equals(message.getS3MessageKey()))
                 .assertValue(val -> FACT_MESSAGE_TYPE.equals(val.getMessageType()))
-                .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()));
+                .assertValue(val -> OTHER_REGION.equals(val.getDestinationTLRegion()))
+                .assertValue(val -> val.getRetrialConfiguration().getParkBackOffInSeconds() == 11)
+                .assertValue(val -> val.getRetrialConfiguration().getMaxRetryCount() == 2);
         verify(mpfs3Helper, never()).getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class));
     }
 

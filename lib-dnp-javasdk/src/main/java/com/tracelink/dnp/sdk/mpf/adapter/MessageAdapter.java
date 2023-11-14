@@ -170,6 +170,13 @@ public interface MessageAdapter {
     boolean hasMessageFlowState();
 
     /**
+     * Checks if the message has a message flow state attached.
+     *
+     * @return true is MessageFlowState is not null
+     */
+    boolean hasCompletedMessageFlow();
+
+    /**
      * Processes message for the processor.
      * Builds the required message object to send to the given processor.
      *

@@ -39,6 +39,7 @@ public class PayloadWrapperImplJs {
     GenericTLObject jsPayload;
     long totalMessageSize;
     long totalMessagePayloadSize;
+    MessageRetrialConfigurationJs retryConfig;
 
     /**
      * Constructor
@@ -53,6 +54,9 @@ public class PayloadWrapperImplJs {
         messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
+        retryConfig = Objects.nonNull(message.getRetrialConfiguration())
+                ? new MessageRetrialConfigurationJs(message.getRetrialConfiguration())
+                : new MessageRetrialConfigurationJs();
         estimateAndSetMessageSizes();
     }
 
@@ -72,6 +76,9 @@ public class PayloadWrapperImplJs {
         this.messageError = Objects.nonNull(messageError)
                 ? new MessageErrorJs(messageError)
                 : new MessageErrorJs();
+        retryConfig = Objects.nonNull(message.getRetrialConfiguration())
+                ? new MessageRetrialConfigurationJs(message.getRetrialConfiguration())
+                : new MessageRetrialConfigurationJs();
         estimateAndSetMessageSizes();
     }
 
@@ -250,11 +257,11 @@ public class PayloadWrapperImplJs {
 
     @JsFunction(description = "Get the retry configuration for the message",
             parameters = {},
-            returnType = @JsReturnType(type = MessageRetrialConfiguration.class,
+            returnType = @JsReturnType(type = MessageRetrialConfigurationJs.class,
                     description = "Message Retrial Configuration"))
     @HostAccess.Export
     public Value getRetryConfiguration() {
-        return new JsWrapper().wrapForJavaScript(message.getRetrialConfiguration());
+        return new JsWrapper().wrapForJavaScript(retryConfig);
     }
 
     @JsEnum(displayName = "ResponseType",

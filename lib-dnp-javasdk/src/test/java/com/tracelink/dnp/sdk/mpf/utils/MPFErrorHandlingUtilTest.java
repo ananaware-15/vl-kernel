@@ -86,6 +86,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundPres
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE_NOT_AVAILABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TL_17660_ERROR_RETRY;
@@ -256,6 +257,59 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testHandleErrorNoMessage() {
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new NullPointerException(), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals("java.lang.NullPointerException"))
+                .assertValue(val -> ERROR_MESSAGE_NOT_AVAILABLE.equals(((Message) val.get(0)).getMessageError()
+                        .getErrorMessage()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
+                            && ERROR_MESSAGE_NOT_AVAILABLE.equals(errorPayloadData.getErrorMessage());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+    }
+
+    @Test
+    public void testHandleErrorWithMessage() {
+        String errorMsg = "Error Message";
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new NullPointerException(errorMsg), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals("java.lang.NullPointerException"))
+                .assertValue(val -> errorMsg.equals(((Message) val.get(0)).getMessageError()
+                        .getErrorMessage()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
+                            && errorMsg.equals(errorPayloadData.getErrorMessage());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
     }
 
     @Test

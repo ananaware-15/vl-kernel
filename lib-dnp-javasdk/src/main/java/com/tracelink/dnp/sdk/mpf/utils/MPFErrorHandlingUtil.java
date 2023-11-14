@@ -73,6 +73,7 @@ public class MPFErrorHandlingUtil {
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
+    public static final String ERROR_MESSAGE_NOT_AVAILABLE = "Error message not available";
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
@@ -604,7 +605,9 @@ public class MPFErrorHandlingUtil {
                         .withInitiatingPayload(message.getPayload())
                         .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
                                 ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
-                        .withErrorMessage(messageError.getErrorMessage())
+                        .withErrorMessage(StringUtils.isNotEmpty(messageError.getErrorMessage())
+                                ? messageError.getErrorMessage()
+                                : ERROR_MESSAGE_NOT_AVAILABLE)
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
                         .withErrorCode(messageError.getErrorCode())
@@ -677,7 +680,7 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext          Module Context to retrieve app config
      * @return Single Message
      */
-    public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
+    private static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
                                                         Message messageInError, Message originalRequestMessage,
                                                         Message latestRequestMessage,
                                                         Optional<TranslateClient> translateClient,
@@ -835,7 +838,9 @@ public class MPFErrorHandlingUtil {
      */
     public static MessageError getMessageError(Throwable err, boolean isResponse, ModuleContext moduleContext) {
         MessageError messageError = new MessageError()
-                .withErrorMessage(err.getMessage())
+                .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
+                        ? err.getMessage()
+                        : ERROR_MESSAGE_NOT_AVAILABLE)
                 .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")

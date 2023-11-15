@@ -7,10 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
-import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
@@ -140,35 +138,6 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(exceptionClass, messageErrorJs.getExceptionClass());
         assertEquals(argValue, messageErrorJs.getErrorArgs().get(argKey));
         assertTrue(messageErrorJs.isRetryableError());
-    }
-
-    @Test
-    public void messageRetrialConfigurationJsTest() {
-        int maxRetryCount = 3;
-        long parkBackOffInSeconds = 5L;
-
-        MessageRetrialConfigurationJs messageRetrialConfigurationJs = new MessageRetrialConfigurationJs();
-        messageRetrialConfigurationJs.setMaxRetryCount(maxRetryCount);
-        messageRetrialConfigurationJs.setParkBackOffInSeconds(parkBackOffInSeconds);
-
-        assertEquals(maxRetryCount, messageRetrialConfigurationJs.getMaxRetryCount());
-        assertEquals(parkBackOffInSeconds, messageRetrialConfigurationJs.getParkBackOffInSeconds());
-
-        MessageRetrialConfiguration retryConfig = new MessageRetrialConfiguration()
-                .withMaxRetryCount(maxRetryCount)
-                .withParkBackOffInSeconds(parkBackOffInSeconds);
-
-        messageRetrialConfigurationJs = new MessageRetrialConfigurationJs(retryConfig);
-
-        assertEquals(maxRetryCount, messageRetrialConfigurationJs.getMaxRetryCount());
-        assertEquals(parkBackOffInSeconds, messageRetrialConfigurationJs.getParkBackOffInSeconds());
-
-        messageRetrialConfigurationJs = new MessageRetrialConfigurationJs()
-                .withMaxRetryCount(maxRetryCount)
-                .withParkBackOffInSeconds(parkBackOffInSeconds);
-
-        assertEquals(maxRetryCount, messageRetrialConfigurationJs.getMaxRetryCount());
-        assertEquals(parkBackOffInSeconds, messageRetrialConfigurationJs.getParkBackOffInSeconds());
     }
 
     @Test

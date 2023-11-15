@@ -3,6 +3,8 @@ package com.tracelink.dnp.sdk.context.worldview.result;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Facet;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsFunction;
+import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.wv.client.result.FacetedResult;
 import org.graalvm.polyglot.HostAccess;
 
@@ -23,35 +25,6 @@ public class WorldviewFacetImpl implements Facet {
 
     @JsonDeserialize(contentAs = FacetedCounterImpl.class)
     private List<FacetedCounter> childFacets;
-
-    @JsClass(displayName = "FacetedCounter")
-    public static class FacetedCounterImpl implements FacetedCounter {
-
-        private String facetedName;
-        private long matchedDocsCount;
-
-        /**
-         * Constructor for Worldview Facet counter
-         * @param facetedName name of the facet
-         * @param matchedDocsCount count of all matched documents
-         */
-        public FacetedCounterImpl(String facetedName, long matchedDocsCount) {
-            this.facetedName = facetedName;
-            this.matchedDocsCount = matchedDocsCount;
-        }
-
-        public FacetedCounterImpl() {}
-
-        @HostAccess.Export
-        public String getFacetedName() {
-            return facetedName;
-        }
-
-        @HostAccess.Export
-        public long getMatchedDocsCount() {
-            return matchedDocsCount;
-        }
-    }
 
     public WorldviewFacetImpl() {}
 
@@ -74,30 +47,45 @@ public class WorldviewFacetImpl implements Facet {
         this.childFacetsCount = worldviewFacetedResult.getChildFacetsCount();
     }
 
+    @JsFunction(description = "Get the index name",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class))
     @HostAccess.Export
     @Override
     public String getIndexName() {
         return indexName;
     }
 
+    @JsFunction(description = "Get the paths",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, isArray = true))
     @HostAccess.Export
     @Override
     public List<String> getPath() {
         return path;
     }
 
+    @JsFunction(description = "Get the matched documents count",
+            parameters = {},
+            returnType = @JsReturnType(type = Integer.class))
     @HostAccess.Export
     @Override
     public long getMatchedDocsCount() {
         return matchedDocsCount;
     }
 
+    @JsFunction(description = "Get the child facets count",
+            parameters = {},
+            returnType = @JsReturnType(type = Integer.class))
     @HostAccess.Export
     @Override
     public long getChildFacetsCount() {
         return childFacetsCount;
     }
 
+    @JsFunction(description = "Get the child facets",
+            parameters = {},
+            returnType = @JsReturnType(type = FacetedCounterImpl.class, isArray = true))
     @HostAccess.Export
     @Override
     public List<FacetedCounter> getChildFacets() {

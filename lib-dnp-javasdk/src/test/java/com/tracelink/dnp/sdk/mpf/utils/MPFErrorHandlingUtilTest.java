@@ -86,7 +86,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundPres
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE_NOT_AVAILABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TL_17660_ERROR_RETRY;
@@ -261,6 +260,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @Test
     public void testHandleErrorNoMessage() {
+        String npe = NullPointerException.class.getSimpleName();
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
                         new NullPointerException(), mpfS3Helper)
@@ -271,8 +271,8 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("java.lang.NullPointerException"))
-                .assertValue(val -> ERROR_MESSAGE_NOT_AVAILABLE.equals(((Message) val.get(0)).getMessageError()
+                        .equals(NullPointerException.class.getCanonicalName()))
+                .assertValue(val -> npe.equals(((Message) val.get(0)).getMessageError()
                         .getErrorMessage()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
@@ -281,7 +281,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
                             && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
-                            && ERROR_MESSAGE_NOT_AVAILABLE.equals(errorPayloadData.getErrorMessage());
+                            && npe.equals(errorPayloadData.getErrorMessage());
                 }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
     }
 
@@ -298,7 +298,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(val -> ((Message) val.get(0)).getMessageService()
                         .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
                 .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
-                        .equals("java.lang.NullPointerException"))
+                        .equals(NullPointerException.class.getCanonicalName()))
                 .assertValue(val -> errorMsg.equals(((Message) val.get(0)).getMessageError()
                         .getErrorMessage()))
                 .assertValue(val -> {

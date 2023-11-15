@@ -73,7 +73,6 @@ public class MPFErrorHandlingUtil {
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
-    public static final String ERROR_MESSAGE_NOT_AVAILABLE = "Error message not available";
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
@@ -605,9 +604,7 @@ public class MPFErrorHandlingUtil {
                         .withInitiatingPayload(message.getPayload())
                         .withInitiatingPartitionGroup(message.getPartitionGroupConfiguration() == null
                                 ? null : message.getPartitionGroupConfiguration().getPartitionGroupName())
-                        .withErrorMessage(StringUtils.isNotEmpty(messageError.getErrorMessage())
-                                ? messageError.getErrorMessage()
-                                : ERROR_MESSAGE_NOT_AVAILABLE)
+                        .withErrorMessage(messageError.getErrorMessage())
                         .withExceptionClass(messageError.getExceptionClass())
                         .withErrorArgs(getArgumentsList(messageError.getErrorArgs()))
                         .withErrorCode(messageError.getErrorCode())
@@ -840,7 +837,7 @@ public class MPFErrorHandlingUtil {
         MessageError messageError = new MessageError()
                 .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
                         ? err.getMessage()
-                        : ERROR_MESSAGE_NOT_AVAILABLE)
+                        : err.getClass().getSimpleName())
                 .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")

@@ -8,6 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+import com.tracelink.dnp.sdk.models.js.JsVoid;
 import io.reactivex.Completable;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -114,6 +115,7 @@ public class LockClientJs {
     @JsFunction(description = "Release the lock",
             parameters = {},
             returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsVoid.class,
                     description = "An empty promise that completes when the lock release has finished"))
     @HostAccess.Export
     public Value release() {

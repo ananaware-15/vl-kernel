@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
@@ -239,6 +238,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getDestinationTLRegion());
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertFalse(payloadWrapper.isPaused());
+        assertNotNull(payloadWrapper.getRetryConfiguration());
 
         try {
             payloadWrapper.getRequestId();

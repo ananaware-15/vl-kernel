@@ -294,8 +294,10 @@ public class ElasticsearchClientJs {
      *
      * @param esIndexType              The type of Elasticsearch index to search within. Should be WRITE_ONCE only.
      * @param queryObject              The query object used to filter search results.
-     * @param fromDocumentCreationDate The starting date (YYYY-MM-DD) of the document creation date range for filtering.
-     * @param toDocumentCreationDate   The ending date (YYYY-MM-DD) of the document creation date range for filtering.
+     * @param fromDocumentCreationDateTime The starting date (Timestamp) of the document creation date range for
+     *                                     filtering.
+     * @param toDocumentCreationDateTime   The ending date (Timestamp) of the document creation date range for
+     *                                     filtering.
      * @return A Single representing the search results within the specified date range.
      * @throws BadRequestException BadRequestException
      */
@@ -310,11 +312,11 @@ public class ElasticsearchClientJs {
                             description = "Query object used to filter search results"),
                     @JsParameter(type = String.class,
                             name = "fromDocumentCreationDate",
-                            description = "Starting date (YYYY-MM-DD) of the document creation date range for "
+                            description = "Starting date (Timestamp) of the document creation date range for "
                                     + "filtering"),
                     @JsParameter(type = String.class,
                             name = "toDocumentCreationDate",
-                            description = "Ending date (YYYY-MM-DD) of the document creation date range for filtering")
+                            description = "Ending date (Timestamp) of the document creation date range for filtering")
             },
             returnType = @JsReturnType(type = JsPromise.class,
                     genericType = JsSearchResponse.class,
@@ -322,11 +324,12 @@ public class ElasticsearchClientJs {
     @HostAccess.Export
     public Value searchWithinDateRange(String esIndexType,
                                        JsonObject queryObject,
-                                       String fromDocumentCreationDate,
-                                       String toDocumentCreationDate) throws BadRequestException {
+                                       Long fromDocumentCreationDateTime,
+                                       Long toDocumentCreationDateTime) throws BadRequestException {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.searchWithinDateRange(indexType,
-                        JsQueryObject.toQueryObject(queryObject), fromDocumentCreationDate, toDocumentCreationDate)
+                        JsQueryObject.toQueryObject(queryObject), fromDocumentCreationDateTime,
+                        toDocumentCreationDateTime)
                 .map(JsSearchResponse::fromElasticsearchResponse);
         return jsJava.toPromiseElasticsearchSearchResultJson(result);
     }

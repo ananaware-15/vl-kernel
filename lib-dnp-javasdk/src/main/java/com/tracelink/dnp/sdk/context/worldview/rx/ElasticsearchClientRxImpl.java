@@ -67,6 +67,11 @@ import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
 import java.time.LocalDate;
+import java.text.DateFormat;
+import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -74,6 +79,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Date;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -324,22 +331,31 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     @Override
     public Single<SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
                                                         QueryObject queryObject,
-                                                        String fromDocumentCreationDate,
-                                                        String toDocumentCreationDate) {
+                                                        Long fromDocumentCreationDateTime,
+                                                        Long toDocumentCreationDateTime) {
         if (indexType != ESIndexTypeEnum.WRITE_ONCE) {
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
-        return validateDate(fromDocumentCreationDate, "fromDocumentCreationDate")
-                .flatMap(fromDate -> validateDate(toDocumentCreationDate, "toDocumentCreationDate")
+
+        Date date = new Date(fromDocumentCreationDateTime);
+        DateFormat format = new
+                SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        String formattedFromDocumentCreationDateTime = format.format(date);
+        date = new Date(toDocumentCreationDateTime);
+        String formattedToDocumentCreationDateTime = format.format(date);
+
+        return validateDate(formattedFromDocumentCreationDateTime, "fromDocumentCreationDateTime")
+                .flatMap(fromDate -> validateDate(formattedToDocumentCreationDateTime, "toDocumentCreationDateTime")
                         .map(toDate -> {
-                            LocalDate today = LocalDate.now(); // Get today's date
+                            LocalDateTime today = LocalDateTime.now(ZoneOffset.UTC); // Get today's date
                             if (fromDate.isAfter(toDate)) {
-                                throw new BadRequestException("fromDocumentCreationDate "
-                                        + "cannot be greater than toDocumentCreationDate.");
+                                throw new BadRequestException("fromDocumentCreationDateTime "
+                                        + "cannot be greater than toDocumentCreationDateTime.");
                             }
                             if (toDate.isAfter(today)) {
-                                throw new BadRequestException("toDocumentCreationDate "
+                                throw new BadRequestException("toDocumentCreationDateTime "
                                         + "cannot be greater than today's date.");
                             }
                             return Pair.of(fromDate, toDate);
@@ -354,28 +370,29 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * To validate the date format ("YYYY-MM-DD") and its value based on month & year
+     * To validate the date format ("dd/MM/yyyy HH:mm:ss") and its value based on month & year
      * Convert String date to Date object
      *
      * @param date      : String type date
      * @param fieldName : date field name to display in case of error
      * @return Date object
      */
-    private Single<LocalDate> validateDate(String date, String fieldName) {
+    private Single<LocalDateTime> validateDate(String date, String fieldName) {
         if (date == null) {
             return Single.error(new BadRequestException(fieldName + " must be "
-                    + "passed with valid 'YYYY-MM-DD' format"));
+                    + "passed with valid 'UTC timestamp' format"));
         }
         // Define a regular expression pattern for "YYYY-MM-DD" format
-        String dateFormatPattern = "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
+        String dateFormatPattern = "^(\\d{2}/\\d{2}/\\d{4}) (\\d{2}):(\\d{2}):(\\d{2})$";
         Pattern datePattern = Pattern.compile(dateFormatPattern);
         // Check the date format using regex
         Matcher matcher = datePattern.matcher(date);
         if (!matcher.matches()) {
             return Single.error(new BadRequestException("Invalid " + fieldName + " format: " + date + ". "
-                    + "Use 'YYYY-MM-DD' format."));
+                    + "Use 'UTC timestamp' format."));
         }
-        return Single.fromCallable(() -> LocalDate.parse(date))
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        return Single.fromCallable(() -> LocalDateTime.parse(date, formatter))
                 .onErrorResumeNext(error ->
                         Single.error(new BadRequestException("Invalid " + fieldName + " value: " + date)));
     }

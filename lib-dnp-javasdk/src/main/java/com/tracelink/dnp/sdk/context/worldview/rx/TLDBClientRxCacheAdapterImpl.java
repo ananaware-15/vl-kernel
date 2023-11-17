@@ -9,11 +9,14 @@ import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.Json;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -182,6 +185,25 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
         return RequestAccessControl.builder(ownerId, isLinking, linkingOff, false)
                 .withAppMembershipNetworkNodeIds(requesterMembership)
                 .withProcessNetworkInfo(processNetworkId, readContext.getProcessNetworkMemberships());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Maybe<String> getPagingInfo(String pagingInfoKey) {
+        Maybe<String> pagingInfo = memcachedClient.get(pagingInfoKey);
+        return pagingInfo;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public Single<String> addPagingInfo(String pagingInfo) {
+        String pagingInfoKey = "page-" + Guid.type1();
+        return memcachedClient.set(pagingInfoKey, 30 * 60, pagingInfo)
+                .doOnError(throwable -> {
+                    logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable);
+                }).map(ignored -> pagingInfoKey);
     }
 
     public static class Builder {

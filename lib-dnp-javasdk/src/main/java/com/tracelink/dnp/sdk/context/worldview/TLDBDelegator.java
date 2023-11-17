@@ -72,6 +72,7 @@ import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -718,10 +719,39 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> queryWithDbOnly(TLDatabaseRx db,
                                                com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                com.tracelink.wv.common.model.context.ReadContext readContext) {
-        return db.query(queryWithScope, ContextUtils.getChildReadContext(readContext))
+
+        Single<QueryWithScope> query = Single.just(queryWithScope);
+        if (StringUtils.isNotEmpty(queryWithScope.getPagingInfo())) {
+            query = cacheAdapter.getPagingInfo(queryWithScope.getPagingInfo())
+                    .switchIfEmpty(Single.error(new CacheException(CacheException.Code.NOT_FOUND,
+                                    String.format("query pagingInfo '%s' not found in memcached",
+                                            queryWithScope.getPagingInfo()))))
+                    .map(pagingInfo -> {
+                        defaultLogger.debug("TLDBDelegator#queryWithDbOnly pagingInfo lookup key '{}' value '{}'",
+                                queryWithScope.getPagingInfo(), pagingInfo);
+                        queryWithScope.setPagingInfo(pagingInfo);
+                        return queryWithScope;
+                    });
+        }
+
+        return query.flatMap(q -> {
+            return db.query(q, ContextUtils.getChildReadContext(readContext));
+        })
                 .observeOn(Schedulers.io())
                 .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
+                .flatMap(res -> {
+                    if (StringUtils.isNotEmpty(res.pagingInfo())) {
+                        return (Single<ReadResult>) cacheAdapter.addPagingInfo(res.pagingInfo())
+                                .map(pagingInfoKey -> {
+                                    defaultLogger.debug(
+                                            "TLDBDelegator#queryWithDbOnly pagingInfo set key '{}' value '{}'",
+                                            pagingInfoKey, queryWithScope.getPagingInfo());
+                                    res.setPagingInfo(pagingInfoKey);
+                                    return (ReadResult) res;
+                                });
+                    }
+                    return Single.just((ReadResult) res);
+                })
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 

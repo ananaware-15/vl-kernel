@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.OffsetTracker;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
@@ -290,6 +291,8 @@ public class MPFController {
                     Optional.ofNullable(successCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
                     return result;
+                }).onErrorResumeNext(error -> {
+                    return handlePreProcessingError(messageAdapter, error).toObservable();
                 })
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
@@ -308,6 +311,17 @@ public class MPFController {
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));
+    }
+
+    private Single<List<MPFPayloadBase>> handlePreProcessingError(MessageAdapter messageAdapter, Throwable error) {
+        Message message = (Message) messageAdapter.getMessage();
+        if (!message.getStack().isEmpty()) {
+            MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2((Message) messageAdapter.getMessage())
+                    .withContextLogger(messageAdapter.getMessageLogger());
+            return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
+                    messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
+        }
+        return Single.error(error);
     }
 
     /**
@@ -406,6 +420,10 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
+        if (messageClass == MPFMessageClass.ACTIVITY_REQUEST) {
+//            throw new KeyNotFoundException("Key not found");
+            return Single.error(new KeyNotFoundException("Key not found"));
+        }
         if (isMessageFlowClass(messageClass) && !messageAdapter.hasCompletedMessageFlow()) {
             return includePrefixForFqnForMessageFlow(messageAdapter)
                     .flatMap(pair -> {

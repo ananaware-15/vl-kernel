@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.models.js.JsArrayBuffer;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.buffer.Buffer;
@@ -1245,7 +1246,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "presignedUrl",
                             description = "Pre-signed URL for an S3 object"),
-                    @JsParameter(type = Buffer.class,
+                    @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
                             description = "ArrayBuffer to upload")
             },
@@ -1270,7 +1271,7 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "presignedUrl",
                             description = "Pre-signed URL for an S3 object"),
-                    @JsParameter(type = Buffer.class,
+                    @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
                             description = "ArrayBuffer to upload"),
                     @JsParameter(type = GenericTLObject.class,

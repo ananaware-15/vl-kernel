@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.SearchHits;
@@ -32,6 +33,7 @@ public class JsSearchResponse {
 
     }
 
+    @JsProperty(type = Long.class, name = "tookInMillis", description = "Time taken in milliseconds")
     @JsonProperty("tookInMillis")
     public Long getTookInMillis() {
         return tookInMillis;
@@ -45,10 +47,11 @@ public class JsSearchResponse {
         this.tookInMillis = tookInMillis;
         return this;
     }
-    
+
+    @JsProperty(type = String.class, name = "status", description = "Status")
     @JsonProperty("status")
-    public RestStatus getStatus() {
-        return status;
+    public String getStatus() {
+        return status.name();
     }
 
     public void setStatus(RestStatus status) {
@@ -60,7 +63,8 @@ public class JsSearchResponse {
         return this;
     }
 
-    @JsonProperty("jsSearchHits")
+    @JsProperty(type = JsSearchHits.class, name = "searchHits", description = "Search hits")
+    @JsonProperty("searchHits")
     public JsSearchHits getSearchHits() {
         return jsSearchHits;
     }
@@ -74,7 +78,8 @@ public class JsSearchResponse {
         return this;
     }
 
-    @JsonProperty("jsAggregations")
+    @JsProperty(type = JsAggregations.class, name = "aggregations", description = "Aggregations")
+    @JsonProperty("aggregations")
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     public JsAggregations getAggregations() {
         return jsAggregations;

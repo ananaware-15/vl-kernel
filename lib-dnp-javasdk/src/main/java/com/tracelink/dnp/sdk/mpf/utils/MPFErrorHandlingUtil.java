@@ -677,7 +677,7 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext          Module Context to retrieve app config
      * @return Single Message
      */
-    public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
+    private static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
                                                         Message messageInError, Message originalRequestMessage,
                                                         Message latestRequestMessage,
                                                         Optional<TranslateClient> translateClient,
@@ -835,7 +835,9 @@ public class MPFErrorHandlingUtil {
      */
     public static MessageError getMessageError(Throwable err, boolean isResponse, ModuleContext moduleContext) {
         MessageError messageError = new MessageError()
-                .withErrorMessage(err.getMessage())
+                .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
+                        ? err.getMessage()
+                        : err.getClass().getSimpleName())
                 .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")

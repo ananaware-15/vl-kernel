@@ -257,6 +257,15 @@ public class PayloadWrapperImplJs {
         throw new NotImplementedException("Scatter/Gather not yet implemented");
     }
 
+    @JsFunction(description = "Get the retry configuration for the message",
+            parameters = {},
+            returnType = @JsReturnType(type = MessageRetrialConfigurationJs.class,
+                    description = "Message Retrial Configuration"))
+    @HostAccess.Export
+    public Value getRetryConfiguration() {
+        return interop.toGuestObject(message.getRetrialConfiguration());
+    }
+
     @JsEnum(displayName = "ResponseType",
             values = {
                     @JsEnumValue(name = "SUCCESS", value = "SUCCESS"),

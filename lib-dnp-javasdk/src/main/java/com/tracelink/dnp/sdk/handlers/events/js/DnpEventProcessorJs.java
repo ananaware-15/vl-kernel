@@ -87,19 +87,6 @@ public class DnpEventProcessorJs
     }
 
     /**
-     * Register with the event bus as a local consumer.
-     *
-     * @param context - TL Context
-     * @return Completable
-     */
-    @Override
-    public Completable localRegister(TLContext context) {
-        return getContext(context)
-                .flatMapCompletable(this::preRegister)
-                .andThen(Completable.defer(() -> baseRegister(true)));
-    }
-
-    /**
      * Register with the event bus.
      *
      * @param context - TL Context
@@ -107,9 +94,9 @@ public class DnpEventProcessorJs
      */
     @Override
     public Completable register(TLContext context) {
-        // First unregister the local consumer, then register public consumer
-        return baseUnregister().onErrorComplete()
-                .andThen(Completable.defer(() -> baseRegister(false)));
+        return getContext(context)
+                .flatMapCompletable(handler::preRegister)
+                .andThen(Completable.defer(this::baseRegister));
     }
 
     /**

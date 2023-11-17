@@ -57,6 +57,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
@@ -64,6 +65,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
@@ -193,6 +195,23 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+    }
+
+    @Test
+    public void testFormatTimeoutErrorRx() {
+        processor.formatTimeoutError(new TimeoutException())
+                .test()
+                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        MessageHandlerV2.class.getSimpleName()));
+    }
+
+    @Test
+    public void testFormatTimeoutErrorJs() {
+        DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
+        processor.formatTimeoutError(new TimeoutException())
+                .test()
+                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        "/js/handler.js"));
     }
 
     @Test
@@ -348,7 +367,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         messageHandlerJs.setDisableTranslation(false);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
-                        .withMessageHandler(messageHandler)
                         .withVertx(VERTX)
                         .withModuleConfig(new JsonObject())
                         .withModuleContext(moduleContext)

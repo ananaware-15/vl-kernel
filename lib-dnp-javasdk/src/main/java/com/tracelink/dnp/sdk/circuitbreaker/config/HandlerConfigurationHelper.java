@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.circuitbreaker.config;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -36,15 +37,16 @@ public class HandlerConfigurationHelper {
     /**
      * Get the circuit breaker configuration for the given topic.
      *
-     * @param topicName - Topic name
+     * @param breakerType - Circuit breaker type
+     * @param topicName   - Topic name
      * @return TLCircuitBreakerConfig
      */
-    public TLCircuitBreakerConfig getConfig(String topicName) {
+    public TLCircuitBreakerConfig getConfig(TLCircuitBreakerType breakerType, String topicName) {
         Set<String> depends = Sets.newHashSet(globalDependencies);
         depends.remove(topicName);
 
-        return TLCircuitBreakerConfig.fromHandlerConfig(getHandlerConfigForTopic(topicName))
-                .addDependsOn(depends);
+        JsonObject config = getConfigForTopic(breakerType, topicName);
+        return TLCircuitBreakerConfig.fromHandlerConfig(config).addDependsOn(depends);
     }
 
     /**
@@ -84,17 +86,15 @@ public class HandlerConfigurationHelper {
     }
 
     private JsonObject getBaseConfig(KernelConfigurationSettingsTypeDefinition config) {
-        JsonObject defaultConfig = Try.ofNullable(config)
+        return Try.ofNullable(config)
                 .mapNullable(KernelConfigurationSettingsTypeDefinition::getDefaultHandlerCircuitBreaker)
                 .flatMap(JsonObject::mapFrom)
                 .orElse(new JsonObject());
-
-        return DefaultConfiguration.getHandlerConfig().mergeIn(defaultConfig);
     }
 
-    private JsonObject getHandlerConfigForTopic(String topicName) {
+    private JsonObject getConfigForTopic(TLCircuitBreakerType breakerType, String topicName) {
         JsonObject topicConfig = Optional.ofNullable(getTopicConfig(topicName)).orElse(new JsonObject());
-        return baseConfig.copy().mergeIn(topicConfig);
+        return DefaultConfiguration.getConfigForType(breakerType).mergeIn(baseConfig).mergeIn(topicConfig);
     }
 
     private JsonObject getTopicConfig(String topicName) {

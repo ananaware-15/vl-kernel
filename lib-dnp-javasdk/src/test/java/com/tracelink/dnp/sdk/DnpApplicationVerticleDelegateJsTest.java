@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -23,6 +24,7 @@ import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -110,6 +112,9 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
+
+        ApplicationContext applicationContext = ApplicationCollection.get(moduleContext);
+        Whitebox.setInternalState(parentVerticle, applicationContext, TLBaseVerticle.class);
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -258,6 +263,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredHandlerSuccess() {
+        Whitebox.setInternalState(parentVerticle,
+                "internalDelegates",
+                Collections.singletonList(jsVerticleDelegate));
+
         String eventInputName = "qe:hello-request:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
@@ -278,6 +287,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredHandlerFailedRequest() {
+        Whitebox.setInternalState(parentVerticle,
+                "internalDelegates",
+                Collections.singletonList(jsVerticleDelegate));
+
         String eventInputName = "qe:hello-request:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
@@ -307,6 +320,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
     @Test
     public void invokeProcessOnRegisteredHandlerWithImportSuccess() {
+        Whitebox.setInternalState(parentVerticle,
+                "internalDelegates",
+                Collections.singletonList(jsVerticleDelegate));
+
         String eventInputName = "qe:hello-request:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
@@ -329,6 +346,10 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Test
     @Ignore //ignoring until the response schema is enabled
     public void invokeProcessOnRegisteredHandlerFailedResponse() {
+        Whitebox.setInternalState(parentVerticle,
+                "internalDelegates",
+                Collections.singletonList(jsVerticleDelegate));
+
         String eventInputName = "qe:hello-request2:v1";
         EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
 
@@ -384,6 +405,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 Whitebox.invokeMethod(parentVerticle, "registerDefaultEventHandlers"));
         Completable completable = TestUtils.assertTry(whiteboxTry);
         completable.test().awaitCount(1).assertNoErrors();
+
+        parentVerticle.onStartup().test().awaitCount(1).assertNoErrors();
 
         JsonObject request = new JsonObject()
                 .put("data", new GenericTLObject().with("message", "Hello from the unit test"));

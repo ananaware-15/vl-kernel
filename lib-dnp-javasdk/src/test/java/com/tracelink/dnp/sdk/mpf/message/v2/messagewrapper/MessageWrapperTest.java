@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
@@ -17,6 +16,7 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.junit.AfterClass;
@@ -243,6 +243,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getDestinationTLRegion());
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertFalse(payloadWrapper.isPaused());
+        assertNotNull(payloadWrapper.getRetryConfiguration());
 
         try {
             payloadWrapper.getRequestId();

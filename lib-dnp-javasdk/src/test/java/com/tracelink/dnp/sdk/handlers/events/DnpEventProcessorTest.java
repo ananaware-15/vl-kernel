@@ -160,7 +160,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(processor, is(not(nullValue())));
 
         DnpContext context = PowerMockito.mock(DnpContext.class);
-        processor.localRegister(context).test().assertNoErrors();
+        processor.register(context).test().assertNoErrors();
         assertThat(handler.isDidRegister(), is(true));
     }
 

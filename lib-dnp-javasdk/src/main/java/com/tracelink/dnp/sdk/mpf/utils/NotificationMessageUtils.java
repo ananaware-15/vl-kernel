@@ -131,20 +131,17 @@ public class NotificationMessageUtils {
                                                      Optional<TranslateClient> translateClient,
                                                      String currentRegion, MessageOptions messageOptions) {
         return MessageUtils.getMessageType(messageType)
-                .flatMap(redisMessageType -> {
+                .map(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
-                            return validateMessageType(redisMessageType)
-                                    .andThen(Single.defer(() -> Single.just(
-                                            MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                                            redisMessageType, messageProcessingId,
-                                                            MultiRegionMessageUtils.getDestinationTLRegion(
-                                                                    messageOptions).orElse(currentRegion),
-                                                            currentRegion,
-                                                            messageOptions.getPartitionGroupConfiguration(),
-                                                            translateClient, new ArrayList<>(), null)
-                                                    .withRetrialConfiguration(
-                                                            messageOptions.getRetrialConfiguration()))));
+                            return MessageUtils.createMessage(logger, messageType, null, payload, header,
+                                            redisMessageType, messageProcessingId,
+                                            MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                                    .orElse(currentRegion), currentRegion,
+                                            messageOptions.getPartitionGroupConfiguration(),
+                                            translateClient, new ArrayList<>(), null)
+                                    .withRetrialConfiguration(
+                                            messageOptions.getRetrialConfiguration());
                         }
                 );
     }

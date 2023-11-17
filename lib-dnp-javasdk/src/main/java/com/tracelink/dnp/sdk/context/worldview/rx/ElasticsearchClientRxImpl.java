@@ -66,12 +66,11 @@ import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
-import java.time.LocalDate;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -337,19 +336,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
+        AtomicReference<String> formattedFromDocumentCreationDateTime = new AtomicReference<>(new String());
+        AtomicReference<String> formattedToDocumentCreationDateTime = new AtomicReference<>(new String());
+        DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
 
-        Date date = new Date(fromDocumentCreationUTCTimestamp);
-        DateFormat format = new
-                SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
-        format.setTimeZone(TimeZone.getTimeZone("UTC"));
-        String formattedFromDocumentCreationDateTime = format.format(date);
-        date = new Date(toDocumentCreationUTCTimestamp);
-        String formattedToDocumentCreationDateTime = format.format(date);
-
-        return validateDate(formattedFromDocumentCreationDateTime, "fromDocumentCreationUTCTimestamp")
-                .flatMap(fromDate -> validateDate(formattedToDocumentCreationDateTime, "toDocumentCreationUTCTimestamp")
+        return Single.fromCallable(() -> {
+            Date date = new Date(fromDocumentCreationUTCTimestamp);
+            format.setTimeZone(TimeZone.getTimeZone("UTC"));
+            formattedFromDocumentCreationDateTime.set(format.format(date));
+            date = new Date(toDocumentCreationUTCTimestamp);
+            formattedToDocumentCreationDateTime.set(format.format(date));
+            return formattedFromDocumentCreationDateTime.get();
+        }).flatMap(date -> validateDate(formattedFromDocumentCreationDateTime.get(),
+                        "fromDocumentCreationUTCTimestamp"))
+                .flatMap(fromDate -> validateDate(formattedToDocumentCreationDateTime.get(),
+                        "toDocumentCreationUTCTimestamp")
                         .map(toDate -> {
-                            LocalDateTime today = LocalDateTime.now(ZoneOffset.UTC); // Get today's date
+                            long currentUTCTimestampMillis = Instant.now().toEpochMilli();
+                            String formattedcurrentUTCTimestampMillis = format.format(currentUTCTimestampMillis);
+                            LocalDateTime today = LocalDateTime.parse(formattedcurrentUTCTimestampMillis,
+                                    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")); // Get today's date
                             if (fromDate.isAfter(toDate)) {
                                 throw new BadRequestException("fromDocumentCreationUTCTimestamp "
                                         + "cannot be greater than toDocumentCreationUTCTimestamp.");

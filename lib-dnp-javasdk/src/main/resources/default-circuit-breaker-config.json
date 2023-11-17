@@ -60,5 +60,25 @@
   },
   "handler": {
     "optOutResourceBreakers": []
+  },
+  "health": {
+    "optOutResourceBreakers": [
+      "TLDB",
+      "OPA",
+      "REDIS",
+      "S3",
+      "ELASTICSEARCH",
+      "KAFKA"
+    ]
+  },
+  "start": {
+    "optOutResourceBreakers": [
+      "TLDB",
+      "OPA",
+      "REDIS",
+      "S3",
+      "ELASTICSEARCH",
+      "KAFKA"
+    ]
   }
 }

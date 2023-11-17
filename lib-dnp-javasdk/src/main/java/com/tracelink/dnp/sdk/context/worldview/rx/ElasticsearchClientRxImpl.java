@@ -336,31 +336,36 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
-        AtomicReference<String> formattedFromDocumentCreationDateTime = new AtomicReference<>(new String());
-        AtomicReference<String> formattedToDocumentCreationDateTime = new AtomicReference<>(new String());
-        DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
 
-        return Single.fromCallable(() -> {
-            Date date = new Date(fromDocumentCreationUTCTimestamp);
-            format.setTimeZone(TimeZone.getTimeZone("UTC"));
-            formattedFromDocumentCreationDateTime.set(format.format(date));
-            date = new Date(toDocumentCreationUTCTimestamp);
-            formattedToDocumentCreationDateTime.set(format.format(date));
-            return formattedFromDocumentCreationDateTime.get();
-        }).flatMap(date -> validateDate(formattedFromDocumentCreationDateTime.get(),
+        AtomicReference<LocalDateTime> fromDate = new AtomicReference<>();
+        AtomicReference<LocalDateTime> toDate = new AtomicReference<>();
+
+        return convertTimestampToString(fromDocumentCreationUTCTimestamp, "fromDocumentCreationUTCTimestamp")
+                .flatMap(fromDateString -> validateDate(fromDateString,
                         "fromDocumentCreationUTCTimestamp"))
-                .flatMap(fromDate -> validateDate(formattedToDocumentCreationDateTime.get(),
+                .flatMap(fromDateUTC -> {
+                    fromDate.set(fromDateUTC);
+                    return Single.just(fromDateUTC);
+                })
+                        .flatMap(toDateString -> convertTimestampToString(toDocumentCreationUTCTimestamp,
+                                "toDocumentCreationUTCTimestamp"))
+                .flatMap(toDateString -> validateDate(toDateString,
                         "toDocumentCreationUTCTimestamp")
-                        .map(toDate -> {
+                        .flatMap(toDateUTC -> {
+                            toDate.set(toDateUTC);
+                            return Single.just(toDateUTC);
+                        })
+                        .map(toDateString1 -> {
                             long currentUTCTimestampMillis = Instant.now().toEpochMilli();
+                            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
                             String formattedcurrentUTCTimestampMillis = format.format(currentUTCTimestampMillis);
                             LocalDateTime today = LocalDateTime.parse(formattedcurrentUTCTimestampMillis,
                                     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")); // Get today's date
-                            if (fromDate.isAfter(toDate)) {
+                            if (fromDate.get().isAfter(toDate.get())) {
                                 throw new BadRequestException("fromDocumentCreationUTCTimestamp "
                                         + "cannot be greater than toDocumentCreationUTCTimestamp.");
                             }
-                            if (toDate.isAfter(today)) {
+                            if (toDate.get().isAfter(today)) {
                                 throw new BadRequestException("toDocumentCreationUTCTimestamp "
                                         + "cannot be greater than today's date.");
                             }
@@ -401,6 +406,24 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return Single.fromCallable(() -> LocalDateTime.parse(date, formatter))
                 .onErrorResumeNext(error ->
                         Single.error(new BadRequestException("Invalid " + fieldName + " value: " + date)));
+    }
+
+    /**
+     * Converts the timestamp to string date
+     *
+     * @param timestamp timestamp
+     * @param fieldName date field name to display in case of error
+     * @return string type date
+     */
+    private Single<String> convertTimestampToString(Long timestamp, String fieldName) {
+        return Single.fromCallable(() -> {
+            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
+            Date date = new Date(timestamp);
+            format.setTimeZone(TimeZone.getTimeZone("UTC"));
+            return format.format(date);
+        }).onErrorResumeNext(error ->
+                Single.error(new BadRequestException(fieldName + " must be "
+                        + "passed with valid 'UTC timestamp' format")));
     }
 
     /**

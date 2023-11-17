@@ -30,6 +30,7 @@ import java.util.Optional;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageType;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -130,16 +131,20 @@ public class NotificationMessageUtils {
                                                      Optional<TranslateClient> translateClient,
                                                      String currentRegion, MessageOptions messageOptions) {
         return MessageUtils.getMessageType(messageType)
-                .map(redisMessageType -> {
+                .flatMap(redisMessageType -> {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
-                            return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, messageProcessingId,
-                                    MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                            .orElse(currentRegion), currentRegion,
-                                            messageOptions.getPartitionGroupConfiguration(), translateClient,
-                                            new ArrayList<>(), null)
-                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+                            return validateMessageType(redisMessageType)
+                                    .andThen(Single.defer(() -> Single.just(
+                                            MessageUtils.createMessage(logger, messageType, null, payload, header,
+                                                            redisMessageType, messageProcessingId,
+                                                            MultiRegionMessageUtils.getDestinationTLRegion(
+                                                                    messageOptions).orElse(currentRegion),
+                                                            currentRegion,
+                                                            messageOptions.getPartitionGroupConfiguration(),
+                                                            translateClient, new ArrayList<>(), null)
+                                                    .withRetrialConfiguration(
+                                                            messageOptions.getRetrialConfiguration()))));
                         }
                 );
     }

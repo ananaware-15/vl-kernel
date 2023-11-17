@@ -51,6 +51,7 @@ import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageType;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.getOriginatingTLRegionFromStack;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -295,18 +296,19 @@ public class RequestMessageUtils {
                         messageProcessingId = keySplit[keySplit.length - 1];
                     }
 
-                    return MessageUtils.createTimerRequestMessage(logger,
-                                    timerHolder.getMessageType(),
-                                    timerHolder.getMessageService(),
-                                    timerHolder.getPayload(),
-                                    requestHeader,
-                                    redisMessageType,
-                                    messageProcessingId,
-                                    translateClient,
-                                    stack,
-                                    timerHolder,
-                                    timerHolder.getMessageFlowState())
-                            .map(message -> message.withRetrialConfiguration(retrialConfig));
+                    return validateMessageType(redisMessageType)
+                            .andThen(Single.defer(() -> MessageUtils.createTimerRequestMessage(logger,
+                                            timerHolder.getMessageType(),
+                                            timerHolder.getMessageService(),
+                                            timerHolder.getPayload(),
+                                            requestHeader,
+                                            redisMessageType,
+                                            messageProcessingId,
+                                            translateClient,
+                                            stack,
+                                            timerHolder,
+                                            timerHolder.getMessageFlowState()))
+                                    .map(message -> message.withRetrialConfiguration(retrialConfig)));
                         }
                 );
     }
@@ -486,12 +488,14 @@ public class RequestMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
-                            .map(redisMessageType -> {
+                            .flatMap(redisMessageType -> {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
-                                        return createRequestMessage(logger, messageType, messageService, payload,
-                                                header, translateClient, stack, messageOptions, messageFlow,
-                                                redisMessageType, messageProcessingId, currentRegion);
+                                        return validateMessageType(redisMessageType).andThen(Single.defer(() ->
+                                                Single.just(createRequestMessage(logger, messageType, messageService,
+                                                        payload, header, translateClient, stack, messageOptions,
+                                                        messageFlow, redisMessageType, messageProcessingId,
+                                                        currentRegion))));
                                     }
                             );
                 });
@@ -557,9 +561,11 @@ public class RequestMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
-                            .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
-                                    header, translateClient, stack, messageOptions, messageFlow, redisMessageType,
-                                    messageProcessingId, currentRegion));
+                            .flatMap(redisMessageType -> validateMessageType(redisMessageType)
+                                    .andThen(Single.defer(() -> Single.just(
+                                            createRequestMessage(logger, messageType, messageService, payload,
+                                                    header, translateClient, stack, messageOptions, messageFlow,
+                                                    redisMessageType, messageProcessingId, currentRegion)))));
                 });
     }
 
@@ -680,12 +686,13 @@ public class RequestMessageUtils {
                                                         MessageRetrialConfiguration retryConfig) {
         return MultiRegionMessageUtils.getCurrentTLRegion(logger)
                 .flatMap(currentTLRegion -> MessageUtils.getMessageType(messageType)
-                        .map(redisMessageType -> MessageUtils.createResponseMessage(logger, messageType, messageService,
+                        .flatMap(redisMessageType -> validateMessageType(redisMessageType)
+                                .andThen(Single.defer(() -> Single.just(MessageUtils.createResponseMessage(logger, messageType, messageService,
                                 payload, header, redisMessageType, messageProcessingId, messageProcessingStartedTime,
                                 requestS3MessageKey,
                                 getOriginatingTLRegionFromStack(stack).orElse(currentTLRegion.orElse(null)),
                                 currentTLRegion.orElse(null), partitionGroupConfiguration,
-                                translateClient, stack, messageRequestDetail, messageFlow, retryConfig)));
+                                translateClient, stack, messageRequestDetail, messageFlow, retryConfig))))));
     }
 
     /**

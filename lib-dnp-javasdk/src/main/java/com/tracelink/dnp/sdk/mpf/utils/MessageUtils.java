@@ -672,6 +672,21 @@ public class MessageUtils {
     }
 
     /**
+     * Validated that the given message type has message class.
+     *
+     * @param messageType Given message type to validate
+     * @return Completable
+     */
+    public static Completable validateMessageType(ActionFetchMessageTypeMessageTypeTypeDef messageType) {
+        if (Objects.isNull(messageType.getMessageClass())) {
+            return Completable.error(new MPFBadRequestException("messageClass on Message Type: "
+                    + messageType.getMessageTypeFqn() + " is null"));
+        } else {
+            return Completable.complete();
+        }
+    }
+
+    /**
      * Validate that the given message service is non-empty and is of the correct type for the given message class.
      *
      * @param messageService Message service to validate.

@@ -922,7 +922,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
                 .assertError(MPFBadRequestException.class)
-                .assertErrorMessage("Invalid messageType " + DECIDER_MESSAGE_TYPE + " for sending request.");
+                .assertErrorMessage("Invalid messageType " + DECIDER_RESPONSE_MESSAGE_TYPE + " for sending request.");
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class),
                 anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));

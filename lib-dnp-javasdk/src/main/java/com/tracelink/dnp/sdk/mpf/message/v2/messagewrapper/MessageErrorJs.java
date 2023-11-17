@@ -84,7 +84,7 @@ public class MessageErrorJs {
     }
 
     @HostAccess.Export
-    @JsProperty(type = Map.class, name = "errorArgs", description = "Gets the errorArgs")
+    @JsProperty(type = GenericTLObject.class, name = "errorArgs", description = "Gets the errorArgs")
     @JsonProperty("errorArgs")
     public Map<String, String> getErrorArgs() {
         return errorArgs;

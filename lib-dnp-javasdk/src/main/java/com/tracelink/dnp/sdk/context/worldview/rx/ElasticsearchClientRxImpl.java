@@ -331,31 +331,31 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     @Override
     public Single<SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
                                                         QueryObject queryObject,
-                                                        Long fromDocumentCreationDateTime,
-                                                        Long toDocumentCreationDateTime) {
+                                                        Long fromDocumentCreationUTCTimestamp,
+                                                        Long toDocumentCreationUTCTimestamp) {
         if (indexType != ESIndexTypeEnum.WRITE_ONCE) {
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
 
-        Date date = new Date(fromDocumentCreationDateTime);
+        Date date = new Date(fromDocumentCreationUTCTimestamp);
         DateFormat format = new
                 SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
         String formattedFromDocumentCreationDateTime = format.format(date);
-        date = new Date(toDocumentCreationDateTime);
+        date = new Date(toDocumentCreationUTCTimestamp);
         String formattedToDocumentCreationDateTime = format.format(date);
 
-        return validateDate(formattedFromDocumentCreationDateTime, "fromDocumentCreationDateTime")
-                .flatMap(fromDate -> validateDate(formattedToDocumentCreationDateTime, "toDocumentCreationDateTime")
+        return validateDate(formattedFromDocumentCreationDateTime, "fromDocumentCreationUTCTimestamp")
+                .flatMap(fromDate -> validateDate(formattedToDocumentCreationDateTime, "toDocumentCreationUTCTimestamp")
                         .map(toDate -> {
                             LocalDateTime today = LocalDateTime.now(ZoneOffset.UTC); // Get today's date
                             if (fromDate.isAfter(toDate)) {
-                                throw new BadRequestException("fromDocumentCreationDateTime "
-                                        + "cannot be greater than toDocumentCreationDateTime.");
+                                throw new BadRequestException("fromDocumentCreationUTCTimestamp "
+                                        + "cannot be greater than toDocumentCreationUTCTimestamp.");
                             }
                             if (toDate.isAfter(today)) {
-                                throw new BadRequestException("toDocumentCreationDateTime "
+                                throw new BadRequestException("toDocumentCreationUTCTimestamp "
                                         + "cannot be greater than today's date.");
                             }
                             return Pair.of(fromDate, toDate);

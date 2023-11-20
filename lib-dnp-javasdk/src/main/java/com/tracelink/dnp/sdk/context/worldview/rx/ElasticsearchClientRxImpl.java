@@ -357,10 +357,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         })
                         .map(toDateString1 -> {
                             long currentUTCTimestampMillis = Instant.now().toEpochMilli();
-                            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
+                            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss.SSS");
                             String formattedcurrentUTCTimestampMillis = format.format(currentUTCTimestampMillis);
                             LocalDateTime today = LocalDateTime.parse(formattedcurrentUTCTimestampMillis,
-                                    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")); // Get today's date
+                                    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS")); // Get today's date
                             if (fromDate.get().isAfter(toDate.get())) {
                                 throw new BadRequestException("fromDocumentCreationUTCTimestamp "
                                         + "cannot be greater than toDocumentCreationUTCTimestamp.");
@@ -394,7 +394,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "passed with valid 'UTC timestamp' format"));
         }
         // Define a regular expression pattern for "YYYY-MM-DD" format
-        String dateFormatPattern = "^(\\d{2}/\\d{2}/\\d{4}) (\\d{2}):(\\d{2}):(\\d{2})$";
+        String dateFormatPattern = "^(\\d{2}/\\d{2}/\\d{4}) (\\d{2}):(\\d{2}):(\\d{2}):(\\d{3})$";
         Pattern datePattern = Pattern.compile(dateFormatPattern);
         // Check the date format using regex
         Matcher matcher = datePattern.matcher(date);
@@ -402,7 +402,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("Invalid " + fieldName + " format: " + date + ". "
                     + "Use 'UTC timestamp' format."));
         }
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS");
         return Single.fromCallable(() -> LocalDateTime.parse(date, formatter))
                 .onErrorResumeNext(error ->
                         Single.error(new BadRequestException("Invalid " + fieldName + " value: " + date)));

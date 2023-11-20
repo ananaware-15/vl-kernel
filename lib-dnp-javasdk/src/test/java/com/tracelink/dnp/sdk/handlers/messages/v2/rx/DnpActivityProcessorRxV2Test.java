@@ -92,6 +92,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.AUTHZ_TOKEN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -109,6 +110,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_NON_RETRY
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -341,6 +343,25 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+    }
+
+    @Test
+    public void activityTestNoMessageClass() {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS)
+                .withResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertFailureAndMessage(MPFBadRequestException.class, String.format(MESSAGE_CLASS_MISSING,
+                        MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS));
     }
 
     @Test

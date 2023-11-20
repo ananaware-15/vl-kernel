@@ -2,11 +2,15 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import org.elasticsearch.search.SearchHit;
 
 import java.util.HashMap;
 import java.util.Map;
 
+@JsClass(displayName = "SearchHit")
 public class JsSearchHit {
 
     private Map<String, Object> sourceAsMap = new HashMap<>();
@@ -30,6 +34,7 @@ public class JsSearchHit {
                 .withScore(searchHit.getScore());
     }
 
+    @JsProperty(type = GenericTLObject.class, name = "sourceAsMap", description = "Search hit source as an Object")
     @JsonProperty("sourceAsMap")
     public Map<String, Object> getSourceAsMap() {
         return sourceAsMap;
@@ -44,6 +49,7 @@ public class JsSearchHit {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "sourceAsString", description = "Search hit source as a String")
     @JsonProperty("sourceAsString")
     public String getSourceAsString() {
         return sourceAsString;
@@ -58,6 +64,7 @@ public class JsSearchHit {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "id", description = "ID")
     @JsonProperty("id")
     public String getId() {
         return id;
@@ -72,6 +79,7 @@ public class JsSearchHit {
         return this;
     }
 
+    @JsProperty(type = GenericTLObject.class, name = "sortValues", isArray = true, description = "Sort values")
     @JsonProperty("sortValues")
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     public Object[] getSortValues() {
@@ -87,6 +95,7 @@ public class JsSearchHit {
         return this;
     }
 
+    @JsProperty(type = Float.class, name = "score", description = "Search hit score")
     @JsonProperty("score")
     public float getScore() {
         return score;

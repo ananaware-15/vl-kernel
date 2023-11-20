@@ -244,7 +244,7 @@ public class MPFErrorHandlingUtil {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
             } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
-                    false, getDnpContextRx(messageV2))
+                    false, getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
                     && CollectionUtils.isEmpty(messageInError.getStack())) {
                 return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
@@ -580,9 +580,11 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    getDnpContextRx(messageV2)) ? handleRetryForError(messageV2, messageV2.getMessage(),
-                    err, disableTranslate, mpfS3Helper) : Single.error(err);
+            return  null != messageV2.getContext()
+                    && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
+                    getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
+                    ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper)
+                    : Single.error(err);
         }
     }
 
@@ -675,7 +677,7 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext          Module Context to retrieve app config
      * @return Single Message
      */
-    public static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
+    private static Single<Message> createMpfErrorMessage(ContextLogger logger, String messageService,
                                                         Message messageInError, Message originalRequestMessage,
                                                         Message latestRequestMessage,
                                                         Optional<TranslateClient> translateClient,
@@ -833,7 +835,9 @@ public class MPFErrorHandlingUtil {
      */
     public static MessageError getMessageError(Throwable err, boolean isResponse, ModuleContext moduleContext) {
         MessageError messageError = new MessageError()
-                .withErrorMessage(err.getMessage())
+                .withErrorMessage(StringUtils.isNotEmpty(err.getMessage())
+                        ? err.getMessage()
+                        : err.getClass().getSimpleName())
                 .withIsRetryableError(!isResponse && !shouldFailImmediately(err, moduleContext))
                 .withExceptionClass(err.getClass().getCanonicalName())
                 .withErrorLocalizationKey("")

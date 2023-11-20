@@ -422,7 +422,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<String> convertTimestampToString(Long timestamp, String fieldName) {
         return Single.fromCallable(() -> {
-            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
+            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss.SSS");
             Date date = new Date(timestamp);
             format.setTimeZone(TimeZone.getTimeZone("UTC"));
             return format.format(date);

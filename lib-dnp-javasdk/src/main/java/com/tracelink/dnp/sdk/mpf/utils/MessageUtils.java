@@ -107,8 +107,7 @@ public class MessageUtils {
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
         return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType))
-                .flatMap(msgType -> validateMessageType(msgType)
-                        .andThen(Single.defer(() -> Single.just(msgType))));
+                .flatMap(MessageUtils::validateMessageType);
     }
 
     /**
@@ -679,12 +678,12 @@ public class MessageUtils {
      * @param messageType Given message type to validate
      * @return Completable
      */
-    public static Completable validateMessageType(ActionFetchMessageTypeMessageTypeTypeDef messageType) {
+    public static Single<ActionFetchMessageTypeMessageTypeTypeDef> validateMessageType(ActionFetchMessageTypeMessageTypeTypeDef messageType) {
         if (Objects.isNull(messageType.getMessageClass())) {
-            return Completable.error(new MPFBadRequestException(String.format(GlobalConstants.MESSAGE_CLASS_MISSING,
+            return Single.error(new MPFBadRequestException(String.format(GlobalConstants.MESSAGE_CLASS_MISSING,
                     messageType.getMessageTypeFqn())));
         } else {
-            return Completable.complete();
+            return Single.just(messageType);
         }
     }
 

@@ -296,17 +296,17 @@ public class RequestMessageUtils {
                     }
 
                     return MessageUtils.createTimerRequestMessage(logger,
-                                            timerHolder.getMessageType(),
-                                            timerHolder.getMessageService(),
-                                            timerHolder.getPayload(),
-                                            requestHeader,
-                                            redisMessageType,
-                                            messageProcessingId,
-                                            translateClient,
-                                            stack,
-                                            timerHolder,
-                                            timerHolder.getMessageFlowState())
-                                    .map(message -> message.withRetrialConfiguration(retrialConfig));
+                                    timerHolder.getMessageType(),
+                                    timerHolder.getMessageService(),
+                                    timerHolder.getPayload(),
+                                    requestHeader,
+                                    redisMessageType,
+                                    messageProcessingId,
+                                    translateClient,
+                                    stack,
+                                    timerHolder,
+                                    timerHolder.getMessageFlowState())
+                            .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );
     }
@@ -490,9 +490,8 @@ public class RequestMessageUtils {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                         return createRequestMessage(logger, messageType, messageService,
-                                                        payload, header, translateClient, stack, messageOptions,
-                                                        messageFlow, redisMessageType, messageProcessingId,
-                                                        currentRegion);
+                                                payload, header, translateClient, stack, messageOptions,
+                                                messageFlow, redisMessageType, messageProcessingId, currentRegion);
                                     }
                             );
                 });
@@ -559,8 +558,8 @@ public class RequestMessageUtils {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
                             .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
-                                                    header, translateClient, stack, messageOptions, messageFlow,
-                                                    redisMessageType, messageProcessingId, currentRegion));
+                                    header, translateClient, stack, messageOptions, messageFlow,
+                                    redisMessageType, messageProcessingId, currentRegion));
                 });
     }
 

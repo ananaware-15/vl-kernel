@@ -30,7 +30,6 @@ import java.util.Optional;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageType;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -138,8 +137,8 @@ public class NotificationMessageUtils {
                                             redisMessageType, messageProcessingId,
                                             MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                                     .orElse(currentRegion), currentRegion,
-                                            messageOptions.getPartitionGroupConfiguration(),
-                                            translateClient, new ArrayList<>(), null)
+                                            messageOptions.getPartitionGroupConfiguration(), translateClient,
+                                            new ArrayList<>(), null)
                                     .withRetrialConfiguration(
                                             messageOptions.getRetrialConfiguration());
                         }

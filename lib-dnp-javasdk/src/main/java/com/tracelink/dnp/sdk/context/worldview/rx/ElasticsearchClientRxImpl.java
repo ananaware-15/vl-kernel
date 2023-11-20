@@ -359,7 +359,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             long currentUTCTimestampMillis = Instant.now().toEpochMilli();
                             DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss.SSS");
                             String formattedcurrentUTCTimestampMillis = format.format(currentUTCTimestampMillis);
-                            contextLogger.info("sdagale:: formattedcurrentUTCTimestampMillis: {}", formattedcurrentUTCTimestampMillis);
+                            contextLogger.info("sdagale:: formattedcurrentUTCTimestampMillis: {}",
+                                    formattedcurrentUTCTimestampMillis);
                             LocalDateTime today = LocalDateTime.parse(formattedcurrentUTCTimestampMillis,
                                     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS")); // Get today's date
                             contextLogger.info("sdagale:: today: {}", today);

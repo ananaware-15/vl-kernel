@@ -678,7 +678,8 @@ public class MessageUtils {
      * @param messageType Given message type to validate
      * @return Completable
      */
-    public static Single<ActionFetchMessageTypeMessageTypeTypeDef> validateMessageType(ActionFetchMessageTypeMessageTypeTypeDef messageType) {
+    public static Single<ActionFetchMessageTypeMessageTypeTypeDef> validateMessageType(
+            ActionFetchMessageTypeMessageTypeTypeDef messageType) {
         if (Objects.isNull(messageType.getMessageClass())) {
             return Single.error(new MPFBadRequestException(String.format(GlobalConstants.MESSAGE_CLASS_MISSING,
                     messageType.getMessageTypeFqn())));

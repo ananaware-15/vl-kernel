@@ -1000,7 +1000,8 @@ public class MessageUtils {
         return MPFMessageClass.ACTIVITY_RESPONSE.equals(messageClass)
                 || MPFMessageClass.DECIDER_RESPONSE.equals(messageClass)
                 || MPFMessageClass.ERROR_RESPONSE.equals(messageClass)
-                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass);
+                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
     }
 
     /**

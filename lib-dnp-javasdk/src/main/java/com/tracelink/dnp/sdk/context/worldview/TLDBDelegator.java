@@ -75,6 +75,7 @@ import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -402,7 +403,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                             com.tracelink.wv.common.model.context.ReadContext readContext) {
         return new TLDBDataLoader(cacheAdapter.getWvCacheConfig()) {
 
-            ReadResult readResult;
             @Override
             public Single<LoadedData> load(Set<String> keys) {
                 defaultLogger.debug("DataLoader: getting {} records from db", keys.size());
@@ -410,7 +410,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                   ContextUtils.getChildReadContext(readContext))
                         .observeOn(Schedulers.io())
                         .map(WorldviewReadResultImpl::new)
-                        .doOnSuccess(rr -> readResult = rr)
+                        .doOnSuccess(rr -> {
+                            this.setReadResult(rr);
+                        })
                         .doOnSuccess(rr -> defaultLogger.debug("DataLoader fetched {} from db", rr.documents().size()))
                         .flatMap(rr -> Single.just(new LoadedData(toDocumentsAsJson(rr.documents()),
                                  toKeysToSchemaIds(rr.documents()))))
@@ -721,10 +723,39 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> queryWithDbOnly(TLDatabaseRx db,
                                                com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                com.tracelink.wv.common.model.context.ReadContext readContext) {
-        return db.query(queryWithScope, ContextUtils.getChildReadContext(readContext))
+
+        Single<QueryWithScope> query = Single.just(queryWithScope);
+        if (StringUtils.isNotEmpty(queryWithScope.getPagingInfo())) {
+            query = cacheAdapter.getPagingInfo(queryWithScope.getPagingInfo())
+                    .switchIfEmpty(Single.error(new CacheException(CacheException.Code.NOT_FOUND,
+                                    String.format("query pagingInfo '%s' not found in memcached",
+                                            queryWithScope.getPagingInfo()))))
+                    .map(pagingInfo -> {
+                        defaultLogger.debug("TLDBDelegator#queryWithDbOnly pagingInfo lookup key '{}' value '{}'",
+                                queryWithScope.getPagingInfo(), pagingInfo);
+                        queryWithScope.setPagingInfo(pagingInfo);
+                        return queryWithScope;
+                    });
+        }
+
+        return query.flatMap(q -> {
+            return db.query(q, ContextUtils.getChildReadContext(readContext));
+        })
                 .observeOn(Schedulers.io())
                 .map(WorldviewReadResultImpl::new)
-                .map(res -> (ReadResult) res)
+                .flatMap(res -> {
+                    if (StringUtils.isNotEmpty(res.pagingInfo())) {
+                        return (Single<ReadResult>) cacheAdapter.addPagingInfo(res.pagingInfo())
+                                .map(pagingInfoKey -> {
+                                    defaultLogger.debug(
+                                            "TLDBDelegator#queryWithDbOnly pagingInfo set key '{}' value '{}'",
+                                            pagingInfoKey, queryWithScope.getPagingInfo());
+                                    res.setPagingInfo(pagingInfoKey);
+                                    return (ReadResult) res;
+                                });
+                    }
+                    return Single.just((ReadResult) res);
+                })
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
@@ -1049,7 +1080,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of getting one record.
      */
     public Single<ReadResult> getOneAfterTransaction(String key, long dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("getOneAfterTransaction is unsupported."));
+
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> getOneWithDbOnly(TLDatabaseRx, key, readContext))
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1105,7 +1142,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                       Set<String> schemaIds,
                                                       long dbTxId,
                                                       ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("getByIdAfterTransaction is unsupported."));
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Triple<String, Set<String>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Triple.of(id,schemaIds , readContext);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> getByIdWithDb(TLDatabaseRx, params))
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1292,7 +1335,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of getting multiple records.
      */
     public Single<ReadResult> getManyAfterTransaction(List<String> keys, long dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("getManyAfterTransaction is unsupported."));
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> getManyWithDbOnly(TLDatabaseRx, keys, readContext)).map(rr ->
+                        checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1345,8 +1392,16 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays result of table scan after the provided dbTxId.
      */
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
-                                                   int dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("scanAfterTransaction is unsupported."));
+                                                   long dbTxId, ReadContextPack contextPack) {
+        com.tracelink.wv.common.model.context.ReadContext readContext = genInternalReadContext(contextPack);
+        readContext.setConsistencyMode(ConsistencyMode.EVENTUAL);
+        Pair<String, Integer> pair = Pair.of(lastScanKey, pageSize);
+        Pair<Pair<String, Integer>, com.tracelink.wv.common.model.context.ReadContext> params =
+                Pair.of(pair, readContext);
+
+        return getDbInstance(readContext.getLogger())
+                .flatMap(TLDatabaseRx -> scanWithDb(TLDatabaseRx, params))
+                .map(rr -> checkTransactionId(dbTxId, rr));
     }
 
     /**
@@ -1392,7 +1447,50 @@ public class TLDBDelegator implements SchemaRepoObserver {
      * @return An observable that displays the result of querying one or multiple records after the provided dbTxId.
      */
     public Single<ReadResult> queryAfterTransaction(Query query, long dbTxId, ReadContextPack contextPack) {
-        return Single.error(new BadRequestException("queryAfterTransaction is unsupported."));
+        var context = genInternalReadContext(contextPack);
+        return getDbInstance(context.getLogger())
+                .flatMap(
+                        database -> getQueryParams(query, context, database)
+                                .flatMap(params -> queryWithDbOnly(database, params.getLeft(),
+                                genInternalReadContext(contextPack))))
+                .map(rr -> checkTransactionId(dbTxId, rr));
+    }
+
+    private Single<Triple<QueryWithScope, com.tracelink.wv.common.model.context.ReadContext , List<String>>>
+            getQueryParams(Query query, com.tracelink.wv.common.model.context.ReadContext context,
+                           TLDatabaseRx database)
+            throws WvReadException {
+        var indexDefMap = database.getIndexDef(query);
+        List<String> emptyAllowedIndexes = new ArrayList<>();
+        if (indexDefMap != null) {
+            indexDefMap.forEach((index,def) -> {
+                if (def.isEmptyAllowed()) {
+                    emptyAllowedIndexes.add(index);
+                }
+            });
+        }
+        Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
+        return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
+                .map(qws -> Pair.of(qws, context))
+                .onFailure(ex -> context.getLogger().error("Invalid query: "
+                        + Json.encode(modifiedQuery), ex))
+                .mapException(e -> new ValidationException("Bad query content.", e))
+                .toSingle()
+                .flatMap(pr -> database.getScopeIndexesFromQuery(modifiedQuery,
+                                WvUtils.QUERY_SCOPE_SCHEMA_ID)
+                        .map(ls -> ls.stream()
+                                .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
+                                .collect(Collectors.toList()))
+                        .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))));
+    }
+
+    private static ReadResult checkTransactionId(long dbTxId, ReadResult readResult)
+            throws BadRequestException {
+        if (readResult.getDbTxId() < dbTxId) {
+            throw new BadRequestException("Requested transaction id is not present with the node at this moment."
+                    + " requested transaction id: " + dbTxId + ", Available transaction id: " + readResult.getDbTxId());
+        }
+        return readResult;
     }
 
     /**
@@ -1411,31 +1509,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())
                 .flatMap(
-                        database -> {
-                            var indexDefMap = database.getIndexDef(query);
-                            List<String> emptyAllowedIndexes = new ArrayList<>();
-                            if (indexDefMap != null) {
-                                indexDefMap.forEach((index,def) -> {
-                                    if (def.isEmptyAllowed()) {
-                                        emptyAllowedIndexes.add(index);
-                                    }
-                                });
-                            }
-                            Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
-                            return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
-                                    .map(qws -> Pair.of(qws, context))
-                                    .onFailure(ex -> context.getLogger().error("Invalid query: "
-                                            + Json.encode(modifiedQuery), ex))
-                                    .mapException(e -> new ValidationException("Bad query content.", e))
-                                    .toSingle()
-                                    .flatMap(pr -> database.getScopeIndexesFromQuery(modifiedQuery,
-                                                    WvUtils.QUERY_SCOPE_SCHEMA_ID)
-                                            .map(ls -> ls.stream()
-                                                    .map(s -> s.replaceAll(":v[0-9]+.json:", ":"))
-                                                    .collect(Collectors.toList()))
-                                            .flatMap(siq -> Single.just(Triple.of(pr.getLeft(), pr.getRight(), siq))))
-                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
-                        });
+                        database -> getQueryParams(query, context, database)
+                                .flatMap(params -> chainAsync(database, params, this::queryWithDb)));
     }
 
     /**

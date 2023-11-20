@@ -410,7 +410,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize,
-                                                   int dbTxId, ReadContext readContext) {
+                                                   long dbTxId, ReadContext readContext) {
         return dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext));
     }
 

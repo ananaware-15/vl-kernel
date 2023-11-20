@@ -73,7 +73,7 @@ public class TLDBTerm {
 
     @JsonProperty("ftsInfo")
     @JsProperty(type = TLDBFtsInfo.class,
-            name = "FtsInfo",
+            name = "ftsInfo",
             description = "TLDB term full text search info")
     public TLDBFtsInfo getFtsInfo() {
         return this.ftsInfo;
@@ -83,69 +83,4 @@ public class TLDBTerm {
         this.ftsInfo = value;
     }
 
-    @JsClass(displayName = "FtsInfo", description = "TLDB term full text search info")
-    @SuppressWarnings("unused")
-    public static class TLDBFtsInfo {
-        private String value;
-        private int pageIndex;
-        private TLDBSortField sortField;
-
-        @JsonProperty("ftsInfo")
-        public String getValue() {
-            return this.value;
-        }
-
-        public void setValue(String value) {
-            this.value = value;
-        }
-
-        @JsonProperty("pageIndex")
-        public int getPageIndex() {
-            return this.pageIndex;
-        }
-
-        public void setPageIndex(int pageIndex) {
-            this.pageIndex = pageIndex;
-        }
-
-        @JsonProperty("sortField")
-        @JsProperty(type = TLDBSortField.class,
-                name = "sortField")
-        public TLDBSortField getSortField() {
-            return sortField;
-        }
-
-        public void setSortField(TLDBSortField sortField) {
-            this.sortField = sortField;
-        }
-    }
-
-    @JsClass(displayName = "SortField", description = "TLDB FTS sort field info")
-    @SuppressWarnings("unused")
-    public static class TLDBSortField {
-
-        @JsEnum(displayName = "SortFieldOrder",
-                values = {
-                        @JsEnumValue(name = "ASCENDING", value = "ASCENDING"),
-                        @JsEnumValue(name = "DESCENDING", value = "DESCENDING")
-                })
-        public enum SortFieldOrder {
-            ASCENDING,
-            DESCENDING
-        }
-
-        private LinkedHashMap<String, SortFieldOrder> sortFieldMap = new LinkedHashMap<>();
-
-        @JsonProperty("sortFieldMap")
-        @JsProperty(type = GenericTLObject.class,
-                name = "sortFieldMap",
-                description = "Collection of field name / sort order pairs")
-        public LinkedHashMap<String, SortFieldOrder> getSortFieldMap() {
-            return sortFieldMap;
-        }
-
-        public void setSortFieldMap(LinkedHashMap<String, SortFieldOrder> sortFieldMap) {
-            this.sortFieldMap = sortFieldMap;
-        }
-    }
 }

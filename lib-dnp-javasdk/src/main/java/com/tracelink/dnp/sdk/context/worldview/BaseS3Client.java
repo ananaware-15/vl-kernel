@@ -2462,7 +2462,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return Observable.fromCallable(() ->
                         SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
                                 contextLogger, schemaValidator, null))
-                .subscribeOn(Schedulers.io())
                 .concatMapCompletable(completable -> completable)
                 .andThen(Single.just(pipelineRequestContextPack));
     }

@@ -9,8 +9,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -385,7 +385,7 @@ public class TLMessagePipelineManager {
      *
      * @return true if app startup is complete, else false
      */
-    protected boolean isPausedForStartup() {
+    public boolean isPausedForStartup() {
         return !appStartupComplete.get();
     }
 

@@ -652,7 +652,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), config);
         assertThat(processor, is(not(nullValue())));
-        processor.baseRegister(false).test().assertNoErrors();
+        processor.baseRegister().test().assertNoErrors();
 
         Try<MessageConsumer> messageConsumerTry =
                 Try.of(() -> Whitebox.getInternalState(processor, MessageConsumer.class, DnpBaseEventProcessor.class));

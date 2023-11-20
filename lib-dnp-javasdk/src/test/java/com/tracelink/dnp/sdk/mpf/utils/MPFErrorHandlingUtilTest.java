@@ -259,6 +259,60 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleErrorNoMessage() {
+        String npe = NullPointerException.class.getSimpleName();
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new NullPointerException(), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals(NullPointerException.class.getCanonicalName()))
+                .assertValue(val -> npe.equals(((Message) val.get(0)).getMessageError()
+                        .getErrorMessage()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
+                            && npe.equals(errorPayloadData.getErrorMessage());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+    }
+
+    @Test
+    public void testHandleErrorWithMessage() {
+        String errorMsg = "Error Message";
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new NullPointerException(errorMsg), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals(NullPointerException.class.getCanonicalName()))
+                .assertValue(val -> errorMsg.equals(((Message) val.get(0)).getMessageError()
+                        .getErrorMessage()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
+                            && errorMsg.equals(errorPayloadData.getErrorMessage());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+    }
+
+    @Test
     public void testHandleRequestErrorFailToInitContext() {
         long timeBefore = Instant.now().getEpochSecond();
         Map<String, String> args = Maps.newHashMap();
@@ -965,6 +1019,22 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testHandleFactNoStackNoRetry() {
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
+        int currentRetryCount = 2;
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
+                withRetrialConfiguration(mockRetrialConfig);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertError(NonRetryableException.class);
+    }
+
+    @Test
     public void testHandleRequestNoStackRetry() {
         MessageRetrialConfiguration mockRetrialConfig =
                 new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
@@ -1060,6 +1130,22 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(RetryableException.class);
+    }
+
+    @Test
+    public void testHandleRequestNoStackNoRetry() {
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
+        int currentRetryCount = 2;
+        Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
+                withRetrialConfiguration(mockRetrialConfig);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
+                .test()
+                .assertError(NonRetryableException.class);
     }
 
     @Test
@@ -1299,6 +1385,17 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         mpfS3Helper)
                 .test()
                 .assertError(RetryableException.class);
+    }
+
+    @Test
+    public void testHandleResponseParentEmptyStackNoRetry() {
+        parentDeciderMessage.getStack().clear();
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
+                        responseIntermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new NonRetryableException("Expected"),
+                        mpfS3Helper)
+                .test()
+                .assertError(NonRetryableException.class);
     }
 
     @Test

@@ -1,31 +1,33 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
@@ -48,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
@@ -171,7 +174,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         Message uploadMessage = (Message) message;
         return Json.encode(message).toSingle()
                 .map(encodedMsg -> {
-                    uploadMessage.increaseTotalMessageSize((long) encodedMsg.length());
+                    uploadMessage.increaseTotalMessageSize(encodedMsg.length());
                     return message;
                 })
                 .flatMap(updatedMsg -> isErrorMessageForDLQ(uploadMessage)
@@ -265,6 +268,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
                                             String topic) {
         if (Objects.nonNull(message.getPartitionGroupConfiguration())
+                && Objects.nonNull(message.getPartitionGroupConfiguration().getPartitionGroupName())
                 && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
             if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
                 throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
@@ -400,7 +404,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public void captureKafkaThrottleMetric() {
-        kafkaMetricThrottle.record(MessageUtils.getTimeNow() - incomingMessage.getMessagePublishedTime());
+        kafkaMetricThrottle.record(getTimeNow() - incomingMessage.getMessagePublishedTime());
     }
 
     @Override
@@ -495,6 +499,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return Objects.nonNull(incomingMessage.getMessageFlow());
     }
 
+    @Override
+    public boolean hasCompletedMessageFlow() {
+        return StringUtils.equals(Optional.ofNullable(incomingMessage.getMessageFlow())
+                        .orElse(new TLMessageFlowState()).getMessageSentForBstpa(),
+                WorldviewWorkflowHelper.END_OF_WORKFLOW);
+    }
+
     /**
      * Process the message. Calls processMessage on the message processor after creating the
      * MPFIntermediateMessage object.
@@ -506,6 +517,5 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
         return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
-
     }
 }

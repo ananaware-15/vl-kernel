@@ -493,14 +493,13 @@ public class MessageClientBase {
     }
 
     /**
-     * The method to publish Response via a timer payload.  This method is private
-     * since there are no use cases where we know in advance the timer is publishing
-     * a response.
+     * The method to publish Response via a timer payload.  This method is protected since there are no use cases where
+     * we know in advance the timer is publishing a response.
      *
      * @param requestHolder timerRequestHolder with all params
      * @return Completable
      */
-    private Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
+    protected Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
         return RequestMessageUtils.createResponseFromTimer(logger, header,
                         requestHolder, mpfs3Helper, Optional.empty())
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, true, true,
@@ -508,9 +507,9 @@ public class MessageClientBase {
     }
 
     /**
-     * The method to publish a request or a response via a timer payload.  Whether it is
-     * a request or a response will be determined from the type config from Redis.
-     * If not a request, response, or error response, this method will throw an error.
+     * The method to publish a request or a response via a timer payload.  Whether it is a request or a response will be
+     * determined from the type config from Redis.  If not a request, response, or error response, this method will
+     * throw an error.
      *
      * @param requestHolder timerRequestHolder with all params
      * @return Completable

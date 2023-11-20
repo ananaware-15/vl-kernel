@@ -58,7 +58,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
      * @return CircuitBreaker
      */
     public TLCircuitBreaker getCircuitBreaker(String topicName) {
-        TLCircuitBreakerConfig config = configurationHelper.getConfig(topicName);
+        TLCircuitBreakerConfig config = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topicName);
         return getCircuitBreaker(topicName, null, config, TLCircuitBreakerType.HANDLER);
     }
 
@@ -85,7 +85,7 @@ public class ModuleCircuitBreakerRegistry extends BaseCircuitBreakerRegistry imp
             });
         }
 
-        TLCircuitBreakerConfig config = configurationHelper.getConfig(name);
+        TLCircuitBreakerConfig config = configurationHelper.getConfig(breakerType, name);
         TLCircuitBreaker breaker = getCircuitBreaker(name, circuitBreakerClassType, config, breakerType);
         return circuitBreakerClassType.cast(breaker);
     }

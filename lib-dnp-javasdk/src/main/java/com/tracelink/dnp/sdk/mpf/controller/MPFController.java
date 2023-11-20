@@ -430,10 +430,6 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-//        if (messageClass == MPFMessageClass.ACTIVITY_REQUEST) {
-////            throw new KeyNotFoundException("Key not found");
-//            return Single.error(new KeyNotFoundException("Key not found"));
-//        }
         if (isMessageFlowClass(messageClass) && !messageAdapter.hasCompletedMessageFlow()) {
             return includePrefixForFqnForMessageFlow(messageAdapter)
                     .flatMap(pair -> {

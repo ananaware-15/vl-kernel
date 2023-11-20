@@ -9,9 +9,11 @@ package com.tracelink.dnp.sdk.mpf.adapter;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -192,4 +194,18 @@ public interface MessageAdapter {
      * @return Completable
      */
     Completable retrievePayload();
+
+    /**
+     * Get the moduleContext for this adapter.
+     *
+     * @return ModuleContext
+     */
+    ModuleContext getModuleContext();
+
+    /**
+     * Get the MPFS3Helper for this adapter.
+     *
+     * @return MPFS3Helper
+     */
+    MPFS3Helper getMpfS3Helper();
 }

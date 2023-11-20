@@ -399,7 +399,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "passed with valid 'UTC timestamp' format"));
         }
         // Define a regular expression pattern for "YYYY-MM-DD" format
-        String dateFormatPattern = "^(\\d{2}/\\d{2}/\\d{4}) (\\d{2}):(\\d{2}):(\\d{2}):(\\d{3})$";
+        String dateFormatPattern = "^(\\d{2}/\\d{2}/\\d{4}) (\\d{2}):(\\d{2}):(\\d{2}).(\\d{3})$";
         Pattern datePattern = Pattern.compile(dateFormatPattern);
         // Check the date format using regex
         Matcher matcher = datePattern.matcher(date);

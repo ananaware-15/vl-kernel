@@ -9,7 +9,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -68,6 +68,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -124,7 +125,7 @@ public class MPFKafkaProducerTest {
         Vertx vertx = Vertx.vertx();
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -181,6 +182,7 @@ public class MPFKafkaProducerTest {
         verify(kafkaProducer, never()).rxBeginTransaction();
         verify(kafkaProducer, atLeastOnce()).rxSend(any(KafkaProducerRecord.class));
         verify(kafkaProducer, never()).rxCommitTransaction();
+        verify(contextLogger, never()).info(contains("handleKafkaTransaction"));
     }
 
     @Test
@@ -230,7 +232,7 @@ public class MPFKafkaProducerTest {
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords() {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        ConsumerRecord consumerRecord = new ConsumerRecord(TOPIC, PARTITION, 0L, KEY,
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, KEY,
                 Json.encode(new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger))));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);

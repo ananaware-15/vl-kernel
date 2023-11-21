@@ -8,7 +8,8 @@ import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.rest.RestStatus;
 
-@JsClass(displayName = "ElasticsearchBulkItemResponse")
+@JsClass(displayName = "ElasticsearchBulkItemResponse",
+        description = "Elasticsearch bulk item response")
 public class JsBulkItemResponse {
 
     private String index;
@@ -40,7 +41,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("index")
-    @JsProperty(name = "index", type = String.class)
+    @JsProperty(name = "index", type = String.class, description = "Bulk item index")
     public String getIndex() {
         return index;
     }
@@ -55,7 +56,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("type")
-    @JsProperty(name = "type", type = String.class)
+    @JsProperty(name = "type", type = String.class, description = "Bulk item type")
     public String getType() {
         return type;
     }
@@ -70,7 +71,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("opType")
-    @JsProperty(name = "opType", type = String.class)
+    @JsProperty(name = "opType", type = String.class, description = "Bulk item OP type")
     public DocWriteRequest.OpType getOpType() {
         return opType;
     }
@@ -85,7 +86,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("id")
-    @JsProperty(name = "id", type = String.class)
+    @JsProperty(name = "id", type = String.class, description = "Bulk item ID")
     public String getId() {
         return id;
     }
@@ -100,7 +101,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("failureRestStatus")
-    @JsProperty(name = "failureRestStatus", type = String.class)
+    @JsProperty(name = "failureRestStatus", type = String.class, description = "Bulk item failure rest status")
     public RestStatus getFailureRestStatus() {
         return failureRestStatus;
     }
@@ -115,7 +116,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("failureMessage")
-    @JsProperty(name = "failureMessage", type = String.class)
+    @JsProperty(name = "failureMessage", type = String.class, description = "Bulk item failure message")
     public String getFailureMessage() {
         return failureMessage;
     }
@@ -130,7 +131,7 @@ public class JsBulkItemResponse {
     }
 
     @JsonProperty("responseResult")
-    @JsProperty(name = "responseResult", type = String.class)
+    @JsProperty(name = "responseResult", type = String.class, description = "Bulk item response result")
     public DocWriteResponse.Result getResponseResult() {
         return responseResult;
     }

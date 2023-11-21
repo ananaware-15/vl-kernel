@@ -26,7 +26,7 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -231,10 +231,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single.error
      */
     protected Single<T> formatTimeoutError(Throwable error) {
-        return error instanceof TimeoutException
-                ? Single.error(new TimeoutException(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
-                    messageHandlerRx.getClass().getSimpleName())))
-                : Single.error(error);
+        if (error instanceof TimeoutException) {
+            String handlerName = Objects.nonNull(messageHandlerRx)
+                    ? messageHandlerRx.getClass().getSimpleName()
+                    : jsMessageHandlerInfo.getHandler();
+            return Single.error(new TimeoutException(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE, handlerName)));
+        }
+        return Single.error(error);
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,

@@ -1,26 +1,23 @@
 package com.tracelink.dnp.sdk.circuitbreaker.config;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.junit.MatcherAssert.assertThat;
+import static org.junit.Assert.assertTrue;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
 public class DefaultConfigurationTest {
 
     @BeforeClass
@@ -82,5 +79,56 @@ public class DefaultConfigurationTest {
         assertThat(baseConfig, is(notNullValue()));
         int maxWaitBase = baseConfig.getInteger("maxWaitDurationInHalfOpenStateMs");
         assertThat(maxWaitHandler, is(maxWaitBase));
+    }
+
+    @Test
+    public void testModuleHealthConfig() {
+        JsonObject startConfig = DefaultConfiguration.getModuleHealthConfig();
+        assertThat(startConfig, is(notNullValue()));
+        var optOut = startConfig.getJsonArray("optOutResourceBreakers");
+        assertThat(optOut, is(notNullValue()));
+        assertThat(optOut.size(), is(ResourceCircuitBreakerType.values().length));
+
+        List<String> breakerTypes = Lists.newArrayList(ResourceCircuitBreakerType.values()).stream()
+                .map(ResourceCircuitBreakerType::name)
+                .collect(Collectors.toList());
+        optOut.stream().forEach(breaker -> assertTrue(breakerTypes.contains(breaker.toString())));
+    }
+
+    @Test
+    public void testModuleStartConfig() {
+        JsonObject startConfig = DefaultConfiguration.getModuleStartConfig();
+        assertThat(startConfig, is(notNullValue()));
+        var optOut = startConfig.getJsonArray("optOutResourceBreakers");
+        assertThat(optOut, is(notNullValue()));
+        assertThat(optOut.size(), is(ResourceCircuitBreakerType.values().length));
+
+        List<String> breakerTypes = Lists.newArrayList(ResourceCircuitBreakerType.values()).stream()
+                .map(ResourceCircuitBreakerType::name)
+                .collect(Collectors.toList());
+        optOut.stream().forEach(breaker -> assertTrue(breakerTypes.contains(breaker.toString())));
+    }
+
+    @Test
+    public void testGetConfigForType() {
+        Arrays.stream(TLCircuitBreakerType.values()).forEach(breakerType -> {
+            JsonObject config = DefaultConfiguration.getConfigForType(breakerType);
+            JsonObject testConfig = null;
+            switch (breakerType) {
+                case RESOURCE:
+                    testConfig = DefaultConfiguration.getBaseConfig();
+                    break;
+                case HANDLER:
+                    testConfig = DefaultConfiguration.getHandlerConfig();
+                    break;
+                case MODULE_HEALTH:
+                    testConfig = DefaultConfiguration.getModuleHealthConfig();
+                    break;
+                case MODULE_START:
+                    testConfig = DefaultConfiguration.getModuleStartConfig();
+                    break;
+            }
+            assertThat(config, is(testConfig));
+        });
     }
 }

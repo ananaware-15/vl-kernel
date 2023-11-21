@@ -330,8 +330,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     @Override
     public Single<SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
                                                         QueryObject queryObject,
-                                                        Long fromDocumentCreationUTCTimestamp,
-                                                        Long toDocumentCreationUTCTimestamp) {
+                                                        Long fromDocumentCreationUTCTimestampInMS,
+                                                        Long toDocumentCreationUTCTimestampInMs) {
         if (indexType != ESIndexTypeEnum.WRITE_ONCE) {
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
@@ -340,15 +340,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicReference<LocalDateTime> fromDate = new AtomicReference<>();
         AtomicReference<LocalDateTime> toDate = new AtomicReference<>();
 
-        return convertTimestampToString(fromDocumentCreationUTCTimestamp, "fromDocumentCreationUTCTimestamp")
+        return convertTimestampToString(fromDocumentCreationUTCTimestampInMS, "fromDocumentCreationUTCTimestampInMS")
                 .flatMap(fromDateString -> validateDate(fromDateString,
                         "fromDocumentCreationUTCTimestamp"))
                 .flatMap(fromDateUTC -> {
                     fromDate.set(fromDateUTC);
                     return Single.just(fromDateUTC);
                 })
-                        .flatMap(toDateString -> convertTimestampToString(toDocumentCreationUTCTimestamp,
-                                "toDocumentCreationUTCTimestamp"))
+                        .flatMap(toDateString -> convertTimestampToString(toDocumentCreationUTCTimestampInMs,
+                                "toDocumentCreationUTCTimestampInMs"))
                 .flatMap(toDateString -> validateDate(toDateString,
                         "toDocumentCreationUTCTimestamp")
                         .flatMap(toDateUTC -> {
@@ -359,19 +359,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             long currentUTCTimestampMillis = Instant.now().toEpochMilli();
                             DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss.SSS");
                             String formattedcurrentUTCTimestampMillis = format.format(currentUTCTimestampMillis);
-                            contextLogger.info("sdagale:: formattedcurrentUTCTimestampMillis: {}",
-                                    formattedcurrentUTCTimestampMillis);
                             LocalDateTime today = LocalDateTime.parse(formattedcurrentUTCTimestampMillis,
                                     DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS")); // Get today's date
-                            contextLogger.info("sdagale:: today: {}", today);
-                            contextLogger.info("sdagale:: toDocumentCreationUTCTimestamp: {}", toDate);
-                            contextLogger.info("sdagale:: fromDocumentCreationUTCTimestamp: {}", fromDate);
                             if (fromDate.get().isAfter(toDate.get())) {
-                                throw new BadRequestException("fromDocumentCreationUTCTimestamp "
-                                        + "cannot be greater than toDocumentCreationUTCTimestamp.");
+                                throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
+                                        + "cannot be greater than toDocumentCreationUTCTimestampInMs.");
                             }
                             if (toDate.get().isAfter(today)) {
-                                throw new BadRequestException("toDocumentCreationUTCTimestamp "
+                                throw new BadRequestException("toDocumentCreationUTCTimestampInMs "
                                         + "cannot be greater than today's date.");
                             }
                             return Pair.of(fromDate, toDate);

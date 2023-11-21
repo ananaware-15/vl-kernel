@@ -386,7 +386,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * To validate the date format ("dd/MM/yyyy HH:mm:ss") and its value based on month & year
+     * To validate the date format ("dd/MM/yyyy HH:mm:ss.SSS") and its value based on month & year
      * Convert String date to Date object
      *
      * @param date      : String type date

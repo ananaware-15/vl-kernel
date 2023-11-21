@@ -421,7 +421,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @return string type date
      */
     private Single<String> convertTimestampToString(Long timestamp, String fieldName) {
-        if (timestamp<0) {
+        if (timestamp < 0) {
             return Single.error(new BadRequestException(fieldName + " must be "
                     + "passed with valid 'UTC timestamp' format"));
         }

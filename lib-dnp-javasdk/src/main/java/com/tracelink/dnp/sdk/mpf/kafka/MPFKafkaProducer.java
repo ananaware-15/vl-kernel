@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -45,7 +45,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
  */
 public class MPFKafkaProducer implements TLKafkaProducer {
     private KafkaProducer<Object, String> kafkaProducer;
-    private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
     private static TLKafkaProducer kafkaProducerInstance;
@@ -116,7 +115,6 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                     .withRetries(3)
                     .withIsLocal(PropertiesUtils.isLocal());
 
-            transactionalId = builder.getTransactionalId();
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
@@ -153,14 +151,11 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
-
-        messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         return Observable.fromIterable(outputMessages)
                 .flatMapSingle(this::publishKafkaMessageTransactional)
                 .toList()
                 .map(recordMetadata -> true)
-                .retryWhen(throwableFlowable ->
-                        recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable));
+                .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 
     /**

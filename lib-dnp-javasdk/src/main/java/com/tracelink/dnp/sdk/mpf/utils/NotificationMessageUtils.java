@@ -134,12 +134,13 @@ public class NotificationMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, messageProcessingId,
-                                    MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                            .orElse(currentRegion), currentRegion,
+                                            redisMessageType, messageProcessingId,
+                                            MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                                    .orElse(currentRegion), currentRegion,
                                             messageOptions.getPartitionGroupConfiguration(), translateClient,
                                             new ArrayList<>(), null)
-                                    .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+                                    .withRetrialConfiguration(
+                                            messageOptions.getRetrialConfiguration());
                         }
                 );
     }

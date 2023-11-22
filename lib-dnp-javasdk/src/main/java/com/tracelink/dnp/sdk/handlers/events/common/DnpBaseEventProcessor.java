@@ -197,14 +197,12 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
         this.processEventTimer = metricRegistry.timer(handlerClass, "processEvent");
     }
 
-    protected Completable baseRegister(boolean isLocal) {
-        if (!isLocal) {
-            VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-            breakerSubId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
-                    this::onCircuitBreakerTransition);
-        }
+    protected Completable baseRegister() {
+        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
+        breakerSubId = messenger.subscribe(VerticleTopic.CIRCUIT_BREAKER_TRANSITION_EVENT,
+                this::onCircuitBreakerTransition);
 
-        return registerEventConsumer(isLocal).ignoreElement();
+        return registerEventConsumer().ignoreElement();
     }
 
     protected Completable baseUnregister() {
@@ -334,7 +332,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
             } else if (CircuitBreakerUtils.isOpenState(fromState)) {
                 if (!registered) {
                     defaultLogger.info("Circuit breaker [{}] {}, starting consumer", eventTopic, toState);
-                    result = registerEventConsumer(false).ignoreElement().onErrorComplete();
+                    result = registerEventConsumer().ignoreElement().onErrorComplete();
                 }
             }
         }
@@ -356,7 +354,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                 defaultLogger.debug("Event handler [{}] not registered, skipping unregister", eventTopic));
     }
 
-    private Single<MessageConsumer<String>> registerEventConsumer(boolean isLocal) {
+    private Single<MessageConsumer<String>> registerEventConsumer() {
         return getAnnotationInformation()
                 .map(annotationInfo -> {
                     eventTopic = annotationInfo.input();
@@ -377,14 +375,14 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
                         address = eventTopic;
                     }
 
-                    messageConsumer = isLocal ? eventBus.localConsumer(address) : eventBus.consumer(address);
+                    messageConsumer = eventBus.consumer(address);
                     messageConsumer.handler(request -> Single.just(request)
                             .observeOn(Schedulers.io())
                             .flatMapCompletable(req -> processRequest(req, eventTopic, replyTopic))
                             .subscribe());
 
-                    defaultLogger.info("Registered {}event handler [{}] @ [{}]",
-                            isLocal ? "local " : "", eventTopic, address);
+                    defaultLogger.info("Registered event handler [{}] @ [{}]",
+                            eventTopic, address);
 
                     return messageConsumer;
                 })

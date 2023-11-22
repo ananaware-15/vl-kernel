@@ -106,7 +106,8 @@ public class MessageUtils {
      * @return Message type
      */
     public static Single<ActionFetchMessageTypeMessageTypeTypeDef> getMessageType(String messageType) {
-        return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType));
+        return MPFConfigRetriever.getInstance().getConfigForMessageType(getMessageTypeFqn(messageType))
+                .flatMap(MessageUtils::validateMessageType);
     }
 
     /**
@@ -672,6 +673,22 @@ public class MessageUtils {
     }
 
     /**
+     * Validated that the given message type has message class.
+     *
+     * @param messageType Given message type to validate
+     * @return Completable
+     */
+    public static Single<ActionFetchMessageTypeMessageTypeTypeDef> validateMessageType(
+            ActionFetchMessageTypeMessageTypeTypeDef messageType) {
+        if (Objects.isNull(messageType.getMessageClass())) {
+            return Single.error(new MPFBadRequestException(String.format(GlobalConstants.MESSAGE_CLASS_MISSING,
+                    messageType.getMessageTypeFqn())));
+        } else {
+            return Single.just(messageType);
+        }
+    }
+
+    /**
      * Validate that the given message service is non-empty and is of the correct type for the given message class.
      *
      * @param messageService Message service to validate.
@@ -1000,7 +1017,8 @@ public class MessageUtils {
         return MPFMessageClass.ACTIVITY_RESPONSE.equals(messageClass)
                 || MPFMessageClass.DECIDER_RESPONSE.equals(messageClass)
                 || MPFMessageClass.ERROR_RESPONSE.equals(messageClass)
-                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass);
+                || MPFMessageClass.DECIDER_REQUEST.equals(messageClass)
+                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
     }
 
     /**

@@ -65,22 +65,54 @@ public class DnpOpaInput {
             MODULE_CONFIGURE_HOT_RELOAD);
 
     private static final Map<String, Set<String>> PASS_FREE_MAP_FOR_BASE_APPS =
-            Map.of(
-                    // free pass for authorization-manager calls
-                    "network-administration:query-applicationInstantiatesService", Set.of("authorization-manager"),
-                    "network-administration:query-networkNodeRelationshipProcessNetwork",
-                            Set.of("authorization-manager"),
-                    "network-administration:query-processNetworkAssociatesSolution",
-                            Set.of("authorization-manager"),
-                    "network-administration:query-serviceAssociatesSolution", Set.of("authorization-manager"),
-                    "environment-manager:query-deploymentInformation", Set.of("authorization-manager"),
-                    "environment-manager:read-deploymentInformation", Set.of("authorization-manager"),
-                    //free pass for network-administration calls
-                    "authorization-manager:active-solution-messageService:network-administration:"
-                            + "msg-solution-activated", Set.of("network-administration"),
-                    "network-administration:read-service", Set.of("network-administration"),
-                    "network-administration:batch-read-service", Set.of("network-administration")
-                    );
+            Map.ofEntries(
+                    Map.entry("network-administration:query-applicationInstantiatesService",
+                            Set.of("authorization-manager", "solution-builder")),
+                    Map.entry("network-administration:query-networkNodeRelationshipProcessNetwork",
+                            Set.of("authorization-manager")),
+                    Map.entry("network-administration:query-processNetworkAssociatesSolution",
+                            Set.of("authorization-manager")),
+                    Map.entry("network-administration:query-serviceAssociatesSolution",
+                            Set.of("authorization-manager")),
+                    Map.entry("environment-manager:query-deploymentInformation",
+                            Set.of("authorization-manager")),
+                    Map.entry("environment-manager:read-deploymentInformation",
+                            Set.of("authorization-manager")),
+                    Map.entry("authorization-manager:active-solution-messageService:network-administration:"
+                            + "msg-solution-activated",
+                            Set.of("network-administration")),
+                    Map.entry("network-administration:read-service",
+                            Set.of("network-administration", "solution-builder")),
+                    Map.entry("network-administration:batch-read-service",
+                            Set.of("network-administration")),
+                    Map.entry("application-manager:query-application",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:query-service",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:get-solutionId",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:read-processNetwork",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:activate-solution",
+                            Set.of("solution-builder")),
+                    Map.entry("authorization-manager:import-solutionpackage-activity-authorization-manager"
+                                    + "-message-service-v2:authorization-manager:import-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder")),
+                    Map.entry("authorization-manager:validation-solutionpackage-activity-authorization-manager"
+                                    + "-message-service-v2:authorization-manager:validation-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:import-solutionpackage-activity-network-administration"
+                                    + "-message-service-v2:network-administration:import-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:validation-solutionpackage-activity-network-administration"
+                                    + "-message-service-v2:network-administration:validation-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder"))
+            );
+
     private static final String VERSIONLESS_PATTERN = "([\\w:-]+):v\\d+";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;

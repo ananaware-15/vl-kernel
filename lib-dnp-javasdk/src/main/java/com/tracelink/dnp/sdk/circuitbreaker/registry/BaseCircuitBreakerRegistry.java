@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 
-import static com.tracelink.dnp.sdk.pubsub.messages.MessageHelper.getPublishTimestamp;
+import static com.tracelink.dnp.sdk.pubsub.messages.MessageHelper.getSequenceNumber;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.INITIAL_LP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.LOGGER_OWNER_ID;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
@@ -80,9 +80,9 @@ abstract class BaseCircuitBreakerRegistry {
             ContextLogger childLogger = logger.createChildLogger();
             synchronized (transitionMessages) {
                 CircuitBreakerTransitionMessage existing = transitionMessages.get(message.getCircuitBreakerName());
-                boolean notify = getPublishTimestamp(message) >= getPublishTimestamp(existing);
-                childLogger.info("Circuit Breaker Transition [{}] : t0:{} t1:{} {}",
-                        notify, getPublishTimestamp(existing), getPublishTimestamp(message), data);
+                boolean notify = getSequenceNumber(message) > getSequenceNumber(existing);
+                childLogger.info("Circuit Breaker Transition [{}] : seq0:[{}] seq1:[{}] {}",
+                        notify, getSequenceNumber(existing), getSequenceNumber(message), data);
                 if (notify) {
                     transitionMessages.put(message.getCircuitBreakerName(), message);
                     getAllBreakers().forEach(breaker -> breaker.notifyStateChange(message, childLogger));

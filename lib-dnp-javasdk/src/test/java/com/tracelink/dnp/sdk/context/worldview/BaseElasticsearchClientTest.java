@@ -128,10 +128,12 @@ public class BaseElasticsearchClientTest {
         restHighLevelClient = new org.elasticsearch.client.RestHighLevelClient(RestClient.builder(
                 HttpHost.create(container.getHttpHostAddress())));
 
+        Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
+
         // Create elasticsearch indices
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, false);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, null, false);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, null, false);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, null, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, null, shouldPushISMPolicyAndUltrawarmEnabled);
 
         schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 

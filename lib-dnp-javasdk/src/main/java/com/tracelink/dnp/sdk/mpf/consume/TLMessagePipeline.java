@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -19,12 +19,14 @@ import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -50,6 +52,7 @@ public class TLMessagePipeline {
     private final List<TLKafkaConsumer> mpfKafkaConsumers;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
+    private final Map<String, Set<String>> throttlingOptOuts;
 
     /**
      * The constructor for TLMessagePipeline
@@ -79,6 +82,20 @@ public class TLMessagePipeline {
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
         activePauseTypes.put(PauseType.START, 1);
+        this.throttlingOptOuts = createThrottlingOptOuts(config);
+    }
+
+    /**
+     * Creates a map of String topic name to Set of partition group names that are opted out.
+     *
+     * @param config Config to build map from
+     * @return Map of String topic name to set of partition group names.
+     */
+    private Map<String, Set<String>> createThrottlingOptOuts(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef config) {
+        return config.getThrottlingOptOuts().stream()
+                .collect(Collectors.toMap(optOut -> StringUtils.replace(optOut.getTopicName(), ":", "."),
+                        optOut -> optOut.getPartitionGroupNames().stream().collect(Collectors.toUnmodifiableSet())));
     }
 
     private MPFKafkaConfig createMPFKafkaConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef config,
@@ -128,7 +145,7 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(pipelineManager, consumerConfig, mpfController));
+            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController));
         }
         return startHealthCheckTimer()
                 .andThen(startPolls());
@@ -327,6 +344,26 @@ public class TLMessagePipeline {
 
     public ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
         return config;
+    }
+
+    /**
+     * Get the TlMessagePipelineManager that owns this pipeline.
+     *
+     * @return TLMessagePipelineManager
+     */
+    public TLMessagePipelineManager getPipelineManager() {
+        return this.pipelineManager;
+    }
+
+    /**
+     * Return the set of opted out partition groups for a particular topic. If the set is empty, the entire topic is
+     * opted out of throttling.
+     *
+     * @param topic Topic to get opted out groups for.
+     * @return Optional Set of Strings containing opted out partition groups
+     */
+    public Optional<Set<String>> getPartitionGroupOptOutsForTopic(String topic) {
+        return Optional.ofNullable(throttlingOptOuts.get(topic));
     }
 
     /**

@@ -276,7 +276,8 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
     }
 
     @Override
-    public Try<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize, int dbTxId, ReadContext readContext) {
+    public Try<ReadResult> scanAfterTransaction(String lastScanKey, int pageSize, long dbTxId,
+                                                ReadContext readContext) {
         return blockingTry(dbRx.scanAfterTransaction(lastScanKey, pageSize, dbTxId, packContext(readContext)));
     }
 

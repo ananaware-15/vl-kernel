@@ -108,7 +108,6 @@ public class WorldviewWorkflowHelper {
             + "Please provide desired state to transition to.";
 
 
-
     /**
      * Determine if workflows needs to be processed, and handle the conditions if applicable.
 
@@ -1062,7 +1061,7 @@ public class WorldviewWorkflowHelper {
                 + newObject.getString(JsonAttributes.OBJECT_TYPE)
                 + ", subType: " + newObject.getString(JsonAttributes.SUB_TYPE));
         return getFirstStateInWorkflow(context, json, newObject, condition, workflowVersionId, redisClient,
-                    workflowType)
+                workflowType)
                 .flatMap(response -> {
                     if (response.size() == 1) {
                         return populateStartingState_oneState(context, newObject, condition, response.get(0));

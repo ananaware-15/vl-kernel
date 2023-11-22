@@ -35,11 +35,11 @@ import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -66,6 +66,7 @@ import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -318,6 +319,65 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
+    }
+
+    @Override
+    public Single<SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
+                                                        QueryObject queryObject,
+                                                        String fromDocumentCreationDate,
+                                                        String toDocumentCreationDate) {
+        if (indexType != ESIndexTypeEnum.WRITE_ONCE) {
+            return Single.error(new BadRequestException("searchWithinDateRange API is only "
+                    + "supported for WRITE_ONCE index type."));
+        }
+        return validateDate(fromDocumentCreationDate, "fromDocumentCreationDate")
+                .flatMap(fromDate -> validateDate(toDocumentCreationDate, "toDocumentCreationDate")
+                        .map(toDate -> {
+                            LocalDate today = LocalDate.now(); // Get today's date
+                            if (fromDate.isAfter(toDate)) {
+                                throw new BadRequestException("fromDocumentCreationDate "
+                                        + "cannot be greater than toDocumentCreationDate.");
+                            }
+                            if (toDate.isAfter(today)) {
+                                throw new BadRequestException("toDocumentCreationDate "
+                                        + "cannot be greater than today's date.");
+                            }
+                            return Pair.of(fromDate, toDate);
+                        }))
+                .flatMap(PairOfFromToDate -> {
+                    // TODO: 31/10/23 Make use of From & To date as a part TL-20023
+                    return this.search(indexType, queryObject);
+                })
+                .subscribeOn(Schedulers.io())
+                .onErrorResumeNext(error ->
+                        Single.error(new BadRequestException("Search failed: " + error.getMessage())));
+    }
+
+    /**
+     * To validate the date format ("YYYY-MM-DD") and its value based on month & year
+     * Convert String date to Date object
+     *
+     * @param date      : String type date
+     * @param fieldName : date field name to display in case of error
+     * @return Date object
+     */
+    private Single<LocalDate> validateDate(String date, String fieldName) {
+        if (date == null) {
+            return Single.error(new BadRequestException(fieldName + " must be "
+                    + "passed with valid 'YYYY-MM-DD' format"));
+        }
+        // Define a regular expression pattern for "YYYY-MM-DD" format
+        String dateFormatPattern = "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
+        Pattern datePattern = Pattern.compile(dateFormatPattern);
+        // Check the date format using regex
+        Matcher matcher = datePattern.matcher(date);
+        if (!matcher.matches()) {
+            return Single.error(new BadRequestException("Invalid " + fieldName + " format: " + date + ". "
+                    + "Use 'YYYY-MM-DD' format."));
+        }
+        return Single.fromCallable(() -> LocalDate.parse(date))
+                .onErrorResumeNext(error ->
+                        Single.error(new BadRequestException("Invalid " + fieldName + " value: " + date)));
     }
 
     /**

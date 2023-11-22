@@ -199,11 +199,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 getType(), proc.getInput()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " event handler", ex))
-                        .flatMapCompletable(proc -> proc.localRegister(startupContext)
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                        + " event handler [" + proc.getInput() + "]", ex))
-                                // Ignore error if handler fails to register
-                                .onErrorComplete())
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
@@ -221,11 +216,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .doOnSuccess(eventProcessors::add)
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " proxy event handler", ex))
-                        .flatMapCompletable(processor -> processor.localRegister(startupContext)
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                        + " proxy event handler [" + processor.getInput() + "]", ex)))
-                        // Ignore error if event handler fails to register
-                        .onErrorComplete())
+                        .ignoreElement())
                 .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
                         getType(), eventProcessors.size() - eventHandlerCount));
     }

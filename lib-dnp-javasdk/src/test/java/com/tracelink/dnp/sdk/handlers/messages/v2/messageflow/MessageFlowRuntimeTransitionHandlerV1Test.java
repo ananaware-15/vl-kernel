@@ -48,6 +48,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
@@ -160,6 +161,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .assertValue(response -> StringUtils.equals(
                         MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow().getMessageSentForBstpa()))
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
 
@@ -183,6 +185,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                         "next", mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
                 .assertValue(response -> StringUtils.equals(
                         MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow().getMessageSentForBstpa()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
@@ -239,6 +242,7 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                         END_OF_WORKFLOW, mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
                 .assertValue(response -> StringUtils.equals(
                         MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow().getMessageSentForBstpa()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
@@ -261,10 +265,33 @@ public class MessageFlowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper
                 .assertValue(response -> StringUtils.equals(
                         "next", mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
                 .assertValue(response -> StringUtils.equals(
-                        "NotMYType", response.getRequestList().get(0).getMessageType()))
+                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> StringUtils.equals("IBetThisServiceDoesn'tEvenWork|NotMYType",
+                        mpfIntermediateMessage.getMessage().getMessageFlow().getMessageSentForBstpa()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
-                        "IBetThisServiceDoesn'tEvenWork", response.getRequestList().get(0).getMessageService()))
-                .assertValue(response -> TLDeciderReturnV2.ActionType.SEND_REQUEST.equals(response.getActionType()))
+                        DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
+    }
+
+    @Test
+    public void testBasicTransitionUseBstpaWhenDefaultPopulated() {
+        WorkflowData workflow = mockWorkflowBlob(true, false).blockingGet();
+        workflow.getTransitions().get(0).messageTypeFqn = MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(Single.just(workflow));
+        SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> Objects.nonNull(mpfIntermediateMessage.getMessage().getMessageFlow()))
+                .assertValue(response -> StringUtils.equals(
+                        "next", mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(mpfIntermediateMessage.getMessage().getMessageFlow().getMessageSentForBstpa()))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
     }

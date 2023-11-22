@@ -1557,7 +1557,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                             }
                                                             return generatePresignedUrl(presignedUrlGetRequest)
                                                             .flatMap(url -> {
-                                                                contextLogger.debug("sdagale:PresignedUrl{} ", url);
                                                                 var factMessage = contextPack
                                                                         .getPipelineRequestContextList()
                                                                         .stream()

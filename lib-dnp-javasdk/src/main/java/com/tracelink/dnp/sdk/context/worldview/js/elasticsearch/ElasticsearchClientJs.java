@@ -310,11 +310,11 @@ public class ElasticsearchClientJs {
                     @JsParameter(type = JsQueryObject.class,
                             name = "queryObject",
                             description = "Query object used to filter search results"),
-                    @JsParameter(type = String.class,
+                    @JsParameter(type = Long.class,
                             name = "fromDocumentCreationUTCTimestampInMS",
                             description = "Starting date (Timestamp) of the document creation date range for "
                                     + "filtering"),
-                    @JsParameter(type = String.class,
+                    @JsParameter(type = Long.class,
                             name = "toDocumentCreationUTCTimestampInMS",
                             description = "Ending date (Timestamp) of the document creation date range for filtering")
             },

@@ -92,15 +92,22 @@ public class MPFBaseUtil {
     public static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
 
     public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
+    public static final String FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":factNoMessageClass:v1";
     public static final String FACT_V1_MESSAGE_TYPE = APP_NAME + ":v1fact:v1";
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
+    public static final String DECIDER_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":deciderNoMessageClass:v1";
     public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
+    public static final String ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":activityNoMessageClass:v1";
 
     public static final String FACT_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlFact:v1";
     public static final String DECIDER_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlDecider:v1";
 
     public static final String DECIDER_RESPONSE_MESSAGE_TYPE = APP_NAME + ":decider-response:v1";
+    public static final String DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME +
+            ":decider-responseNoMessageClass:v1";
     public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE = APP_NAME + ":activity-response:v1";
+    public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME +
+            ":activity-responseNoMessageClass:v1";
 
     public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
     public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
@@ -109,6 +116,10 @@ public class MPFBaseUtil {
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
             "message-service-manager:submit-message-timer:v1";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4 =
+            "message-service-manager:submit-message-timer:v4";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5 =
+            "message-service-manager:submit-message-timer:v5";
 
     public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
     public static final String PRESIGNED_URL_PAYLOAD_SCHEMA_NAME = APP_NAME + ":presignedUrlPayload:v1.json";
@@ -211,6 +222,11 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getFactMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV1() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
@@ -219,14 +235,14 @@ public class MPFBaseUtil {
 
     public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
         return getMockMessageType()
-                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4)
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
     public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV5() {
         return getMockMessageType()
-                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5)
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v4.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
@@ -245,10 +261,20 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_REQUEST);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getActivityMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getActivityResponseMessageType() {
         return getMockMessageType()
-                .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE)
+                .withMessageTypeFqn(ACTIVITY_RESPONSE_MESSAGE_TYPE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_RESPONSE);
+    }
+
+    public static ActionFetchMessageTypeMessageTypeTypeDef getActivityResponseMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS);
     }
 
     public static ActionFetchMessageTypeMessageTypeTypeDef getOutboundRequestMessageType() {
@@ -265,10 +291,20 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_REQUEST);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getDeciderMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(DECIDER_MESSAGE_TYPE_NO_MESSAGE_CLASS);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getDeciderResponseMessageType() {
         return getMockMessageType()
-                .withMessageTypeFqn(DECIDER_MESSAGE_TYPE)
+                .withMessageTypeFqn(DECIDER_RESPONSE_MESSAGE_TYPE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_RESPONSE);
+    }
+
+    public static ActionFetchMessageTypeMessageTypeTypeDef getDeciderResponseMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS);
     }
 
     public static ActionFetchMessageTypeMessageTypeTypeDef getMockMessageType() {

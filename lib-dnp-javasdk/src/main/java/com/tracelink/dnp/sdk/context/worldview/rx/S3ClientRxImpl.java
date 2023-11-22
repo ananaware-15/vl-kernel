@@ -1576,13 +1576,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                                             .orElse(false);
                                                                     contextLogger.info("S3ClientRxImpl::"
                                                                             + "isLargeObject:{}",isLargeObject);
+                                                                    var factData = factMessage.getData();
+                                                                    factData.setObjectPresignedUrl(url);
+                                                                    factData.setPreviousobjectPresignedUrl(
+                                                                            prevObjUrl);
+                                                                    factMessage.setData(factData);
                                                                     if (isLargeObject) {
-                                                                        var factData = factMessage.getData();
-                                                                        factData.setObjectPresignedUrl(url);
                                                                         factData.setUpdatedObject(null);
-                                                                        factData.setPreviousobjectPresignedUrl(
-                                                                                prevObjUrl);
-                                                                        factMessage.setData(factData);
                                                                     }
                                                                     contextLogger.info("S3ClientRxImpl"
                                                                                     + "::FactData: {}",

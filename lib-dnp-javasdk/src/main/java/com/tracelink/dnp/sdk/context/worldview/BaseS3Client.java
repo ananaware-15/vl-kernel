@@ -2366,11 +2366,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             // Compare the subtypes and throw a BadRequestException
             // if they are not equal
             if (!Objects.equals(subType, subTypeFromStoredObject)) {
-                return Single.error(new Throwable(new BadRequestException("Invalid subType=\""
+                return Single.error(new BadRequestException("Invalid subType=\""
                         + subType
                         + "\" for key="
                         + keyRelative
-                        + " : must be same as the previous one")));
+                        + " : must be same as the previous one"));
             }
         }
 

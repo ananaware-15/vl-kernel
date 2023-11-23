@@ -344,9 +344,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .flatMap(fromDateTime -> convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
                         "toDocumentCreationUTCTimestampInMs")
                         .map(toDateTime -> {
-                            ZonedDateTime today = ZonedDateTime.parse(ZonedDateTime
-                                    .now(TimeZone.getTimeZone("UTC").toZoneId())
-                                    .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS"))); //Get today's date
+                            ZonedDateTime today = ZonedDateTime
+                                    .now(TimeZone.getTimeZone("UTC").toZoneId()); //Get today's date
                             if (fromDateTime.isAfter(toDateTime)) {
                                 throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
                                         + "cannot be greater than toDocumentCreationUTCTimestampInMs.");
@@ -376,8 +375,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
         return Single.fromCallable(() -> {
             Instant instant = Instant.ofEpochMilli(timestamp);
-            return ZonedDateTime.parse(ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"))
-                    .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS")));
+            return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
         }).onErrorResumeNext(error ->
                 Single.error(new BadRequestException(fieldName + " must be "
                         + "passed with valid 'UTC timestamp' format")));

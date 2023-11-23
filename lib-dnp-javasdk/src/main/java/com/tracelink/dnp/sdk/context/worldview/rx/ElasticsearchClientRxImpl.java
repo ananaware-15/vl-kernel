@@ -378,7 +378,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
         }).onErrorResumeNext(error ->
                 Single.error(new BadRequestException(fieldName + " must be "
-                        + "passed with valid 'UTC timestamp' format")));
+                        + "passed with valid 'UTC timestamp' format" + error)));
     }
 
     /**

@@ -356,14 +356,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                         + "cannot be greater than today's date.");
                             }
                             return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMs);
-                        })
+                        }))
                         .flatMap(PairOfFromToDate -> {
                             // TODO: 31/10/23 Make use of From & To date as a part TL-20023
                             return this.search(indexType, queryObject);
                         })
                         .subscribeOn(Schedulers.io())
                         .onErrorResumeNext(error ->
-                                Single.error(new BadRequestException("Search failed: " + error.getMessage()))));
+                                Single.error(new BadRequestException("Search failed: " + error.getMessage())));
     }
 
     /**

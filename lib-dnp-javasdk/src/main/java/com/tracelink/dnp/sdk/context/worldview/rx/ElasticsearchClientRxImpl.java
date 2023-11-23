@@ -69,6 +69,8 @@ import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -337,90 +339,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "supported for WRITE_ONCE index type."));
         }
 
-        AtomicReference<LocalDateTime> fromDate = new AtomicReference<>();
-        AtomicReference<LocalDateTime> toDate = new AtomicReference<>();
-
-        return convertTimestampToString(fromDocumentCreationUTCTimestampInMS, "fromDocumentCreationUTCTimestampInMS")
-                .flatMap(fromDateString -> validateDate(fromDateString,
-                        "fromDocumentCreationUTCTimestamp"))
-                .flatMap(fromDateUTC -> {
-                    fromDate.set(fromDateUTC);
-                    return Single.just(fromDateUTC);
-                })
-                        .flatMap(toDateString -> convertTimestampToString(toDocumentCreationUTCTimestampInMs,
-                                "toDocumentCreationUTCTimestampInMs"))
-                .flatMap(toDateString -> validateDate(toDateString,
-                        "toDocumentCreationUTCTimestamp")
-                        .flatMap(toDateUTC -> {
-                            toDate.set(toDateUTC);
-                            return Single.just(toDateUTC);
-                        })
-                        .map(toDateString1 -> {
-                            long currentUTCTimestampMillis = Instant.now().toEpochMilli();
-                            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss.SSS");
-                            String formattedcurrentUTCTimestampMillis = format.format(currentUTCTimestampMillis);
-                            LocalDateTime today = LocalDateTime.parse(formattedcurrentUTCTimestampMillis,
-                                    DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS")); // Get today's date
-                            if (fromDate.get().isAfter(toDate.get())) {
+        return convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
+                "fromDocumentCreationUTCTimestampInMS")
+                .flatMap(fromDateTime -> convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
+                        "toDocumentCreationUTCTimestampInMs")
+                        .map(toDateTime -> {
+                            ZonedDateTime today = ZonedDateTime.parse(ZonedDateTime
+                                    .now(TimeZone.getTimeZone("UTC").toZoneId())
+                                    .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS"))); //Get today's date
+                            if (fromDateTime.isAfter(toDateTime)) {
                                 throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
                                         + "cannot be greater than toDocumentCreationUTCTimestampInMs.");
                             }
-                            if (toDate.get().isAfter(today)) {
+                            if (toDateTime.isAfter(today)) {
                                 throw new BadRequestException("toDocumentCreationUTCTimestampInMs "
                                         + "cannot be greater than today's date.");
                             }
-                            return Pair.of(fromDate, toDate);
-                        }))
-                .flatMap(PairOfFromToDate -> {
-                    // TODO: 31/10/23 Make use of From & To date as a part TL-20023
-                    return this.search(indexType, queryObject);
-                })
-                .subscribeOn(Schedulers.io())
-                .onErrorResumeNext(error ->
-                        Single.error(new BadRequestException("Search failed: " + error.getMessage())));
+                            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMs);
+                        })
+                        .flatMap(PairOfFromToDate -> {
+                            // TODO: 31/10/23 Make use of From & To date as a part TL-20023
+                            return this.search(indexType, queryObject);
+                        })
+                        .subscribeOn(Schedulers.io())
+                        .onErrorResumeNext(error ->
+                                Single.error(new BadRequestException("Search failed: " + error.getMessage()))));
     }
 
     /**
-     * To validate the date format ("dd/MM/yyyy HH:mm:ss.SSS") and its value based on month & year
-     * Convert String date to Date object
-     *
-     * @param date      : String type date
-     * @param fieldName : date field name to display in case of error
-     * @return Date object
-     */
-    private Single<LocalDateTime> validateDate(String date, String fieldName) {
-        if (date == null) {
-            return Single.error(new BadRequestException(fieldName + " must be "
-                    + "passed with valid 'UTC timestamp' format"));
-        }
-        // Define a regular expression pattern for "YYYY-MM-DD" format
-        String dateFormatPattern = "^(\\d{2}/\\d{2}/\\d{4}) (\\d{2}):(\\d{2}):(\\d{2}).(\\d{3})$";
-        Pattern datePattern = Pattern.compile(dateFormatPattern);
-        // Check the date format using regex
-        Matcher matcher = datePattern.matcher(date);
-        if (!matcher.matches()) {
-            return Single.error(new BadRequestException("Invalid " + fieldName + " format: " + date + ". "
-                    + "Use 'UTC timestamp' format."));
-        }
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS");
-        return Single.fromCallable(() -> LocalDateTime.parse(date, formatter))
-                .onErrorResumeNext(error ->
-                        Single.error(new BadRequestException("Invalid " + fieldName + " value: " + date)));
-    }
-
-    /**
-     * Converts the timestamp to string date
+     * Converts the timestamp to ZonedDateTime and validated it against format dd/MM/yyyy HH:mm:ss.SSS
      *
      * @param timestamp timestamp
      * @param fieldName date field name to display in case of error
-     * @return string type date
+     * @return ZonedDateTime zonedDateTime
      */
-    private Single<String> convertTimestampToString(Long timestamp, String fieldName) {
+    private Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
         return Single.fromCallable(() -> {
-            DateFormat format = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss.SSS");
-            Date date = new Date(timestamp);
-            format.setTimeZone(TimeZone.getTimeZone("UTC"));
-            return format.format(date);
+            Instant instant = Instant.ofEpochMilli(timestamp);
+            return ZonedDateTime.parse(ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"))
+                    .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss.SSS")));
         }).onErrorResumeNext(error ->
                 Single.error(new BadRequestException(fieldName + " must be "
                         + "passed with valid 'UTC timestamp' format")));

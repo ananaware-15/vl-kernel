@@ -3080,7 +3080,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
          Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();
@@ -3154,7 +3154,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
         Object result = retrieveItems.invoke(mock,testKey, jsonObject2, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();
@@ -3229,7 +3229,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
         Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();
@@ -3304,7 +3304,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         customization.setModel(model);
 
         Class<BaseS3Client> clazz = BaseS3Client.class;
-        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
+        Method retrieveItems = clazz.getDeclaredMethod("processPipelineRequest",String.class, JsonObject.class, FactGenerator.Action.class, TLCustomizationCache.Customization.class, PipelineRequestContext.class);
         retrieveItems.setAccessible(true);
         Object result = retrieveItems.invoke(mock,testKey, jsonObject, null, FactGenerator.Action.CREATE, customization, pipelineRequestContext);
         Object list = ((SingleObserveOn) result).blockingGet();

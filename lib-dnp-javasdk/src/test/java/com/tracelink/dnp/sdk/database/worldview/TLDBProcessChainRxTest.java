@@ -527,7 +527,7 @@ public class TLDBProcessChainRxTest {
         data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.doReturn(Single.just(ext_schema))
-                .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
+                .when(SubTypeUtils.class, "getSchema", "dnp-user-schema", 1, null, null);
         WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
 

@@ -1556,7 +1556,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                             .build();
                                     S3Options options = S3Options.builder().build();
                                     return getPreviousObjectUrl(keyRelative,s3TypeEnum, update).flatMap(prevUrl -> {
-                                        return processPipelineRequest(fullKey, jsonObject, objectFromStore, action,
+                                        return processPipelineRequest(fullKey, jsonObject, action,
                                                 customization.get(), pipelineRequestContext.get())
                                                 .flatMap(contextPack -> putObjectInternal(s3TypeEnum, keyRelative,
                                                         bytes,
@@ -1836,7 +1836,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     })
                     .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
-                            return processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
+                            return processPipelineRequest(fullKey, new JsonObject(),
                                     FactGenerator.Action.DELETE, customization.get(), pipelineRequestContext.get())
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()
@@ -2013,9 +2013,9 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .flatMap(c -> {
                         if (isDeltaCalculationNeeded(customization.get())) {
                             return (deletingADeleteMarker.get()
-                                    ? processPipelineRequest(fullKey, objectFromStore.get(), new JsonObject(),
+                                    ? processPipelineRequest(fullKey, objectFromStore.get(),
                                     FactGenerator.Action.CREATE, customization.get(), pipelineRequestContext.get())
-                                    : processPipelineRequest(fullKey, new JsonObject(), objectFromStore.get(),
+                                    : processPipelineRequest(fullKey, new JsonObject(),
                                     FactGenerator.Action.DELETE, customization.get(), pipelineRequestContext.get()))
                                     .flatMap(contextPack -> {
                                         var factMessage = contextPack.getPipelineRequestContextList().stream()

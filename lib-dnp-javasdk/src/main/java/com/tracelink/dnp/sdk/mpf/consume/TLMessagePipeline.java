@@ -101,8 +101,8 @@ public class TLMessagePipeline {
                 .withTopicsToPoll(kafkaTopics)
                 .withDeadletterQueueTopicName(deadletterQueueTopicName)
                 .withBatchMaxSize(config.getBatchMaxSize())
-                .withBatchIntervalMs(config.getBatchIntervalMillisec())
-                .withBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
+                .withBatchIntervalMillisec(config.getBatchIntervalMillisec())
+                .withIsBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
     }
 
     private ContextLogger getLogger() {

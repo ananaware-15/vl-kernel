@@ -146,6 +146,12 @@ public class MPFBaseUtil {
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
     public static final int CONSUMER_MAX_POLL_RECORDS = 100;
     public static final int CONSUMER_POLL_INTERVAL_MS = 5000;
+    public static final int BATCH_MAX_SIZE = 50;
+    public static final int BATCH_INTERVAL_MILLISEC = 20000;
+    public static final int TRACKER_PAUSE_SIZE = 50;
+    public static final boolean BATCH_PROCESSING_ENABLED = true;
+
+
     public static final int NUMBER_OF_CONSUMERS = 2;
     public static final boolean IS_DELETED = false;
     public static final String OBJECT_TYPE_ID = "objectTypeId";
@@ -353,7 +359,11 @@ public class MPFBaseUtil {
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withNumberOfConsumers(NUMBER_OF_CONSUMERS)
                 .withTopicsToPoll(topicsList)
-                .withIsDeleted(IS_DELETED);
+                .withIsDeleted(IS_DELETED)
+                .withIsBatchProcessingEnabled(BATCH_PROCESSING_ENABLED)
+                .withBatchMaxSize(BATCH_MAX_SIZE)
+                .withTrackerPauseSize(TRACKER_PAUSE_SIZE)
+                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {

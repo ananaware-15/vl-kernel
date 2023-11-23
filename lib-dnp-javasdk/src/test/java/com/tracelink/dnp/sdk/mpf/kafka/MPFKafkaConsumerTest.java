@@ -104,6 +104,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_INTERVAL_MILLISEC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_MAX_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
@@ -114,6 +116,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRACKER_PAUSE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static org.junit.Assert.assertEquals;
@@ -373,7 +376,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
-                .withTopicsToPoll(topicsToPoll);
+                .withTopicsToPoll(topicsToPoll)
+                .withIsBatchProcessingEnabled(true)
+                .withBatchMaxSize(BATCH_MAX_SIZE)
+                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
+                .withTrackerPauseSize(TRACKER_PAUSE_SIZE);
 
         mpfKafkaConsumer = new MPFKafkaConsumer(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry),
                 consumerConfig, controller);

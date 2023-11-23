@@ -18,7 +18,7 @@ public class MPFKafkaConfig {
     private int consumerPollIntervalMs;
     private int consumerMaxPollRecords;
     private int batchMaxSize;
-    private int batchIntervalMs;
+    private int batchIntervalMillisec;
     private int trackerPauseSize;
     private int maxMessageProcessingTimeInMins;
     private String consumerGroupName;
@@ -90,12 +90,12 @@ public class MPFKafkaConfig {
         return this;
     }
 
-    public int getBatchIntervalMs() {
-        return batchIntervalMs;
+    public int getBatchIntervalMillisec() {
+        return batchIntervalMillisec;
     }
 
-    public MPFKafkaConfig withBatchIntervalMs(int batchIntervalMs) {
-        this.batchIntervalMs = batchIntervalMs;
+    public MPFKafkaConfig withBatchIntervalMillisec(int batchIntervalMillisec) {
+        this.batchIntervalMillisec = batchIntervalMillisec;
         return this;
     }
 
@@ -103,7 +103,7 @@ public class MPFKafkaConfig {
         return isBatchProcessingEnabled;
     }
 
-    public MPFKafkaConfig withBatchProcessingEnabled(Boolean isBatchProcessingEnabled) {
+    public MPFKafkaConfig withIsBatchProcessingEnabled(Boolean isBatchProcessingEnabled) {
         this.isBatchProcessingEnabled = isBatchProcessingEnabled;
         return this;
     }

@@ -64,7 +64,6 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -140,7 +139,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private void initializeOffsetTracker() {
         contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
         this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), contextLogger, pipelineManager.getContextReqs(),
+                config.getBatchIntervalMillisec(), contextLogger, pipelineManager.getContextReqs(),
                 pipelineManager.getModuleContext());
     }
 

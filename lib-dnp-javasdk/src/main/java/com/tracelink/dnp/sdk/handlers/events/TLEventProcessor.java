@@ -6,14 +6,6 @@ import io.reactivex.Completable;
 public interface TLEventProcessor {
 
     /**
-     * Register with the event bus as a local consumer.
-     *
-     * @param context - TL Context
-     * @return Completable
-     */
-    Completable localRegister(TLContext context);
-
-    /**
      * Register with the event bus.
      *
      * @param context - TL Context

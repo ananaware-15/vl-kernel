@@ -1,8 +1,11 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import org.apache.lucene.search.TotalHits;
 
+@JsClass(displayName = "TotalHits")
 public class JsTotalHits {
     private long value;
     private TotalHits.Relation relation;
@@ -19,6 +22,7 @@ public class JsTotalHits {
                 .withRelation(totalHits.relation);
     }
 
+    @JsProperty(type = Long.class, name = "value", description = "Value")
     @JsonProperty("value")
     public long getValue() {
         return value;
@@ -33,9 +37,10 @@ public class JsTotalHits {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "relation", description = "Relation")
     @JsonProperty("relation")
-    public TotalHits.Relation getRelation() {
-        return relation;
+    public String getRelation() {
+        return relation.name();
     }
 
     public void setRelation(TotalHits.Relation relation) {

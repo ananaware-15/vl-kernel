@@ -359,8 +359,9 @@ public class MPFController {
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if ((MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass))) {
+        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
+                || (MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)
+                && !messageAdapter.hasCompletedMessageFlow())) {
             if (!StringUtils.contains(messageFlowServicesArray, messageService)) {
                 messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
                         messageService);
@@ -405,7 +406,7 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (isMessageFlowClass(messageClass)) {
+        if (isMessageFlowClass(messageClass) && !messageAdapter.hasCompletedMessageFlow()) {
             return includePrefixForFqnForMessageFlow(messageAdapter)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();
@@ -467,8 +468,14 @@ public class MPFController {
                                         repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
                                     case MESSAGEFLOW_REQUEST:
-                                    case MESSAGEFLOW_RESPONSE:
                                         repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                        break;
+                                    case MESSAGEFLOW_RESPONSE:
+                                        if (messageAdapter.hasCompletedMessageFlow()) {
+                                            repository = messageHandlerRegistry.getDeciderHandlers();
+                                        } else {
+                                            repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                        }
                                         break;
                                     case ERROR_RESPONSE:
                                         repository = messageHandlerRegistry.getErrorHandlers();

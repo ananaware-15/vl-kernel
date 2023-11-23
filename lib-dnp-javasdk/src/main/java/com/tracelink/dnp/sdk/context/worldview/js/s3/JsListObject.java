@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.s3;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import software.amazon.awssdk.services.s3.model.Owner;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
@@ -37,6 +38,7 @@ public class JsListObject {
                 .withOwnerDisplayName(ownerName(s3Object.owner()));
     }
 
+    @JsProperty(type = String.class, name = "key", description = "Object type")
     @JsonProperty("key")
     public String getKey() {
         return key;
@@ -51,6 +53,7 @@ public class JsListObject {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "lastModified", description = "Last modified date and time")
     @JsonProperty("lastModified")
     public String getLastModified() {
         return lastModified;
@@ -65,6 +68,7 @@ public class JsListObject {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "eTag", description = "Object eTag")
     @JsonProperty("eTag")
     public String getEtag() {
         return etag;
@@ -79,6 +83,7 @@ public class JsListObject {
         return this;
     }
 
+    @JsProperty(type = Long.class, name = "size", description = "Object size")
     @JsonProperty("size")
     public Long getSize() {
         return size;
@@ -93,6 +98,7 @@ public class JsListObject {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "storageClass", description = "Object storage class")
     @JsonProperty("storageClass")
     public String getStorageClass() {
         return storageClass;
@@ -107,6 +113,7 @@ public class JsListObject {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "ownerId", description = "Owner ID")
     @JsonProperty("ownerId")
     public String getOwnerId() {
         return ownerId;
@@ -121,6 +128,7 @@ public class JsListObject {
         return this;
     }
 
+    @JsProperty(type = String.class, name = "ownerDisplayName", description = "Owner display name")
     @JsonProperty("ownerDisplayName")
     public String getOwnerDisplayName() {
         return ownerDisplayName;

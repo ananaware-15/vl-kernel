@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -78,12 +79,14 @@ import java.util.function.Supplier;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.KAFKA_STORAGE_PAYLOAD_SIZE_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfiguration;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createRetrialConfigurationIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithEncodedMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.createOutboundPayloadWithMessageFile;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isForwardingOutboundMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.isOutgoingMessageMultiRegion;
+import static com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils.isResponseOrErrorMessageClass;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_CLASS_MISSING;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOAD_IS_EMPTY;
 
@@ -431,45 +434,47 @@ public class MessageClientBase {
                 .flatMapCompletable(redisMessageType -> redisMessageType.getMessageClass() == null
                         ? Completable.error(new IllegalArgumentException("MessageClass is missing for messageType "
                         + redisMessageType.getMessageTypeFqn()))
-                        : NotificationMessageUtils.createFactMessage(logger, factHolder.getMessageType(),
+                        : NotificationMessageUtils.createFactMessage(logger,
+                                factHolder.getMessageType(),
                                 factHolder.getPayload(),
                                 MessageUtils.createTimerMessageInternalRequestHeader(header, factHolder),
-                                Optional.empty(), new AdminMessageOptions()
+                                Optional.empty(),
+                                new AdminMessageOptions()
                                         .withDestinationRegion(factHolder.getDestinationRegion())
+                                        .withRetrialConfiguration(createRetrialConfiguration(
+                                                factHolder.getParkBackOffInSeconds(),
+                                                factHolder.getMaxRetryCount()
+                                        ))
                                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                                 .withPartitionGroupName(factHolder.getPartitionGroup())
                                         ))
+                        // Set the retry count on the message
+                        .map(message -> message.withCurrentRetryCount(
+                                Optional.ofNullable(factHolder.getCurrentRetryCount()).orElse(0)))
                         .flatMapCompletable(messageInternalV2 -> sendKafkaMessage(messageInternalV2, false, true,
                                 false, new EventClientHolder(context))));
     }
 
     /**
      * The method to publish Request via a timer payload.
-     * Also sets the inherited timer values
+     * Also sets the inherited timer values.
+     * Note:  Only use this method if assured that the timer is executing a request.
+     * If it may also be a response, then call
+     * {@link #timerPublishRequestOrResponseBase(TimerRequestHolder)}
      *
      * @param requestHolder timerRequestHolder with all params
      * @return - Completable
      */
     protected Completable timerPublishRequestBase(TimerRequestHolder requestHolder) {
-        return Single.fromCallable(() -> {
-            if (StringUtils.isEmpty(requestHolder.getMessageType()) || requestHolder.getPayload() == null) {
-                throw new IllegalArgumentException("messageType or payload is empty");
-            }
-            if (StringUtils.isEmpty(requestHolder.getMessageService())) {
-                throw new IllegalArgumentException("messageService is empty");
-            }
-            return new Gson().fromJson(requestHolder.getStack(),
-                    new TypeToken<ArrayList<MessageStackEntry>>() {}.getType());
-        })
+        return validateTimerFields(requestHolder).toSingleDefault(
+                new Gson().fromJson(requestHolder.getStack(),
+                        new TypeToken<ArrayList<MessageStackEntry>>() {}.getType()))
         .flatMap(listFromGson ->
                 MessageTimerUtils.updateStackForTimerRequest((List<MessageStackEntry>) listFromGson))
         .flatMapCompletable(listFromGson -> RequestMessageUtils.validateRequest(requestHolder.getMessageType(),
                         requestHolder.getMessageService(), requestHolder.getPayload())
                 .andThen(Single.defer(() -> RequestMessageUtils.createRequestFromTimer(logger,
-                        requestHolder.getMessageType(),
-                        requestHolder.getMessageService(), requestHolder.getPayload(), header,
-                        Optional.empty(), listFromGson, requestHolder,
-                                requestHolder.getMessageFlowState())))
+                        header, Optional.empty(), listFromGson, requestHolder)))
                 .flatMap(message -> updateMessagePayloadForUploadIfNeeded(message, mpfs3Helper,
                         new EventClientHolder(context))
                         .flatMap(updatedMessage -> isForwardingOutboundMessage(updatedMessage)
@@ -485,6 +490,59 @@ public class MessageClientBase {
                         }))
                 .flatMapCompletable(message -> sendKafkaMessage(message, false, false, false,
                         new EventClientHolder())));
+    }
+
+    /**
+     * The method to publish Response via a timer payload.  This method is protected since there are no use cases where
+     * we know in advance the timer is publishing a response.
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return Completable
+     */
+    protected Completable timerPublishResponseBase(TimerRequestHolder requestHolder) {
+        return RequestMessageUtils.createResponseFromTimer(logger, header,
+                        requestHolder, mpfs3Helper, Optional.empty())
+                .flatMapCompletable(message -> sendKafkaMessage(message, false, true, true,
+                        new EventClientHolder(context)));
+    }
+
+    /**
+     * The method to publish a request or a response via a timer payload.  Whether it is a request or a response will be
+     * determined from the type config from Redis.  If not a request, response, or error response, this method will
+     * throw an error.
+     *
+     * @param requestHolder timerRequestHolder with all params
+     * @return Completable
+     */
+    protected Completable timerPublishRequestOrResponseBase(TimerRequestHolder requestHolder) {
+        return validateTimerFields(requestHolder).andThen(Completable.defer(() ->
+                MessageUtils.getMessageType(requestHolder.getMessageType())
+                        .flatMapCompletable(config -> {
+                            if (config.getMessageClass() != null) {
+                                MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
+                                if (messageClass.isRequest) {
+                                    return timerPublishRequestBase(requestHolder);
+                                } else if (isResponseOrErrorMessageClass(messageClass)) {
+                                    return timerPublishResponseBase(requestHolder);
+                                }
+                            }
+                            return Completable.error(new MPFBadRequestException("Invalid messageType "
+                                    + config.getMessageTypeFqn() + " for sending request or response."));
+                        })));
+    }
+
+    /**
+     * Validate that the fields present to create a request or response are present on the timer holder.
+     *
+     * @param requestHolder The timer holder.
+     * @return Completable representing validation result.
+     */
+    private Completable validateTimerFields(TimerRequestHolder requestHolder) {
+        return RequestMessageUtils.validateEmptyRequestFields(
+                requestHolder.getMessageType(),
+                requestHolder.getMessageService(),
+                requestHolder.getPayload()
+        );
     }
 
     /**
@@ -937,7 +995,8 @@ public class MessageClientBase {
                         .andThen(Single.defer(() -> createPayloadWithEncodedMessageOrMessageFile(message)))
                         .flatMap(outboundMessagePayload -> message.getMessageClass() == MPFMessageClass.FACT
                                 ? NotificationMessageUtils.createOutboundMpfFactMessage(outboundMessagePayload,
-                                message.getContext().getHeaders(), logger, Optional.empty())
+                                message.getContext().getHeaders(), logger, Optional.empty(),
+                                message.getRetrialConfiguration())
                                 : RequestMessageUtils.createOutboundMpfRequestMessage(message,
                                 outboundMessagePayload, logger, Optional.empty()))
                         : Single.just(message));

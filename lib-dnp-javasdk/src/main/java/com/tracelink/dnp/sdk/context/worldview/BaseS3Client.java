@@ -2405,7 +2405,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
 
         //Checking isLargePayload
-        Boolean isLargeObject = isLargePayload(objectFromRequestJson);
+        Boolean isLargeObject;
+        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
+        contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
+        if (payloadSize >= 512000) {
+            isLargeObject = true;
+        } else {
+            isLargeObject = false;
+        }
 
         String reasonForChange = "";
         String onBehalfOfApplication = StringUtils.isNotEmpty(contextualOwner) && !contextualOwner.equals(ownerId)
@@ -2446,21 +2453,5 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         return SubTypeUtils.validateSubTypeFieldAgainstSchema(List.of(pipelineRequestContextPack),
                                 contextLogger, schemaValidator, null)
                 .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));
-    }
-
-    /**
-     * Checks if given payload is greater than 512 KB
-     * @param objectFromRequestJson request object
-     * @return isLargePayload
-     */
-    public Boolean isLargePayload(JsonNode objectFromRequestJson) {
-
-        int payloadSize = objectFromRequestJson.toString().getBytes(StandardCharsets.UTF_8).length;
-        contextLogger.debug("objectFromRequestJson:{}, payloadSize:{}", objectFromRequestJson, payloadSize);
-        if (payloadSize >= 512000) {
-            return true;
-        } else {
-            return false;
-        }
     }
 }

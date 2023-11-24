@@ -547,11 +547,7 @@ public class ElasticsearchIndexUtils {
                 writeIndexName.ifPresent(CACHE_WRITE_INDEX_NAME::set);
                 return writeIndexName;
             } else {
-                throw new ElasticsearchInitializationException(String.format(
-                        "Cannot fetch indices for alias %s: Http Code %s: %s",
-                        alias,
-                        response.statusCode(),
-                        response.body()));
+                return Optional.empty();
             }
         } catch (Exception e) {
             throw new ElasticsearchInitializationException(String.format(

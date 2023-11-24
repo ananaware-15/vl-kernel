@@ -310,11 +310,11 @@ public class ElasticsearchClientJs {
                     @JsParameter(type = JsQueryObject.class,
                             name = "queryObject",
                             description = "Query object used to filter search results"),
-                    @JsParameter(type = Long.class,
+                    @JsParameter(type = Object.class,
                             name = "fromDocumentCreationUTCTimestampInMS",
                             description = "Starting date (Timestamp) of the document creation date range for "
                                     + "filtering"),
-                    @JsParameter(type = Long.class,
+                    @JsParameter(type = Object.class,
                             name = "toDocumentCreationUTCTimestampInMS",
                             description = "Ending date (Timestamp) of the document creation date range for filtering")
             },
@@ -324,13 +324,20 @@ public class ElasticsearchClientJs {
     @HostAccess.Export
     public Value searchWithinDateRange(String esIndexType,
                                        JsonObject queryObject,
-                                       Long fromDocumentCreationUTCTimestampInMS,
-                                       Long toDocumentCreationUTCTimestampInMS) throws BadRequestException {
-        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
-        var result = delegate.searchWithinDateRange(indexType,
-                        JsQueryObject.toQueryObject(queryObject), fromDocumentCreationUTCTimestampInMS,
-                        toDocumentCreationUTCTimestampInMS)
-                .map(JsSearchResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseElasticsearchSearchResultJson(result);
+                                       Object fromDocumentCreationUTCTimestampInMS,
+                                       Object toDocumentCreationUTCTimestampInMS) throws BadRequestException {
+
+        try {
+            Long from = Long.parseLong(String.valueOf(fromDocumentCreationUTCTimestampInMS));
+            Long to = Long.parseLong(String.valueOf(toDocumentCreationUTCTimestampInMS));
+            ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+            var result = delegate.searchWithinDateRange(indexType,
+                            JsQueryObject.toQueryObject(queryObject), from,
+                            to)
+                    .map(JsSearchResponse::fromElasticsearchResponse);
+            return jsJava.toPromiseElasticsearchSearchResultJson(result);
+        } catch (NumberFormatException | ClassCastException e) {
+            throw new BadRequestException("Invalid timestamp. Expecting Long type UTC timestamp in milliseconds. {}", e);
+        }
     }
 }

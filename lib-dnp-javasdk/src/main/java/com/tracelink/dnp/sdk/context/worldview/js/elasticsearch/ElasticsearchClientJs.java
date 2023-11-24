@@ -337,8 +337,8 @@ public class ElasticsearchClientJs {
                     .map(JsSearchResponse::fromElasticsearchResponse);
             return jsJava.toPromiseElasticsearchSearchResultJson(result);
         } catch (NumberFormatException | ClassCastException e) {
-            throw new BadRequestException("Invalid timestamp. Expecting Long type UTC timestamp in milliseconds. {}"
-                    , e);
+            throw new BadRequestException("Invalid timestamp. Expecting Long type UTC timestamp "
+                    + "in milliseconds. {}", e);
         }
     }
 }

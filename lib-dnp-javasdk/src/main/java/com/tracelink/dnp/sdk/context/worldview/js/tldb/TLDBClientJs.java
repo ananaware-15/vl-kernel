@@ -859,7 +859,7 @@ public class TLDBClientJs {
     /**
      * Scan docs after the provided database transaction id from LogicalDB.
      *
-     * @param query        Query.
+     * @param queryJson        Query.
      * @param dbTxId    database transaction id
      * @param context   read request context
      * @return The read result.
@@ -868,7 +868,7 @@ public class TLDBClientJs {
             parameters = {
                     @JsParameter(
                             type = TLDBQuery.class,
-                            name = "query",
+                            name = "queryJson",
                             description = "query"
                     ),
                     @JsParameter(
@@ -888,7 +888,7 @@ public class TLDBClientJs {
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value queryAfterTransaction(JsonObject queryJson, Long dbTxId, TLDBReadContext context) {
-        var query =toTldbQuerySafe(queryJson).blockingGet();
+        var query = toTldbQuerySafe(queryJson).blockingGet();
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.queryAfterTransaction(query, dbTxId, ctx));
         return jsJava.toPromiseJson(result);

@@ -2395,7 +2395,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 schemaId = getSchemaIdFromJsonObject(objectFromRequest);
                 schemaVersion = getSchemaVersionFromJsonObject(objectFromRequest);
             } catch (BadRequestException e) {
-                throw new RuntimeException(e);
+                return Single.error(new BadRequestException("jsonObject or schemaId/schemaVersion in "
+                        + "jsonObject is null"));
             }
             subType = getSubtypeFromJsonObject(objectFromRequest);
             payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
@@ -2447,9 +2448,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                                                                            pipelineRequestContextPack,
                                                                    ContextLogger contextLogger,
                                                                SchemaValidator schemaValidator) {
-
-        List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
-        pipelineRequestContexts.add(pipelineRequestContextPack);
         return SubTypeUtils.validateSubTypeFieldAgainstSchema(List.of(pipelineRequestContextPack),
                                 contextLogger, schemaValidator, null)
                 .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));

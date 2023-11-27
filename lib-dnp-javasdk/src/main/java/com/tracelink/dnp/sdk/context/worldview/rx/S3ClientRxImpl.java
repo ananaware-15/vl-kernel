@@ -1458,10 +1458,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             new AtomicReference<>(null);
 
                     FactGenerator.Action actionForContext;
-                    if (!update) {
-                        actionForContext = FactGenerator.Action.CREATE;
-                    } else {
+                    if (update) {
                         actionForContext = FactGenerator.Action.UPDATE;
+                    } else {
+                        actionForContext = FactGenerator.Action.CREATE;
                     }
                     // fetch schemas, models and business rules from Redis
                     Timer.Sample customizationSample = Timer.start();
@@ -1977,7 +1977,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 : getModeledObjectInternal(s3TypeEnum, keyRelative);
 
-        contextLogger.info("deletingADeleteMarker: {}", deletingADeleteMarker.get());
+        contextLogger.debug("deletingADeleteMarker: {}", deletingADeleteMarker.get());
 
         Single<DeleteObjectResponse> deleteObjectResponseSingle = getModeledObjectMaybe.flatMap(objectFromS3 -> {
             objectFromStore.set(objectFromS3);
@@ -1985,12 +1985,11 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             String subType = getSubtypeFromJsonObject(objectFromStore.get());
             // fetch schemas, models and business rules from Redis
             Timer.Sample customizationSample = Timer.start();
-            return Single.just(deletingADeleteMarker.get()
+            return (deletingADeleteMarker.get()
                     ? preparePipelineRequestContext(fullKey, objectFromStore.get(), new JsonObject(),
                     FactGenerator.Action.CREATE)
                     : preparePipelineRequestContext(fullKey, new JsonObject(), objectFromStore.get(),
                     FactGenerator.Action.DELETE))
-                    .flatMap(prc -> prc)
                     .map(prc -> {
                         pipelineRequestContext.set(prc);
                         return prc;

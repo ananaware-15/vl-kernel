@@ -31,7 +31,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -351,6 +351,8 @@ public class MPFTestBaseHelper {
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE_NO_MESSAGE_CLASS))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageTypeNoMessageClass()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE_PRESIGNED_URL))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()
@@ -359,14 +361,26 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS))
+                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageTypeNoMessageClass()));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderResponseMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS))
+                .thenReturn(Single.just(MPFBaseUtil.getDeciderResponseMessageTypeNoMessageClass()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getActivityResponseMessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS))
+                .thenReturn(Single.just(MPFBaseUtil.getActivityResponseMessageTypeNoMessageClass()));
+
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
+
+        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS))
+                .thenReturn(Single.just(MPFBaseUtil.getFactMessageTypeNoMessageClass()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE_PRESIGNED_URL))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()

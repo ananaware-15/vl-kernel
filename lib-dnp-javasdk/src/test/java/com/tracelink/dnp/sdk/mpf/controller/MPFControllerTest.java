@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.controller;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMPFDeciderErrorHandler;
@@ -26,7 +27,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
@@ -367,7 +368,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -564,6 +565,42 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordKeyNotFoundNoStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.error(new KeyNotFoundException("Key not found")));
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordKeyNotFoundWithStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.error(new KeyNotFoundException("Key not found")));
+        Message message = (Message) adapterV2.getMessage();
+        message.setStack(List.of(new MessageStackEntry()));
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
     public void processConsumerRecordWithBatchProcessingSuccess_v2() {
         when(kafkaProducer.handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class), any(ContextLogger.class)))
                 .thenReturn(Single.just(false));
@@ -574,6 +611,46 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
         verify(adapterV2, times(2)).getMessage();
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordWithBatchProcessingKeyNotFoundNoStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.error(new KeyNotFoundException("Key not found")));
+        spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2, offsetTracker)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
+        verify(adapterV2, times(3)).getMessage();
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordWithBatchProcessingKeyNotFoundWithStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.error(new KeyNotFoundException("Key not found")));
+        Message message = (Message) adapterV2.getMessage();
+        message.setStack(List.of(new MessageStackEntry()));
+        spiedController.processConsumerRecordWithBatchProcessing(getMockKafkaConsumerRecordV2(), adapterV2, offsetTracker)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
+        verify(adapterV2, times(5)).getMessage();
         verify(adapterV2).retrievePayload();
         verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
         verify(adapterV2).uploadMessagesToS3(anyList());

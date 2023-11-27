@@ -64,6 +64,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
+@SuppressWarnings("NewClassNamingConvention")
 @PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
         MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class, MPFPayloadScanner.class})
 public class JsVertxTestBase extends JsTestBase {
@@ -194,6 +195,7 @@ public class JsVertxTestBase extends JsTestBase {
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
+                .map(results -> TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateJs.class))
                 .flatMapCompletable(results ->
                         jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
                                 .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
@@ -220,7 +222,9 @@ public class JsVertxTestBase extends JsTestBase {
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
-        return EventClientImplTest.createClient(contextBuilder);
+        EventClient eventClient = EventClientImplTest.createClient(contextBuilder);
+        parentVerticle.onStartup().test().awaitCount(1).assertNoErrors();
+        return eventClient;
     }
 
     @Override

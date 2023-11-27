@@ -53,6 +53,11 @@ public class WorldviewReadResultImpl implements ReadResult {
         return this;
     }
 
+    public WorldviewReadResultImpl setPagingInfo(String pagingInfo) {
+        this.pagingInfo = pagingInfo;
+        return this;
+    }
+
     @JsProperty(type = WorldviewReadResultEntryImpl.class,
             isArray = true,
             name = "documents",

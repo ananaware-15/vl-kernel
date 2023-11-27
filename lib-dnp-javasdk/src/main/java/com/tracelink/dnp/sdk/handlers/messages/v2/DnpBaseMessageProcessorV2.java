@@ -231,10 +231,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single.error
      */
     protected Single<T> formatTimeoutError(Throwable error) {
-        return error instanceof TimeoutException
-                ? Single.error(new TimeoutException(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
-                    messageHandlerRx.getClass().getSimpleName())))
-                : Single.error(error);
+        if (error instanceof TimeoutException) {
+            String handlerName = Objects.nonNull(messageHandlerRx)
+                    ? messageHandlerRx.getClass().getSimpleName()
+                    : jsMessageHandlerInfo.getHandler();
+            return Single.error(new TimeoutException(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE, handlerName)));
+        }
+        return Single.error(error);
     }
 
     protected void logMessageResponse(ContextLogger logger, String messageServiceFromMessage,

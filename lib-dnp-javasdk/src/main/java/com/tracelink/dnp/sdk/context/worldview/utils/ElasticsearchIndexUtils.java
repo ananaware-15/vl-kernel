@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
@@ -12,6 +13,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.admin.indices.alias.IndicesAliasesRequest;
@@ -31,6 +33,9 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Optional;
 import java.util.Properties;
@@ -589,5 +594,36 @@ public class ElasticsearchIndexUtils {
                         .map(Pair::getRight)
                 ).orElseThrow(ex -> new ElasticsearchInitializationException(
                         "Cannot load Elasticsearch " + fileType + " file", ex));
+    }
+
+    /**
+     * This method validates if the timestamp value is of Long type
+     * @param timestamp  timestamp
+     * @param fieldName fieldName
+     * @return Long value
+     */
+    public static Long isTimestampLongValue(Object timestamp, String fieldName) {
+        try {
+            return Long.parseLong(String.valueOf(timestamp));
+        } catch (Exception e) {
+            throw new RuntimeException("Search failed: " + fieldName
+                    + "must be passed with valid 'UTC timestamp' format of Long type");
+        }
+    }
+
+    /**
+     * Converts the timestamp to ZonedDateTime and validated it against format dd/MM/yyyy HH:mm:ss.SSS
+     *
+     * @param timestamp timestamp
+     * @param fieldName date field name to display in case of error
+     * @return ZonedDateTime zonedDateTime
+     */
+    public static Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
+        return Single.fromCallable(() -> {
+            Instant instant = Instant.ofEpochMilli(timestamp);
+            return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
+        }).onErrorResumeNext(error ->
+                Single.error(new BadRequestException(fieldName + " must be "
+                        + "passed with valid 'UTC timestamp' format in Long Type")));
     }
 }

@@ -9,6 +9,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -326,19 +328,23 @@ public class ElasticsearchClientJs {
                                        JsonObject queryObject,
                                        Object fromDocumentCreationUTCTimestampInMS,
                                        Object toDocumentCreationUTCTimestampInMS) throws BadRequestException {
-
-        try {
-            Long from = Long.parseLong(String.valueOf(fromDocumentCreationUTCTimestampInMS));
-            Long to = Long.parseLong(String.valueOf(toDocumentCreationUTCTimestampInMS));
-            ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
-            var result = delegate.searchWithinDateRange(indexType,
-                            JsQueryObject.toQueryObject(queryObject), from,
-                            to)
-                    .map(JsSearchResponse::fromElasticsearchResponse);
-            return jsJava.toPromiseElasticsearchSearchResultJson(result);
-        } catch (NumberFormatException | ClassCastException e) {
-            throw new BadRequestException("Invalid timestamp. Expecting Long type UTC timestamp "
-                    + "in milliseconds. {}", e);
+        Long from = null;
+        Long to = null;
+        if (fromDocumentCreationUTCTimestampInMS != null) {
+            //Long type check
+            from = ElasticsearchIndexUtils.isTimestampLongValue(fromDocumentCreationUTCTimestampInMS,
+                    "fromDocumentCreationUTCTimestampInMS");
+            to = ElasticsearchIndexUtils.isTimestampLongValue(toDocumentCreationUTCTimestampInMS,
+                    "toDocumentCreationUTCTimestampInMS");
         }
+        ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(from, "fromDocumentCreationUTCTimestampInMS");
+        ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(to, "toDocumentCreationUTCTimestampInMS");
+
+        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+        var result = delegate.searchWithinDateRange(indexType,
+                        JsQueryObject.toQueryObject(queryObject), from,
+                        to)
+                .map(JsSearchResponse::fromElasticsearchResponse);
+        return jsJava.toPromiseElasticsearchSearchResultJson(result);
     }
 }

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
@@ -339,9 +340,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "supported for WRITE_ONCE index type."));
         }
 
-        return convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
+        return ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
                 "fromDocumentCreationUTCTimestampInMS")
-                .flatMap(fromDateTime -> convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
+                .flatMap(fromDateTime -> ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
                         "toDocumentCreationUTCTimestampInMs")
                         .map(toDateTime -> {
                             ZonedDateTime today = ZonedDateTime
@@ -363,22 +364,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .subscribeOn(Schedulers.io())
                 .onErrorResumeNext(error ->
                         Single.error(new BadRequestException("Search failed: " + error.getMessage())));
-    }
-
-    /**
-     * Converts the timestamp to ZonedDateTime and validated it against format dd/MM/yyyy HH:mm:ss.SSS
-     *
-     * @param timestamp timestamp
-     * @param fieldName date field name to display in case of error
-     * @return ZonedDateTime zonedDateTime
-     */
-    private Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
-        return Single.fromCallable(() -> {
-            Instant instant = Instant.ofEpochMilli(timestamp);
-            return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
-        }).onErrorResumeNext(error ->
-                Single.error(new BadRequestException(fieldName + " must be "
-                        + "passed with valid 'UTC timestamp' format")));
     }
 
     /**

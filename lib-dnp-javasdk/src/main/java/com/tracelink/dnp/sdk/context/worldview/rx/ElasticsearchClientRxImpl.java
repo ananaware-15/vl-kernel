@@ -342,7 +342,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
                 "fromDocumentCreationUTCTimestampInMS")
-                .flatMap(fromDateTime -> ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
+                .flatMap(fromDateTime ->
+                        ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
                         "toDocumentCreationUTCTimestampInMs")
                         .map(toDateTime -> {
                             ZonedDateTime today = ZonedDateTime

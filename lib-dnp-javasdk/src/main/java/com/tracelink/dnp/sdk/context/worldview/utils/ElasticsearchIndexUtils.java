@@ -102,14 +102,13 @@ public class ElasticsearchIndexUtils {
         // to write_once_write alias.
         String alias = BaseElasticsearchClient.getIndexByType(esIndexType) + "_write";
         String currentIndexName = getCurrentWriteIndexName(alias, elasticsearchEndpoint).orElse("");
-        boolean isIndexExists = currentIndexName.trim().isBlank();
-        boolean isDateBasedIndexExists = currentIndexName.contains(".");
-
+        boolean isIndexNotExistsOrNotDateBased = currentIndexName.trim().isBlank() || !currentIndexName.contains(".");
+        staticLogger.info("isIndexNotExistsOrNotDateBased: {}", isIndexNotExistsOrNotDateBased);
         // With time-based index strategy, a new index only needs to be created if no index exists (new env)
         // or exists but is not date-based.
         skipWhenExists(() -> {
-            // Check if the index does not exist or if it is not date-based
-            if (!isIndexExists || !isDateBasedIndexExists) {
+            // Check if the index does not exist or if it is not date-base
+            if (isIndexNotExistsOrNotDateBased) {
                 // Create a new index using date math index name
                 String dateMathIndexName = "<" + indexName + ">";
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(dateMathIndexName)
@@ -543,10 +542,12 @@ public class ElasticsearchIndexUtils {
                 String responseBody = response.body();
                 JsonObject aliasInfo = JsonObject.fromJson(responseBody).get();
                 Optional<String> writeIndexName = aliasInfo.getMap().keySet().stream().findFirst();
+                staticLogger.info("getCurrentWriteIndexName : Index pointed by {} alias is {} ", alias, writeIndexName);
                 // Update the atomic reference with the write index name
                 writeIndexName.ifPresent(CACHE_WRITE_INDEX_NAME::set);
                 return writeIndexName;
             } else {
+                staticLogger.info("getCurrentWriteIndexName : Index Vs Alias mapping is not found for {} alias", alias);
                 return Optional.empty();
             }
         } catch (Exception e) {

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfo;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.context.ReadContext;
@@ -30,13 +31,14 @@ public class TLDBQueryLoaderTest {
         QueryWithScope queryWithScope = mock(QueryWithScope.class);
         TLDatabaseRx db = mock(TLDatabaseRx.class);
         ReadContext readContext = mock(ReadContext.class);
+        TLDBPagingInfo pagingInfo = mock(TLDBPagingInfo.class);
 
         List<String> queryScopeStrings = new ArrayList<>();
         ContextLogger logger = mock(ContextLogger.class);
 
         when(queryWithScope.getPagingInfo()).thenReturn("page-token");
 
-        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, logger);
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfo, logger);
 
         //should be stale
         CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);
@@ -66,13 +68,14 @@ public class TLDBQueryLoaderTest {
         QueryWithScope queryWithScope = mock(QueryWithScope.class);
         TLDatabaseRx db = mock(TLDatabaseRx.class);
         ReadContext readContext = mock(ReadContext.class);
+        TLDBPagingInfo pagingInfo = mock(TLDBPagingInfo.class);
 
         List<String> queryScopeStrings = new ArrayList<>();
         ContextLogger logger = mock(ContextLogger.class);
 
         when(queryWithScope.getPagingInfo()).thenReturn("page-token");
 
-        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, logger);
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfo, logger);
 
         //create cacheReadMetadata
         CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);

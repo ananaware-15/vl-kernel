@@ -1,0 +1,70 @@
+package com.tracelink.dnp.sdk.context.worldview.common;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
+import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
+import com.tracelink.wv.common.model.query.Query;
+import com.tracelink.wvcache.CacheException;
+import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
+
+public class TLDBPagingInfo {
+    private final TLDBClientRxCacheAdapter cacheAdapter;
+    private final ContextLogger logger;
+
+    /**
+     * Constructor
+     * @param cacheAdapter adapter to access key/value pairs stored in memcached
+     * @param logger the logger
+     */
+    public TLDBPagingInfo(TLDBClientRxCacheAdapter cacheAdapter, ContextLogger logger) {
+        this.cacheAdapter = cacheAdapter;
+        this.logger = logger;
+    }
+
+    /**
+     * Replace Query.pagingInfo from as key to value and stream
+     *
+     * @param query the query provided by the client
+     * @return updated query
+     */
+    public Single<Query> mapPagingInfoFromKey(Query query) {
+        if (StringUtils.isEmpty(query.getPagingInfo())) {
+            return Single.just(query);
+        }
+        return cacheAdapter.getPagingInfo(query.getPagingInfo())
+                .switchIfEmpty(Single.error(new CacheException(CacheException.Code.NOT_FOUND,
+                        String.format("query pagingInfo '%s' not found in memcached",
+                                query.getPagingInfo()))))
+                .map(pagingInfo -> {
+                    logger.debug("TLDBPagingInfo#mapPagingInfoFromKey pagingInfo lookup key '{}' value '{}'",
+                            query.getPagingInfo(), pagingInfo);
+                    query.setPagingInfo(pagingInfo);
+                    return query;
+                });
+    }
+
+    /**
+     * Replace ReadResult.pagingInfo value with a generated key (stored in memcached) and stream
+     *
+     * @param result the query result provided by the TLDB service
+     * @return updated result
+     */
+    public Single<ReadResult> mapPagingInfoToKey(WorldviewReadResultImpl result) {
+        if (StringUtils.isEmpty(result.pagingInfo())) {
+            return Single.just(result);
+        }
+        logger.debug(
+                "TLDBPagingInfo#mapPagingInfoToKey pagingInfo set inbound {} cacheAdapter {}",
+                result.pagingInfo(), cacheAdapter);
+
+        return cacheAdapter.addPagingInfo(result.pagingInfo())
+                .map(pagingInfoKey -> {
+                    logger.debug(
+                            "TLDBPagingInfo#mapPagingInfoToKey pagingInfo set key '{}'",
+                            pagingInfoKey);
+                    return result.setPagingInfo(pagingInfoKey);
+                });
+    }
+}

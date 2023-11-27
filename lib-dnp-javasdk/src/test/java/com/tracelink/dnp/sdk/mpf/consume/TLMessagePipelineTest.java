@@ -34,9 +34,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
@@ -74,11 +76,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVIC
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_PIPELINE_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NOTATION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
 import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.assertFalse;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -505,6 +509,28 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertEquals(2, spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).get().size());
         assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).get().containsAll(List.of("pg1", "pg2")));
         assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic("NoExistingTopic").isEmpty());
+    }
+
+    @Test
+    public void testBatchProcessingParameters() {
+        ContextLogger logger = DnpLoggerFactory.builder().createLogger("testBatchProcessingParameters");
+
+
+        //1. Verify configuration values
+        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null)
+                .withBatchIntervalMillisec(20000)
+                .withBatchMaxSize(100)
+                .withIsBatchProcessingEnabled(true)
+                .withTrackerPauseSize(50);
+        assertEquals(50, config.getTrackerPauseSize());
+        assertEquals(100, config.getBatchMaxSize());
+        assertEquals(20000, config.getBatchIntervalMillisec());
+        assertEquals(Boolean.TRUE, config.getIsBatchProcessingEnabled());
+
+        //2. Modify configuration now
+        //3. Verify consumer restart
+
+
     }
 }
 

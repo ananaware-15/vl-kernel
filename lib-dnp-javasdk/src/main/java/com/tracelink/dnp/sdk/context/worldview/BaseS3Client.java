@@ -1881,26 +1881,36 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return PipelineRequestContextPack
      */
     protected Single<PipelineRequestContextPack> processPipelineRequest(
-            String fullKey, JsonObject objectFromRequest, JsonObject objectFromStore, FactGenerator.Action action,
+            String fullKey, JsonObject objectFromRequest, FactGenerator.Action action,
             TLCustomizationCache.Customization customization,
-            PipelineRequestContext pipelineRequestContext) throws Exception {
+            PipelineRequestContext pipelineRequestContext) {
+
+
+        JsonNode model;
+        JsonNode objectFromRequestJson;
+        // get model from customization
+        String modelInString = customization.getModel();
+
+        try {
+            objectFromRequestJson = Objects.nonNull(objectFromRequest)
+                    ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
+                    : ProcessChainUtils.createEmptyNode();
+
+            model = ProcessChainUtils.convertToJsonNode(modelInString);
+        } catch (Exception ex) {
+            contextLogger.error("Error while converting request payload to JsonNode", ex);
+            return Single.error(ex);
+        }
 
         // build the Pipeline Context
         PipelineRequestContextPack pack = new PipelineRequestContextPack();
         pack.setContextLogger(contextLogger);
 
-        JsonNode objectFromRequestJson = Objects.nonNull(objectFromRequest)
-                ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromRequest)
-                : ProcessChainUtils.createEmptyNode();
-
-        JsonNode payloadFromRequestJson = null;
         if (action !=  FactGenerator.Action.DELETE) {
-            payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
+            JsonNode payloadFromRequestJson = objectFromRequestJson.get(DATA_NODE);
+            pipelineRequestContext.setPayloadFromRequest(payloadFromRequestJson);
         }
 
-        // get model from customization
-        String modelInString = customization.getModel();
-        JsonNode model = ProcessChainUtils.convertToJsonNode(modelInString);
         //create map with pathToAttribute:isDatameshfact value
         Map<String,Boolean> attributeMap = generateAttributeMap(model);
         contextLogger.debug("Attribute Map: {}", attributeMap);
@@ -1921,9 +1931,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         pipelineRequestContext.setAttributeVsDataMeshFlagMap(attributeMap);
         pipelineRequestContext.setIsAudited(isAudited);
         pipelineRequestContext.setObjectFromRequest(objectFromRequestJson);
-        if (action !=  FactGenerator.Action.DELETE) {
-            pipelineRequestContext.setPayloadFromRequest(payloadFromRequestJson);
-        }
         pack.setPipelineRequestContextList(Arrays.asList(pipelineRequestContext));
 
         contextLogger.debug("context: source: {}", pipelineRequestContext.getPayloadFromStore());
@@ -2355,7 +2362,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     ? ProcessChainUtils.convertToJsonNodeFromJsonObject(objectFromStore)
                     : ProcessChainUtils.createEmptyNode();
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            return Single.error(new BadRequestException("Failed to parse request json {}", e));
         }
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
@@ -2378,13 +2385,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (objectFromStore == null) {
                 String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
                 contextLogger.error(message);
-                return Single.error(new Throwable(new BadRequestException(message)));
+                return Single.error(new BadRequestException(message));
             }
             try {
                 schemaId = getSchemaIdFromJsonObject(objectFromStore);
                 schemaVersion = getSchemaVersionFromJsonObject(objectFromStore);
             } catch (BadRequestException e) {
-                throw new RuntimeException(e);
+                return Single.error(new BadRequestException("jsonObject or schemaId/schemaVersion in "
+                        + "jsonObject is null"));
             }
 
             payloadFromRequestJson = ProcessChainUtils.createEmptyNode();
@@ -2393,12 +2401,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             if (action == FactGenerator.Action.UPDATE && objectFromStore == null) {
                 String message = "ProcessPipelineRequest: Object from store is null for action: " + action.toString();
                 contextLogger.error(message);
-                return Single.error(new Throwable(new BadRequestException(message)));
+                return Single.error(new BadRequestException(message));
             }
             if (objectFromRequest == null) {
                 String message = "ProcessPipelineRequest: Object from request is null for action: " + action.toString();
                 contextLogger.error(message);
-                return Single.error(new Throwable(new BadRequestException(message)));
+                return Single.error(new BadRequestException(message));
             }
             try {
                 schemaId = getSchemaIdFromJsonObject(objectFromRequest);
@@ -2459,11 +2467,8 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
 
         List<PipelineRequestContext> pipelineRequestContexts = new ArrayList<>();
         pipelineRequestContexts.add(pipelineRequestContextPack);
-        return Observable.fromCallable(() ->
-                        SubTypeUtils.validateSubTypeFieldAgainstSchema(pipelineRequestContexts,
-                                contextLogger, schemaValidator, null))
-                .concatMapCompletable(completable -> completable)
-                .andThen(Single.just(pipelineRequestContextPack));
+        return SubTypeUtils.validateSubTypeFieldAgainstSchema(List.of(pipelineRequestContextPack),
+                                contextLogger, schemaValidator, null)
+                .andThen(Single.defer(() -> Single.just(pipelineRequestContextPack)));
     }
-
 }

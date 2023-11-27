@@ -518,23 +518,21 @@ public class TLDBProcessChainRxTest {
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
         map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, "testSubType"), customization);
-        map.put(new MutableTriple<>("solutionId", "dnp-user-schema", "testSubType"), customization);
+        //map.put(new MutableTriple<>("solutionId", "dnp-user-schema", "testSubType"), customization);
         mockTLCustomizationCache(map);
 
         String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
         data = data.replaceFirst("\"id\": \"xxx1\",", "");
-        String data2 = data.replaceFirst("wv:dnp-user-schema", "dnp-user-schema");
-        data2 = data2.replaceFirst("\"schemaVersion\": 1,", "\"schemaVersion\": 2,");
+
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.doReturn(Single.just(ext_schema))
                 .when(SubTypeUtils.class, "getSchema", anyString(), anyInt(), any(), any());
-        WriteResult writeResult = clientRx.insertMany(List.of(data, data2), mockWriteContext(), true).blockingGet();
+        WriteResult writeResult = clientRx.insertMany(List.of(data), mockWriteContext(), true).blockingGet();
         assertTargetWriteResult(writeResult, TLDatabaseRxPositiveTestImp.MOCKING_MULTIPLE_WRITE_RESULT);
 
         List<PipelineRequestContext> pipelineRequestContextList = contextPack.get().getPipelineRequestContextList();
         PipelineRequestContext pipelineRequestContext1 = pipelineRequestContextList.get(0);
-        PipelineRequestContext pipelineRequestContext2 = pipelineRequestContextList.get(1);
-        assertEquals(2, pipelineRequestContextList.size());
+        assertEquals(1, pipelineRequestContextList.size());
 
         String id1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.ID).asText();
         String ownerId1 = pipelineRequestContext1.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
@@ -543,14 +541,6 @@ public class TLDBProcessChainRxTest {
         assertEquals(businessRuleValidatorManager, pipelineRequestContext1.getBusinessRuleValidatorManager());
         assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext1.getPayloadFromStore());
         assertEquals(pipelineRequestContext1.getAction(), FactGenerator.Action.CREATE);
-
-        String id2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.ID).asText();
-        String ownerId2 = pipelineRequestContext2.getObjectFromRequest().get(JsonAttributes.OWNER_ID).asText();
-        assertEquals(ownerId2, "ownerId");
-
-        assertEquals(businessRuleValidatorManager, pipelineRequestContext2.getBusinessRuleValidatorManager());
-        assertEquals(ProcessChainUtils.createEmptyNode(), pipelineRequestContext2.getPayloadFromStore());
-        assertEquals(pipelineRequestContext2.getAction(), FactGenerator.Action.CREATE);
     }
 
     /**

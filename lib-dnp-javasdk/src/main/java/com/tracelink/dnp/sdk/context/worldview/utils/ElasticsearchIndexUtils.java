@@ -34,14 +34,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class ElasticsearchIndexUtils {
 
-    // Define an atomic reference to store the write index name
-    private static final AtomicReference<String> CACHE_WRITE_INDEX_NAME = new AtomicReference<>();
+    private static final Map<String, String> WRITE_ALIAS_VS_CUR_INDEX_CACHE = new ConcurrentHashMap<>();
     protected static ContextLogger staticLogger = DnpLoggerFactory
             .builder().createLogger(ElasticsearchIndexUtils.class);
 
@@ -81,8 +82,12 @@ public class ElasticsearchIndexUtils {
         String indexName;
 
         if (isInitialIndex) {
-            indexName = BaseElasticsearchClient.getIndexByType(esIndexType)
-                    + "-{now/s{YYYY.MM.dd}}-000001";
+            if (esIndexType == ESIndexTypeEnum.WRITE_ONCE) {
+                indexName = BaseElasticsearchClient.getIndexByType(esIndexType)
+                        + "-{now/s{YYYY.MM.dd}}-000001";
+            } else {
+                indexName = BaseElasticsearchClient.getIndexByType(esIndexType) + "-000001";
+            }
         } else {
             indexName = BaseElasticsearchClient.getIndexByType(esIndexType);
         }
@@ -102,13 +107,16 @@ public class ElasticsearchIndexUtils {
         // to write_once_write alias.
         String alias = BaseElasticsearchClient.getIndexByType(esIndexType) + "_write";
         String currentIndexName = getCurrentWriteIndexName(alias, elasticsearchEndpoint).orElse("");
-        boolean isIndexNotExistsOrNotDateBased = currentIndexName.trim().isBlank() || !currentIndexName.contains(".");
-        staticLogger.info("isIndexNotExistsOrNotDateBased: {}", isIndexNotExistsOrNotDateBased);
-        // With time-based index strategy, a new index only needs to be created if no index exists (new env)
-        // or exists but is not date-based.
+        boolean isValidIndexNotExists;
+        if (esIndexType == ESIndexTypeEnum.WRITE_ONCE) {
+            isValidIndexNotExists = currentIndexName.trim().isBlank() || !currentIndexName.contains(".");
+        } else {
+            isValidIndexNotExists = currentIndexName.trim().isBlank();
+        }
+
+        staticLogger.info("isValidIndexNotExists: {} for alias {}", isValidIndexNotExists, alias);
         skipWhenExists(() -> {
-            // Check if the index does not exist or if it is not date-base
-            if (isIndexNotExistsOrNotDateBased) {
+            if (isValidIndexNotExists) {
                 // Create a new index using date math index name
                 String dateMathIndexName = "<" + indexName + ">";
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(dateMathIndexName)
@@ -524,8 +532,8 @@ public class ElasticsearchIndexUtils {
      */
     private static Optional<String> getCurrentWriteIndexName(String alias, String elasticsearchEndpoint) {
 
-        // Check if the write index name is already in the local cache
-        String cachedValue = CACHE_WRITE_INDEX_NAME.get();
+        // Check if the write index name is already in the local cache for alias
+        String cachedValue = WRITE_ALIAS_VS_CUR_INDEX_CACHE.get(alias);
         if (cachedValue != null) {
             return Optional.of(cachedValue);
         }
@@ -543,8 +551,8 @@ public class ElasticsearchIndexUtils {
                 JsonObject aliasInfo = JsonObject.fromJson(responseBody).get();
                 Optional<String> writeIndexName = aliasInfo.getMap().keySet().stream().findFirst();
                 staticLogger.info("getCurrentWriteIndexName : Index pointed by {} alias is {} ", alias, writeIndexName);
-                // Update the atomic reference with the write index name
-                writeIndexName.ifPresent(CACHE_WRITE_INDEX_NAME::set);
+                // Add alias vs currently pointed index name in local cache
+                writeIndexName.ifPresent(name -> WRITE_ALIAS_VS_CUR_INDEX_CACHE.putIfAbsent(alias, name));
                 return writeIndexName;
             } else {
                 staticLogger.info("getCurrentWriteIndexName : Index Vs Alias mapping is not found for {} alias", alias);

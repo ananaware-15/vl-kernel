@@ -53,12 +53,14 @@ import com.tracelink.wv.client.exception.WvClientException;
 import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
+import com.tracelink.wv.client.schemaSource.GlobalSchemaManager;
 import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.internal.communication.DataWrapper;
 import com.tracelink.wv.common.model.misc.ConsistencyMode;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.model.tcp.DbConfig;
+import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.schema.SchemaRegistryInfo;
 import com.tracelink.wv.common.util.DbUtils;
 import com.tracelink.wv.common.util.WorldviewDatabaseUtils;
@@ -66,6 +68,7 @@ import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContext;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -117,6 +120,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private TLDBMetricRegistry tldbMetricRegistry;
     private static final TLDBClientRxCacheAdapter DEFAULT_CACHE_ADAPTER = new NoOpRxCacheAdapter();
     private static final ObjectMapper OBJ_MAPPER = new ObjectMapper();
+    private static SchemaManager schemaManager = GlobalSchemaManager.getInstance();
 
     // when cache is enabled and memcached client fails with any of these errors, fallback to TLDB for read operations
     private static final List<CacheException.Code> CACHE_FALLBACK_ERRORS = List.of(CacheException.Code.SERVER_BUSY,
@@ -1039,72 +1043,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
         // Create an Observable that emits the entries of the contextMap.
         return Observable.fromIterable(contextMap.entrySet())
                 .flatMap(entry ->
-                        Observable.fromCallable(() -> validateSubTypeFieldAgainstSchema(entry.getValue(),
-                                        contextLogger))
+                        Observable.fromCallable(() -> SubTypeUtils.validateSubTypeFieldAgainstSchema(entry.getValue(),
+                                        contextLogger, null, schemaManager))
                                 .subscribeOn(Schedulers.computation())
                 )
                 .concatMapCompletable(completable -> completable)
                 .andThen(Single.just(pipelineRequestContextPack));
-    }
-
-    /**
-     * Validates the subType field against schema for each {@link PipelineRequestContext} in the
-     * given {@code pipelineRequestContexts}
-     * It uses a request level cache to improve processing time in case of a large list of documents.
-     *
-     * @param pipelineRequestContexts list of {@link PipelineRequestContext} objects to validate
-     * @param contextLogger           {@link ContextLogger} to use for logging
-     * @return {@link Completable}
-     */
-    private Completable validateSubTypeFieldAgainstSchema(List<PipelineRequestContext> pipelineRequestContexts,
-                                                          ContextLogger contextLogger) {
-        // It acts as a request level cache to improve processing time in case of a large list of documents
-        ConcurrentHashMap<String, Boolean> schemaVsSubTypeExistenceMap = new ConcurrentHashMap<>();
-        return Flowable.fromIterable(pipelineRequestContexts)
-                .flatMapCompletable(pipelineRequestContext -> {
-                    // subType validation is only needed for CREATE action
-                    if (!pipelineRequestContext.getObjectFromStore().isEmpty()) {
-                        return Completable.complete();
-                    }
-
-                    JsonNode requestedPayloadJsonNode = pipelineRequestContext.getObjectFromRequest();
-                    String requestedSubType = ProcessChainUtils.extractSubType(requestedPayloadJsonNode);
-                    contextLogger.debug("SubType checking" + Thread.currentThread().getName());
-                    if (requestedSubType != null && !requestedSubType.isBlank()) {
-                        String requestedSchemaId = ProcessChainUtils.extractSchemaId(requestedPayloadJsonNode);
-                        int requestedSchemaVersion = ProcessChainUtils.extractSchemaVersion(requestedPayloadJsonNode);
-                        String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId,
-                                String.valueOf(requestedSchemaVersion));
-
-                        // It gets called only once for the first PipelineRequestContext and then the result is
-                        // stored in schemaVsSubTypeExistenceMap to prevent subsequent calls to getSchema for the
-                        // remaining PipelineRequestContexts to improving performance.
-                        Completable completable = getDbInstance(contextLogger)
-                                .flatMap(tlDatabaseRx -> tlDatabaseRx
-                                        .getSchema(requestedSchemaId, requestedSchemaVersion))
-                                .flatMapCompletable(schema -> {
-                                    JsonNode jsonNode = ProcessChainUtils.convertToJsonNode(schema);
-                                    if (jsonNode.get("properties").get("subType") != null) {
-                                        contextLogger.debug("SubType exists for schema {}. Its value "
-                                                + "has been cached", primaryKey);
-                                        schemaVsSubTypeExistenceMap.put(primaryKey, true);
-                                        return Completable.complete();
-                                    } else {
-                                        String id = ProcessChainUtils.extractId(requestedPayloadJsonNode);
-                                        String dbPrimaryKey = DbUtils.generatePrimaryKey(requestedSchemaId, id);
-                                        String errorMsg = "Error: schema doesn't support subType. Primary Key: "
-                                                + dbPrimaryKey;
-                                        return Completable.error(new BadRequestException(errorMsg));
-                                    }
-                                });
-
-                        return (schemaVsSubTypeExistenceMap.containsKey(primaryKey)
-                                && schemaVsSubTypeExistenceMap.get(primaryKey))
-                                ? Completable.complete()
-                                : completable;
-                    }
-                    return Completable.complete();
-                });
     }
 
     /**
@@ -1565,8 +1509,27 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())
                 .flatMap(
-                        database -> getQueryParams(query, context, database)
-                                .flatMap(params -> chainAsync(database, params, this::queryWithDb)));
+                        database -> {
+                            switch (query.getDocumentDetails()) {
+                                case ALL_FIELDS:
+                                    context.setKeyOnly(false);
+                                    context.setLuceneFieldsOnly(false);
+                                    break;
+                                case KEY_ONLY:
+                                    context.setKeyOnly(true);
+                                    context.setLuceneFieldsOnly(false);
+                                    break;
+                                case LUCENE_FIELDS_ONLY:
+                                    context.setKeyOnly(false);
+                                    context.setLuceneFieldsOnly(true);
+                                    break;
+                                case UNSET:
+                                default:
+                                    break;
+                            }
+                            return getQueryParams(query, context, database)
+                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
+                        });
     }
 
     /**

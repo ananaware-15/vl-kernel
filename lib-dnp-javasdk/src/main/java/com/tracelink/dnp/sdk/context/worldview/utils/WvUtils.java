@@ -53,9 +53,11 @@ public class WvUtils {
      * @return subType field
      */
     public static String getSubTypeFromJsonObject(JsonObject jsonObject) {
-        String subType = jsonObject.getString(SUBTYPE);
-        if (StringUtils.isNotBlank(subType)) {
-            return subType;
+        if (jsonObject != null) {
+            String subType = jsonObject.getString(SUBTYPE);
+            if (StringUtils.isNotBlank(subType)) {
+                return subType;
+            }
         }
         return null;
     }

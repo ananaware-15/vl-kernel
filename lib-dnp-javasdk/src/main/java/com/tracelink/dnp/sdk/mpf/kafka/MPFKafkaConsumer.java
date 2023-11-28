@@ -62,6 +62,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PROCESS_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
@@ -139,13 +144,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 messagePipeline.getPipelineManager().getModuleContext());
         DefaultMetricRegistry metricRegistry =
                 DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
-        messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
-        kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
-        waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, "message.wait.cycle");
+        messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
+        kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
+        waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
         maxWaitCyclesExceededCounter = metricRegistry.counter(MPFKafkaConsumer.class,
-                "message.max.wait.cycle.exceeded");
+                MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
         messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
-                "message.over.memory.limit");
+                MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
@@ -503,7 +508,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         mpfMetricRegistry.getCounter("message.consumer.partition", List.of(
                 Pair.of("message.topic.name", consumerRecord.topic()),
                 Pair.of("message.partition.group.name", message.getPublishedToPartitionGroup()),
-                Pair.of("message.partition.number", String.valueOf(consumerRecord.partition()))));
+                Pair.of("message.partition.number", String.valueOf(consumerRecord.partition()))))
+                .increment();
     }
 
     /**

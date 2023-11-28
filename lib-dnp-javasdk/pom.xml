@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.45.0-integration-TL-22206-date-to-timestamp-changes-SNAPSHOT</version>
+            <version>4.47.0-CB-PR-483-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

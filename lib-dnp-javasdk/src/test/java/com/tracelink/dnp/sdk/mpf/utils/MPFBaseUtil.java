@@ -64,6 +64,7 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -654,7 +655,8 @@ public class MPFBaseUtil {
                         new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration()
                                 .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null).blockingGet()
                 .withContextVariables(contextVariables)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID)
+                .withPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload,

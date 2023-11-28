@@ -1,5 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
+import com.github.jknack.handlebars.internal.lang3.tuple.ImmutablePair;
+import com.github.jknack.handlebars.internal.lang3.tuple.Pair;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -9,13 +11,15 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class ElasticsearchClientJs {
 
@@ -296,10 +300,10 @@ public class ElasticsearchClientJs {
      *
      * @param esIndexType              The type of Elasticsearch index to search within. Should be WRITE_ONCE only.
      * @param queryObject              The query object used to filter search results.
-     * @param fromDocumentCreationUTCTimestampInMS The starting date (Timestamp) of the document creation date range for
-     *                                     filtering.
-     * @param toDocumentCreationUTCTimestampInMS   The ending date (Timestamp) of the document creation date range for
-     *                                     filtering.
+     * @param fromDocumentCreationUTCTimestampInMS The starting time of the document creation in UTC timestamp in
+     *                                             Milliseconds format for date range filtering.
+     * @param toDocumentCreationUTCTimestampInMS   The ending time of the document creation in UTC timestamp in
+     *                                             Milliseconds format for date range filtering.
      * @return A Single representing the search results within the specified date range.
      * @throws BadRequestException BadRequestException
      */
@@ -327,24 +331,18 @@ public class ElasticsearchClientJs {
     public Value searchWithinDateRange(String esIndexType,
                                        JsonObject queryObject,
                                        Object fromDocumentCreationUTCTimestampInMS,
-                                       Object toDocumentCreationUTCTimestampInMS) throws BadRequestException {
-        Long from = null;
-        Long to = null;
-        if (fromDocumentCreationUTCTimestampInMS != null) {
-            //Long type check
-            from = ElasticsearchIndexUtils.isTimestampLongValue(fromDocumentCreationUTCTimestampInMS,
-                    "fromDocumentCreationUTCTimestampInMS");
-            to = ElasticsearchIndexUtils.isTimestampLongValue(toDocumentCreationUTCTimestampInMS,
-                    "toDocumentCreationUTCTimestampInMS");
-        }
-        ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(from, "fromDocumentCreationUTCTimestampInMS");
-        ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(to, "toDocumentCreationUTCTimestampInMS");
+                                       Object toDocumentCreationUTCTimestampInMS) {
 
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
-        var result = delegate.searchWithinDateRange(indexType,
-                        JsQueryObject.toQueryObject(queryObject), from,
-                        to)
-                .map(JsSearchResponse::fromElasticsearchResponse);
+        var result = WvUtils.checkIfTimestampLongAndReturnValue(fromDocumentCreationUTCTimestampInMS,
+                        "fromDocumentCreationUTCTimestampInMS")
+                .flatMap(fromVal -> WvUtils.checkIfTimestampLongAndReturnValue(toDocumentCreationUTCTimestampInMS,
+                                "toDocumentCreationUTCTimestampInMS")
+                        .flatMap(toValue -> Single.just(Pair.of(fromVal, toValue))))
+                .flatMap(pairOfFromTo -> delegate.searchWithinDateRange(indexType,
+                                JsQueryObject.toQueryObject(queryObject), pairOfFromTo.getLeft(),
+                                pairOfFromTo.getRight())
+                        .map(JsSearchResponse::fromElasticsearchResponse));
         return jsJava.toPromiseElasticsearchSearchResultJson(result);
     }
 }

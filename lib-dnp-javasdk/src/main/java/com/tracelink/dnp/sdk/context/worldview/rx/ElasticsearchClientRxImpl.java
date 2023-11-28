@@ -22,8 +22,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -340,14 +340,16 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "supported for WRITE_ONCE index type."));
         }
 
-        return ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
+        return WvUtils.convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
                 "fromDocumentCreationUTCTimestampInMS")
                 .flatMap(fromDateTime ->
-                        ElasticsearchIndexUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
+
+                        WvUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
                         "toDocumentCreationUTCTimestampInMs")
                         .map(toDateTime -> {
+                            //Get today's date
                             ZonedDateTime today = ZonedDateTime
-                                    .now(TimeZone.getTimeZone("UTC").toZoneId()); //Get today's date
+                                    .now(TimeZone.getTimeZone("UTC").toZoneId());
                             if (fromDateTime.isAfter(toDateTime)) {
                                 throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
                                         + "cannot be greater than toDocumentCreationUTCTimestampInMs.");

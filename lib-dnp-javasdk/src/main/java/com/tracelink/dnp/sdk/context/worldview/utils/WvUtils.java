@@ -1,9 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.DbUtils;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 /**
  * Collection of utility methods specific to Worldview
@@ -52,6 +58,44 @@ public class WvUtils {
             return subType;
         }
         return null;
+    }
+
+    /**
+     * This method validates if the timestamp value is of Long type
+     * @param timestamp  timestamp
+     * @param fieldName fieldName
+     * @return Long value
+     */
+    public static Single<Long> checkIfTimestampLongAndReturnValue(Object timestamp, String fieldName) {
+
+        return Single.fromCallable(() -> timestamp instanceof Long)
+                .flatMap(isLong -> {
+                    if (isLong) {
+                        return Single.just((Long) timestamp);
+                    } else {
+                        return Single.error(new BadRequestException("Search failed: " + fieldName
+                                + "must be passed with valid 'UTC timestamp' format of Long type"));
+                    }
+                })
+                .onErrorResumeNext(error -> Single.error(new BadRequestException("Search failed: " + fieldName
+                        + "must be passed with valid 'UTC timestamp' format of Long type")));
+
+    }
+
+    /**
+     * Converts the timestamp to ZonedDateTime and validated it against format dd/MM/yyyy HH:mm:ss.SSS
+     *
+     * @param timestamp timestamp
+     * @param fieldName date field name to display in case of error
+     * @return ZonedDateTime zonedDateTime
+     */
+    public static Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
+        return Single.fromCallable(() -> {
+            Instant instant = Instant.ofEpochMilli(timestamp);
+            return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
+        }).onErrorResumeNext(error ->
+                Single.error(new BadRequestException(fieldName + " must be "
+                        + "passed with valid 'UTC timestamp' format in Long Type")));
     }
 
 }

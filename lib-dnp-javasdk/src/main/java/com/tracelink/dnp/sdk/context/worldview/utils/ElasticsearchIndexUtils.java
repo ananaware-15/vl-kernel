@@ -595,35 +595,4 @@ public class ElasticsearchIndexUtils {
                 ).orElseThrow(ex -> new ElasticsearchInitializationException(
                         "Cannot load Elasticsearch " + fileType + " file", ex));
     }
-
-    /**
-     * This method validates if the timestamp value is of Long type
-     * @param timestamp  timestamp
-     * @param fieldName fieldName
-     * @return Long value
-     */
-    public static Long isTimestampLongValue(Object timestamp, String fieldName) {
-        try {
-            return Long.parseLong(String.valueOf(timestamp));
-        } catch (Exception e) {
-            throw new RuntimeException("Search failed: " + fieldName
-                    + "must be passed with valid 'UTC timestamp' format of Long type");
-        }
-    }
-
-    /**
-     * Converts the timestamp to ZonedDateTime and validated it against format dd/MM/yyyy HH:mm:ss.SSS
-     *
-     * @param timestamp timestamp
-     * @param fieldName date field name to display in case of error
-     * @return ZonedDateTime zonedDateTime
-     */
-    public static Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
-        return Single.fromCallable(() -> {
-            Instant instant = Instant.ofEpochMilli(timestamp);
-            return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
-        }).onErrorResumeNext(error ->
-                Single.error(new BadRequestException(fieldName + " must be "
-                        + "passed with valid 'UTC timestamp' format in Long Type")));
-    }
 }

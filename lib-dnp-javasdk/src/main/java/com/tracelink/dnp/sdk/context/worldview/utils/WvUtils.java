@@ -76,11 +76,11 @@ public class WvUtils {
                         return Single.just((Long) timestamp);
                     } else {
                         return Single.error(new BadRequestException("Search failed: " + fieldName
-                                + "must be passed with valid 'UTC timestamp' format of Long type"));
+                                + " must be passed with valid 'UTC timestamp' format of Long type"));
                     }
                 })
                 .onErrorResumeNext(error -> Single.error(new BadRequestException("Search failed: " + fieldName
-                        + "must be passed with valid 'UTC timestamp' format of Long type")));
+                        + " must be passed with valid 'UTC timestamp' format of Long type")));
 
     }
 

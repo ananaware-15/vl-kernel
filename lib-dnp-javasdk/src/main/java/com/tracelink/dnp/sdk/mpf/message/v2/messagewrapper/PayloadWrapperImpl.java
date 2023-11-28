@@ -20,6 +20,8 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Objects;
 
+import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN;
+
 /**
  * Single Message implementation for passing messages to v2 message handlers.
  * Created by itopping on 13Dec2021
@@ -163,6 +165,22 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public boolean isPaused() {
         return message.isPaused();
     }
+
+    @Override
+    public int consumedFromPartition() {
+        return message.getConsumedFromPartition();
+    }
+
+    @Override
+    public String publishedToPartitionGroup() {
+        return message.getPublishedToPartitionGroup();
+    }
+
+    @Override
+    public String consumedFromTopic() {
+        return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
+    }
+
 
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {

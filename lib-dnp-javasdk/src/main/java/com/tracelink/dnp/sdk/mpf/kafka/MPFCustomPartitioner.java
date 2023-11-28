@@ -70,6 +70,8 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
                 .toPositive(Utils.murmur2(partitionKey.getBytes(StandardCharsets.UTF_8))) % (partitions.size());
         int partition = partitions.get(index);
 
+        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, groupName, partition);
+
         logger.debug(() -> "Chosen partition: " + partition);
         return partition;
     }

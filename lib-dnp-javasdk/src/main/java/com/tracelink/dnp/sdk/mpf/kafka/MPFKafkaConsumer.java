@@ -428,7 +428,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
+                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, false))
@@ -455,7 +455,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
                                 "append.record"))
-                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
+                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, true))
@@ -472,18 +472,38 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Decode the String recordValue from kafka and create the MessageAdapter.
      * Does not retrieve the payload if stored in S3
      *
-     * @param recordValue String Message from kafka
+     * @param consumerRecord The consumer record pulled from kafka
      * @return Single of MessageAdapter
      */
-    private Single<MessageAdapter> decodeMessageAndCreateAdapter(String recordValue) {
+    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
         return Completable.fromAction(() -> contextLogger.debug("Decoding input record: {}",
-                        MessageUtils.censorAuthZToken(recordValue)))
-                .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
+                        MessageUtils.censorAuthZToken(consumerRecord.value())))
+                .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
+                        .toMaybe()
+                        .map(decodedMessage -> {
+                            incrementConsumerPartitionCounter(consumerRecord, decodedMessage);
+                            return decodedMessage.withConsumedFromPartition(consumerRecord.partition())
+                                    .withConsumedFromTopic(consumerRecord.topic());
+                        })
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl
                                 .createAdapter(decodedMessage, messagePipeline.getPipelineManager()))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
-                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
+                        + MessageUtils.censorAuthZToken(consumerRecord.value()) + ". Error: ", err));
+    }
+
+    /**
+     * Increments the consumer counter metric for the given topic, partitionGroupName, and partition number.
+     *
+     * @param consumerRecord    Kafka Consumer Record
+     * @param message           Decoded Message
+     */
+    private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
+                                                   Message message) {
+        mpfMetricRegistry.getCounter("message.consumer.partition", List.of(
+                Pair.of("message.topic.name", consumerRecord.topic()),
+                Pair.of("message.partition.group.name", message.getPublishedToPartitionGroup()),
+                Pair.of("message.partition.number", String.valueOf(consumerRecord.partition()))));
     }
 
     /**

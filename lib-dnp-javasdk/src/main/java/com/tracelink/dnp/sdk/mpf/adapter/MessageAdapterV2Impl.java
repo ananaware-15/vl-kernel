@@ -26,6 +26,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -36,6 +37,7 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -66,6 +68,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     private final MPFS3Helper mpfS3Helper;
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
+    private Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
@@ -82,6 +85,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                                  ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
+        invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, "partition.group.invalid.group");
         this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext);
 
         this.incomingMessage = incomingMessage;
@@ -250,7 +254,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessageAndIsForDLQ.getRight())
                 .flatMap(topic -> MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic(topic)
                         .map(pgMap -> {
-                            validatePartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
+                            validateAndSetPartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
                             return topic;
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
@@ -260,25 +264,40 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Check if user provides PartitionGroupConfiguration with a partitionGroupName and
      * failOnInvalidPartitionGroup is set to true that the partitionGroupName is valid for the topic. Throw
      * IllegalArgumentException if it is not.
+     * Set the setPublishedToPartitionGroup value on the message.
      *
      * @param message           Message with partitionGroupConfiguration
      * @param partitionGroups   Map of partitionGroups for the topic
      * @param topic             Topic message will be published to
      */
-    private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
-                                            String topic) {
+    private void validateAndSetPartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
+                                                  String topic) {
         if (Objects.nonNull(message.getPartitionGroupConfiguration())
-                && Objects.nonNull(message.getPartitionGroupConfiguration().getPartitionGroupName())
-                && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
-            if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
-                throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
-                        message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
-            } else {
-                messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
-                        message.getPartitionGroupConfiguration().getPartitionGroupName(),
-                        topic,
-                        DEFAULT_PARTITION_GROUP);
+                && Objects.nonNull(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
+            Optional<PartitionGroup> existingPartitionGroup = Optional
+                    .ofNullable(partitionGroups.get(message.getPartitionGroupConfiguration().getPartitionGroupName()));
+            // Sender specified PG on message
+            if (existingPartitionGroup.isEmpty()) {
+                // Sender specified group, but it is invalid
+                invalidPartitionGroupsCounter.increment();
+                if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
+                    throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
+                            message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
+                } else {
+                    // Sender specified invalid group, use default
+                    messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
+                            message.getPartitionGroupConfiguration().getPartitionGroupName(),
+                            topic,
+                            DEFAULT_PARTITION_GROUP);
+                    message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
+                }
+            }  else {
+                // sender specified valid group, use provided group
+                message.setPublishedToPartitionGroup(existingPartitionGroup.get().getName());
             }
+        } else {
+            // Sender did not specify group, use default
+            message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
         }
     }
 

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.config;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import io.reactivex.Single;
@@ -33,6 +34,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     private static Vertx vertx;
     protected RedisClient redisClient = PowerMockito.mock(RedisClient.class);
+    private static ModuleContext moduleContext;
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -51,6 +53,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
     @Before
     public void beforeEach() {
         vertx = mock(Vertx.class);
+        moduleContext = mock(ModuleContext.class);
         mockStatic(RedisClientHolder.class);
         redisClient = PowerMockito.mock(RedisClient.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
@@ -86,7 +89,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     @Test
     public void mpfPartitionGroupInfoRetrieverTest() {
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
         MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic")
                 .test().assertNoErrors();
         Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
@@ -100,7 +103,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     @Test
     public void mpfPartitionGroupInfoRetrieverDefaultExistsTest() {
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
         MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic2")
                 .test().assertNoErrors();
         Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic2");
@@ -113,7 +116,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     @Test
     public void mpfPartitionGroupInfoRetrieverTestFail() {
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
         try {
             MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
             Assert.fail("Should not reach this");

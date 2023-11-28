@@ -15,7 +15,10 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.A
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.cache.TLCache;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -23,12 +26,13 @@ import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.List;
-import java.util.Map;
-import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 
@@ -47,6 +51,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
     private static MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
     private volatile boolean initialized = false;
+    private MPFBatchMetricRegistry metricRegistry;
 
     public MPFPartitionGroupInfoRetriever() {
     }
@@ -63,14 +68,31 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     /**
      * Initializes the config retriever instance
      *
-     * @param vertx Vertx object to init with
+     * @param vertx         Vertx object to init with
+     * @param moduleContext ModuleContext object
      */
-    public synchronized void init(Vertx vertx) {
+    public synchronized void init(Vertx vertx, ModuleContext moduleContext) {
         if (!initialized) {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             this.partitionGroupCache = getNoExpireCache();
             initialized = true;
         }
+        this.metricRegistry = new MPFBatchMetricRegistry(MPFKafkaProducer.class, moduleContext);
+    }
+
+    /**
+     * Increments the producer counter metric for the given topic, partitionGroupName, and partition number.
+     *
+     * @param topic                 Topic the message will be published to
+     * @param partitionGroupName    Partition Group the message will be published to
+     * @param partitionNumber       Partition Number the message will be published to
+     */
+    public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber) {
+        metricRegistry.getCounter("message.producer.partition", List.of(
+                Pair.of("message.topic.name", topic),
+                Pair.of("message.partition.group.name", partitionGroupName),
+                Pair.of("message.partition.number", String.valueOf(partitionNumber))))
+                .increment();
     }
 
     /**

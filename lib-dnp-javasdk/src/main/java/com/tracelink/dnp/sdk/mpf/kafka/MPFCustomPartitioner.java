@@ -39,14 +39,14 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
     public int partition(String topic, Object key, byte[] keyBytes, Object messageJson, byte[] valueBytes,
                          Cluster cluster) {
         PartitionGroupConfiguration config = Json.decodeValue((String) key, PartitionGroupConfiguration.class).get();
-        String groupName = StringUtils.isBlank(config.getPartitionGroupName())
+        String providedGroupName = StringUtils.isBlank(config.getPartitionGroupName())
                 ? DEFAULT_PARTITION_GROUP
                 : config.getPartitionGroupName();
-        logger.debug(() -> "Partition Group: " + groupName);
+        logger.debug(() -> "Partition Group: " + providedGroupName);
         Map<String, PartitionGroup> partitionGroups = MPFPartitionGroupInfoRetriever.getInstance()
                 .getPartitionGroupsFromCache(TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN(topic));
-        PartitionGroup partitionGroup = partitionGroups
-                .get(partitionGroups.containsKey(groupName) ? groupName : DEFAULT_PARTITION_GROUP);
+        String finalGroupName = partitionGroups.containsKey(providedGroupName) ? providedGroupName : DEFAULT_PARTITION_GROUP;
+        PartitionGroup partitionGroup = partitionGroups.get(finalGroupName);
         List<PartitionGroupRangeTypeDefinition> ranges = partitionGroup.getRanges();
         List<Integer> partitions = new ArrayList<>();
         ranges.forEach(range -> {
@@ -70,7 +70,7 @@ public class MPFCustomPartitioner extends DefaultPartitioner {
                 .toPositive(Utils.murmur2(partitionKey.getBytes(StandardCharsets.UTF_8))) % (partitions.size());
         int partition = partitions.get(index);
 
-        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, groupName, partition);
+        MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, finalGroupName, partition);
 
         logger.debug(() -> "Chosen partition: " + partition);
         return partition;

@@ -318,11 +318,12 @@ public class ElasticsearchClientJs {
                             description = "Query object used to filter search results"),
                     @JsParameter(type = Object.class,
                             name = "fromDocumentCreationUTCTimestampInMS",
-                            description = "Starting date (Timestamp) of the document creation date range for "
-                                    + "filtering"),
+                            description = "The starting time of the document creation in UTC timestamp in Milliseconds " +
+                                    "format for date range filtering."),
                     @JsParameter(type = Object.class,
                             name = "toDocumentCreationUTCTimestampInMS",
-                            description = "Ending date (Timestamp) of the document creation date range for filtering")
+                            description = "The ending time of the document creation in UTC timestamp in Milliseconds " +
+                                    "format for date range filtering.")
             },
             returnType = @JsReturnType(type = JsPromise.class,
                     genericType = JsSearchResponse.class,

@@ -343,7 +343,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return WvUtils.convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
                 "fromDocumentCreationUTCTimestampInMS")
                 .flatMap(fromDateTime ->
-
                         WvUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMs,
                         "toDocumentCreationUTCTimestampInMs")
                         .map(toDateTime -> {

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
-import com.github.jknack.handlebars.internal.lang3.tuple.ImmutablePair;
 import com.github.jknack.handlebars.internal.lang3.tuple.Pair;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -13,13 +12,11 @@ import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
 
 public class ElasticsearchClientJs {
 
@@ -318,12 +315,12 @@ public class ElasticsearchClientJs {
                             description = "Query object used to filter search results"),
                     @JsParameter(type = Object.class,
                             name = "fromDocumentCreationUTCTimestampInMS",
-                            description = "The starting time of the document creation in UTC timestamp in Milliseconds " +
-                                    "format for date range filtering."),
+                            description = "The starting time of the document creation in UTC timestamp in Milliseconds "
+                                    + "format for date range filtering."),
                     @JsParameter(type = Object.class,
                             name = "toDocumentCreationUTCTimestampInMS",
-                            description = "The ending time of the document creation in UTC timestamp in Milliseconds " +
-                                    "format for date range filtering.")
+                            description = "The ending time of the document creation in UTC timestamp in Milliseconds "
+                                    + "format for date range filtering.")
             },
             returnType = @JsReturnType(type = JsPromise.class,
                     genericType = JsSearchResponse.class,

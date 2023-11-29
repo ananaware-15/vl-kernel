@@ -6,6 +6,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
@@ -14,14 +15,14 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.io.FileUtils;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
@@ -78,11 +79,11 @@ public class HotReloadControllerImplTest {
     private HotReloadControllerImpl controller;
     private GraalContext graalContext;
     private String subId;
+    private ModuleContext moduleContext;
 
     @BeforeClass
     public static void beforeAll() throws IOException {
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
         messenger = VerticleMessengerBuilder.builder().build(HotReloadControllerImplTest.class);
@@ -132,11 +133,15 @@ public class HotReloadControllerImplTest {
         GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
         PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
 
+        moduleContext = ModuleContext.builder().build();
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
+
         ApplicationCoordinator coordinator = ApplicationCoordinator.builder()
                 .withFileSystem(new RestrictedFileSystem(logger, Path.of(TARGET_DIRECTORY)))
                 .withLogger(logger)
                 .withMessenger(messenger)
-                .withModuleContext(ModuleContext.builder().build())
+                .withModuleContext(moduleContext)
                 .withVertx(VertxHelper.getVertx())
                 .build()
                 .get();
@@ -165,6 +170,7 @@ public class HotReloadControllerImplTest {
     public void afterEach() {
         controller.shutdown();
         messenger.unsubscribe(subId);
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test

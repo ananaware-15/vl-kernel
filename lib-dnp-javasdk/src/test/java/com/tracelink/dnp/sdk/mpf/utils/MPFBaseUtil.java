@@ -446,7 +446,10 @@ public class MPFBaseUtil {
                 .withS3Details(s3Detail)
                 .withMessageClass(MPFMessageClass.DECIDER_REQUEST)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withMessageType(DECIDER_MESSAGE_TYPE);
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withPublishedToPartitionGroup(PARTITION_GROUP_NAME)
+                .withConsumedFromTopic(TOPIC)
+                .withConsumedFromPartition(2);
         return message;
     }
 

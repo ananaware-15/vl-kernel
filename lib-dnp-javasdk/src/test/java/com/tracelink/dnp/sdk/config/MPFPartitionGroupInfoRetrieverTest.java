@@ -24,6 +24,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +48,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
-@PrepareForTest({RedisClientHolder.class, MPFPartitionGroupInfoRetriever.class})
+@PrepareForTest({RedisClientHolder.class})
 public class MPFPartitionGroupInfoRetrieverTest {
 
     private static Vertx vertx;
@@ -69,7 +70,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
     }
 
     @Before
-    public void beforeEach() throws Exception {
+    public void beforeEach() {
         vertx = mock(Vertx.class);
         moduleContext = mock(ModuleContext.class);
         mockStatic(RedisClientHolder.class);
@@ -148,13 +149,13 @@ public class MPFPartitionGroupInfoRetrieverTest {
         Counter counter = mock(Counter.class);
         MPFBatchMetricRegistry metricRegistry = mock(MPFBatchMetricRegistry.class);
         when(metricRegistry.getCounter(anyString(), anyList())).thenReturn(counter);
-        PowerMockito.whenNew(MPFBatchMetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
 
         String topic = "topic";
         String pg = "pg";
         int partition = 5;
 
         MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
+        Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
         MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition);
 
         verify(metricRegistry).getCounter(eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(

@@ -86,7 +86,7 @@ public class OffsetTracker {
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class, moduleContext);
         Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
-                        false),EXECUTE_PRECOMMITHOOK_TIMER))
+                        false), EXECUTE_PRECOMMITHOOK_TIMER))
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
@@ -177,7 +177,8 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
-        return wrapInMetricsCompletable(postMessageProcessing(consumerRecord, false),POST_MESSAGE_PROCESS_TIMER);
+        return wrapInMetricsCompletable(postMessageProcessing(consumerRecord, false),
+                POST_MESSAGE_PROCESS_TIMER);
     }
 
     /**
@@ -347,7 +348,7 @@ public class OffsetTracker {
                                                 messageIdTypePairs.toString());
                                         var dnpContextRx = (DnpContextRx) context;
                                         return wrapInMetricsCompletable(handler.preCommitHook(dnpContextRx,
-                                                messageIdTypePairs),PRECOMMITHOOK_TIMER)
+                                                messageIdTypePairs), PRECOMMITHOOK_TIMER)
                                                 .retryWhen(errors -> {
                                                     var backoff = ExponentialRetryRx.builder().withExponentialDelay(
                                                             EnvironmentUtils.getMessageBackoffMs(), 1.5)

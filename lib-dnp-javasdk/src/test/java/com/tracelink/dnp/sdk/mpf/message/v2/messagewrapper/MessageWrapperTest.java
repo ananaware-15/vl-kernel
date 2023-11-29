@@ -34,6 +34,8 @@ import java.util.Map;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -177,6 +179,9 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNull(payloadWrapper.getMessageFlowState());
         assertEquals("mpf-system/9c/dataspace=dataspace/ownerid=ownerId/"+messageProcessingId, payloadWrapper.getMessageS3Key());
         assertFalse(payloadWrapper.isPaused());
+        assertEquals(2, payloadWrapper.getConsumedFromPartition());
+        assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
+        assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());
 
         payloadWrapper.updateMessageFlowState(new TLMessageFlowState().withCurrentBaseState("base")
                 .withCurrentSubState("sub"));
@@ -239,6 +244,9 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertFalse(payloadWrapper.isPaused());
         assertNotNull(payloadWrapper.getRetryConfiguration());
+        assertEquals(2, payloadWrapper.getConsumedFromPartition());
+        assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
+        assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());
 
         try {
             payloadWrapper.getRequestId();

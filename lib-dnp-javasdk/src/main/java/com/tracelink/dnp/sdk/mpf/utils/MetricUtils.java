@@ -22,6 +22,7 @@ public class MetricUtils {
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";
     public static final String MESSAGE_PRODUCER_PARTITION_COUNTER = "message.producer.partition";
+    public static final String MESSAGE_CONSUMER_PARTITION_COUNTER = "message.consumer.partition";
     public static final String MESSAGE_SUCCESS_COUNTER = "message.success";
     public static final String MESSAGE_ERROR_COUNTER = "message.error";
     public static final String MESSAGE_SKIP_COUNTER = "message.skip";

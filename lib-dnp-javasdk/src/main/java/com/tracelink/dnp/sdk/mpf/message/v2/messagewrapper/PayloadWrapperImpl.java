@@ -167,17 +167,17 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     }
 
     @Override
-    public int consumedFromPartition() {
+    public int getConsumedFromPartition() {
         return message.getConsumedFromPartition();
     }
 
     @Override
-    public String publishedToPartitionGroup() {
+    public String getPublishedToPartitionGroup() {
         return message.getPublishedToPartitionGroup();
     }
 
     @Override
-    public String consumedFromTopic() {
+    public String getConsumedFromTopic() {
         return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
     }
 

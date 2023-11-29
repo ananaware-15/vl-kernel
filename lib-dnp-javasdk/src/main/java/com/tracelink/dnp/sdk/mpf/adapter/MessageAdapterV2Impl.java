@@ -414,7 +414,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return mpfS3Helper.getAndDecodeS3File(messageKey, incomingMessage.getS3VersionId(), messageLogger)
                         .flatMapCompletable(decodedValue -> {
                             incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
-                                            .withS3VersionId(incomingMessage.getS3VersionId());
+                                    .withS3VersionId(incomingMessage.getS3VersionId())
+                                    .withConsumedFromTopic(incomingMessage.getConsumedFromTopic())
+                                    .withConsumedFromPartition(incomingMessage.getConsumedFromPartition())
+                                    .withPublishedToPartitionGroup(incomingMessage.getPublishedToPartitionGroup());
                             return Completable.complete();
                         });
     }

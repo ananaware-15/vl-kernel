@@ -76,10 +76,13 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockAppMessageInfo;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -433,6 +436,21 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testValidPartitionGroup() {
+        MPFKafkaConfig config = new MPFKafkaConfig();
+        outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
+                .withPartitionGroupName("myPg"));
+        spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message message = Json.decodeValue(val.getKafkaMessageJson(), Message.class);
+                    return "myPg".equals(message.getPublishedToPartitionGroup());
+                });
+    }
+
+    @Test
     public void testInvalidPartitionGroup() {
         MPFKafkaConfig config = new MPFKafkaConfig();
         outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
@@ -452,7 +470,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message message = Json.decodeValue(val.getKafkaMessageJson(), Message.class);
+                    return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup());
+                });
     }
 
     @Test
@@ -474,7 +496,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .withPartitionGroupName("Invalid"));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message message = Json.decodeValue(val.getKafkaMessageJson(), Message.class);
+                    return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup());
+                });
         verify(contextLogger).warn(anyString(), anyString(), anyString(), anyString());
     }
 
@@ -485,7 +511,11 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
                 .awaitCount(1)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(val -> {
+                    Message message = Json.decodeValue(val.getKafkaMessageJson(), Message.class);
+                    return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup());
+                });
         verify(contextLogger, never()).warn(anyString(), isNull(), anyString(), anyString());
     }
 
@@ -517,6 +547,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testRetrievePayloadFromS3() {
         incomingMessage.setPayload(null);
         incomingMessage.setS3Details(null);
+        incomingMessage.setPublishedToPartitionGroup(null);
+        incomingMessage.setConsumedFromPartition(0);
+        incomingMessage.setConsumedFromTopic(null);
         String incomingVersion = "incomingS3VersionId";
         incomingMessage.setS3VersionId(incomingVersion);
         when(mpfs3HelperImpl.getMPFMessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(incomingMessage)), anyString(),
@@ -530,8 +563,18 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
             fail();
         }
 
+
+        incomingMessage.setPublishedToPartitionGroup(PARTITION_GROUP_NAME);
+        incomingMessage.setConsumedFromPartition(3);
+        incomingMessage.setConsumedFromTopic(TOPIC);
         MessageAdapterV2Impl.createAdapter(incomingMessage, pipelineManager)
                 .flatMapCompletable(MessageAdapter::retrievePayload)
+                .doOnComplete(() -> {
+                    Message message = (Message) spiedMessageAdapter.getMessage();
+                    assertEquals(PARTITION_GROUP_NAME, message.getPublishedToPartitionGroup());
+                    assertEquals(TOPIC, message.getConsumedFromTopic());
+                    assertEquals(3, message.getConsumedFromPartition());
+                })
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

@@ -1,8 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfo;
-import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.query.QueryWithScope;
@@ -10,14 +9,11 @@ import com.tracelink.wvcache.rx.querycache.CacheReadMetadata;
 import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
 import com.tracelink.wvcache.rx.querycache.QueryScopeField;
 import io.reactivex.Single;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
@@ -31,7 +27,7 @@ public class TLDBQueryLoaderTest {
         QueryWithScope queryWithScope = mock(QueryWithScope.class);
         TLDatabaseRx db = mock(TLDatabaseRx.class);
         ReadContext readContext = mock(ReadContext.class);
-        TLDBPagingInfo pagingInfo = mock(TLDBPagingInfo.class);
+        TLDBPagingInfoMap pagingInfo = mock(TLDBPagingInfoMap.class);
 
         List<String> queryScopeStrings = new ArrayList<>();
         ContextLogger logger = mock(ContextLogger.class);
@@ -68,7 +64,7 @@ public class TLDBQueryLoaderTest {
         QueryWithScope queryWithScope = mock(QueryWithScope.class);
         TLDatabaseRx db = mock(TLDatabaseRx.class);
         ReadContext readContext = mock(ReadContext.class);
-        TLDBPagingInfo pagingInfo = mock(TLDBPagingInfo.class);
+        TLDBPagingInfoMap pagingInfo = mock(TLDBPagingInfoMap.class);
 
         List<String> queryScopeStrings = new ArrayList<>();
         ContextLogger logger = mock(ContextLogger.class);

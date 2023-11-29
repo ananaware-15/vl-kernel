@@ -4,12 +4,14 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
+import com.tracelink.wv.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wv.common.model.query.Query;
 import com.tracelink.wvcache.CacheException;
 import io.reactivex.Single;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
 
-public class TLDBPagingInfo {
+public class TLDBPagingInfoMap {
     private final TLDBClientRxCacheAdapter cacheAdapter;
     private final ContextLogger logger;
 
@@ -18,7 +20,7 @@ public class TLDBPagingInfo {
      * @param cacheAdapter adapter to access key/value pairs stored in memcached
      * @param logger the logger
      */
-    public TLDBPagingInfo(TLDBClientRxCacheAdapter cacheAdapter, ContextLogger logger) {
+    public TLDBPagingInfoMap(TLDBClientRxCacheAdapter cacheAdapter, ContextLogger logger) {
         this.cacheAdapter = cacheAdapter;
         this.logger = logger;
     }
@@ -29,7 +31,7 @@ public class TLDBPagingInfo {
      * @param query the query provided by the client
      * @return updated query
      */
-    public Single<Query> mapPagingInfoFromKey(Query query) {
+    public Single<Query> mapInfoFromKey(Query query) {
         if (StringUtils.isEmpty(query.getPagingInfo())) {
             return Single.just(query);
         }
@@ -37,10 +39,10 @@ public class TLDBPagingInfo {
                 .switchIfEmpty(Single.error(new CacheException(CacheException.Code.NOT_FOUND,
                         String.format("query pagingInfo '%s' not found in memcached",
                                 query.getPagingInfo()))))
-                .map(pagingInfo -> {
-                    logger.debug("TLDBPagingInfo#mapPagingInfoFromKey pagingInfo lookup key '{}' value '{}'",
-                            query.getPagingInfo(), pagingInfo);
-                    query.setPagingInfo(pagingInfo);
+                .map(pagingInfoWrapper -> {
+                    logger.debug("TLDBPagingInfoMap#mapPagingInfoFromKey pagingInfo lookup key '{}' value '{}'",
+                            query.getPagingInfo(), Json.encode(pagingInfoWrapper));
+                    query.setPagingInfo(pagingInfoWrapper.getRocksdbPagingInfo());
                     return query;
                 });
     }
@@ -51,18 +53,17 @@ public class TLDBPagingInfo {
      * @param result the query result provided by the TLDB service
      * @return updated result
      */
-    public Single<ReadResult> mapPagingInfoToKey(WorldviewReadResultImpl result) {
+    public Single<ReadResult> mapInfoToKey(WorldviewReadResultImpl result) {
         if (StringUtils.isEmpty(result.pagingInfo())) {
             return Single.just(result);
         }
-        logger.debug(
-                "TLDBPagingInfo#mapPagingInfoToKey pagingInfo set inbound {} cacheAdapter {}",
-                result.pagingInfo(), cacheAdapter);
 
-        return cacheAdapter.addPagingInfo(result.pagingInfo())
+        PagingInfoWrapper wrapper = new PagingInfoWrapper().withRocksdbPagingInfo(result.pagingInfo());
+
+        return cacheAdapter.addPagingInfo(Json.encode(wrapper))
                 .map(pagingInfoKey -> {
                     logger.debug(
-                            "TLDBPagingInfo#mapPagingInfoToKey pagingInfo set key '{}'",
+                            "TLDBPagingInfoMap#mapPagingInfoToKey pagingInfo set key '{}'",
                             pagingInfoKey);
                     return result.setPagingInfo(pagingInfoKey);
                 });

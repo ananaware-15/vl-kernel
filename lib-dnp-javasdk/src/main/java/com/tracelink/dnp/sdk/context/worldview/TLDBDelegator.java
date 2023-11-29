@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -28,7 +27,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
-import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfo;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
@@ -39,7 +38,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -74,9 +72,6 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
-import io.reactivex.Completable;
-import io.reactivex.Flowable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -95,7 +90,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
@@ -725,14 +719,14 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                com.tracelink.wv.common.model.context.ReadContext readContext) {
 
-        TLDBPagingInfo pagingInfo = new TLDBPagingInfo(cacheAdapter, defaultLogger);
-        return pagingInfo.mapPagingInfoFromKey(queryWithScope)
+        TLDBPagingInfoMap pagingInfoMap = new TLDBPagingInfoMap(cacheAdapter, defaultLogger);
+        return pagingInfoMap.mapInfoFromKey(queryWithScope)
                 .flatMap(q -> {
                     return db.query(q, ContextUtils.getChildReadContext(readContext));
                 })
                 .observeOn(Schedulers.io())
                 .map(WorldviewReadResultImpl::new)
-                .flatMap(res -> pagingInfo.mapPagingInfoToKey(res))
+                .flatMap(res -> pagingInfoMap.mapInfoToKey(res))
                 .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
@@ -769,7 +763,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 db,
                 readContext,
                 queryScopeStrings,
-                new TLDBPagingInfo(cacheAdapter, defaultLogger),
+                new TLDBPagingInfoMap(cacheAdapter, defaultLogger),
                 defaultLogger);
 
         return cacheAdapter.getQueryWithLoader(queryCacheRequest, loader, defaultLogger);

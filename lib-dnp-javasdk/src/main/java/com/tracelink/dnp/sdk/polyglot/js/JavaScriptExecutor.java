@@ -72,7 +72,8 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                 .andFinally(context::leave)
                 .andFinally(() -> {
                     Map<String, String> tags = Map.of(
-                            "topic", "qa-jskerneltest:test-operationsJS:v1",
+                            "source", source.getName(),
+                            "language", source.getLanguage().name(),
                             "functionName", functionName);
                     Timer timer = metricRegistry.timer(METRIC_PREFIX + "js.execute", tags);
                     sample.stop(timer);

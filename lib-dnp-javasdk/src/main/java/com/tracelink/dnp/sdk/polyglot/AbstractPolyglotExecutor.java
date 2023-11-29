@@ -97,7 +97,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                   Object... functionArgs) {
 
         final CompletableFuture<String> future = new CompletableFuture<>();
-        Object[] args = convertArgs(context, functionArgs);
+        Object[] args = convertArgs(context, source, functionName, functionArgs);
 
         Disposable exec = Single.just(logger)
                 .flatMap(log -> execute(future, context, source, functionName, args).toSingle())
@@ -120,7 +120,10 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                                           String functionName,
                                           Object... functionArgs);
 
-    private Object[] convertArgs(PolyglotContext context, Object... functionArgs) {
+    private Object[] convertArgs(PolyglotContext context,
+                                 PolyglotSource source,
+                                 String functionName,
+                                 Object... functionArgs) {
         Timer.Sample sample = Timer.start();
         try {
             PolyglotInterop interop = context.getInterop();
@@ -129,7 +132,10 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
                     .map(obj -> convertArg(interop, obj))
                     .toArray();
         } finally {
-            Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
+            Map<String, String> tags = Map.of(
+                    "source", source.getName(),
+                    "language", source.getLanguage().name(),
+                    "functionName", functionName);
             Timer timer = metricRegistry.timer(METRIC_PREFIX + "convertArgs", tags);
             sample.stop(timer);
         }

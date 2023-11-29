@@ -1,13 +1,15 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.CachedSupplier;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
-import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,16 +17,21 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public class PolyglotContextImpl implements PolyglotContext {
 
+    protected static final String METRIC_PREFIX = "polyglot.context.";
+
     private final Context context;
     private final Language language;
     private final ContextLogger logger;
+    private final MetricRegistry metricRegistry;
+
     private final ReentrantLock contextLock = new ReentrantLock();
     private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
     private final CachedSupplier<PolyglotInterop> interopSupplier;
 
-    PolyglotContextImpl(Context context, Language language, ContextLogger logger) {
+    PolyglotContextImpl(Context context, Language language, MetricRegistry metricRegistry, ContextLogger logger) {
         this.context = context;
         this.language = language;
+        this.metricRegistry = metricRegistry;
         this.logger = logger;
         this.interopSupplier = new CachedSupplier<>(() -> PolyglotInterop.builder()
                 .withLanguage(language)
@@ -93,8 +100,16 @@ public class PolyglotContextImpl implements PolyglotContext {
      */
     @Override
     public Value eval(PolyglotSource source) {
-        logger.trace("Evaluating source [{}]", source.getSimpleName());
-        return context.eval(source.getSource());
+        Timer.Sample sample = Timer.start();
+        try {
+            return context.eval(source.getSource());
+        } finally {
+            Map<String, String> tags = Map.of(
+                    "name", source.getName(),
+                    "language", source.getLanguage().name());
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "eval", tags);
+            sample.stop(timer);
+        }
     }
 
     /**
@@ -108,9 +123,7 @@ public class PolyglotContextImpl implements PolyglotContext {
      */
     @Override
     public Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs) {
-//        logger.trace(() -> String.format("Executing source [%s] : %s %s",
-//                source.getSimpleName(), functionName, Arrays.toString(functionArgs)));
-//
+        Timer.Sample sample = Timer.start();
         return Try.of(() -> {
             context.enter();
 
@@ -121,6 +134,13 @@ public class PolyglotContextImpl implements PolyglotContext {
             } else {
                 throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
             }
-        }).andFinally(context::leave);
+        }).andFinally(context::leave).andFinally(() -> {
+            Map<String, String> tags = Map.of(
+                    "name", source.getName(),
+                    "language", source.getLanguage().name(),
+                    "functionName", functionName);
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "execute", tags);
+            sample.stop(timer);
+        });
     }
 }

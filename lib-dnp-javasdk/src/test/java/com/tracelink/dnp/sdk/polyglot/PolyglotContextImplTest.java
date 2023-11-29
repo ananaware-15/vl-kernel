@@ -34,7 +34,7 @@ public class PolyglotContextImplTest extends PolyglotTestBase {
 
         testOutput = new PolyglotTestOutput();
         Context context = PolyglotTestUtils.createContext(fileSystem, testOutput);
-        polyglotContext = Mockito.spy(new PolyglotContextImpl(context, Language.JavaScript, logger));
+        polyglotContext = Mockito.spy(new PolyglotContextImpl(context, Language.JavaScript, metricRegistry, logger));
     }
 
     @After

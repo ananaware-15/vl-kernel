@@ -32,6 +32,7 @@ public class PolyglotTestBase {
     protected ContextLogger logger;
     protected CachedFileSystem fileSystem;
     protected ModuleContext moduleContext;
+    protected MetricRegistry metricRegistry;
 
     protected PolyglotTestBase(Path rootDirectory) {
         this.rootDirectory = rootDirectory;
@@ -64,7 +65,7 @@ public class PolyglotTestBase {
                 .withConfigMap(config)
                 .build();
 
-        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext, metricRegistry);
     }
 
@@ -79,6 +80,7 @@ public class PolyglotTestBase {
                 .withLanguage(Language.JavaScript)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
+                .withModuleContext(moduleContext)
                 .withVertx(vertx)
                 .withAllowAccess(Collections.singletonList(HostExport.class))
                 .build();

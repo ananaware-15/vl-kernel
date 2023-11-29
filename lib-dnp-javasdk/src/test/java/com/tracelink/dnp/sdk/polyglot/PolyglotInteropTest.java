@@ -5,6 +5,7 @@ import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ResourceUtils;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
@@ -27,7 +28,6 @@ public class PolyglotInteropTest extends PolyglotTestBase {
     @Test
     public void testPerformance() {
         System.out.println("***** Running performance comparison...");
-        Map<String, Stopwatch> result;
 
         // Run each language once to prime GraalVM
         Arrays.stream(Language.values()).forEach(this::testPerformance);
@@ -41,12 +41,15 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         String json = ResourceUtils.loadResource("/data/tldb/response/dataModel.json", getClass());
 
+        ModuleContext mc = ModuleContext.builder().withDeployedAt(rootDirectory.toString()).build();
+        ModuleCollection.addItems(mc, metricRegistry);
+
         PolyglotEngine engine = PolyglotEngine.builder()
                 .withLanguage(language)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
                 .withVertx(vertx)
-                .withModuleContext(ModuleContext.builder().withDeployedAt(rootDirectory.toString()).build())
+                .withModuleContext(mc)
                 .withAllowAccess(Collections.singletonList(HostExport.class))
                 .withDebugOptions(new EngineDebugOptions())
                 .build();

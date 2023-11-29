@@ -94,11 +94,11 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        Object... functionArgs) {
 
         Timer.Sample sample = Timer.start();
+        PolyglotSource source = entity.buildSource(fileSystem);
         return Try.ofNullable(runners.get(entity.getLanguage()))
                 .mapException(ex -> new BadRequestException("Cannot execute language [" + entity.getLanguage() + "]"))
                 .toSingle()
                 .flatMap(runner -> {
-                    PolyglotSource source = entity.buildSource(fileSystem);
                     if (!isFunctionAvailable(functionName, source)) {
                         throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
                     }
@@ -107,8 +107,8 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                 .map(entity::decodeResponse)
                 .doOnEvent((ign, ex) -> {
                     Map<String, String> tags = Map.of(
-                            "topic", "qa-jskerneltest:test-operationsJS:v1",
-                            "language", entity.getLanguage().toString(),
+                            "source", source.getName(),
+                            "language", entity.getLanguage().name(),
                             "name", entity.getName(),
                             "functionName", functionName);
                     Timer timer = metricRegistry.timer("polyglot.coordinator.execute", tags);

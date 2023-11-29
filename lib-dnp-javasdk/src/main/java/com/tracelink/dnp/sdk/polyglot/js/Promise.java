@@ -40,11 +40,9 @@ public abstract class Promise<T> implements PromiseExecutor {
     public void onPromiseCreation(Value onResolve, Value onReject) {
         String jsStack = Context.getCurrent().eval("js", "new Error().stack").asString();
 
-        logger.info(() -> "onPromiseCreation " + trimStack(jsStack).replaceAll("\n\\h*", ", ").substring(1));
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
             Try.run(() -> Thread.sleep(50));   // Make sure the existing thread has exited
-            logger.info(() -> String.format("Promise complete %s : %s", result, ex));
             if (result != null) {
                 tryResolve(result, onResolve, onReject, jsStack);
             } else {

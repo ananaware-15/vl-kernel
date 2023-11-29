@@ -3,8 +3,11 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.Json;
@@ -33,6 +36,8 @@ import java.util.stream.Collectors;
 
 public abstract class AbstractPolyglotEngine implements PolyglotEngine {
 
+    protected static final String METRIC_PREFIX = "polyglot.executor.";
+
     private final List<Pattern> allowedClasses = createHostClassAllowedFilters(Lists.newArrayList(
             "java.lang.System",
             "java.net.URI",
@@ -46,6 +51,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
     protected final Vertx vertx;
     protected final CachedFileSystem fileSystem;
     protected final ContextLogger logger;
+    protected final MetricRegistry metricRegistry;
 
     private final Language language;
     private final Engine engine;
@@ -62,6 +68,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
         this.vertx = builder.getVertx();
         this.logger = builder.getLogger();
         this.fileSystem = builder.getFileSystem();
+        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
 
         // Build Graal Engine
         final var logHandler = new TlLogHandler(logger);
@@ -123,14 +130,22 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
     public PolyglotContext newContext(ContextLogger logger) {
         throwIfUninitialized();
 
+        Timer.Sample newContextSample = Timer.start();
         try {
             Context context = createContextBuilder().build();
+            Timer.Sample initializeContextSample = Timer.start();
             initializeContext(context);
 
-            return new PolyglotContextImpl(context, language, logger);
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "initializeContext");
+            initializeContextSample.stop(timer);
+
+            return new PolyglotContextImpl(context, language, metricRegistry, logger);
         } catch (Exception ex) {
             logger.error("Failed to create new context", ex);
             throw new RuntimeException(ex);
+        } finally {
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "newContext");
+            newContextSample.stop(timer);
         }
     }
 

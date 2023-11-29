@@ -167,8 +167,6 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
 
     @Override
     public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
-        MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
-        Timer.Sample sample = Timer.start();
         PolyglotContext context = contextRef.data();
         try {
             context.enter();
@@ -185,9 +183,6 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
             return this;
         } finally {
             context.leave();
-            Map<String, String> tags = Map.of("topic", "qa-jskerneltest:test-operationsJS:v1");
-            Timer timer = metricRegistry.timer("dnpContextJs.initialize", tags);
-            sample.stop(timer);
         }
     }
 

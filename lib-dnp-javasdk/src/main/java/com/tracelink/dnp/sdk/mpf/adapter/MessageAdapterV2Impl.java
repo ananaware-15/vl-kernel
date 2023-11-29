@@ -110,6 +110,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
     }
 
     /**

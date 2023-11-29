@@ -299,7 +299,8 @@ public class DnpContextRxImpl implements DnpContextRx {
         var fullSample = Timer.start();
         var memcachedSample = Timer.start();
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
-                .doOnEvent((i, e) -> memcachedSample.stop(metricRegistry.timer(getClass(), metric + ".memcached")))
+                .doOnEvent((ign, ex) -> memcachedSample.stop(
+                        metricRegistry.timer(getClass(), metric + ".memcached")))
                 .map(memcachedClientRx ->
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
@@ -323,7 +324,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
                                 .map(tldb -> builder)
-                                .doOnEvent((i, e) -> tldbSample.stop(
+                                .doOnEvent((ign, ex) -> tldbSample.stop(
                                         metricRegistry.timer(getClass(), metric + ".tldb")));
                     } else {
                         return Maybe.fromCallable(() -> builder);

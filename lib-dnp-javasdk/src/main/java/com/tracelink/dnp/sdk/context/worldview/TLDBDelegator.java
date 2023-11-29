@@ -1509,8 +1509,27 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())
                 .flatMap(
-                        database -> getQueryParams(query, context, database)
-                                .flatMap(params -> chainAsync(database, params, this::queryWithDb)));
+                        database -> {
+                            switch (query.getDocumentDetails()) {
+                                case ALL_FIELDS:
+                                    context.setKeyOnly(false);
+                                    context.setLuceneFieldsOnly(false);
+                                    break;
+                                case KEY_ONLY:
+                                    context.setKeyOnly(true);
+                                    context.setLuceneFieldsOnly(false);
+                                    break;
+                                case LUCENE_FIELDS_ONLY:
+                                    context.setKeyOnly(false);
+                                    context.setLuceneFieldsOnly(true);
+                                    break;
+                                case UNSET:
+                                default:
+                                    break;
+                            }
+                            return getQueryParams(query, context, database)
+                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
+                        });
     }
 
     /**

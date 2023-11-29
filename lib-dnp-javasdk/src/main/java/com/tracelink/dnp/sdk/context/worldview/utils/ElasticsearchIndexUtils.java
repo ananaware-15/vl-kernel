@@ -108,17 +108,22 @@ public class ElasticsearchIndexUtils {
         String alias = BaseElasticsearchClient.getIndexByType(esIndexType) + "_write";
         String currentIndexName = getCurrentWriteIndexName(alias, elasticsearchEndpoint).orElse("");
         boolean isValidIndexNotExists;
+        String finalIndexName;
         if (esIndexType == ESIndexTypeEnum.WRITE_ONCE) {
             isValidIndexNotExists = currentIndexName.trim().isBlank() || !currentIndexName.contains(".");
+            finalIndexName = (isValidIndexNotExists && currentIndexName.startsWith("alt")) ? "alt_" + indexName
+                    : indexName;
         } else {
             isValidIndexNotExists = currentIndexName.trim().isBlank();
+            finalIndexName = indexName;
         }
 
-        staticLogger.info("isValidIndexNotExists: {} for alias {}", isValidIndexNotExists, alias);
+        staticLogger.info("isValidIndexNotExists: {} for alias {} and finalIndexName : {}",
+                isValidIndexNotExists, alias, finalIndexName);
         skipWhenExists(() -> {
             if (isValidIndexNotExists) {
                 // Create a new index using date math index name
-                String dateMathIndexName = "<" + indexName + ">";
+                String dateMathIndexName = "<" + finalIndexName + ">";
                 CreateIndexRequest indexCreateRequest = new CreateIndexRequest(dateMathIndexName)
                         .alias(new Alias(alias));
                 CreateIndexResponse createIndexResponse = restHighLevelClient.indices()

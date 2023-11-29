@@ -130,7 +130,7 @@ public class TLDBQueryLoader implements QueryLoader {
                 logger.error("TLDBQueryLoader.isFresh error converting json to JsonObject", jsonObject.getCause());
                 return true;
             }
-            cachedPageToken = jsonObject.get().getString("pagingInfoMap", null);
+            cachedPageToken = jsonObject.get().getString("pagingInfo", null);
             return isPageTokenExpired(cachedPageToken, creationTime);
         }
         return true;

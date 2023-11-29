@@ -27,14 +27,14 @@ public class TLDBQueryLoaderTest {
         QueryWithScope queryWithScope = mock(QueryWithScope.class);
         TLDatabaseRx db = mock(TLDatabaseRx.class);
         ReadContext readContext = mock(ReadContext.class);
-        TLDBPagingInfoMap pagingInfo = mock(TLDBPagingInfoMap.class);
+        TLDBPagingInfoMap pagingInfoMap = mock(TLDBPagingInfoMap.class);
 
         List<String> queryScopeStrings = new ArrayList<>();
         ContextLogger logger = mock(ContextLogger.class);
 
         when(queryWithScope.getPagingInfo()).thenReturn("page-token");
 
-        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfo, logger);
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfoMap, logger);
 
         //should be stale
         CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);
@@ -64,14 +64,14 @@ public class TLDBQueryLoaderTest {
         QueryWithScope queryWithScope = mock(QueryWithScope.class);
         TLDatabaseRx db = mock(TLDatabaseRx.class);
         ReadContext readContext = mock(ReadContext.class);
-        TLDBPagingInfoMap pagingInfo = mock(TLDBPagingInfoMap.class);
+        TLDBPagingInfoMap pagingInfoMap = mock(TLDBPagingInfoMap.class);
 
         List<String> queryScopeStrings = new ArrayList<>();
         ContextLogger logger = mock(ContextLogger.class);
 
         when(queryWithScope.getPagingInfo()).thenReturn("page-token");
 
-        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfo, logger);
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfoMap, logger);
 
         //create cacheReadMetadata
         CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);

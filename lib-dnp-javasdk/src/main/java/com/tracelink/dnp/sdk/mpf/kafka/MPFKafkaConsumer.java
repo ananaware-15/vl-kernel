@@ -150,7 +150,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 messagePipeline.getPipelineManager().getModuleContext());
         defaultMetricRegistry = DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
         messageProcessingTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
-        kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
+        kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class,
+                KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
         waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
         maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);

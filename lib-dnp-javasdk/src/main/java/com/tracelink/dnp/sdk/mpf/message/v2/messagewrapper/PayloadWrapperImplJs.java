@@ -93,7 +93,7 @@ public class PayloadWrapperImplJs {
     /**
      * Init the PG config. If the message has an instantiated config, use that, else create a new one.
      *
-     * @param message
+     * @param message Message to init from
      */
     private void initPartitionGroupConfig(Message message) {
         partitionGroupConfiguration = Objects.nonNull(message.getPartitionGroupConfiguration())

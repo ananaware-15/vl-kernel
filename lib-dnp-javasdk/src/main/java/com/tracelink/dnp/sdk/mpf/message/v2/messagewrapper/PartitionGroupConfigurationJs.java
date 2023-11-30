@@ -27,6 +27,11 @@ public class PartitionGroupConfigurationJs {
 
     public PartitionGroupConfigurationJs() {}
 
+    /**
+     * Construct JS object from partitionGroupConfiguration
+     *
+     * @param partitionGroupConfiguration Object to create from
+     */
     public PartitionGroupConfigurationJs(PartitionGroupConfiguration partitionGroupConfiguration) {
         this.partitionGroupName = partitionGroupConfiguration.getPartitionGroupName();
         this.partitionKey = partitionGroupConfiguration.getPartitionKey();

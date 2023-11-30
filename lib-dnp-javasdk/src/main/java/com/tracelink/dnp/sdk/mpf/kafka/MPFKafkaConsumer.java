@@ -389,7 +389,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = config.getIsBatchProcessingEnabled();
+        boolean isBatchProcessing = Optional.ofNullable(config.getIsBatchProcessingEnabled()).orElse(false);
         contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
         return isBatchProcessing;
     }

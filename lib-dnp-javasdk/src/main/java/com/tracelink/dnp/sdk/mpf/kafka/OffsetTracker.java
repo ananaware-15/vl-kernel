@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -52,10 +53,14 @@ public class OffsetTracker {
     private final Lock moveCommitPointerLock = new ReentrantLock();
     private final Lock pausePartitionsLock = new ReentrantLock();
     private final int trackerPauseSize;
-    private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
+    private static final int TRACKER_PAUSE_SIZE_DEFAULT = 50;
+    private static final int BATCH_MAX_SIZE_DEFAULT = 100;
+    private static final int BATCH_INTERVAL_MILLISEC_DEFAULT = 20000;
+    private static final int TRACKER_RESUME_SIZE = 0;
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
+    private final int batchIntervalMillisec;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
     private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
     private final ContextLogger contextLogger;
@@ -74,12 +79,17 @@ public class OffsetTracker {
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer, MPFKafkaConfig config,
                          ContextLogger contextLogger, MPFContextReqsCarrier contextReqs, ModuleContext moduleContext) {
         this.kafkaConsumer = kafkaConsumer;
-        this.batchMaxSize = config.getBatchMaxSize();
-        this.trackerPauseSize = config.getTrackerPauseSize();
+        this.batchMaxSize = Optional.ofNullable(config.getBatchMaxSize()).orElse(BATCH_MAX_SIZE_DEFAULT);
+        this.batchIntervalMillisec = Optional.ofNullable(config.getBatchIntervalMillisec()).orElse(BATCH_INTERVAL_MILLISEC_DEFAULT);
+        this.trackerPauseSize = Optional.ofNullable(config.getTrackerPauseSize()).orElse(TRACKER_PAUSE_SIZE_DEFAULT);
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class, moduleContext);
-        Observable.interval(config.getBatchIntervalMillisec(), config.getBatchIntervalMillisec(), TimeUnit.MILLISECONDS)
+
+        contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}, trackerPauseSize: {}",
+                this.batchMaxSize, this.batchIntervalMillisec, this.trackerPauseSize);
+
+        Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
                         false),"execute.precommithook"))
                 .onErrorResumeNext(err -> Completable.complete())
@@ -106,7 +116,6 @@ public class OffsetTracker {
                             + " isBackPressurePaused : {}",
                     kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
             try {
-                contextLogger.debug("MPF_BATCH: trackerPauseSize: {}", this.trackerPauseSize);
                 if (tracker.size() > this.trackerPauseSize && !isBackPressurePaused.get()) {
                     kafkaConsumer.pausePartitions();
                     isBackPressurePaused.getAndSet(true);
@@ -224,7 +233,7 @@ public class OffsetTracker {
             contextLogger.debug("moveCommitPointerLock end postMessageProcessing");
             moveCommitPointerLock.unlock();
         }
-
+        contextLogger.debug("MPF_BATCH: batchMaxSize: {}", batchMaxSize);
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);

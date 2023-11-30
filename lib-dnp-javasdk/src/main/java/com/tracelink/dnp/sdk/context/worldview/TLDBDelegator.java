@@ -682,6 +682,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
         }
 
+        defaultLogger.info("TLDBDelegator#queryWithDb isTrueQueryCacheEnabled(params.getRight()): {}, " +
+                "cacheAdapter.isQueryCacheEnabled(): {}, params.getRight(): {}, isDataCacheEnabled(): {}",
+                isTrueQueryCacheEnabled(params.getRight()),
+                cacheAdapter.isQueryCacheEnabled(),
+                params.getRight(),
+                isDataCacheEnabled());
         if (isTrueQueryCacheEnabled(params.getRight())) {
             return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight())
                     .onErrorResumeNext(throwable -> {

@@ -106,6 +106,7 @@ public class OffsetTracker {
                             + " isBackPressurePaused : {}",
                     kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
             try {
+                contextLogger.debug("MPF_BATCH: trackerPauseSize: {}", this.trackerPauseSize);
                 if (tracker.size() > this.trackerPauseSize && !isBackPressurePaused.get()) {
                     kafkaConsumer.pausePartitions();
                     isBackPressurePaused.getAndSet(true);

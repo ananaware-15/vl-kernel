@@ -293,11 +293,14 @@ public class DnpContextRxImpl implements DnpContextRx {
             Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap,
             RedisClient redisClient) {
 
+        final String metric = "wvClientInit";
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        Timer wvClientInitTimer = metricRegistry.timer(this.getClass(), "wvClientInit");
 
-        var sample = Timer.start();
+        var fullSample = Timer.start();
+        var memcachedSample = Timer.start();
         return getMemcachedRx(vertx, headers, moduleContext, tokenClient, memcachedClientDelegateMap)
+                .doOnEvent((ign, ex) -> memcachedSample.stop(
+                        metricRegistry.timer(getClass(), metric + ".memcached")))
                 .map(memcachedClientRx ->
                         Pair.of(WorldviewClientRxImpl.builder()
                                         .withMemcached(memcachedClientRx)
@@ -316,16 +319,19 @@ public class DnpContextRxImpl implements DnpContextRx {
                     WorldviewClientRxImpl.WALRxClientBuilder builder = pair.getLeft();
                     MemcachedClientRxImpl memcachedClientRx = pair.getRight();
                     if (isWvEnabled() && doCreateTldb(headers) && !excludeTldbForApp(headers)) {
+                        var tldbSample = Timer.start();
                         TLDBClientRxCacheAdapter cacheAdapter = getTldbCacheAdapter(memcachedClientRx, moduleContext);
                         return getTldb(vertx, headers, moduleContext, tokenClient, cacheAdapter)
                                 .doOnSuccess(builder::withTLDB)
-                                .map(tldb -> builder);
+                                .map(tldb -> builder)
+                                .doOnEvent((ign, ex) -> tldbSample.stop(
+                                        metricRegistry.timer(getClass(), metric + ".tldb")));
                     } else {
                         return Maybe.fromCallable(() -> builder);
                     }
                 })
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
-                .doOnEvent((ign, ex) -> sample.stop(wvClientInitTimer));
+                .doOnEvent((ign, ex) -> fullSample.stop(metricRegistry.timer(getClass(), metric)));
     }
 
     private boolean excludeTldbForApp(Headers headers) {

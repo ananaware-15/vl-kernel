@@ -425,7 +425,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                 cacheCfg.isCacheTestMode(), cacheCfg.getCacheReadLockExpiryTime());
 
 
-        if (wvCacheEnabled && (cacheCfg.isEnableTLDBDataCache() || cacheCfg.isEnableTLDBQueryCache())) {
+        if (wvCacheEnabled) {
             return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
                     .withMemcachedClient(memcachedClientRx)
                     .withLogger(logger)

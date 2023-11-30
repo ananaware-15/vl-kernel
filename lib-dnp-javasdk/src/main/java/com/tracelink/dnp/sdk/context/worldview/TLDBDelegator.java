@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -28,6 +27,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.SchemaRepoObserver;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewBatchWriteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
@@ -38,7 +38,6 @@ import com.tracelink.dnp.sdk.context.worldview.rx.TLDBDataLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBQueryLoader;
 import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
-import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -73,9 +72,6 @@ import com.tracelink.wvcache.CacheException;
 import com.tracelink.wvcache.rx.datacache.LoadedData;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
-import io.reactivex.Completable;
-import io.reactivex.Flowable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
@@ -94,7 +90,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.SchemasRepo.RELATIONSHIPS_KEY;
@@ -687,6 +682,12 @@ public class TLDBDelegator implements SchemaRepoObserver {
             return queryWithDbOnly(db, params.getLeft(), params.getMiddle());
         }
 
+        defaultLogger.info("TLDBDelegator#queryWithDb isTrueQueryCacheEnabled(params.getRight()): {}, "
+                        + "cacheAdapter.isQueryCacheEnabled(): {}, params.getRight(): {}, isDataCacheEnabled(): {}",
+                isTrueQueryCacheEnabled(params.getRight()),
+                cacheAdapter.isQueryCacheEnabled(),
+                params.getRight(),
+                isDataCacheEnabled());
         if (isTrueQueryCacheEnabled(params.getRight())) {
             return queryWithTrueQueryCache(db, params.getLeft(), params.getMiddle(), params.getRight())
                     .onErrorResumeNext(throwable -> {
@@ -724,38 +725,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                                com.tracelink.wv.common.model.query.QueryWithScope queryWithScope,
                                                com.tracelink.wv.common.model.context.ReadContext readContext) {
 
-        Single<QueryWithScope> query = Single.just(queryWithScope);
-        if (StringUtils.isNotEmpty(queryWithScope.getPagingInfo())) {
-            query = cacheAdapter.getPagingInfo(queryWithScope.getPagingInfo())
-                    .switchIfEmpty(Single.error(new CacheException(CacheException.Code.NOT_FOUND,
-                                    String.format("query pagingInfo '%s' not found in memcached",
-                                            queryWithScope.getPagingInfo()))))
-                    .map(pagingInfo -> {
-                        defaultLogger.debug("TLDBDelegator#queryWithDbOnly pagingInfo lookup key '{}' value '{}'",
-                                queryWithScope.getPagingInfo(), pagingInfo);
-                        queryWithScope.setPagingInfo(pagingInfo);
-                        return queryWithScope;
-                    });
-        }
-
-        return query.flatMap(q -> {
-            return db.query(q, ContextUtils.getChildReadContext(readContext));
-        })
+        TLDBPagingInfoMap pagingInfoMap = new TLDBPagingInfoMap(cacheAdapter, defaultLogger);
+        return pagingInfoMap.mapInfoFromKey(queryWithScope)
+                .flatMap(q -> {
+                    return db.query(q, ContextUtils.getChildReadContext(readContext));
+                })
                 .observeOn(Schedulers.io())
                 .map(WorldviewReadResultImpl::new)
-                .flatMap(res -> {
-                    if (StringUtils.isNotEmpty(res.pagingInfo())) {
-                        return (Single<ReadResult>) cacheAdapter.addPagingInfo(res.pagingInfo())
-                                .map(pagingInfoKey -> {
-                                    defaultLogger.debug(
-                                            "TLDBDelegator#queryWithDbOnly pagingInfo set key '{}' value '{}'",
-                                            pagingInfoKey, queryWithScope.getPagingInfo());
-                                    res.setPagingInfo(pagingInfoKey);
-                                    return (ReadResult) res;
-                                });
-                    }
-                    return Single.just((ReadResult) res);
-                })
+                .flatMap(res -> pagingInfoMap.mapInfoToKey(res))
+                .map(res -> (ReadResult) res)
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);
     }
 
@@ -791,6 +769,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 db,
                 readContext,
                 queryScopeStrings,
+                new TLDBPagingInfoMap(cacheAdapter, defaultLogger),
                 defaultLogger);
 
         return cacheAdapter.getQueryWithLoader(queryCacheRequest, loader, defaultLogger);

@@ -313,11 +313,11 @@ public class ElasticsearchClientJs {
                     @JsParameter(type = JsQueryObject.class,
                             name = "queryObject",
                             description = "Query object used to filter search results"),
-                    @JsParameter(type = Object.class,
+                    @JsParameter(type = Long.class,
                             name = "fromDocumentCreationUTCTimestampInMS",
                             description = "The starting time of the document creation in UTC timestamp in Milliseconds "
                                     + "format for date range filtering."),
-                    @JsParameter(type = Object.class,
+                    @JsParameter(type = Long.class,
                             name = "toDocumentCreationUTCTimestampInMS",
                             description = "The ending time of the document creation in UTC timestamp in Milliseconds "
                                     + "format for date range filtering.")
@@ -328,16 +328,16 @@ public class ElasticsearchClientJs {
     @HostAccess.Export
     public Value searchWithinDateRange(String esIndexType,
                                        JsonObject queryObject,
-                                       Object fromDocumentCreationUTCTimestampInMS,
-                                       Object toDocumentCreationUTCTimestampInMS) {
+                                       Long fromDocumentCreationUTCTimestampInMS,
+                                       Long toDocumentCreationUTCTimestampInMS) {
 
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = WvUtils.validateCreationTimeRange(fromDocumentCreationUTCTimestampInMS,
                         toDocumentCreationUTCTimestampInMS)
                 .andThen(Single.defer(() ->
                         delegate.searchWithinDateRange(indexType, JsQueryObject.toQueryObject(queryObject),
-                                        (Long) fromDocumentCreationUTCTimestampInMS,
-                                        (Long) toDocumentCreationUTCTimestampInMS)
+                                fromDocumentCreationUTCTimestampInMS,
+                                toDocumentCreationUTCTimestampInMS)
                                 .map(JsSearchResponse::fromElasticsearchResponse)));
         return jsJava.toPromiseElasticsearchSearchResultJson(result);
     }

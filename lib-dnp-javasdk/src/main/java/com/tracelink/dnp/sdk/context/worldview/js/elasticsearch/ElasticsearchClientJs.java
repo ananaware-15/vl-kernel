@@ -332,9 +332,9 @@ public class ElasticsearchClientJs {
                                        Object toDocumentCreationUTCTimestampInMS) {
 
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
-        var result = WvUtils.checkIfTimestampLongAndReturnValue(fromDocumentCreationUTCTimestampInMS,
+        var result = WvUtils.validateAndReturnValueIfTimestampLong(fromDocumentCreationUTCTimestampInMS,
                         "fromDocumentCreationUTCTimestampInMS")
-                .flatMap(fromVal -> WvUtils.checkIfTimestampLongAndReturnValue(toDocumentCreationUTCTimestampInMS,
+                .flatMap(fromVal -> WvUtils.validateAndReturnValueIfTimestampLong(toDocumentCreationUTCTimestampInMS,
                                 "toDocumentCreationUTCTimestampInMS")
                         .flatMap(toValue -> Single.just(Pair.of(fromVal, toValue))))
                 .flatMap(pairOfFromTo -> delegate.searchWithinDateRange(indexType,

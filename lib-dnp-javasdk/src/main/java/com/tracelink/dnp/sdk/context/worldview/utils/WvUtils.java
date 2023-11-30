@@ -68,7 +68,7 @@ public class WvUtils {
      * @param fieldName fieldName
      * @return Long value
      */
-    public static Single<Long> checkIfTimestampLongAndReturnValue(Object timestamp, String fieldName) {
+    public static Single<Long> validateAndReturnValueIfTimestampLong(Object timestamp, String fieldName) {
 
         return Single.fromCallable(() -> timestamp instanceof Long)
                 .flatMap(isLong -> {

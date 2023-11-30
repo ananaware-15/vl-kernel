@@ -35,7 +35,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
@@ -125,6 +124,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
@@ -1329,9 +1329,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void incrementConsumerPartitionCounter() throws Exception {
         Counter counter = mock(Counter.class);
-        MPFBatchMetricRegistry metricRegistry = mock(MPFBatchMetricRegistry.class);
-        when(metricRegistry.getCounter(anyString(), anyList())).thenReturn(counter);
-        Whitebox.setInternalState(spiedMpfKafkaConsumer, "mpfMetricRegistry", metricRegistry);
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
@@ -1347,7 +1347,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(metricRegistry).getCounter(eq(MESSAGE_CONSUMER_PARTITION_COUNTER), eq(List.of(
+        verify(metricRegistry).counter(eq(MPFKafkaConsumer.class), eq(MESSAGE_CONSUMER_PARTITION_COUNTER), eq(List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, "ConsumerGroupName"),
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, TOPIC),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, DEFAULT_PARTITION_GROUP),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(0)))));

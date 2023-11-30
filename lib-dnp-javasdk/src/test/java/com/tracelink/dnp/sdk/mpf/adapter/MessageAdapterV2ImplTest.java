@@ -45,6 +45,7 @@ import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -62,6 +63,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -494,6 +496,8 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         MPFKafkaConfig config = new MPFKafkaConfig();
         outgoingMessage.setPartitionGroupConfiguration(new PartitionGroupConfiguration()
                 .withPartitionGroupName("Invalid"));
+        Counter counter = mock(Counter.class);
+        Whitebox.setInternalState(spiedMessageAdapter, "invalidPartitionGroupsCounter", counter);
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
                 .assertNoErrors()
@@ -502,6 +506,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                     return DEFAULT_PARTITION_GROUP.equals(message.getPublishedToPartitionGroup());
                 });
         verify(contextLogger).warn(anyString(), anyString(), anyString(), anyString());
+        verify(counter).increment();
     }
 
     @Test

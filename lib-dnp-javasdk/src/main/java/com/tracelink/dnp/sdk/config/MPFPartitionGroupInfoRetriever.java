@@ -16,8 +16,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.P
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -55,7 +55,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
     private static MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
     private volatile boolean initialized = false;
-    private MPFBatchMetricRegistry metricRegistry;
+    private DefaultMetricRegistry metricRegistry;
 
     public MPFPartitionGroupInfoRetriever() {
     }
@@ -81,7 +81,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
             this.partitionGroupCache = getNoExpireCache();
             initialized = true;
         }
-        this.metricRegistry = new MPFBatchMetricRegistry(MPFKafkaProducer.class, moduleContext);
+        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     /**
@@ -92,7 +92,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param partitionNumber       Partition Number the message will be published to
      */
     public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber) {
-        metricRegistry.getCounter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(
+        metricRegistry.counter(MPFKafkaProducer.class, MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber))))

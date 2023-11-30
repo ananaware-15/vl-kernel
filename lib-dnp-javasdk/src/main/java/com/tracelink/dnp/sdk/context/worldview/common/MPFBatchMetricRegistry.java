@@ -31,16 +31,6 @@ public class MPFBatchMetricRegistry {
     }
 
     /**
-     * Gets the counter
-     * @param metricEnum metricEnum
-     * @param tags       tags to add to the metric
-     * @return Counter
-     */
-    public Counter getCounter(String metricEnum, List<Pair<String, String>> tags) {
-        return metricRegistry.counter(cls, metricEnum, tags);
-    }
-
-    /**
      * Gets success counter
      * @param metricEnum metricEnum
      * @return Counter

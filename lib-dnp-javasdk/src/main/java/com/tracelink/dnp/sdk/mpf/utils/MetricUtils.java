@@ -51,6 +51,7 @@ public class MetricUtils {
     public static final String MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER = "multiregion.get.presigned.message";
 
     // Tags
+    public static final String MESSAGE_CONSUMER_GROUP_NAME_TAG = "message.consumer.group.name";
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";
     public static final String MESSAGE_PARTITION_GROUP_NAME_TAG = "message.partition.group.name";
     public static final String MESSAGE_PARTITION_NUMBER_TAG = "message.partition.number";

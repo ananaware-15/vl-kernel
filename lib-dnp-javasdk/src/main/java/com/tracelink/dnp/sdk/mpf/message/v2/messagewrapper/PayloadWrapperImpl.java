@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -179,6 +180,11 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public String getConsumedFromTopic() {
         return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
+    }
+
+    @Override
+    public PartitionGroupConfiguration getPartitionGroupConfiguration() {
+        return message.getPartitionGroupConfiguration();
     }
 
 

@@ -63,6 +63,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
@@ -110,6 +111,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
     static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
     private final MPFBatchMetricRegistry mpfMetricRegistry;
+    private final DefaultMetricRegistry defaultMetricRegistry;
     private final ContextLogger contextLogger;
     private final Counter waitCycleCounter;
     private final Counter maxWaitCyclesExceededCounter;
@@ -146,19 +148,18 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.mpfController = mpfController;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
-        DefaultMetricRegistry metricRegistry =
-                DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
-        messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
-        kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
-        waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
-        maxWaitCyclesExceededCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+        defaultMetricRegistry = DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
+        messageProcessingTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
+        kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
+        waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
+        maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
-        messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+        messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
-        this.healthCheckFailureCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+        this.healthCheckFailureCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
     }
 
@@ -509,7 +510,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
                                                    Message message) {
-        mpfMetricRegistry.getCounter(MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
+        defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, consumerRecord.topic()),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, message.getPublishedToPartitionGroup()),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(consumerRecord.partition()))))

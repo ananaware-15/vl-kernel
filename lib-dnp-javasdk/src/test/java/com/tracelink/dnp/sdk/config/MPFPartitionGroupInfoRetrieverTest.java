@@ -4,7 +4,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.A
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import io.micrometer.core.instrument.Counter;
@@ -147,8 +148,8 @@ public class MPFPartitionGroupInfoRetrieverTest {
     @Test
     public void incrementProducerPartitionCounterTest() throws Exception {
         Counter counter = mock(Counter.class);
-        MPFBatchMetricRegistry metricRegistry = mock(MPFBatchMetricRegistry.class);
-        when(metricRegistry.getCounter(anyString(), anyList())).thenReturn(counter);
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
 
         String topic = "topic";
         String pg = "pg";
@@ -158,7 +159,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
         Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
         MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition);
 
-        verify(metricRegistry).getCounter(eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(
+        verify(metricRegistry).counter(eq(MPFKafkaProducer.class), eq(MESSAGE_PRODUCER_PARTITION_COUNTER), eq(List.of(
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, pg),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partition)))));

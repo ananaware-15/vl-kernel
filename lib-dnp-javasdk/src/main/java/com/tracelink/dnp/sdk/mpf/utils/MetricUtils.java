@@ -48,6 +48,7 @@ public class MetricUtils {
     public static final String S3_GENERATEPRESIGNEDURL_TIMER = "s3.generatePresignedUrl";
     public static final String MULTIREGION_S3_STATIC_COPY_TIMER = "multiregion.s3.static.copy";
     public static final String MULTIREGION_S3_TRANSFER_COPY_TIMER = "multiregion.s3.transfer.copy";
+    public static final String MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER = "multiregion.get.presigned.message";
 
     // Tags
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";

@@ -46,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
@@ -77,7 +78,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .build();
         ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
-        this.presignedS3MessageTimer = new MetricRegistry().timer("multiregion.get.presigned.message");
+        this.presignedS3MessageTimer = new MetricRegistry().timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
     }
 
     Single<ExternalMessageClient> initialize() {

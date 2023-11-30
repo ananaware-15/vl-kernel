@@ -17,7 +17,7 @@
           {
             "state_name": "warm",
             "conditions": {
-              "min_index_age": "2d"
+              "min_index_age": "7d"
             }
           }
         ]

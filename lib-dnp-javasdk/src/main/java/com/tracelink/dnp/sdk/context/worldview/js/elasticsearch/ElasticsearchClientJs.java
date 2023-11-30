@@ -332,15 +332,13 @@ public class ElasticsearchClientJs {
                                        Object toDocumentCreationUTCTimestampInMS) {
 
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
-        var result = WvUtils.validateAndReturnValueIfTimestampLong(fromDocumentCreationUTCTimestampInMS,
-                        "fromDocumentCreationUTCTimestampInMS")
-                .flatMap(fromVal -> WvUtils.validateAndReturnValueIfTimestampLong(toDocumentCreationUTCTimestampInMS,
-                                "toDocumentCreationUTCTimestampInMS")
-                        .flatMap(toValue -> Single.just(Pair.of(fromVal, toValue))))
-                .flatMap(pairOfFromTo -> delegate.searchWithinDateRange(indexType,
-                                JsQueryObject.toQueryObject(queryObject), pairOfFromTo.getLeft(),
-                                pairOfFromTo.getRight())
-                        .map(JsSearchResponse::fromElasticsearchResponse));
+        var result = WvUtils.validateCreationTimeRange(fromDocumentCreationUTCTimestampInMS,
+                        toDocumentCreationUTCTimestampInMS)
+                .andThen(Single.defer(() ->
+                        delegate.searchWithinDateRange(indexType, JsQueryObject.toQueryObject(queryObject),
+                                        (Long) fromDocumentCreationUTCTimestampInMS,
+                                        (Long) toDocumentCreationUTCTimestampInMS)
+                                .map(JsSearchResponse::fromElasticsearchResponse)));
         return jsJava.toPromiseElasticsearchSearchResultJson(result);
     }
 }

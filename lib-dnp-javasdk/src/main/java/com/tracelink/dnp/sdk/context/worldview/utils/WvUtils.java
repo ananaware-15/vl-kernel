@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.DbUtils;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
@@ -64,24 +65,19 @@ public class WvUtils {
 
     /**
      * This method validates if the timestamp value is of Long type
-     * @param timestamp  timestamp
-     * @param fieldName fieldName
-     * @return Long value
+     * @param fromDocumentCreationUTCTimestampInMS  fromDocumentCreationUTCTimestampInMS
+     * @param toDocumentCreationUTCTimestampInMS toDocumentCreationUTCTimestampInMS
+     * @return Completable completable
      */
-    public static Single<Long> validateAndReturnValueIfTimestampLong(Object timestamp, String fieldName) {
+    public static Completable validateCreationTimeRange(Object fromDocumentCreationUTCTimestampInMS,
+                                                        Object toDocumentCreationUTCTimestampInMS) {
+        if (fromDocumentCreationUTCTimestampInMS instanceof Long
+                && toDocumentCreationUTCTimestampInMS instanceof Long) {
+            return Completable.complete();
+        }
 
-        return Single.fromCallable(() -> timestamp instanceof Long)
-                .flatMap(isLong -> {
-                    if (isLong) {
-                        return Single.just((Long) timestamp);
-                    } else {
-                        return Single.error(new BadRequestException("Search failed: " + fieldName
-                                + " must be passed with valid 'UTC timestamp' format of Long type"));
-                    }
-                })
-                .onErrorResumeNext(error -> Single.error(new BadRequestException("Search failed: " + fieldName
-                        + " must be passed with valid 'UTC timestamp' format of Long type")));
-
+        return Completable.error(new BadRequestException("Search failed: documentCreationUTCTimestampInMS"
+                + " must be passed with valid 'UTC timestamp' format of Long type"));
     }
 
     /**

@@ -81,19 +81,14 @@ public class WvUtils {
     }
 
     /**
-     * Converts the timestamp to ZonedDateTime and validated it against format dd/MM/yyyy HH:mm:ss.SSS
+     * Converts the timestamp to ZonedDateTime
      *
      * @param timestamp timestamp
-     * @param fieldName date field name to display in case of error
      * @return ZonedDateTime zonedDateTime
      */
-    public static Single<ZonedDateTime> convertAndValidateUTCTimestamp(Long timestamp, String fieldName) {
-        return Single.fromCallable(() -> {
-            Instant instant = Instant.ofEpochMilli(timestamp);
-            return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
-        }).onErrorResumeNext(error ->
-                Single.error(new BadRequestException(fieldName + " must be "
-                        + "passed with valid 'UTC timestamp' format in Long Type")));
+    public static ZonedDateTime convertUTCTimestampToZonedDateTime(Long timestamp) {
+        Instant instant = Instant.ofEpochMilli(timestamp);
+        return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
     }
 
 }

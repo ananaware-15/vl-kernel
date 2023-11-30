@@ -333,32 +333,29 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "supported for WRITE_ONCE index type."));
         }
 
-        return WvUtils.convertAndValidateUTCTimestamp(fromDocumentCreationUTCTimestampInMS,
-                "fromDocumentCreationUTCTimestampInMS")
-                .flatMap(fromDateTime ->
-                        WvUtils.convertAndValidateUTCTimestamp(toDocumentCreationUTCTimestampInMS,
-                        "toDocumentCreationUTCTimestampInMS")
-                        .map(toDateTime -> {
-                            //Get today's date
-                            ZonedDateTime today = ZonedDateTime
-                                    .now(TimeZone.getTimeZone("UTC").toZoneId());
-                            if (fromDateTime.isAfter(toDateTime)) {
-                                throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
-                                        + "cannot be greater than toDocumentCreationUTCTimestampInMS.");
-                            }
-                            if (toDateTime.isAfter(today)) {
-                                throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
-                                        + "cannot be greater than today's date.");
-                            }
-                            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
-                        }))
-                .flatMap(PairOfFromToDate -> {
-                    // TODO: 31/10/23 Make use of From & To date as a part TL-20023
-                    return this.search(indexType, queryObject);
-                })
-                .subscribeOn(Schedulers.io())
-                .onErrorResumeNext(error ->
-                        Single.error(new BadRequestException("Search failed: " + error.getMessage())));
+        return Single.fromCallable(() -> {
+            ZonedDateTime fromDateTime = WvUtils
+                    .convertUTCTimestampToZonedDateTime(fromDocumentCreationUTCTimestampInMS);
+            ZonedDateTime toDateTime = WvUtils
+                    .convertUTCTimestampToZonedDateTime(toDocumentCreationUTCTimestampInMS);
+            //Get today's date
+            ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId());
+            if (fromDateTime.isAfter(toDateTime)) {
+                throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
+                    + "cannot be greater than toDocumentCreationUTCTimestampInMS.");
+            }
+            if (toDateTime.isAfter(today)) {
+                throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
+                    + "cannot be greater than today's date.");
+            }
+            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
+        }).flatMap(PairOfFromToDate -> {
+            // TODO: 31/10/23 Make use of From & To date as a part TL-20023
+            return this.search(indexType, queryObject);
+        })
+        .subscribeOn(Schedulers.io())
+        .onErrorResumeNext(error ->
+            Single.error(new BadRequestException("Search failed: " + error.getMessage())));
     }
 
     /**

@@ -115,7 +115,8 @@ public class TLMessagePipeline {
                 .withDeadletterQueueTopicName(deadletterQueueTopicName)
                 .withBatchMaxSize(config.getBatchMaxSize())
                 .withBatchIntervalMillisec(config.getBatchIntervalMillisec())
-                .withIsBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
+                .withIsBatchProcessingEnabled(config.getIsBatchProcessingEnabled())
+                .withTrackerPauseSize(config.getTrackerPauseSize());
     }
 
     private ContextLogger getLogger() {

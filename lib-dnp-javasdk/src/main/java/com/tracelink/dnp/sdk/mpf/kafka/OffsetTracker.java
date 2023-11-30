@@ -51,7 +51,7 @@ public class OffsetTracker {
     private KafkaConsumerRecord<String, String> commitPointer;
     private final Lock moveCommitPointerLock = new ReentrantLock();
     private final Lock pausePartitionsLock = new ReentrantLock();
-    private static final int TRACKER_PAUSE_SIZE = 50; // TODO: TL-5056 Make this value configurable
+    private final int trackerPauseSize;
     private static final int TRACKER_RESUME_SIZE = 0; // TODO: TL-5056 Make this value configurable
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
     private final MPFKafkaConsumer kafkaConsumer;
@@ -66,20 +66,20 @@ public class OffsetTracker {
      * Constructor for OffsetTracker
      *
      * @param kafkaConsumer      MPFKafkaConsumer
-     * @param batchMaxSize       number of messages getting send preCommitHook methods across all handlers
-     * @param batchMaxIntervalMs interval for processing batch of messages in milliseconds
+     * @param config       mpf kafka config that's initialized
      * @param contextLogger      ContextLogger
      * @param contextReqs        MPFContextReqsCarrier
      * @param moduleContext      moduleContext
      */
-    public OffsetTracker(MPFKafkaConsumer kafkaConsumer, int batchMaxSize, int batchMaxIntervalMs,
+    public OffsetTracker(MPFKafkaConsumer kafkaConsumer, MPFKafkaConfig config,
                          ContextLogger contextLogger, MPFContextReqsCarrier contextReqs, ModuleContext moduleContext) {
         this.kafkaConsumer = kafkaConsumer;
-        this.batchMaxSize = batchMaxSize;
+        this.batchMaxSize = config.getBatchMaxSize();
+        this.trackerPauseSize = config.getTrackerPauseSize();
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class, moduleContext);
-        Observable.interval(batchMaxIntervalMs, batchMaxIntervalMs, TimeUnit.MILLISECONDS)
+        Observable.interval(config.getBatchIntervalMillisec(), config.getBatchIntervalMillisec(), TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
                         false),"execute.precommithook"))
                 .onErrorResumeNext(err -> Completable.complete())
@@ -106,7 +106,7 @@ public class OffsetTracker {
                             + " isBackPressurePaused : {}",
                     kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
             try {
-                if (tracker.size() > TRACKER_PAUSE_SIZE && !isBackPressurePaused.get()) {
+                if (tracker.size() > this.trackerPauseSize && !isBackPressurePaused.get()) {
                     kafkaConsumer.pausePartitions();
                     isBackPressurePaused.getAndSet(true);
                     contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "

@@ -511,6 +511,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
                                                    Message message) {
+        contextLogger.info(MESSAGE_CONSUMER_GROUP_NAME_TAG  + ": " + config.getConsumerGroupName());
+        contextLogger.info(MESSAGE_TOPIC_NAME_TAG  + ": " + consumerRecord.topic());
+        contextLogger.info(MESSAGE_PARTITION_GROUP_NAME_TAG  + ": " + message.getPublishedToPartitionGroup());
+        contextLogger.info(MESSAGE_PARTITION_NUMBER_TAG  + ": " + String.valueOf(consumerRecord.partition()));
         defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
                 Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, consumerRecord.topic()),

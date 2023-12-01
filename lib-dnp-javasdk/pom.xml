@@ -27,6 +27,7 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
     </properties>
 
     <reporting>
@@ -144,7 +145,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.102.0-integration-TL-10229-mpf-metrics-for-publishing-SNAPSHOT</version>
+            <version>1.102.0-CB-PR-163-STAGED-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

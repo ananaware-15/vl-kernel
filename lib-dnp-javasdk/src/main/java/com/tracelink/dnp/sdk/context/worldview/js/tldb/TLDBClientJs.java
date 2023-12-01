@@ -888,8 +888,9 @@ public class TLDBClientJs {
                     description = "The TraceLink database read result."))
     @HostAccess.Export
     public Value queryAfterTransaction(JsonObject queryJson, Long dbTxId, TLDBReadContext context) {
-        var result = toTldbQuerySafe(queryJson).map(query -> toInternalContextSafe(context)
-                .flatMap(ctx -> tldbClient.queryAfterTransaction(query, dbTxId, ctx)));
+        var result = toTldbQuerySafe(queryJson)
+                .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
+                .flatMap(pair -> tldbClient.queryAfterTransaction(pair.getLeft(), dbTxId, pair.getRight()));
         return jsJava.toPromiseJson(result);
     }
 

@@ -115,6 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
+            <!--TODO Use released version https://tracelink.jira.com/browse/TL-23006-->
             <version>4.48.0-CB-PR-484-STAGED-SNAPSHOT</version>
         </dependency>
 
@@ -144,6 +145,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
+            <!--TODO Use released version https://tracelink.jira.com/browse/TL-23006-->
             <version>1.102.0-CB-PR-163-STAGED-SNAPSHOT</version>
             <exclusions>
                 <exclusion>

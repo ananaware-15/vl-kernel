@@ -489,9 +489,9 @@ public class RequestMessageUtils {
                             .map(redisMessageType -> {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
-                                        return createRequestMessage(logger, messageType, messageService, payload,
-                                                header, translateClient, stack, messageOptions, messageFlow,
-                                                redisMessageType, messageProcessingId, currentRegion);
+                                        return createRequestMessage(logger, messageType, messageService,
+                                                payload, header, translateClient, stack, messageOptions,
+                                                messageFlow, redisMessageType, messageProcessingId, currentRegion);
                                     }
                             );
                 });
@@ -558,8 +558,8 @@ public class RequestMessageUtils {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
                             .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
-                                    header, translateClient, stack, messageOptions, messageFlow, redisMessageType,
-                                    messageProcessingId, currentRegion));
+                                    header, translateClient, stack, messageOptions, messageFlow,
+                                    redisMessageType, messageProcessingId, currentRegion));
                 });
     }
 

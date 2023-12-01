@@ -342,7 +342,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
-            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
             shuttingDown = true;
             if (isPodShuttingDown() || !isProcessing()) {
@@ -356,6 +355,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private void stop() {
         if (isConsumerClosed.compareAndSet(false, true)) {
+            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             kafkaConsumer.rxClose()
                     .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
                     .doOnError(err -> contextLogger.info("Consumer failed to close", err))
@@ -744,12 +744,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable indicating success of closing the consumer.
      */
     private Completable closeKafkaConsumer() {
-        return Single.fromCallable(() -> isConsumerClosed.getAndSet(true))
-                .flatMapCompletable(consumerIsClosed -> consumerIsClosed
-                        ? Completable.complete()
-                        : kafkaConsumer.rxClose()
-                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)));
+        return Single.fromCallable(() -> {
+            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
+            return isConsumerClosed.getAndSet(true);
+        }).flatMapCompletable(consumerIsClosed -> consumerIsClosed
+                ? Completable.complete()
+                : kafkaConsumer.rxClose()
+                .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                .doOnError(err -> contextLogger.info("Consumer failed to close", err)));
     }
 
     /**

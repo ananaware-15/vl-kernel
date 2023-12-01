@@ -42,6 +42,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_S3_STATIC_COPY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_S3_TRANSFER_COPY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_GENERATEPRESIGNEDURL_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_PAYLOAD_COPY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_READ_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_WRITE_REQUEST_LATENCY_TIMER;
+
 /**
  * Mpf s3 helper class handles retrieving and storing mpf messages to and from s3.
  * <p>
@@ -87,12 +94,12 @@ public class MPFS3Helper {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
-        s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.write.request.latency");
-        s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), "s3.payload.copy");
-        s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), "s3.generatePresignedUrl");
-        multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), "multiregion.s3.static.copy");
-        multiRegionTransferCopyTimer = metricRegistry.timer(this.getClass(), "multiregion.s3.transfer.copy");
+        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
+        s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_WRITE_REQUEST_LATENCY_TIMER);
+        s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), S3_PAYLOAD_COPY_TIMER);
+        s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), S3_GENERATEPRESIGNEDURL_TIMER);
+        multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), MULTIREGION_S3_STATIC_COPY_TIMER);
+        multiRegionTransferCopyTimer = metricRegistry.timer(this.getClass(), MULTIREGION_S3_TRANSFER_COPY_TIMER);
     }
 
     /**

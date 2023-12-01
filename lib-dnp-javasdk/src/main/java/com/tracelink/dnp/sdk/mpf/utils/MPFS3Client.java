@@ -76,6 +76,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_GETOBJECTATTRIBUTES_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_READ_REQUEST_LATENCY_TIMER;
 import static org.apache.commons.lang3.StringUtils.isEmpty;
 import static org.apache.commons.lang3.StringUtils.isNotEmpty;
 
@@ -134,8 +136,8 @@ public class MPFS3Client {
         this.transferBucketName = getBucketName(TransferS3.class);
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "s3.read.request.latency");
-        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), "s3.getObjectAttributes");
+        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
+        getObjectAttributesTimer = metricRegistry.timer(this.getClass(), S3_GETOBJECTATTRIBUTES_TIMER);
     }
 
     /**

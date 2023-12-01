@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -37,10 +38,12 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -52,6 +55,7 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.index.IndexResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.client.GetAliasesResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
@@ -67,6 +71,8 @@ import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.io.IOException;
+import java.text.SimpleDateFormat;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -74,9 +80,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.Date;
 import java.util.Optional;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -97,6 +108,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
     private final DnpContextRx dnpContextRx;
+
+    private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
+    private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
 
     /**
      * Constructor
@@ -308,6 +322,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
+        return search(indexType, queryObject, 0L, 0L);
+    }
+
+    /**
+     * Performs a search operation in OpenSearch based on the specified index type, query object, and date range.
+     *
+     * @param indexType   The type of index to search.
+     * @param queryObject The query object containing search parameters.
+     * @param fromDate    The start date of the date range for the search.
+     * @param toDate      The end date of the date range for the search.
+     * @return A {@link Single} emitting the {@link SearchResponse} result of the search operation.
+     */
+    private Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
+                                          long fromDate,
+                                          long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
@@ -315,7 +344,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(buildSearchSourceBuilder(queryObject))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
-                    return buildSearchRequest(indexType, searchSourceBuilder);
+                    return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
@@ -351,7 +380,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
         }).flatMap(PairOfFromToDate -> {
             // TODO: 31/10/23 Make use of From & To date as a part TL-20023
-            return this.search(indexType, queryObject);
+            return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,
+                    toDocumentCreationUTCTimestampInMS);
         })
         .onErrorResumeNext(error ->
             Single.error(new BadRequestException("Search failed: " + error.getMessage())));
@@ -561,10 +591,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param searchSourceBuilder The SearchSourceBuilder used to specify the search criteria.
      * @return A SearchRequest object with the specified index alias and search criteria.
      */
-    private SearchRequest buildSearchRequest(ESIndexTypeEnum indexType, SearchSourceBuilder searchSourceBuilder) {
-        return new SearchRequest()
-                .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
-                .source(searchSourceBuilder);
+    private SearchRequest buildSearchRequest(ESIndexTypeEnum indexType, SearchSourceBuilder searchSourceBuilder,
+                                             long fromDate, long toDate) {
+        SearchRequest searchRequest;
+        String alias = BaseElasticsearchClient.getIndexByType(indexType) + "_read";
+        if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+            String[] indicesToBeScanned = getIndexNameArrayBasedOnRange(fromDate, toDate, alias);
+            // Logging all index name
+            contextLogger.info("Total no of Indexes : {}, to be scanned for searchWithinDateRange API : {}",
+                    indicesToBeScanned.length, Arrays.asList(indicesToBeScanned));
+            searchRequest = new SearchRequest(indicesToBeScanned);
+            // Set ignore_unavailable -  OpenSearch will not return an error if any of the specified indexes
+            // are not available.
+            searchRequest.indicesOptions().ignoreUnavailable();
+        } else {
+            searchRequest = new SearchRequest(getIndexAliasByTypeAndAction(indexType,
+                    ElasticsearchActionType.READ));
+        }
+        searchRequest.source(searchSourceBuilder);
+
+        return searchRequest;
     }
 
     /**
@@ -578,6 +624,63 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
                         error.getMessage(), error));
+    }
+
+    /**
+     * Generates an array of index names within fromDate-1 to toDate.
+     *
+     * @param fromDate The start date of the range (inclusive) in milliseconds since the epoch.
+     * @param toDate   The end date of the range (inclusive) in milliseconds since the epoch.
+     * @return An array of index names within fromDate-1 to toDate.
+     */
+    private String[] getIndexNameArrayBasedOnRange(long fromDate, long toDate, String alias) {
+        // Include the seed index
+        List<String> indicesInRange = ElasticsearchIndexGenerator.generateIndices(fromDate, toDate);
+        getSeedIndex(alias).ifPresent(indicesInRange::add);
+        return indicesInRange.toArray(new String[0]);
+    }
+
+    /**
+     * Retrieves the seed index associated with the given alias from OpenSearch.
+     *
+     * @param aliasName The alias name for which to retrieve the seed index.
+     * @return An {@link Optional} containing the seed index if present in the cache or retrieved from OpenSearch,
+     * @throws InternalException If an error occurs while fetching the seed index from OpenSearch.
+     */
+    private Optional<String> getSeedIndex(String aliasName) {
+        // Check if the index is present in the cache
+        String cachedIndex = INDEX_CACHE.get(aliasName);
+        if (cachedIndex != null) {
+            return Optional.of(cachedIndex);
+        }
+
+        try {
+            GetAliasesRequest getReadAliasesRequest = new GetAliasesRequest(aliasName);
+            GetAliasesResponse getIndexResponse = restHighLevelClient.indices().getAlias(getReadAliasesRequest,
+                    RequestOptions.DEFAULT);
+
+            Set<String> indices = getIndexResponse.getAliases().keySet();
+            if (CollectionUtils.isEmpty(indices)) {
+                Optional.empty(); // No date-based indices found
+            }
+
+            // Find the oldest index
+            String oldestIndex = indices.stream()
+                    .min(String::compareTo)
+                    .orElse(null);
+
+            // Cache the result with a 5-minute expiration
+            INDEX_CACHE.put(aliasName, oldestIndex);
+            SCHEDULER.schedule(() -> {
+                INDEX_CACHE.remove(aliasName);
+                contextLogger.info("Seed index cache invalidated");
+            }, 10, TimeUnit.MINUTES);
+            contextLogger.info("Seed index fetched from OpenSearch is {}", oldestIndex);
+            return Optional.of(oldestIndex);
+        } catch (IOException e) {
+            contextLogger.error("Error while fetching seed index from OpenSearch", e);
+            throw new InternalException("Error while fetching seed index from OpenSearch", e);
+        }
     }
 
     /**

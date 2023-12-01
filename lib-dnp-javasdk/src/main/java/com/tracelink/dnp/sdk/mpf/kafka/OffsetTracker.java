@@ -80,7 +80,8 @@ public class OffsetTracker {
                          ContextLogger contextLogger, MPFContextReqsCarrier contextReqs, ModuleContext moduleContext) {
         this.kafkaConsumer = kafkaConsumer;
         this.batchMaxSize = Optional.ofNullable(config.getBatchMaxSize()).orElse(BATCH_MAX_SIZE_DEFAULT);
-        this.batchIntervalMillisec = Optional.ofNullable(config.getBatchIntervalMillisec()).orElse(BATCH_INTERVAL_MILLISEC_DEFAULT);
+        this.batchIntervalMillisec = Optional.ofNullable(config.getBatchIntervalMillisec())
+                .orElse(BATCH_INTERVAL_MILLISEC_DEFAULT);
         this.trackerPauseSize = Optional.ofNullable(config.getTrackerPauseSize()).orElse(TRACKER_PAUSE_SIZE_DEFAULT);
         this.contextLogger = contextLogger;
         this.contextReqs = contextReqs;

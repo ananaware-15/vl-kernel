@@ -63,8 +63,8 @@ public class JsSearchResponse {
         return this;
     }
 
-    @JsProperty(type = JsSearchHits.class, name = "searchHits", description = "Search hits")
-    @JsonProperty("searchHits")
+    @JsProperty(type = JsSearchHits.class, name = "jsSearchHits", description = "Search hits")
+    @JsonProperty("jsSearchHits")
     public JsSearchHits getSearchHits() {
         return jsSearchHits;
     }
@@ -78,8 +78,8 @@ public class JsSearchResponse {
         return this;
     }
 
-    @JsProperty(type = JsAggregations.class, name = "aggregations", description = "Aggregations")
-    @JsonProperty("aggregations")
+    @JsProperty(type = JsAggregations.class, name = "jsAggregations", description = "Aggregations")
+    @JsonProperty("jsAggregations")
     @JsonInclude(JsonInclude.Include.NON_DEFAULT)
     public JsAggregations getAggregations() {
         return jsAggregations;

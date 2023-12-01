@@ -2337,17 +2337,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param objectFromRequest objectFromRequest
      * @param objectFromStore objectFromStore
      * @param action action
+     * @param keyRelative keyRelative
      * @return PipelineRequestContext
      * @throws Exception exception
      */
     public Single<PipelineRequestContext> preparePipelineRequestContext(String fullKey,
                                                                        JsonObject objectFromRequest,
                                                                        JsonObject objectFromStore,
-                                                                       FactGenerator.Action action) {
+                                                                       FactGenerator.Action action,
+                                                                       String keyRelative) {
 
         String schemaId = null;
         String subType = null;
         int schemaVersion = 0;
+        String subTypeFromStoredObject = null;
 
         JsonNode objectFromRequestJson = null;
         JsonNode objectFromStoreJson = null;
@@ -2363,6 +2366,20 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
         }
         JsonNode payloadFromRequestJson;
         JsonNode payloadFromStoreJson;
+        subType = getSubtypeFromJsonObject(objectFromRequest);
+
+        if (action == FactGenerator.Action.UPDATE) {
+            subTypeFromStoredObject = getSubtypeFromJsonObject(objectFromStore);
+            // Compare the subtypes and throw a BadRequestException
+            // if they are not equal
+            if (!Objects.equals(subType, subTypeFromStoredObject)) {
+                return Single.error(new BadRequestException("Invalid subType=\""
+                        + subType
+                        + "\" for key="
+                        + keyRelative
+                        + " : must be same as the previous one"));
+            }
+        }
 
         if (action == FactGenerator.Action.DELETE) {
             if (objectFromStore == null) {

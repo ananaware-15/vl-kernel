@@ -28,8 +28,6 @@ public class ElasticsearchIndexGenerator {
         fromTimestamp = truncateTime(fromTimestamp);
         toTimestamp = truncateTime(toTimestamp);
 
-        fromTimestamp = fromTimestamp - 86400000L;
-
         List<String> indices = new ArrayList<>();
 
         Calendar calendar = Calendar.getInstance();

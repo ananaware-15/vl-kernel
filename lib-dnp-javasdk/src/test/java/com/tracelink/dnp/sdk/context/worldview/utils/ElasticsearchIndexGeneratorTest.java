@@ -25,13 +25,12 @@ public class ElasticsearchIndexGeneratorTest {
 
         System.out.println(indices);
 
-        Assert.assertEquals(58, indices.size()); // Adjust the expected value based on your use case
+        Assert.assertEquals(57, indices.size()); // Adjust the expected value based on your use case
 
         // Validate some specific indices
-        Assert.assertEquals("*write_once-2013.11.20-*", indices.get(0));
-        Assert.assertEquals("*write_once-2013.11.21-*", indices.get(1));
-        Assert.assertEquals("*write_once-2013.12.*", indices.get(11));
-        Assert.assertEquals("*write_once-2014.*", indices.get(12));
-        Assert.assertEquals("*write_once-2023.11.27-*", indices.get(57));
+        Assert.assertEquals("*write_once-2013.11.21-*", indices.get(0));
+        Assert.assertEquals("*write_once-2013.12.*", indices.get(10));
+        Assert.assertEquals("*write_once-2014.*", indices.get(11));
+        Assert.assertEquals("*write_once-2023.11.27-*", indices.get(56));
     }
 }

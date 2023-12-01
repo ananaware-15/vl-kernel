@@ -160,10 +160,10 @@ public class MPFBaseUtil {
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
     public static final int CONSUMER_MAX_POLL_RECORDS = 100;
     public static final int CONSUMER_POLL_INTERVAL_MS = 5000;
-    public static final int BATCH_MAX_SIZE = 100;
-    public static final int BATCH_INTERVAL_MILLISEC = 20000;
-    public static final int TRACKER_PAUSE_SIZE = 50;
-    public static final boolean BATCH_PROCESSING_ENABLED = true;
+    public static final Integer BATCH_MAX_SIZE = 100;
+    public static final Integer BATCH_INTERVAL_MILLISEC = 20000;
+    public static final Integer TRACKER_PAUSE_SIZE = 50;
+    public static final Boolean BATCH_PROCESSING_ENABLED = true;
 
 
     public static final int NUMBER_OF_CONSUMERS = 2;

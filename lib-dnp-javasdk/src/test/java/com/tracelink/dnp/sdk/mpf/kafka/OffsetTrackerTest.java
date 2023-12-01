@@ -99,7 +99,10 @@ public class OffsetTrackerTest {
         MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
-        offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
+        offsetTracker = new OffsetTracker(kafkaConsumer, new MPFKafkaConfig()
+                .withBatchMaxSize(3)
+                .withBatchIntervalMillisec(1000)
+                .withTrackerPauseSize(50),
                 contextLogger, contextReqs, moduleContext);
     }
 

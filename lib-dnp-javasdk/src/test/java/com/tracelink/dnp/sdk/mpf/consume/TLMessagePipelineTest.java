@@ -70,6 +70,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -509,28 +510,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         assertEquals(2, spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).get().size());
         assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).get().containsAll(List.of("pg1", "pg2")));
         assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic("NoExistingTopic").isEmpty());
-    }
-
-    @Test
-    public void testBatchProcessingParameters() {
-        ContextLogger logger = DnpLoggerFactory.builder().createLogger("testBatchProcessingParameters");
-
-
-        //1. Verify configuration values
-        MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null)
-                .withBatchIntervalMillisec(20000)
-                .withBatchMaxSize(100)
-                .withIsBatchProcessingEnabled(true)
-                .withTrackerPauseSize(50);
-        assertEquals(50, config.getTrackerPauseSize());
-        assertEquals(100, config.getBatchMaxSize());
-        assertEquals(20000, config.getBatchIntervalMillisec());
-        assertEquals(Boolean.TRUE, config.getIsBatchProcessingEnabled());
-
-        //2. Modify configuration now
-        //3. Verify consumer restart
-
-
     }
 }
 

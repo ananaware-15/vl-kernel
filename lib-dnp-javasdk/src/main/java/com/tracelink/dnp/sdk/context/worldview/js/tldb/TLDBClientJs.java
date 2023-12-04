@@ -868,7 +868,7 @@ public class TLDBClientJs {
             parameters = {
                     @JsParameter(
                             type = TLDBQuery.class,
-                            name = "queryJson",
+                            name = "query",
                             description = "query"
                     ),
                     @JsParameter(

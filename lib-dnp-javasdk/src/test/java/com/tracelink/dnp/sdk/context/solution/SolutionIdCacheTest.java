@@ -24,12 +24,14 @@ import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolut
 import com.tracelink.dnp.pojos.networkadministration.queryserviceassociatessolutionresponsev1.Payload;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.DnpContextImpl;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.S3ClientImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxImpl;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.networkadminclient.NetworkAdminClient;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
@@ -138,6 +140,7 @@ public class SolutionIdCacheTest {
     @BeforeClass
     public static void before() {
         System.setProperty("local", "false"); // cache is not utilized when running locally
+        TestUtils.setupMicrometerMetrics();
     }
 
     @AfterClass
@@ -199,7 +202,9 @@ public class SolutionIdCacheTest {
 
         SolutionIdCache.setStartupContextRx(dnpContextRx);
         SolutionIdCache.setStartupContext(dnpContext);
-        DnpContextBuilder builder = mock(DnpContextBuilder.class);
+        DnpContextBuilder builder = DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                .withModuleContext(ModuleContext.builder().build())
+                .withLogger(mockedContextLogger);
         SolutionIdCache.setBuilder(builder);
 
         // Mock Redis Client

@@ -121,6 +121,39 @@ async function query(context, event) {
     return await context.worldview().tldb().query(tldbQuery, readContext);
 }
 
+/** TLDB query example **/
+async function queryAfterTransaction(context, event) {
+    const readContext = context.worldview().tldb().createReadContext();
+    const dbTxId = 100;
+    const tldbQuery = {
+        'maximumResults': 50,
+        'keyFormat': 'PRIMARY_KEY',
+        'pagingInfo': 'pagingInfo',
+        'predicates': [{
+            'type': 'PREDICATE',
+            'logicalOperator': 'AND',
+            'clauses': [{
+                'type': 'TERM',
+                'comparisonOperator': 'EQ',
+                'schemaId': 'schemaId',
+                'attributeName': 'attributeName',
+                'constants': ['constant'],
+                'ftsInfo': {
+                    'value': 'value',
+                    'pageIndex': 1,
+                    'sortField': {
+                        'sortFieldMap': {
+                            'sortField': 'ASCENDING'
+                        }
+                    }
+                }
+            }]
+        }]
+    };
+
+    return await context.worldview().tldb().queryAfterTransaction(tldbQuery, dbTxId, readContext);
+}
+
 /** TLDB queryLatest example **/
 async function queryLatest(context, event) {
     const readContext = context.worldview().tldb().createReadContext();
@@ -362,6 +395,8 @@ async function handleEvent(context, event) {
             return await scanLatest(context, event);
         case 'query':
             return await query(context, event);
+        case 'queryAfterTransaction':
+            return await queryAfterTransaction(context, event);
         case 'queryLatest':
             return await queryLatest(context, event);
         case 'insertOne':

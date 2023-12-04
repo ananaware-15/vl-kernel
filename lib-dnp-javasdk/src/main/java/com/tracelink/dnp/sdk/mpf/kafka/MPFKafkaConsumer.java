@@ -7,11 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
@@ -154,8 +151,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private void initializeOffsetTracker() {
         contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
-        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMillisec(), contextLogger, messagePipeline.getPipelineManager().getContextReqs(),
+        this.offsetTracker = new OffsetTracker(this, config, contextLogger,
+                messagePipeline.getPipelineManager().getContextReqs(),
                 messagePipeline.getPipelineManager().getModuleContext());
     }
 
@@ -342,7 +339,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Completable stopPoll() {
         return Completable.fromRunnable(() -> {
-            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
             shuttingDown = true;
             if (isPodShuttingDown() || !isProcessing()) {
@@ -356,6 +352,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private void stop() {
         if (isConsumerClosed.compareAndSet(false, true)) {
+            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             kafkaConsumer.rxClose()
                     .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
                     .doOnError(err -> contextLogger.info("Consumer failed to close", err))
@@ -392,7 +389,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = config.getIsBatchProcessingEnabled();
+        boolean isBatchProcessing = Optional.ofNullable(config.getIsBatchProcessingEnabled()).orElse(false);
         contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
         return isBatchProcessing;
     }
@@ -413,9 +410,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
-                        .doOnEvent(throwable -> {
-                            resumePartition();
-                        }))
+                        .doOnEvent(throwable -> resumePartition()))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
@@ -744,12 +739,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable indicating success of closing the consumer.
      */
     private Completable closeKafkaConsumer() {
-        return Single.fromCallable(() -> isConsumerClosed.getAndSet(true))
-                .flatMapCompletable(consumerIsClosed -> consumerIsClosed
-                        ? Completable.complete()
-                        : kafkaConsumer.rxClose()
-                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                        .doOnError(err -> contextLogger.info("Consumer failed to close", err)));
+        return Single.fromCallable(() -> {
+            messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
+            return isConsumerClosed.getAndSet(true);
+        }).flatMapCompletable(consumerIsClosed -> consumerIsClosed
+                ? Completable.complete()
+                : kafkaConsumer.rxClose()
+                .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                .doOnError(err -> contextLogger.info("Consumer failed to close", err)));
     }
 
     /**

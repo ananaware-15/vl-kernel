@@ -518,13 +518,11 @@ public class MessageClientBase {
         return validateTimerFields(requestHolder).andThen(Completable.defer(() ->
                 MessageUtils.getMessageType(requestHolder.getMessageType())
                         .flatMapCompletable(config -> {
-                            if (config.getMessageClass() != null) {
-                                MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
-                                if (messageClass.isRequest) {
-                                    return timerPublishRequestBase(requestHolder);
-                                } else if (isResponseOrErrorMessageClass(messageClass)) {
-                                    return timerPublishResponseBase(requestHolder);
-                                }
+                            MPFMessageClass messageClass = MPFMessageClass.valueOf(config.getMessageClass().name());
+                            if (messageClass.isRequest) {
+                                return timerPublishRequestBase(requestHolder);
+                            } else if (isResponseOrErrorMessageClass(messageClass)) {
+                                return timerPublishResponseBase(requestHolder);
                             }
                             return Completable.error(new MPFBadRequestException("Invalid messageType "
                                     + config.getMessageTypeFqn() + " for sending request or response."));

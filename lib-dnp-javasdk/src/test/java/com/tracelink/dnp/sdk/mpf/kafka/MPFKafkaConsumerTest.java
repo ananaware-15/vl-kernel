@@ -236,7 +236,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler = new TestScheduler();
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
-        vertx = spy(Vertx.vertx());
         numHealthCheckFailures = new AtomicInteger(0);
     }
 
@@ -391,6 +390,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
                 .withTrackerPauseSize(TRACKER_PAUSE_SIZE);
 
+        vertx = mock(Vertx.class);
         spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
         messagePipeline = mock(TLMessagePipeline.class);
@@ -415,6 +415,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
             handler.handle(0L);
             return 0L;
         }).when(vertx).setTimer(anyLong(), any());
+        doReturn(true).when(vertx).cancelTimer(anyLong());
         clock = Clock.fixed(Instant.ofEpochMilli(0), ZoneId.systemDefault());
         mockStatic(Instant.class);
         when(Instant.now()).thenAnswer(inv -> clock.instant());
@@ -842,6 +843,38 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertEquals(2, res.size());
         assertEquals(11, res.get(new io.vertx.kafka.client.common.TopicPartition("topic-1", 1)).getOffset());
         assertEquals(5, res.get(new io.vertx.kafka.client.common.TopicPartition("topic-1", 2)).getOffset());
+    }
+
+    @Test
+    public void testVertxPollingClosedOnConsumerRecreation() {
+        List<Long> expectedTimerIds = List.of(90L, 91L);
+        when(vertx.setPeriodic(anyLong(), any()))
+                .thenReturn(expectedTimerIds.get(0))
+                .thenReturn(expectedTimerIds.get(1));
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        when(kafkaConsumerDelegate.commit(anyMap()))
+                .thenThrow(new CommitFailedException())
+                .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
+        verify(kafkaConsumer, times(2)).rxClose();
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(vertx, times(2)).setPeriodic(anyLong(), any());
+        verify(vertx).cancelTimer(expectedTimerIds.get(0));
+        verify(vertx).cancelTimer(expectedTimerIds.get(1));
     }
 
     @Test

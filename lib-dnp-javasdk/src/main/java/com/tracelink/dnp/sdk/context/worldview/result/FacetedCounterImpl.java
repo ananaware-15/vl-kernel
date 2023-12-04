@@ -9,8 +9,14 @@ import org.graalvm.polyglot.HostAccess;
 @JsClass(displayName = "FacetedCounter")
 public class FacetedCounterImpl implements Facet.FacetedCounter {
 
-    private final String facetedName;
-    private final long matchedDocsCount;
+    private String facetedName;
+    private long matchedDocsCount;
+
+    /**
+     * Empty constructor, for JSON serialization and de-serialization.
+     */
+    public FacetedCounterImpl() {
+    }
 
     /**
      * Constructor for Worldview Facet counter

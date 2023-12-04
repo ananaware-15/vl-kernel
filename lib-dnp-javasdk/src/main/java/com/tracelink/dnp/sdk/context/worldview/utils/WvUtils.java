@@ -1,9 +1,16 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.DbUtils;
+import io.reactivex.Completable;
+import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 /**
  * Collection of utility methods specific to Worldview
@@ -47,11 +54,41 @@ public class WvUtils {
      * @return subType field
      */
     public static String getSubTypeFromJsonObject(JsonObject jsonObject) {
-        String subType = jsonObject.getString(SUBTYPE);
-        if (StringUtils.isNotBlank(subType)) {
-            return subType;
+        if (jsonObject != null) {
+            String subType = jsonObject.getString(SUBTYPE);
+            if (StringUtils.isNotBlank(subType)) {
+                return subType;
+            }
         }
         return null;
+    }
+
+    /**
+     * This method validates if the timestamp value is of Long type
+     * @param fromDocumentCreationUTCTimestampInMS  fromDocumentCreationUTCTimestampInMS
+     * @param toDocumentCreationUTCTimestampInMS toDocumentCreationUTCTimestampInMS
+     * @return Completable completable
+     */
+    public static Completable validateCreationTimeRange(Object fromDocumentCreationUTCTimestampInMS,
+                                                        Object toDocumentCreationUTCTimestampInMS) {
+        if (fromDocumentCreationUTCTimestampInMS instanceof Long
+                && toDocumentCreationUTCTimestampInMS instanceof Long) {
+            return Completable.complete();
+        }
+
+        return Completable.error(new BadRequestException("Search failed: documentCreationUTCTimestampInMS"
+                + " must be passed with valid 'UTC timestamp' format of Long type"));
+    }
+
+    /**
+     * Converts the timestamp to ZonedDateTime
+     *
+     * @param timestamp timestamp
+     * @return ZonedDateTime zonedDateTime
+     */
+    public static ZonedDateTime convertUTCTimestampToZonedDateTime(Long timestamp) {
+        Instant instant = Instant.ofEpochMilli(timestamp);
+        return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
     }
 
 }

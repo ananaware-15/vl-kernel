@@ -2,11 +2,13 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.model.query.Query;
 import com.tracelink.wv.common.model.query.QueryWithScope;
 import com.tracelink.wv.common.util.schema.SchemaUtils;
 import com.tracelink.wvcache.rx.querycache.CacheReadMetadata;
@@ -38,6 +40,7 @@ public class TLDBQueryLoader implements QueryLoader {
     private TLDatabaseRx db;
     private ReadContext readContext;
     private List<String> queryScopeStrings;
+    private TLDBPagingInfoMap pagingInfoMap;
     private ContextLogger logger;
 
     /**
@@ -47,6 +50,7 @@ public class TLDBQueryLoader implements QueryLoader {
      * @param db the db from which to load data
      * @param readContext the readContext to use when loading data
      * @param queryScopeStrings the set of queryScopeStrings that are used to evaluate invalidation rules
+     * @param pagingInfoMap utility to map from paging info key to value
      * @param logger the logger
      */
     public TLDBQueryLoader(QueryCacheConfig queryCacheConfig,
@@ -54,12 +58,14 @@ public class TLDBQueryLoader implements QueryLoader {
                            TLDatabaseRx db,
                            ReadContext readContext,
                            List<String> queryScopeStrings,
+                           TLDBPagingInfoMap pagingInfoMap,
                            ContextLogger logger) {
         this.queryCacheConfig = queryCacheConfig;
         this.queryWithScope = queryWithScope;
         this.db = db;
         this.readContext = readContext;
         this.queryScopeStrings = queryScopeStrings;
+        this.pagingInfoMap = pagingInfoMap;
         this.logger = logger;
     }
 
@@ -71,22 +77,26 @@ public class TLDBQueryLoader implements QueryLoader {
     @Override
     public Single<QueryCacheResult> load(QueryCacheRequest queryRequest) {
         logger.debug("QueryLoader: load data from db: start");
-        return db.query(com.tracelink.wv.common.model.query.Query.fromJson(queryRequest.getQuery()), readContext)
-                .map(WorldviewReadResultImpl::new)
-                .map(rr -> readResult = rr)
-                .map(rr -> {
-                    logger.debug("QueryLoader fetched {} from db", rr.documents().size());
-                    return rr;
-                })
-                //include the txId and queryScopeStrings in the QueryCacheResult
-                //so they get saved to the cache too
-                .map(rr -> {
-                    List<QueryScopeField> scopeFields =
-                            queryScopeStrings.stream()
-                                    .map(s -> new QueryScopeField(s, rr.getDbTxId()))
-                                    .collect(Collectors.toList());
-                    logger.debug("QueryLoader: load data from db: end");
-                    return new QueryCacheResult(Json.encode(rr), scopeFields);
+        return pagingInfoMap.mapInfoFromKey(Query.fromJson(queryRequest.getQuery()))
+                .flatMap(query -> {
+                    return db.query(query, readContext)
+                            .map(WorldviewReadResultImpl::new)
+                            .flatMap(res -> pagingInfoMap.mapInfoToKey(res))
+                            .map(rr -> readResult = rr)
+                            .map(rr -> {
+                                logger.debug("QueryLoader fetched {} from db", rr.documents().size());
+                                return rr;
+                            })
+                            //include the txId and queryScopeStrings in the QueryCacheResult
+                            //so they get saved to the cache too
+                            .map(rr -> {
+                                List<QueryScopeField> scopeFields =
+                                        queryScopeStrings.stream()
+                                                .map(s -> new QueryScopeField(s, rr.getDbTxId()))
+                                                .collect(Collectors.toList());
+                                logger.debug("QueryLoader: load data from db: end");
+                                return new QueryCacheResult(Json.encode(rr), scopeFields);
+                            });
                 });
     }
 

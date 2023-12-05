@@ -361,12 +361,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
+        WvUtils.validateCreationTimeRange(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
 
+        Long from = WvUtils.truncateTime(fromDocumentCreationUTCTimestampInMS);
+        Long to = WvUtils.truncateTime(toDocumentCreationUTCTimestampInMS);
         return Single.fromCallable(() -> {
             ZonedDateTime fromDateTime = WvUtils
-                    .convertUTCTimestampToZonedDateTime(fromDocumentCreationUTCTimestampInMS);
+                    .convertUTCTimestampToZonedDateTime(from);
             ZonedDateTime toDateTime = WvUtils
-                    .convertUTCTimestampToZonedDateTime(toDocumentCreationUTCTimestampInMS);
+                    .convertUTCTimestampToZonedDateTime(to);
             //Get today's date
             ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId());
             if (fromDateTime.isAfter(toDateTime)) {
@@ -377,7 +380,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
                     + "cannot be greater than today's date.");
             }
-            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
+            return Pair.of(from, to);
         }).flatMap(PairOfFromToDate -> {
             // TODO: 31/10/23 Make use of From & To date as a part TL-20023
             return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,

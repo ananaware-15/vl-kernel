@@ -5,12 +5,13 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.DbUtils;
 import io.reactivex.Completable;
-import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Calendar;
+import java.util.TimeZone;
 
 /**
  * Collection of utility methods specific to Worldview
@@ -91,4 +92,19 @@ public class WvUtils {
         return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
     }
 
+    /**
+     * Truncates the time part of a timestamp to midnight (00:00:00.000) in UTC.
+     *
+     * @param timestamp The timestamp to truncate.
+     * @return The truncated timestamp at midnight in UTC.
+     */
+    public static long truncateTime(long timestamp) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        calendar.setTimeInMillis(timestamp);
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTimeInMillis();
+    }
 }

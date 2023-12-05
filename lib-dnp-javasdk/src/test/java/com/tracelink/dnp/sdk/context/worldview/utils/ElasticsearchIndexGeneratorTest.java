@@ -23,9 +23,7 @@ public class ElasticsearchIndexGeneratorTest {
 
         List<String> indices = ElasticsearchIndexGenerator.generateIndices(fromTimestamp, toTimestamp);
 
-        System.out.println(indices);
-
-        Assert.assertEquals(57, indices.size()); // Adjust the expected value based on your use case
+        Assert.assertEquals(57, indices.size());
 
         // Validate some specific indices
         Assert.assertEquals("*write_once-2013.11.21-*", indices.get(0));

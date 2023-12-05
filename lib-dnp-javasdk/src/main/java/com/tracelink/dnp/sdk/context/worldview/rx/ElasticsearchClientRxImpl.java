@@ -380,7 +380,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
                     + "cannot be greater than today's date.");
             }
-            return Pair.of(from, to);
+            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
         }).flatMap(PairOfFromToDate -> {
             // TODO: 31/10/23 Make use of From & To date as a part TL-20023
             return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,

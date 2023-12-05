@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.authzclient.token;
 
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
@@ -17,7 +18,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.DnpOpaInput;
-import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -327,11 +327,9 @@ public class TLAuthzTokenClientTest {
                 .initialize(jwt);
 
         clientTry
-                .doOnError(err -> {
-                    assertThat(err, is(instanceOf(InternalKeyMismatchException.class)));
-                })
+                .doOnError(err -> TokenValidationException.matchReason(err, TokenValidationException.Reason.PUBLIC_KEY_MISMATCH))
                 .test()
-                .assertError(InternalKeyMismatchException.class)
+                .assertError(TokenValidationException.class)
                 .awaitDone(10, TimeUnit.SECONDS);
     }
 

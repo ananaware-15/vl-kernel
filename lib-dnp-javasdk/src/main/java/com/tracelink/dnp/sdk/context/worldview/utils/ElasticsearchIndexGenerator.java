@@ -25,8 +25,8 @@ public class ElasticsearchIndexGenerator {
     public static List<String> generateIndices(long fromTimestamp, long toTimestamp) {
         INDEX_DATE_FORMAT.setTimeZone(TimeZone.getTimeZone("UTC"));
 
-        fromTimestamp = WvUtils.truncateTime(fromTimestamp);
-        toTimestamp = WvUtils.truncateTime(toTimestamp);
+        fromTimestamp = truncateTime(fromTimestamp);
+        toTimestamp = truncateTime(toTimestamp);
 
         List<String> indices = new ArrayList<>();
 
@@ -51,6 +51,22 @@ public class ElasticsearchIndexGenerator {
         }
 
         return indices;
+    }
+
+    /**
+     * Truncates the time part of a timestamp to midnight (00:00:00.000) in UTC.
+     *
+     * @param timestamp The timestamp to truncate.
+     * @return The truncated timestamp at midnight in UTC.
+     */
+    private static long truncateTime(long timestamp) {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        calendar.setTimeInMillis(timestamp);
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTimeInMillis();
     }
 
     /**

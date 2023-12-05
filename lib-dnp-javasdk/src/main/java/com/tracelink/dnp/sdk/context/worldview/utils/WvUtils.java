@@ -65,46 +65,14 @@ public class WvUtils {
     }
 
     /**
-     * This method validates if the timestamp value is of Long type
-     * @param fromDocumentCreationUTCTimestampInMS  fromDocumentCreationUTCTimestampInMS
-     * @param toDocumentCreationUTCTimestampInMS toDocumentCreationUTCTimestampInMS
-     * @return Completable completable
-     */
-    public static Completable validateCreationTimeRange(Object fromDocumentCreationUTCTimestampInMS,
-                                                        Object toDocumentCreationUTCTimestampInMS) {
-        if (fromDocumentCreationUTCTimestampInMS instanceof Long
-                && toDocumentCreationUTCTimestampInMS instanceof Long) {
-            return Completable.complete();
-        }
-
-        return Completable.error(new BadRequestException("Search failed: documentCreationUTCTimestampInMS"
-                + " must be passed with valid 'UTC timestamp' format of Long type"));
-    }
-
-    /**
      * Converts the timestamp to ZonedDateTime
      *
      * @param timestamp timestamp
      * @return ZonedDateTime zonedDateTime
      */
-    public static ZonedDateTime convertUTCTimestampToZonedDateTime(Long timestamp) {
+    public static ZonedDateTime convertUTCTimestampToDateTime(Long timestamp) {
         Instant instant = Instant.ofEpochMilli(timestamp);
         return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
     }
 
-    /**
-     * Truncates the time part of a timestamp to midnight (00:00:00.000) in UTC.
-     *
-     * @param timestamp The timestamp to truncate.
-     * @return The truncated timestamp at midnight in UTC.
-     */
-    public static long truncateTime(long timestamp) {
-        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
-        calendar.setTimeInMillis(timestamp);
-        calendar.set(Calendar.HOUR_OF_DAY, 0);
-        calendar.set(Calendar.MINUTE, 0);
-        calendar.set(Calendar.SECOND, 0);
-        calendar.set(Calendar.MILLISECOND, 0);
-        return calendar.getTimeInMillis();
-    }
 }

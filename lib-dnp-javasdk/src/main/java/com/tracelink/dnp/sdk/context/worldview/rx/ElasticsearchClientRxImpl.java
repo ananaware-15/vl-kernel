@@ -361,17 +361,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
-        WvUtils.validateCreationTimeRange(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
 
-        Long from = WvUtils.truncateTime(fromDocumentCreationUTCTimestampInMS);
-        Long to = WvUtils.truncateTime(toDocumentCreationUTCTimestampInMS);
         return Single.fromCallable(() -> {
             ZonedDateTime fromDateTime = WvUtils
-                    .convertUTCTimestampToZonedDateTime(from);
+                    .convertUTCTimestampToDateTime(fromDocumentCreationUTCTimestampInMS);
             ZonedDateTime toDateTime = WvUtils
-                    .convertUTCTimestampToZonedDateTime(to);
+                    .convertUTCTimestampToDateTime(toDocumentCreationUTCTimestampInMS);
             //Get today's date
-            ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId());
+            ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId())
+                    .withHour(23).withMinute(59).withSecond(59).withNano(999_999_999);
             if (fromDateTime.isAfter(toDateTime)) {
                 throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
                     + "cannot be greater than toDocumentCreationUTCTimestampInMS.");

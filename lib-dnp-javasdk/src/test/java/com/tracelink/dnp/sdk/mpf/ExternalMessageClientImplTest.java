@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.mpf;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
+import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -28,7 +29,6 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -54,7 +54,6 @@ import org.powermock.reflect.Whitebox;
 import java.util.Map;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.authzclient.token.AuthzExceptionConstants.AUTHORIZATION_TOKEN_EXPIRED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -67,7 +66,6 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -528,7 +526,8 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
                 .thenReturn(Single.just(tokenClient))
-                .thenReturn(Single.error(new UnauthorizedException(AUTHORIZATION_TOKEN_EXPIRED, new Throwable())));
+                .thenReturn(Single.error(new TokenValidationException(
+                        TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED, new Throwable())));
 
         PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
             TimerFactHolder holder = inv.getArgument(0);
@@ -541,11 +540,9 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         createClient()
                 .flatMapCompletable(client -> client.timerPublishFact(timerFactHolder))
                 .test()
-                .assertError(exception -> {
-                    assertTrue(exception instanceof UnauthorizedException);
-                    assertEquals(AUTHORIZATION_TOKEN_EXPIRED, exception.getMessage());
-                    return true;
-                });
+                .assertError(exception ->
+                        TokenValidationException.matchReason(exception,
+                                TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED));
 
         verify(tlAuthzTokenFactory, Mockito.times(2)).getTokenClient(any(DnpContextBuilder.class));
     }

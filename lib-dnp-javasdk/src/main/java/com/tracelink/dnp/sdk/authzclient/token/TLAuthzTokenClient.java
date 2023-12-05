@@ -44,6 +44,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.authzclient.token.AuthzExceptionConstants.AUTHORIZATION_TOKEN_EXPIRED;
+import static com.tracelink.dnp.sdk.authzclient.token.AuthzExceptionConstants.INVALID_AUTHZ_TOKEN;
+import static com.tracelink.dnp.sdk.authzclient.token.AuthzExceptionConstants.PUBLICKEY_MISMATCH;
+
 /**
  * The Authorization Token Client.
  */
@@ -433,11 +437,11 @@ public class TLAuthzTokenClient {
 
     private Throwable mapDecodeExceptions(Throwable throwable) {
         if (throwable instanceof ExpiredJwtException) {
-            return new UnauthorizedException("Authorization token expired", throwable);
+            return new UnauthorizedException(AUTHORIZATION_TOKEN_EXPIRED, throwable);
         } else if (throwable instanceof SignatureException || throwable instanceof UnsupportedJwtException) {
-            return new InternalKeyMismatchException("PublicKey mismatch decoding token", throwable);
+            return new InternalKeyMismatchException(PUBLICKEY_MISMATCH, throwable);
         } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
-            return new UnauthorizedException("Invalid Authz Token in request", throwable);
+            return new UnauthorizedException(INVALID_AUTHZ_TOKEN, throwable);
         } else {
             return throwable;
         }

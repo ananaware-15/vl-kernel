@@ -378,8 +378,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
         }).flatMap(PairOfFromToDate -> {
             // TODO: 31/10/23 Make use of From & To date as a part TL-20023
-            return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,
-                    toDocumentCreationUTCTimestampInMS);
+            return this.search(indexType, queryObject);
         })
         .onErrorResumeNext(error ->
             Single.error(new BadRequestException("Search failed: " + error.getMessage())));
@@ -596,7 +595,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
             String[] indicesToBeScanned = getIndexNameArrayBasedOnRange(fromDate, toDate, alias);
             // Logging all index name
-            contextLogger.info("Total no of Indexes : {}, to be scanned for searchWithinDateRange API : {}",
+            contextLogger.debug("Total no of Indexes : {}, to be scanned for searchWithinDateRange API : {}",
                     indicesToBeScanned.length, Arrays.asList(indicesToBeScanned));
             searchRequest = new SearchRequest(indicesToBeScanned);
             // Set ignore_unavailable -  OpenSearch will not return an error if any of the specified indexes
@@ -674,9 +673,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             INDEX_CACHE.put(aliasName, oldestIndex);
             SCHEDULER.schedule(() -> {
                 INDEX_CACHE.remove(aliasName);
-                contextLogger.info("Seed index cache invalidated");
+                contextLogger.debug("Seed index cache invalidated");
             }, 10, TimeUnit.MINUTES);
-            contextLogger.info("Seed index fetched from OpenSearch is {}", oldestIndex);
+            contextLogger.debug("Seed index fetched from OpenSearch is {}", oldestIndex);
             return Optional.of(oldestIndex);
         } catch (IOException e) {
             contextLogger.error("Error while fetching seed index from OpenSearch", e);

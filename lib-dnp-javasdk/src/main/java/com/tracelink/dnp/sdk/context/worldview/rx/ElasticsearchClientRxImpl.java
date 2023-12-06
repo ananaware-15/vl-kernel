@@ -358,9 +358,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
-
-        WvUtils.validateIfDateRangeIsNotNull(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
         return Single.fromCallable(() -> {
+            WvUtils.validateIfDateRangeIsNotNull(fromDocumentCreationUTCTimestampInMS,
+                    toDocumentCreationUTCTimestampInMS);
             ZonedDateTime fromDateTime = WvUtils
                     .convertUTCTimestampToDateTime(fromDocumentCreationUTCTimestampInMS);
             ZonedDateTime toDateTime = WvUtils

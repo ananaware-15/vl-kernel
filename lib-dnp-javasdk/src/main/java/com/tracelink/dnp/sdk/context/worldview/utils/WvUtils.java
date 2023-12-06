@@ -83,7 +83,8 @@ public class WvUtils {
      */
     public static Completable validateIfDateRangeIsNotNull(Long from, Long to) {
         if (from == null || to == null) {
-            return Completable.error(new BadRequestException("documentCreationUTCTimestampInMS must be provided "
+            return Completable.error(new BadRequestException("fromDocumentCreationUTCTimestampInMS and "
+                    + "toDocumentCreationUTCTimestampInMS are required fields and must be provided "
                     + "with valid 'UTC timestamp' format of Long type"));
         }
         return Completable.complete();

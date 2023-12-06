@@ -23,9 +23,7 @@ public class GlobalConstants {
     public static final String PROMETHEUS_OWNER_ID = new UUID(0, 0).toString();
     public static final String LOGGER_OWNER_ID = "prometheus";
     public static final String COLON_DELIMITER = ":";
-    public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
     public static final String S3_SOLUTION_ID_FALLBACK = "s3SolutionIdFallback";
-    public static final String SOLUTION_ID_KEY = "solutionId";
     public static final String INITIAL_LP = null;
     public static final String DNP_RUNTIME_APP_NAME = "opus";
     public static final String DNP_RUNTIME_MODULE_NAME = "runtime";
@@ -55,6 +53,8 @@ public class GlobalConstants {
     public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
             "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
+    public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
+    public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),
@@ -85,6 +85,6 @@ public class GlobalConstants {
         }
     }
 
-    public static final String TIMER_MESSAGE_TYPE_V2 = "message-service-manager:submit-message-timer:v2";
-    public static final String TIMER_MESSAGE_TYPE_V3 = "message-service-manager:submit-message-timer:v3";
+    public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
+    public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
 }

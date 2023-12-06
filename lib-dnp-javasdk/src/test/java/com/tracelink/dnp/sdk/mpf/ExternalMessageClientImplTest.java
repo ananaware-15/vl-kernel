@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.mpf;
 
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
-import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
@@ -13,7 +13,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -21,9 +21,12 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -33,7 +36,6 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -71,11 +73,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
-@PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class})
+@PrepareForTest({VaultKeyLoaderFactory.class, ExternalMessageClientImpl.class, TLAuthzTokenFactory.class})
 public class ExternalMessageClientImplTest extends ContextTestHelper {
     private DnpContextRx dnpContextRx;
     private S3ClientRx s3ClientRx;
@@ -107,8 +110,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
         super.beforeEach();
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
@@ -348,7 +350,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(MPFRetryableException.class);
+                .assertError(RetryableException.class);
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
@@ -368,7 +370,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.sendMessageUnsafe(outboundMpfMessage, dnpContextRx,
                         headerV2 -> Single.just(newAuthzToken)))
                 .test()
-                .assertError(MPFRetryableException.class)
+                .assertError(RetryableException.class)
                 .assertError(err -> err.getCause() instanceof RuntimeException);
         Mockito.verify(messageClientRx, times(0))
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
@@ -425,19 +427,24 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     @Test
     public void testTimerPublishFact() {
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
-        TimerFactHolder timerFactHolder = new TimerFactHolder(messageClient,
-                "messageType",
-                null,
-                "authz",
-                "lp",
-                "lc",
-                "procNetworkId",
-                "contextualOwner",
-                "ownerId",
-                "stack",
-                "headerStack")
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
 
+        TimerFactHolder timerFactHolder = new TimerFactHolder.Builder()
+                .setMessageClient(messageClient)
+                .setMessageType("messageType")
+                .setPayload(null)
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("stack")
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class))).thenReturn(Single.just(mock(TLAuthzTokenClient.class)));
         PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
             TimerFactHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
@@ -450,29 +457,35 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.timerPublishFact(timerFactHolder))
                 .test()
                 .assertNoErrors();
+
+        verify(tlAuthzTokenFactory, Mockito.times(2)).getTokenClient(any(DnpContextBuilder.class));
     }
 
     @Test
     public void testTimerPublishRequest() {
         MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
-        TimerRequestHolder timerRequestHolder = new TimerRequestHolder(messageClient,
-                "messageType",
-                "messageService",
-                null,
-                "authz",
-                "lp",
-                "lc",
-                "procNetworkId",
-                "contextualOwner",
-                "ownerId",
-                "stack",
-                "headerStack",
-                100,
-                0,
-                1000L,
-                null)
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
 
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMessageClient(messageClient)
+                .setMessageType("messageType")
+                .setMessageService("messageService")
+                .setPayload(null)
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("stack")
+                .setHeaderStack("headerStack")
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class))).thenReturn(Single.just(mock(TLAuthzTokenClient.class)));
         PowerMockito.when(messageClient.timerPublishRequest(any())).thenAnswer(inv -> {
             TimerRequestHolder holder = inv.getArgument(0);
             assertThat(holder.getMessageClient(), is(messageClient));
@@ -486,6 +499,52 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .flatMapCompletable(client -> client.timerPublishRequest(timerRequestHolder))
                 .test()
                 .assertNoErrors();
+
+        verify(tlAuthzTokenFactory, Mockito.times(2)).getTokenClient(any(DnpContextBuilder.class));
+    }
+
+    @Test
+    public void testTimerPublishFact_whenGetTokenClientThrowsException() {
+        MessageClientRxImpl messageClient = PowerMockito.mock(MessageClientRxImpl.class);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mockAndGetAuthZTokenFactory();
+
+        TimerFactHolder timerFactHolder = new TimerFactHolder.Builder()
+                .setMessageClient(messageClient)
+                .setMessageType("messageType")
+                .setPayload(null)
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("stack")
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
+
+        TLAuthzTokenClient tokenClient = mock(TLAuthzTokenClient.class);
+        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
+                .thenReturn(Single.just(tokenClient))
+                .thenReturn(Single.error(new TokenValidationException(
+                        TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED, new Throwable())));
+
+        PowerMockito.when(messageClient.timerPublishFact(any())).thenAnswer(inv -> {
+            TimerFactHolder holder = inv.getArgument(0);
+            assertThat(holder.getMessageClient(), is(messageClient));
+            assertThat(holder.getMessageType(), is(timerFactHolder.getMessageType()));
+            assertThat(holder.getDestinationRegion(), is(timerFactHolder.getDestinationRegion()));
+            return Completable.complete();
+        });
+
+        createClient()
+                .flatMapCompletable(client -> client.timerPublishFact(timerFactHolder))
+                .test()
+                .assertError(exception ->
+                        TokenValidationException.matchReason(exception,
+                                TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED));
+
+        verify(tlAuthzTokenFactory, Mockito.times(2)).getTokenClient(any(DnpContextBuilder.class));
     }
 
     /**
@@ -533,5 +592,12 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
 
     private DnpContextRx getContextFromClient(ExternalMessageClient client) {
         return Whitebox.getInternalState(client, DnpContextRx.class, ExternalMessageClientImpl.class);
+    }
+
+    private TLAuthzTokenFactory mockAndGetAuthZTokenFactory() {
+        mockStatic(TLAuthzTokenFactory.class);
+        TLAuthzTokenFactory tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
+        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
+        return tlAuthzTokenFactory;
     }
 }

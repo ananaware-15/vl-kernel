@@ -6,17 +6,25 @@
 
 package com.tracelink.dnp.sdk.mpf.utils;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
@@ -26,12 +34,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedArrayField;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.NestedField;
@@ -43,7 +46,6 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
-
 import io.vertx.kafka.client.producer.RecordMetadata;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -64,6 +66,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MES
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -89,15 +92,22 @@ public class MPFBaseUtil {
     public static final String MOCK_INITIAL_OWNER = GlobalConstants.PROMETHEUS_OWNER_ID;
 
     public static final String FACT_MESSAGE_TYPE = APP_NAME + ":fact:v1";
+    public static final String FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":factNoMessageClass:v1";
     public static final String FACT_V1_MESSAGE_TYPE = APP_NAME + ":v1fact:v1";
     public static final String DECIDER_MESSAGE_TYPE = APP_NAME + ":decider:v1";
+    public static final String DECIDER_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":deciderNoMessageClass:v1";
     public static final String ACTIVITY_MESSAGE_TYPE = APP_NAME + ":activity:v1";
+    public static final String ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME + ":activityNoMessageClass:v1";
 
     public static final String FACT_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlFact:v1";
     public static final String DECIDER_MESSAGE_TYPE_PRESIGNED_URL = APP_NAME + ":presignedUrlDecider:v1";
 
     public static final String DECIDER_RESPONSE_MESSAGE_TYPE = APP_NAME + ":decider-response:v1";
+    public static final String DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME +
+            ":decider-responseNoMessageClass:v1";
     public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE = APP_NAME + ":activity-response:v1";
+    public static final String ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS = APP_NAME +
+            ":activity-responseNoMessageClass:v1";
 
     public static final String FACT_MESSAGE_SERVICE = APP_NAME + ":fact-service:v1";
     public static final String DECIDER_MESSAGE_SERVICE = APP_NAME + ":decider-service:v1";
@@ -106,6 +116,10 @@ public class MPFBaseUtil {
 
     public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE =
             "message-service-manager:submit-message-timer:v1";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4 =
+            "message-service-manager:submit-message-timer:v4";
+    public static final String MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5 =
+            "message-service-manager:submit-message-timer:v5";
 
     public static final String PAYLOAD_SCHEMA_NAME = APP_NAME + ":payload:v1";
     public static final String PRESIGNED_URL_PAYLOAD_SCHEMA_NAME = APP_NAME + ":presignedUrlPayload:v1.json";
@@ -182,6 +196,7 @@ public class MPFBaseUtil {
         defaultConfigMap.put("provider", MOCK_PROVIDER);
         defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
         defaultConfigMap.put("appName", MOCK_APPLICATION_NAME);
+        defaultConfigMap.put("applicationId", uuid());
         defaultConfigMap.put("moduleConfigMap", moduleConfigMap);
         return defaultConfigMap;
     }
@@ -207,23 +222,28 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getFactMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV1() {
         return getMockMessageType()
                 .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
                 .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json");
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV2() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV4() {
         return getMockMessageType()
-                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v1.json")
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V4)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v3.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
-    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV3() {
+    public static ActionFetchMessageTypeMessageTypeTypeDef getTimerMessageTypeV5() {
         return getMockMessageType()
-                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE)
-                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v2.json")
+                .withMessageTypeFqn(MESSAGE_SERVICE_MANAGER_SUBMIT_MESSAGE_TIMER_TYPE_V5)
+                .withPayloadSchemaName(MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA + "v4.json")
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
@@ -241,10 +261,20 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_REQUEST);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getActivityMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE_NO_MESSAGE_CLASS);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getActivityResponseMessageType() {
         return getMockMessageType()
-                .withMessageTypeFqn(ACTIVITY_MESSAGE_TYPE)
+                .withMessageTypeFqn(ACTIVITY_RESPONSE_MESSAGE_TYPE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.ACTIVITY_RESPONSE);
+    }
+
+    public static ActionFetchMessageTypeMessageTypeTypeDef getActivityResponseMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(ACTIVITY_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS);
     }
 
     public static ActionFetchMessageTypeMessageTypeTypeDef getOutboundRequestMessageType() {
@@ -261,10 +291,20 @@ public class MPFBaseUtil {
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_REQUEST);
     }
 
+    public static ActionFetchMessageTypeMessageTypeTypeDef getDeciderMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(DECIDER_MESSAGE_TYPE_NO_MESSAGE_CLASS);
+    }
+
     public static ActionFetchMessageTypeMessageTypeTypeDef getDeciderResponseMessageType() {
         return getMockMessageType()
-                .withMessageTypeFqn(DECIDER_MESSAGE_TYPE)
+                .withMessageTypeFqn(DECIDER_RESPONSE_MESSAGE_TYPE)
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.DECIDER_RESPONSE);
+    }
+
+    public static ActionFetchMessageTypeMessageTypeTypeDef getDeciderResponseMessageTypeNoMessageClass() {
+        return getMockMessageType()
+                .withMessageTypeFqn(DECIDER_RESPONSE_MESSAGE_TYPE_NO_MESSAGE_CLASS);
     }
 
     public static ActionFetchMessageTypeMessageTypeTypeDef getMockMessageType() {
@@ -345,7 +385,7 @@ public class MPFBaseUtil {
 
     public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipeline() {
         List<String> topicsList = new ArrayList<>();
-        topicsList.add(TOPIC);
+        topicsList.add("mpf-test:default-topic");
         return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName(MESSAGE_PIPELINE_NAME)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
@@ -353,7 +393,10 @@ public class MPFBaseUtil {
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withNumberOfConsumers(NUMBER_OF_CONSUMERS)
                 .withTopicsToPoll(topicsList)
-                .withIsDeleted(IS_DELETED);
+                .withIsDeleted(IS_DELETED)
+                .withThrottlingOptOuts(List.of(new ThrottlingOptOutTypeDefinition()
+                        .withTopicName("mpf-test:default-topic")
+                        .withPartitionGroupNames(List.of("pg1", "pg2"))));
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -649,7 +692,7 @@ public class MPFBaseUtil {
                         createMockHeadersInternalRequestHeader(), new PartitionGroupConfiguration(), Optional.empty(),
                         stack, createMockDeciderMessage(logger).createMessageRequestDetailForSelf(),
                         MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, messageProcessingStartedTime,
-                                DATASPACE), null)
+                                DATASPACE), null, new MessageRetrialConfiguration())
                 .map(message -> message.withDestinationTLRegion(CURRENT_TL_REGION)
                         .withOriginatingTLRegion(CURRENT_TL_REGION))
                 .blockingGet();
@@ -671,7 +714,7 @@ public class MPFBaseUtil {
                         messageProcessingStartedTime, createMockHeadersInternalRequestHeader(),
                         new PartitionGroupConfiguration(), Optional.empty(), stack,
                         requestMessage.createMessageRequestDetailForSelf(),
-                        requestMessage.getS3MessageKey(), null)
+                        requestMessage.getS3MessageKey(), null, new MessageRetrialConfiguration())
                 .blockingGet();
     }
 
@@ -750,15 +793,17 @@ public class MPFBaseUtil {
 
     public static Message createMockNotificationMessage(ContextLogger logger, MessagePayload messagePayload) {
         return RequestMessageUtils.createRequestMessage(logger, FACT_MESSAGE_TYPE, FACT_MESSAGE_SERVICE,
-                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty()).blockingGet()
+                        messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(),
+                        new MessageOptions().withRetrialConfiguration(new MessageRetrialConfiguration()
+                                .withMaxRetryCount(2).withParkBackOffInSeconds(11))).blockingGet()
                 .withMessageClass(ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT);
     }
 
     public static Message createMockNotificationMultiRegionMessage(
             ContextLogger logger, Message factMessage, ForwardingOutboundMpfMessageV1 payload) {
         return NotificationMessageUtils.createOutboundMpfFactMessage(
-                payload, factMessage.getContext().getHeaders(), logger, Optional.empty()
-        ).blockingGet();
+                payload, factMessage.getContext().getHeaders(), logger, Optional.empty(),
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(11).withMaxRetryCount(2)).blockingGet();
     }
 
     public static Message createMockMultiRegionResponseMessage(Message responseMessage) {
@@ -770,6 +815,14 @@ public class MPFBaseUtil {
     public static Message createMockTimerMessage(ContextLogger logger, TLObject messagePayload) {
         return MessageTimerUtils.createTimerMessage(createMockHeadersInternalRequestHeader(), "unitTestTimer",
                 FACT_MESSAGE_TYPE, messagePayload, 1000, 0, null, new MessageOptions(),logger)
+                .blockingGet();
+    }
+
+    public static Message createMockTimerMessageError(ContextLogger logger, String payload, TranslateClient translateClient) {
+        Message errorResponseMessage = createMockErrorMessage(logger).withPayload(payload);
+        return MessageTimerUtils.createTimerMessageForReplay(new MPFIntermediateMessageV2(errorResponseMessage)
+                        .withUpdatedHeader(errorResponseMessage.getContext().getHeaders())
+                        .withContextLogger(logger),1000, false, translateClient)
                 .blockingGet();
     }
 

@@ -1,11 +1,15 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import org.elasticsearch.search.aggregations.Aggregation;
 import org.elasticsearch.search.aggregations.Aggregations;
 
 import java.util.Map;
 
+@JsClass(displayName = "Aggregations")
 public class JsAggregations {
 
     private Map<String, Aggregation> aggregationMap;
@@ -21,6 +25,7 @@ public class JsAggregations {
                 .withAsMap(aggregations.getAsMap());
     }
 
+    @JsProperty(type = GenericTLObject.class, name = "asMap", description = "Aggregations as an Object")
     @JsonProperty("asMap")
     public Map<String, Aggregation> getAsMap() {
         return aggregationMap;

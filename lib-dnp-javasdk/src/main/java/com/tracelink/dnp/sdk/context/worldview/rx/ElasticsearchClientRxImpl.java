@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.DnpUtils;
@@ -35,11 +36,11 @@ import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
-import org.elasticsearch.action.DocWriteResponse;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -66,6 +67,7 @@ import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -73,6 +75,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -318,6 +321,40 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
+    }
+
+    @Override
+    public Single<SearchResponse> searchWithinDateRange(ESIndexTypeEnum indexType,
+                                                        QueryObject queryObject,
+                                                        Long fromDocumentCreationUTCTimestampInMS,
+                                                        Long toDocumentCreationUTCTimestampInMS) {
+        if (indexType != ESIndexTypeEnum.WRITE_ONCE) {
+            return Single.error(new BadRequestException("searchWithinDateRange API is only "
+                    + "supported for WRITE_ONCE index type."));
+        }
+
+        return Single.fromCallable(() -> {
+            ZonedDateTime fromDateTime = WvUtils
+                    .convertUTCTimestampToZonedDateTime(fromDocumentCreationUTCTimestampInMS);
+            ZonedDateTime toDateTime = WvUtils
+                    .convertUTCTimestampToZonedDateTime(toDocumentCreationUTCTimestampInMS);
+            //Get today's date
+            ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId());
+            if (fromDateTime.isAfter(toDateTime)) {
+                throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
+                    + "cannot be greater than toDocumentCreationUTCTimestampInMS.");
+            }
+            if (toDateTime.isAfter(today)) {
+                throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
+                    + "cannot be greater than today's date.");
+            }
+            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
+        }).flatMap(PairOfFromToDate -> {
+            // TODO: 31/10/23 Make use of From & To date as a part TL-20023
+            return this.search(indexType, queryObject);
+        })
+        .onErrorResumeNext(error ->
+            Single.error(new BadRequestException("Search failed: " + error.getMessage())));
     }
 
     /**

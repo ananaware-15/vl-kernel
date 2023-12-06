@@ -33,7 +33,7 @@ public class JsBulkResponse {
     }
 
     @JsonProperty("tookInMillis")
-    @JsProperty(name = "tookInMillis", type = Long.class)
+    @JsProperty(name = "tookInMillis", type = Long.class, description = "Time taken, in milliseconds")
     public Long getTookInMillis() {
         return tookInMillis;
     }
@@ -48,7 +48,7 @@ public class JsBulkResponse {
     }
 
     @JsonProperty("ingestTookInMillis")
-    @JsProperty(name = "ingestTookInMillis", type = Long.class)
+    @JsProperty(name = "ingestTookInMillis", type = Long.class, description = "Ingest time taken, in milliseconds")
     public Long getIngestTookInMillis() {
         return ingestTookInMillis;
     }
@@ -63,7 +63,8 @@ public class JsBulkResponse {
     }
 
     @JsonProperty("jsBulkItemResponses")
-    @JsProperty(name = "jsBulkItemResponses", type = JsBulkItemResponse.class, isArray = true)
+    @JsProperty(name = "jsBulkItemResponses", type = JsBulkItemResponse.class, isArray = true,
+            description = "Item responses")
     public JsBulkItemResponse[] getItems() {
         return jsBulkItemResponses;
     }
@@ -86,7 +87,7 @@ public class JsBulkResponse {
     }
 
     @JsonProperty("hasFailures")
-    @JsProperty(name = "hasFailures", type = Boolean.class)
+    @JsProperty(name = "hasFailures", type = Boolean.class, description = "Whether response has failures")
     public boolean getHasFailures() {
         return hasFailures;
     }

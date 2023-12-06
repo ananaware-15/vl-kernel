@@ -7,19 +7,19 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
-import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,8 +40,6 @@ public class TLMessagePipeline {
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
-    private ModuleStartupMonitor moduleStartupMonitor;
-    private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
 
     private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
     private boolean areConsumersPaused;
@@ -54,6 +52,7 @@ public class TLMessagePipeline {
     private final List<TLKafkaConsumer> mpfKafkaConsumers;
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
+    private final Map<String, Set<String>> throttlingOptOuts;
 
     /**
      * The constructor for TLMessagePipeline
@@ -83,6 +82,20 @@ public class TLMessagePipeline {
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, 0));
         activePauseTypes.put(PauseType.START, 1);
+        this.throttlingOptOuts = createThrottlingOptOuts(config);
+    }
+
+    /**
+     * Creates a map of String topic name to Set of partition group names that are opted out.
+     *
+     * @param config Config to build map from
+     * @return Map of String topic name to set of partition group names.
+     */
+    private Map<String, Set<String>> createThrottlingOptOuts(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef config) {
+        return config.getThrottlingOptOuts().stream()
+                .collect(Collectors.toMap(optOut -> StringUtils.replace(optOut.getTopicName(), ":", "."),
+                        optOut -> optOut.getPartitionGroupNames().stream().collect(Collectors.toUnmodifiableSet())));
     }
 
     private MPFKafkaConfig createMPFKafkaConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef config,
@@ -110,6 +123,18 @@ public class TLMessagePipeline {
         return pipelineManager.getModuleContext();
     }
 
+    private long getHealthCheckFrequency() {
+        return getModuleContext().getModuleHealthcheck().getMilliSecondFrequency() / 2L;
+    }
+
+    private ApplicationContext getApplicationContext() {
+        return ApplicationCollection.get(pipelineManager.getModuleContext());
+    }
+
+    private String getApplicationName() {
+        return getApplicationContext().getApplicationName();
+    }
+
     /**
      * The method to start message pipeline
      *
@@ -120,7 +145,7 @@ public class TLMessagePipeline {
         getLogger().debug("Consumer config: {}", consumerConfig);
         MPFController mpfController = new MPFController(pipelineManager, consumerConfig);
         for (int i = 0; i < numberOfConsumers; i++) {
-            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(pipelineManager, consumerConfig, mpfController));
+            mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController));
         }
         return startHealthCheckTimer()
                 .andThen(startPolls());
@@ -176,7 +201,7 @@ public class TLMessagePipeline {
         activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
         areConsumersPaused = true;
 
-        getLogger().info("Paused message consumption for app " + getModuleContext().getAppName()
+        getLogger().info("Paused message consumption for app " + getApplicationName()
                 + " due to " + pauseType.name());
 
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
@@ -245,7 +270,7 @@ public class TLMessagePipeline {
                         .flatMapCompletable(isMessageConsumptionPaused -> {
                             Completable response = Completable.complete();
                             if (isMessageConsumptionPaused) {
-                                getLogger().debug("Message consumer for app " + getModuleContext().getAppName()
+                                getLogger().debug("Message consumer for app " + getApplicationName()
                                         + " should not still be paused. Resuming the consumer.");
                                 response = mpfConsumer.resumeMessageConsumption();
                             }
@@ -253,25 +278,25 @@ public class TLMessagePipeline {
                         })).collect(Collectors.toList()));
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private Completable startHealthCheckTimer() {
         this.healthCheckTimerId = pipelineManager.getVertx()
-                .setPeriodic(getModuleContext()
-                                .getModuleHealthcheck()
-                                .getMilliSecondFrequency(),
+                .setPeriodic(getHealthCheckFrequency(),
                         id -> checkApplicationHealthCheck()
                                 .subscribeOn(Schedulers.io())
                                 .subscribe(() -> getLogger().debug(() -> "Successfully checked application health "
                                                 + "checks. Consumers are "
-                                                + (areConsumersPaused ? "paused" : "running") + ". Health  checks are "
+                                                + (areConsumersPaused ? "paused" : "running") + ". Health checks are "
                                                 + (isHealthy() ? "passing" : "failing")
-                                                + ". Pauses are " + (getBypassHealthCheckConfigValue() ? "bypassed."
-                                                : "not bypassed.")),
+                                                + ". Pauses are "
+                                                + (getBypassHealthCheckConfigValue() ? "bypassed." : "not bypassed")
+                                                + " for app " + getApplicationName()),
                                         err -> getLogger().error("Failed to check application health checks for "
                                                         + "whether to pause/resume message consumption for app "
-                                                        + getModuleContext().getAppName(),
+                                                        + getApplicationName(),
                                                 err)));
         getLogger().info("Timer to check application health checks [{}] started, with frequency [{}] ms",
-                healthCheckTimerId, getModuleContext().getModuleHealthcheck().getMilliSecondFrequency());
+                healthCheckTimerId, getHealthCheckFrequency());
         return checkApplicationHealthCheck();
     }
 
@@ -281,16 +306,7 @@ public class TLMessagePipeline {
     }
 
     private boolean isHealthy() {
-        if (moduleStartupMonitor == null) {
-            moduleStartupMonitor = ModuleCollection.getItem(getModuleContext(), ModuleStartupMonitor.class);
-        }
-        if (moduleHealthCheckMonitor == null) {
-            moduleHealthCheckMonitor = ModuleCollection.getItem(getModuleContext(), ModuleHealthCheckMonitor.class);
-        }
-
-        return ResourceCircuitBreakerMonitor.getInstance().isHealthy()
-                && Optional.ofNullable(moduleStartupMonitor).map(ModuleStartupMonitor::isHealthy).orElse(false)
-                && Optional.ofNullable(moduleHealthCheckMonitor).map(ModuleHealthCheckMonitor::isHealthy).orElse(true);
+        return ResourceCircuitBreakerMonitor.getInstance().isHealthy() && getApplicationContext().isHealthy();
     }
 
     private Completable checkApplicationHealthCheck() {
@@ -328,6 +344,26 @@ public class TLMessagePipeline {
 
     public ActionFetchAppMessageInfoMessagePipelineTypeDef getConfig() {
         return config;
+    }
+
+    /**
+     * Get the TlMessagePipelineManager that owns this pipeline.
+     *
+     * @return TLMessagePipelineManager
+     */
+    public TLMessagePipelineManager getPipelineManager() {
+        return this.pipelineManager;
+    }
+
+    /**
+     * Return the set of opted out partition groups for a particular topic. If the set is empty, the entire topic is
+     * opted out of throttling.
+     *
+     * @param topic Topic to get opted out groups for.
+     * @return Optional Set of Strings containing opted out partition groups
+     */
+    public Optional<Set<String>> getPartitionGroupOptOutsForTopic(String topic) {
+        return Optional.ofNullable(throttlingOptOuts.get(topic));
     }
 
     /**

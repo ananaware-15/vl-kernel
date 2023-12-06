@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
@@ -16,7 +17,6 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
@@ -245,6 +245,15 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String getRequestMessageType() {
         throw new NotImplementedException("Scatter/Gather not yet implemented");
+    }
+
+    @JsFunction(description = "Get the retry configuration for the message",
+            parameters = {},
+            returnType = @JsReturnType(type = MessageRetrialConfigurationJs.class,
+                    description = "Message Retrial Configuration"))
+    @HostAccess.Export
+    public Value getRetryConfiguration() {
+        return new JsWrapper().wrapForJavaScript(message.getRetrialConfiguration());
     }
 
     @JsEnum(displayName = "ResponseType",

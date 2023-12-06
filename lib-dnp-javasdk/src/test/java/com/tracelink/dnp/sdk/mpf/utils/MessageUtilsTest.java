@@ -12,6 +12,7 @@ import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -181,15 +182,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         spiedMessageClientRx = spy(messageClientRx);
         ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
 
-        TimerFactHolder factHolder = new TimerFactHolder(
-                spiedMessageClientRx, "type",
-                message, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localeOVERWRITE",
-                "pnId",
-                "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}")
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+                .setMessageClient(spiedMessageClientRx)
+                .setMessageType("type")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 
@@ -373,6 +379,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForOutgoingTimerMessageError() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 1;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, payload, mock(TranslateClient.class));
+        MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
                 .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
     }
 

@@ -4,8 +4,10 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wvcache.rx.querycache.QueryLoader;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
@@ -46,5 +48,9 @@ public interface TLDBClientRxCacheAdapter extends CacheAdapter {
     Single<CacheInvalidator.Result> invalidateByKey(String id);
 
     Observable<CacheInvalidator.Result> invalidateByKeys(List<String> effectiveKeys);
+
+    Maybe<PagingInfoWrapper> getPagingInfo(String pagingInfoKey);
+
+    Single<String> addPagingInfo(String pagingInfo);
 
 }

@@ -75,4 +75,18 @@ public class WvUtils {
         return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
     }
 
+    /**
+     * Validates if from and to timestamp values are null
+     * @param from from
+     * @param to to
+     * @return Completable
+     */
+    public static Completable validateIfDateRangeIsNotNull(Long from, Long to) {
+        if (from != null && to != null) {
+            return Completable.complete();
+        } else {
+            return Completable.error(new BadRequestException("documentCreationUTCTimestampInMS must be passed with"
+                    + " valid 'UTC timestamp' format of Long type"));
+        }
+    }
 }

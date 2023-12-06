@@ -359,6 +359,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     + "supported for WRITE_ONCE index type."));
         }
 
+        WvUtils.validateIfDateRangeIsNotNull(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
         return Single.fromCallable(() -> {
             ZonedDateTime fromDateTime = WvUtils
                     .convertUTCTimestampToDateTime(fromDocumentCreationUTCTimestampInMS);
@@ -378,7 +379,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
         }).flatMap(PairOfFromToDate -> {
             // TODO: 31/10/23 Make use of From & To date as a part TL-20023
-            return this.search(indexType, queryObject);
+            return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,
+                            toDocumentCreationUTCTimestampInMS);
         })
         .onErrorResumeNext(error ->
             Single.error(new BadRequestException("Search failed: " + error.getMessage())));

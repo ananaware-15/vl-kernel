@@ -4,6 +4,7 @@ import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
+import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
 import com.tracelink.dnp.api.context.headers.membership.ApplicationMembership;
 import com.tracelink.dnp.api.context.headers.membership.CompanyMembership;
 import com.tracelink.dnp.api.context.headers.membership.ProcessNetworkMembership;
@@ -16,8 +17,6 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.context.headers.membership.ApplicationMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.CompanyMembershipImpl;
 import com.tracelink.dnp.sdk.context.headers.membership.ProcessNetworkMembershipImpl;
-import com.tracelink.dnp.sdk.exceptions.InternalKeyMismatchException;
-import com.tracelink.dnp.sdk.exceptions.UnauthorizedException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import io.jsonwebtoken.Claims;
@@ -240,7 +239,7 @@ public class TLAuthzTokenClient {
         return getTokenClaimsFromCacheOrParseTokenAndUpdateCache(jwtAuthzToken)
                 .onErrorResumeNext(ex -> {
                     defaultLogger.error("Failed to validate and decode token", ex);
-                    if (ex instanceof InternalKeyMismatchException
+                    if (TokenValidationException.matchReason(ex, TokenValidationException.Reason.PUBLIC_KEY_MISMATCH)
                             && keyMismatchRetried.compareAndSet(false, true)) {
                         return validateAndDecodeTokenRetry(jwtAuthzToken)
                                 .doOnSuccess(ign -> keyMismatchRetried.set(false));
@@ -433,11 +432,14 @@ public class TLAuthzTokenClient {
 
     private Throwable mapDecodeExceptions(Throwable throwable) {
         if (throwable instanceof ExpiredJwtException) {
-            return new UnauthorizedException("Authorization token expired", throwable);
+            return new TokenValidationException(
+                    TokenValidationException.Reason.AUTHORIZATION_TOKEN_EXPIRED, throwable);
         } else if (throwable instanceof SignatureException || throwable instanceof UnsupportedJwtException) {
-            return new InternalKeyMismatchException("PublicKey mismatch decoding token", throwable);
+            return new TokenValidationException(
+                    TokenValidationException.Reason.PUBLIC_KEY_MISMATCH, throwable);
         } else if (throwable instanceof JwtException || throwable instanceof ClassCastException) {
-            return new UnauthorizedException("Invalid Authz Token in request", throwable);
+            return new TokenValidationException(
+                    TokenValidationException.Reason.INVALID_AUTHORIZATION_TOKEN_TYPE, throwable);
         } else {
             return throwable;
         }

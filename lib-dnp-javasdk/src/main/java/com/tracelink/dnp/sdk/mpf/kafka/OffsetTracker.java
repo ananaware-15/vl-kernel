@@ -510,4 +510,8 @@ public class OffsetTracker {
             mpfMetricRegistry.getFailureTimer(metricEnum, ex).record(time, TimeUnit.NANOSECONDS);
         }
     }
+
+    public boolean isBackPressurePaused() {
+        return isBackPressurePaused.get();
+    }
 }

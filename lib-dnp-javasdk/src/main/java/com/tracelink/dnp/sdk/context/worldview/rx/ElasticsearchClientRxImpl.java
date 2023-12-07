@@ -360,7 +360,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         }
         return WvUtils.validateIfDateRangeIsNotNull(fromDocumentCreationUTCTimestampInMS,
                         toDocumentCreationUTCTimestampInMS)
-                .toSingle(() -> Single.fromCallable(() -> {
+                .toSingle(() -> {
                     ZonedDateTime fromDateTime = WvUtils
                             .convertUTCTimestampToDateTime(fromDocumentCreationUTCTimestampInMS);
                     ZonedDateTime toDateTime = WvUtils
@@ -377,7 +377,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 + "cannot be greater than today's date.");
                     }
                     return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
-                })).flatMap(PairOfFromToDate -> {
+                }).flatMap(PairOfFromToDate -> {
                     // TODO: 31/10/23 Make use of From & To date as a part TL-20023
                     return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,
                             toDocumentCreationUTCTimestampInMS);

@@ -107,7 +107,7 @@ public class OffsetTrackerTest {
     }
 
 
-
+    @Test
     public void singleMessageProcess() throws InterruptedException {
         TLContext context = mock(DnpContextRx.class);
         TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
@@ -178,7 +178,7 @@ public class OffsetTrackerTest {
 
     }
 
-
+    @Test
     public void batchProcess() throws InterruptedException {
         TLContext context = mock(DnpContextRx.class);
         TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);

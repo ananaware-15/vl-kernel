@@ -6,7 +6,7 @@
   "buildName":  "1.0.0-SNAPSHOT",
   "moduleName": "module-test",
   "moduleType": "javascript",
-  "appName": "test",
+  "appName": "tlqe-jswvtestapp",
   "deployedAt": ".",
   "moduleConfigMap": {
     "s3bucket": "platinum-olymtest03-dnp-dynamic",

@@ -219,7 +219,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
 
-            pollWhileConsumerIsPausedTimerId = pipelineManager.getVertx()
+            pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) -> {
                         contextLogger.debug(
                                 () -> "Check condition for zero polling:"

@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.wv.common.util.Guid;
@@ -71,21 +72,29 @@ public class OffsetTracker {
      * Constructor for OffsetTracker
      *
      * @param kafkaConsumer      MPFKafkaConsumer
-     * @param config       mpf kafka config that's initialized
      * @param contextLogger      ContextLogger
-     * @param contextReqs        MPFContextReqsCarrier
-     * @param moduleContext      moduleContext
+     * @param messagePipeline    TLMessagePipeline containing the pipeling configuration
      */
-    public OffsetTracker(MPFKafkaConsumer kafkaConsumer, MPFKafkaConfig config,
-                         ContextLogger contextLogger, MPFContextReqsCarrier contextReqs, ModuleContext moduleContext) {
+    public OffsetTracker(MPFKafkaConsumer kafkaConsumer,
+                         ContextLogger contextLogger, TLMessagePipeline messagePipeline) {
         this.kafkaConsumer = kafkaConsumer;
-        this.batchMaxSize = Optional.ofNullable(config.getBatchMaxSize()).orElse(BATCH_MAX_SIZE_DEFAULT);
-        this.batchIntervalMillisec = Optional.ofNullable(config.getBatchIntervalMillisec())
+
+        this.batchMaxSize = Optional.ofNullable(messagePipeline
+                        .getConfig().getBatchMaxSize())
+                .orElse(BATCH_MAX_SIZE_DEFAULT);
+
+        this.batchIntervalMillisec = Optional.ofNullable(messagePipeline
+                        .getConfig().getBatchIntervalMillisec())
                 .orElse(BATCH_INTERVAL_MILLISEC_DEFAULT);
-        this.trackerPauseSize = Optional.ofNullable(config.getTrackerPauseSize()).orElse(TRACKER_PAUSE_SIZE_DEFAULT);
+
+        this.trackerPauseSize = Optional.ofNullable(messagePipeline
+                        .getConfig().getTrackerPauseSize())
+                .orElse(TRACKER_PAUSE_SIZE_DEFAULT);
+
         this.contextLogger = contextLogger;
-        this.contextReqs = contextReqs;
-        this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class, moduleContext);
+        this.contextReqs = messagePipeline.getPipelineManager().getContextReqs();
+        this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class,
+                messagePipeline.getPipelineManager().getModuleContext());
 
         contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}, trackerPauseSize: {}",
                 this.batchMaxSize, this.batchIntervalMillisec, this.trackerPauseSize);
@@ -234,7 +243,6 @@ public class OffsetTracker {
             contextLogger.debug("moveCommitPointerLock end postMessageProcessing");
             moveCommitPointerLock.unlock();
         }
-        contextLogger.debug("MPF_BATCH: batchMaxSize: {}", batchMaxSize);
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);

@@ -491,11 +491,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll)
-                .withDeadletterQueueTopicName(DEAD_LETTER_QUEUE)
-                .withIsBatchProcessingEnabled(BATCH_PROCESSING_ENABLED)
-                .withBatchMaxSize(BATCH_MAX_SIZE)
-                .withTrackerPauseSize(TRACKER_PAUSE_SIZE)
-                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC);
+                .withDeadletterQueueTopicName(DEAD_LETTER_QUEUE);
 
         mockStatic(MPFKafkaProducer.class);
         kafkaProducer = mock(MPFKafkaProducer.class);

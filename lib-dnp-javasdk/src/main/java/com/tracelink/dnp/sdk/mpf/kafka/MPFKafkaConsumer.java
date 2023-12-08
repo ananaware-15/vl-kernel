@@ -151,9 +151,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private void initializeOffsetTracker() {
         contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
-        this.offsetTracker = new OffsetTracker(this, config, contextLogger,
-                messagePipeline.getPipelineManager().getContextReqs(),
-                messagePipeline.getPipelineManager().getModuleContext());
+        this.offsetTracker = new OffsetTracker(this, contextLogger, messagePipeline);
     }
 
     /**
@@ -389,8 +387,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = Optional.ofNullable(config.getIsBatchProcessingEnabled()).orElse(false);
+        boolean isBatchProcessing = Optional.ofNullable(messagePipeline
+                .getConfig().getIsBatchProcessingEnabled()).orElse(false);
+
         contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
+
         return isBatchProcessing;
     }
 

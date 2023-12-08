@@ -16,8 +16,6 @@ import java.util.Set;
 public class MPFKafkaConfig {
     private int consumerPollIntervalMs;
     private int consumerMaxPollRecords;
-    private int batchMaxSize = 100; // TODO: TL-5056 Make this value configurable
-    private int batchIntervalMs = 20000; // TODO: TL-5056 Make this value configurable
     private int maxMessageProcessingTimeInMins;
     private String consumerGroupName;
     private Set<String> topicsToPoll;
@@ -76,24 +74,6 @@ public class MPFKafkaConfig {
 
     public MPFKafkaConfig withTopicsToPoll(Set<String> topicsToPoll) {
         this.topicsToPoll = topicsToPoll;
-        return this;
-    }
-
-    public int getBatchMaxSize() {
-        return batchMaxSize;
-    }
-
-    public MPFKafkaConfig withBatchMaxSize(int batchMaxSize) {
-        this.batchMaxSize = batchMaxSize;
-        return this;
-    }
-
-    public int getBatchIntervalMs() {
-        return batchIntervalMs;
-    }
-
-    public MPFKafkaConfig withBatchIntervalMs(int batchIntervalMs) {
-        this.batchIntervalMs = batchIntervalMs;
         return this;
     }
 

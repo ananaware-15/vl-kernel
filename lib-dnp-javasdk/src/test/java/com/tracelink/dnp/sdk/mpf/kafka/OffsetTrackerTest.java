@@ -51,6 +51,7 @@ import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -110,6 +111,9 @@ public class OffsetTrackerTest {
         when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);
         when(messagePipeline.getPipelineManager().getModuleContext()).thenReturn(moduleContext);
         offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
+        verify(messagePipeline, atLeastOnce()).getPipelineManager();
+        verify(messagePipeline, atLeastOnce()).getConfig();
+
     }
 
 

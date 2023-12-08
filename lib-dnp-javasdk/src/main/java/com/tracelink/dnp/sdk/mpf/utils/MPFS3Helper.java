@@ -328,7 +328,7 @@ public class MPFS3Helper {
                                                         Message message, ContextLogger logger) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
                 copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            message, logger));
+                            message, logger), true);
     }
 
     /**
@@ -706,7 +706,7 @@ public class MPFS3Helper {
             } else {
                 return Completable.complete();
             }
-        });
+        }, true);
     }
 
     /**
@@ -850,7 +850,7 @@ public class MPFS3Helper {
             } else {
                 return Completable.complete();
             }
-        });
+        }, true);
     }
 
     /**
@@ -959,7 +959,7 @@ public class MPFS3Helper {
                                                                  boolean isMultiRegion) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames)
                 .flatMapCompletable(sourcePresignedUrlFieldName -> generatePresignedUrlFromMPFS3Location(
-                        sourcePresignedUrlFieldName, payload, payloadSchemaName, isMultiRegion))
+                        sourcePresignedUrlFieldName, payload, payloadSchemaName, isMultiRegion), true)
                 .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 

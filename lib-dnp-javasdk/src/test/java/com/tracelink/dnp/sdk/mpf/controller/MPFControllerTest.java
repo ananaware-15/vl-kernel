@@ -109,9 +109,6 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_INTERVAL_MILLISEC;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_MAX_SIZE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.BATCH_PROCESSING_ENABLED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
@@ -127,7 +124,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TRACKER_PAUSE_SIZE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockErrorMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMessageFlowMessage;

@@ -214,14 +214,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             }
 
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
-                    .setPeriodic(getMaxPollIntervalWithBuffer() / 2,
-                            (id) -> {
-                                if (isConsumerPaused.get() && !isProcessing()) {
-                                    kafkaConsumer.poll(Duration.ZERO);
-                                    contextLogger.debug(
-                                            () -> "Polling while paused to prevent consumer poll timeout expiration");
-                                }
-                            });
+                    .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) -> {
+                        contextLogger.debug(
+                                () -> "Check condition for zero polling:"
+                                        + " isBackPressurePaused: " + offsetTracker.isBackPressurePaused()
+                                        + ", isConsumerPaused: " + isConsumerPaused.get()
+                                        + ", isProcessing: " + isProcessing());
+                        if ((isConsumerPaused.get() && !isProcessing())
+                                || (offsetTracker != null && offsetTracker.isBackPressurePaused())) {
+                            kafkaConsumer.poll(Duration.ZERO);
+                            contextLogger.debug(
+                                    () -> "Polling while paused to prevent consumer poll timeout expiration");
+                        }
+                    });
 
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->

@@ -388,7 +388,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private boolean isBatchProcessing() {
         boolean isBatchProcessing = Optional.ofNullable(messagePipeline
-                .getConfig().getIsBatchProcessingEnabled()).orElse(false);
+                .getConfig()).map(c -> c.getIsBatchProcessingEnabled()).orElse(false);
 
         contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
 

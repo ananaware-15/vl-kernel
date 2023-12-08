@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
@@ -78,17 +79,16 @@ public class OffsetTracker {
     public OffsetTracker(MPFKafkaConsumer kafkaConsumer,
                          ContextLogger contextLogger, TLMessagePipeline messagePipeline) {
         this.kafkaConsumer = kafkaConsumer;
-
         this.batchMaxSize = Optional.ofNullable(messagePipeline
-                        .getConfig().getBatchMaxSize())
+                .getConfig()).map(c -> c.getBatchMaxSize())
                 .orElse(BATCH_MAX_SIZE_DEFAULT);
 
         this.batchIntervalMillisec = Optional.ofNullable(messagePipeline
-                        .getConfig().getBatchIntervalMillisec())
+                        .getConfig()).map(c -> c.getBatchIntervalMillisec())
                 .orElse(BATCH_INTERVAL_MILLISEC_DEFAULT);
 
         this.trackerPauseSize = Optional.ofNullable(messagePipeline
-                        .getConfig().getTrackerPauseSize())
+                        .getConfig()).map(c -> c.getTrackerPauseSize())
                 .orElse(TRACKER_PAUSE_SIZE_DEFAULT);
 
         this.contextLogger = contextLogger;

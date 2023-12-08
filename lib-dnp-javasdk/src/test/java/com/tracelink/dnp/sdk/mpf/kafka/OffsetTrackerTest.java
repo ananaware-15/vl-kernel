@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -97,13 +99,16 @@ public class OffsetTrackerTest {
         messageProcessingIdTypePair = Pair.of(MPFBaseUtil.messageProcessingId, MPFBaseUtil.DECIDER_MESSAGE_TYPE);
 
         MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
+
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
-        offsetTracker = new OffsetTracker(kafkaConsumer, new MPFKafkaConfig()
-                .withBatchMaxSize(3)
-                .withBatchIntervalMillisec(1000)
-                .withTrackerPauseSize(50),
-                contextLogger, contextReqs, moduleContext);
+        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
+        when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline());
+        TLMessagePipelineManager mockManager = mock(TLMessagePipelineManager.class);
+        when(messagePipeline.getPipelineManager()).thenReturn(mockManager);
+        when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);
+        when(messagePipeline.getPipelineManager().getModuleContext()).thenReturn(moduleContext);
+        offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
     }
 
 

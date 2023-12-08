@@ -103,7 +103,8 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
         TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
-        when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline());
+        when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
+                .withBatchMaxSize(3).withBatchIntervalMillisec(1000));
         TLMessagePipelineManager mockManager = mock(TLMessagePipelineManager.class);
         when(messagePipeline.getPipelineManager()).thenReturn(mockManager);
         when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);

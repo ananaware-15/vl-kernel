@@ -7,11 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
@@ -66,7 +63,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletabl
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -155,9 +151,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private void initializeOffsetTracker() {
         contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
-        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), contextLogger, messagePipeline.getPipelineManager().getContextReqs(),
-                messagePipeline.getPipelineManager().getModuleContext());
+        this.offsetTracker = new OffsetTracker(this, contextLogger, messagePipeline);
     }
 
     /**
@@ -398,28 +392,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = false;
-        Object tlContext = messagePipeline.getPipelineManager().getTLContext();
+        boolean isBatchProcessing = Optional.ofNullable(messagePipeline
+                .getConfig()).map(c -> c.getIsBatchProcessingEnabled()).orElse(false);
 
-        // Check if TL context is an instance of DnpContext or DnpContextRx
-        if (tlContext instanceof DnpContext) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContext) tlContext);
-            contextLogger.debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
-        } else if (tlContext instanceof DnpContextRx) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContextRx) tlContext);
-            contextLogger.debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
-        }
-
-        // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
-        String appName = messagePipeline.getPipelineManager().getModuleContext().getAppName();
-        boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
-        contextLogger.debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
-                appName, isMPFBatchEnabledForApp);
-
-        isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
-        contextLogger.debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
+        contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
 
         return isBatchProcessing;
     }
@@ -440,9 +416,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
-                        .doOnEvent(throwable -> {
-                            resumePartition();
-                        }))
+                        .doOnEvent(throwable -> resumePartition()))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);

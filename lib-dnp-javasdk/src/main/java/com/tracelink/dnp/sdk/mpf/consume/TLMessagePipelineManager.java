@@ -326,8 +326,19 @@ public class TLMessagePipelineManager {
                 .collect(Collectors.toList())));
     }
 
+    /**
+     * Method which gets called every 5 seconds and checks for pipeline config changes for a give app.  It does this by
+     * comparing what is currently in Redis and what is stored in messagePipelines member variable. If changes in
+     * configuration are found, it will perform the creates / deletes / updates to bring the consumers into alignment
+     * with configuration.  This method becomes a no-op if message consumption is globally disabled or if this pipeline
+     * manager has a stale module context (signalling no manifests are deployed).
+     *
+     * @param appName
+     * @return
+     */
     protected Completable checkAndConfigChange(String appName) {
-        return Single.fromCallable(() -> MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled())
+        return Single.fromCallable(() -> MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled()
+                && ! isModuleContextStale())
                 .flatMapCompletable(messageConsumptionEnabled -> messageConsumptionEnabled
                         ? getMessagePipelineConfigs(appName)
                         .flatMapCompletable(messagePipeConfigs -> {

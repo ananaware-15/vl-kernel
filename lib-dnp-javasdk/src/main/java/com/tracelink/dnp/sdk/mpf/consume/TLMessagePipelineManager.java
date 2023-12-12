@@ -333,8 +333,8 @@ public class TLMessagePipelineManager {
      * with configuration.  This method becomes a no-op if message consumption is globally disabled or if this pipeline
      * manager has a stale module context (signalling no manifests are deployed).
      *
-     * @param appName
-     * @return
+     * @param appName the name of the app to check pipeline configuration changes for
+     * @return Completable
      */
     protected Completable checkAndConfigChange(String appName) {
         return Single.fromCallable(() -> MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled()

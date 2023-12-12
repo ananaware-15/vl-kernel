@@ -156,13 +156,13 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
         return JsonObject.fromJson(modifiedJson)
                 .toSingle()
-                .flatMap(objType -> WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(
+                .flatMap(objType -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                         dnpContext, objType, redisClient, bypassWorkflow))
-                .flatMap(typeVersionOwner -> {
-                    condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                .flatMap(subWorkflowVersionOwner -> {
+                    condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     return WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
                             bypassWorkflow, condition, redisClient, Pair.of(
-                                    typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()));
+                                    subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle()));
                 })
                 .flatMap(writeJson -> {
                     return getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
@@ -220,7 +220,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return JsonObject.fromJson(modifiedJson).toSingle()
-                .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(dnpContext,
+                .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(dnpContext,
                                 jsonObject, redisClient, bypassWorkflow)
                         .flatMapCompletable(typeVersionOwner -> {
                             condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());

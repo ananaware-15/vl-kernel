@@ -313,7 +313,8 @@ public class MPFS3Helper {
     }
 
     /**
-     * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string
+     * For a given list of presignedUrls, copy each to MPF S3 locations and return an updated payload string.
+     * Delays errors so that all s3 copies complete and http response bodies are read so that no HttpClient threads leak
      *
      * @param sourcePresignedUrlFieldNames Field names containing presigned urls to copy
      * @param payload                      Message payload to update with destination MPF S3 locations
@@ -328,7 +329,7 @@ public class MPFS3Helper {
                                                         Message message, ContextLogger logger) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
                 copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            message, logger));
+                            message, logger), true);
     }
 
     /**
@@ -686,6 +687,7 @@ public class MPFS3Helper {
 
     /**
      * Traverse an array element found in the payload. Creates a temp field names list for each array member.
+     * Delays errors so that all s3 copies complete and http response bodies are read so that no HttpClient threads leak
      *
      * @param fieldNames     List of field names representing the path to the field within the payload structure
      * @param fieldPathKey   String representation of the fields path to the fields in the payload structure
@@ -706,7 +708,7 @@ public class MPFS3Helper {
             } else {
                 return Completable.complete();
             }
-        });
+        }, true);
     }
 
     /**
@@ -832,6 +834,7 @@ public class MPFS3Helper {
 
     /**
      * Traverse an array field on the payload to generate pre-signed URLs and replace the URI values.
+     * Delays errors to avoid interrupting any s3 operations.
      *
      * @param fieldNames        List of field names representing the path to the field within the payload structure
      * @param fieldArray        Field on payload that is an array
@@ -850,7 +853,7 @@ public class MPFS3Helper {
             } else {
                 return Completable.complete();
             }
-        });
+        }, true);
     }
 
     /**
@@ -946,6 +949,7 @@ public class MPFS3Helper {
 
     /**
      * For a given list of MPF S3 locations, generate a presigned url for each, and return an updated payload string
+     * Delays errors to avoid interrupting any s3 operations.
      *
      * @param sourcePresignedUrlFieldNames Field names containing mpf s3 locations to generate presigned urls for
      * @param payload                      Message payload to update with pre-signed urls
@@ -959,7 +963,7 @@ public class MPFS3Helper {
                                                                  boolean isMultiRegion) {
         return Observable.fromIterable(sourcePresignedUrlFieldNames)
                 .flatMapCompletable(sourcePresignedUrlFieldName -> generatePresignedUrlFromMPFS3Location(
-                        sourcePresignedUrlFieldName, payload, payloadSchemaName, isMultiRegion))
+                        sourcePresignedUrlFieldName, payload, payloadSchemaName, isMultiRegion), true)
                 .andThen(Single.defer(() -> Single.just(Json.encode(payload))));
     }
 

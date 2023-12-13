@@ -113,7 +113,7 @@ class WvClientRx {
      * @return Query results
      */
     public Single<ReadResult> query(GenericTLObject event, String schemaId) {
-        return Json.convertValue(event, Query.class)
+        return Json.convertValueRelaxed(event, Query.class)
                 .toSingle()
                 .flatMap(query -> context.worldview().tldb().query(query, ReadContext.builder().build()))
                 .onErrorResumeNext(ex -> Single.error(handleError(ex, schemaId)));

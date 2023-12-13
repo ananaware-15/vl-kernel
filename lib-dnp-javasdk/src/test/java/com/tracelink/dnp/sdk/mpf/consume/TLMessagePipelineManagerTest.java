@@ -302,4 +302,24 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline2, times(1)).shutdown();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
     }
+
+    /**
+     * Verify that checkAndConfigChange() does nothing if message processing is globally disabled.
+     */
+    @Test
+    public void checkAndConfigChange_MessageConsumptionDisabled() throws Exception {
+        when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(false);
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
+    }
+
+    /**
+     * Verify that checkAndConfigChange() does nothing if module context is marked as stale.
+     */
+    @Test
+    public void checkAndConfigChange_StaleModuleContext() throws Exception {
+        when(tlMessagePipelineManager.isModuleContextStale()).thenReturn(true);
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
+    }
 }

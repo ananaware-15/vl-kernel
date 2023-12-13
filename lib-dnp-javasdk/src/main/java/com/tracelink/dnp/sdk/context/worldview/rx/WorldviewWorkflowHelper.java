@@ -379,11 +379,7 @@ public class WorldviewWorkflowHelper {
             WorkflowWorldviewAdapter wvClient, RedisClient redisClient, Timer.Sample timerMeasure,
             String objectIdentifier, Pair<String, String> subWorkflowAndVersion) {
         return Single.just(subWorkflowAndVersion)
-                .flatMapCompletable(subWorkflowIdAndVersion -> StringUtils.contains(subWorkflowIdAndVersion.getLeft(),
-                        WORKFLOW_DIRECTORY_NONE)
-                        ? getWorkflowNotFoundError(context.headers().event().contextualOwner(),
-                        WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject))
-                        : Single.just(subWorkflowIdAndVersion.getRight())
+                .flatMapCompletable(subWorkflowIdAndVersion -> Single.just(subWorkflowIdAndVersion.getRight())
                         .flatMapCompletable(workflowVersionId ->
                                 validateTransitionCondition(newObject, context, condition, wvClient,
                                         redisClient, timerMeasure, subWorkflowIdAndVersion.getLeft(),
@@ -869,26 +865,21 @@ public class WorldviewWorkflowHelper {
                                                         Pair<String, String> subWorkflowAndVersion) {
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json).toSingle()
-                .flatMap(newObject -> {
-                    if (StringUtils.isEmpty(subWorkflowAndVersion.getLeft())) {
-                        return Single.just(json);
-                    }
-                    return StringUtils.isEmpty(subWorkflowAndVersion.getRight())
-                            ? Single.just(json)
-                            : populateFirstTransition(json, newObject, context, condition,
-                            subWorkflowAndVersion.getRight(), redisClient, subWorkflowAndVersion.getLeft())
-                            .doOnEvent((response, potentialError) -> {
-                                if (Objects.nonNull(potentialError)) {
-                                    incrementWorkflowProcessCounter(context,
-                                            WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject),
-                                            false, potentialError,
-                                            GlobalConstants.WorkflowType.INTERACTIVE.toString());
-                                }
-                                Timer workflowProcessTimer = context.metric().timer(
-                                        WorldviewWorkflowHelper.class, "workflowProcessingCreateTimer");
-                                timerMeasure.stop(workflowProcessTimer);
-                            });
-                });
+                .flatMap(newObject -> StringUtils.isEmpty(subWorkflowAndVersion.getRight())
+                        ? Single.just(json)
+                        : populateFirstTransition(json, newObject, context, condition,
+                        subWorkflowAndVersion.getRight(), redisClient, subWorkflowAndVersion.getLeft())
+                        .doOnEvent((response, potentialError) -> {
+                            if (Objects.nonNull(potentialError)) {
+                                incrementWorkflowProcessCounter(context,
+                                        WorldviewWorkflowHelper.getObjectTypeFromJson(context, newObject),
+                                        false, potentialError,
+                                        GlobalConstants.WorkflowType.INTERACTIVE.toString());
+                            }
+                            Timer workflowProcessTimer = context.metric().timer(
+                                    WorldviewWorkflowHelper.class, "workflowProcessingCreateTimer");
+                            timerMeasure.stop(workflowProcessTimer);
+                        }));
     }
 
     /**
@@ -1271,6 +1262,7 @@ public class WorldviewWorkflowHelper {
                 ? String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
                 context.headers().event().contextualOwner())
                 : String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID);
+        context.log().debug("Checking for subWorkflowId in table: " + tableName);
         if (isCustomSolution) {
             return redisClient.rxGetMultiHashFieldValue(String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
                                     PROMETHEUS_OWNER_ID),

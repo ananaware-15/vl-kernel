@@ -15,6 +15,7 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
@@ -35,8 +36,10 @@ import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
@@ -58,9 +61,11 @@ import software.amazon.awssdk.services.s3.model.GetObjectAttributesResponse;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -324,6 +329,33 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    public void testCopyPresignedUrlsToMPFS3LocationDelayError() {
+        AtomicBoolean didS3OpFinish = new AtomicBoolean(false);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+                .thenReturn(Completable.complete()
+                        .delay(1, TimeUnit.SECONDS)
+                        .andThen(Single.defer(() -> Single.just(1L)))
+                        .doOnSuccess(ign -> didS3OpFinish.set(true)))
+                .thenReturn(Single.error(new BadRequestException("Got back status 404")));
+        PresignedUrlTestClass originalPayload = MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_NON_MPF_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, originalPayload)
+                .withPayloadSchemaName(PAYLOAD_SCHEMA_NAME + ".json");
+        Map<String, Object> payload = new ObjectMapper().convertValue(Json.IMPL.decodeValueRelaxed(Json.encode(originalPayload).get(),
+                GenericTLObject.class).get(), new TypeReference<>() {});
+        List<String> presignedUrls = MPFBaseUtil.getPresignedUrlTestClassFieldNames();
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, payload, message.getPayloadSchemaName(),
+                        message, contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertError(CompositeException.class);
+        assertTrue(didS3OpFinish.get());
+        verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+
     }
 
     @Test
@@ -902,6 +934,37 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Pre-signed url field %s "
                                 + "does not contain a valid url for message with id %s.",
                         fieldPath, message.getMessageProcessingId()));
+    }
+
+    @Test
+    public void testInvalidNestedFieldFailureDelayError() {
+        AtomicBoolean didS3OpFinish = new AtomicBoolean(false);
+        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger);
+        GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(message.getPayload(),
+                GenericTLObject.class).get();
+        GenericTLObject innerObject1 = new GenericTLObject();
+        String fieldName = "field1";
+        String fieldPath = "data|" + fieldName + "";
+        innerObject1.put(fieldName, MOCK_NON_MPF_PRESIGNED_URL);
+        GenericTLObject innerObject2 = new GenericTLObject();
+        innerObject2.put(fieldName, MOCK_NON_MPF_PRESIGNED_URL);
+        genericPayload.put("data", new ArrayList<>(List.of(innerObject1, innerObject2)));
+        List<String> presignedUrls = List.of(fieldPath);
+        when(mpfs3Client.copyPresignedUrl(anyString(), anyString(), anyString()))
+                .thenReturn(Completable.complete()
+                        .delay(1, TimeUnit.SECONDS)
+                        .andThen(Single.defer(() -> Single.just(1L)))
+                        .doOnSuccess(ign -> didS3OpFinish.set(true)))
+                .thenReturn(Single.error(new BadRequestException("Invalid presignedUrl")));
+
+        spiedMpfs3Helper
+                .copyPresignedUrlsToMPFS3Location(presignedUrls, genericPayload, message.getPayloadSchemaName(),
+                        message, contextLogger)
+                .test()
+                .awaitCount(1)
+                .assertError(BadRequestException.class);
+        assertTrue(didS3OpFinish.get());
+        verify(mpfs3Client, times(2)).copyPresignedUrl(anyString(), anyString(), anyString());
     }
 
     @Test

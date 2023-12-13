@@ -11,6 +11,8 @@ import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -49,6 +51,7 @@ import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -97,10 +100,20 @@ public class OffsetTrackerTest {
         messageProcessingIdTypePair = Pair.of(MPFBaseUtil.messageProcessingId, MPFBaseUtil.DECIDER_MESSAGE_TYPE);
 
         MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
+
         when(kafkaConsumer.consumerCommit(anyList())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
-        offsetTracker = new OffsetTracker(kafkaConsumer, 3, 1000,
-                contextLogger, contextReqs, moduleContext);
+        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
+        when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
+                .withBatchMaxSize(3).withBatchIntervalMillisec(1000));
+        TLMessagePipelineManager mockManager = mock(TLMessagePipelineManager.class);
+        when(messagePipeline.getPipelineManager()).thenReturn(mockManager);
+        when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);
+        when(messagePipeline.getPipelineManager().getModuleContext()).thenReturn(moduleContext);
+        offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
+        verify(messagePipeline, atLeastOnce()).getPipelineManager();
+        verify(messagePipeline, atLeastOnce()).getConfig();
+
     }
 
 

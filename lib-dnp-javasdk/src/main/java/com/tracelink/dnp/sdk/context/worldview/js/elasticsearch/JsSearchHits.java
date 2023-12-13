@@ -27,8 +27,8 @@ public class JsSearchHits {
                 .withTotalHits(searchHits.getTotalHits());
     }
 
-    @JsProperty(type = JsTotalHits.class, name = "totalHits", description = "Total hits")
-    @JsonProperty("totalHits")
+    @JsProperty(type = JsTotalHits.class, name = "jsTotalHits", description = "Total hits")
+    @JsonProperty("jsTotalHits")
     public JsTotalHits getTotalHits() {
         return jsTotalHits;
     }

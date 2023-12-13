@@ -60,7 +60,7 @@ public class TLDBPagingInfoMap {
 
         PagingInfoWrapper wrapper = new PagingInfoWrapper().withRocksdbPagingInfo(result.pagingInfo());
 
-        return cacheAdapter.addPagingInfo(Json.encode(wrapper))
+        return cacheAdapter.addPagingInfo(wrapper)
                 .map(pagingInfoKey -> {
                     logger.debug(
                             "TLDBPagingInfoMap#mapPagingInfoToKey pagingInfo set key '{}'",

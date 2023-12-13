@@ -51,6 +51,6 @@ public interface TLDBClientRxCacheAdapter extends CacheAdapter {
 
     Maybe<PagingInfoWrapper> getPagingInfo(String pagingInfoKey);
 
-    Single<String> addPagingInfo(String pagingInfo);
+    Single<String> addPagingInfo(PagingInfoWrapper pagingInfo);
 
 }

@@ -465,9 +465,12 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 });
 
         var deployWork = deployModules(deployList)
-                .doOnSuccess(succ -> kernelLogger.info("Deployed all verticles from the list: size: {}",
-                        succ.size()))
-                .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err));
+                .doOnSuccess(deps -> kernelLogger.info("Deployed all verticles from the list: size: {}",
+                        deps.size()))
+                .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err))
+                .flatMap(deps -> deps.isEmpty()
+                        ? Single.just(deps)
+                        : publishStartupMessage(deps).toSingleDefault(deps));
 
         var configNotifyWork = Flowable.fromIterable(moduleContextList)
                 .parallel()

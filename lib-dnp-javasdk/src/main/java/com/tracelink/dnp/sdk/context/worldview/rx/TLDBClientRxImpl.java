@@ -43,6 +43,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -294,8 +295,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
-                        new ArrayList<>(), redisClient);
+                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
+                        Collections.synchronizedList(new ArrayList<>()),
+                        Collections.synchronizedList(new ArrayList<>()), redisClient);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper
@@ -323,8 +325,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
-                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow, new ArrayList<>(),
-                    redisClient).withTldbClient(this);
+                new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
+                        Collections.synchronizedList(new ArrayList<>()), redisClient).withTldbClient(this);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
@@ -362,7 +364,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
-                        new ArrayList<>(), new ArrayList<>(), redisClient).withTldbClient(this);
+                        Collections.synchronizedList(new ArrayList<>()),
+                        Collections.synchronizedList(new ArrayList<>()), redisClient).withTldbClient(this);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)

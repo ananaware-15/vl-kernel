@@ -21,6 +21,7 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -457,7 +458,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable timerPublishFact(TimerFactHolder timerFactHolder) {
-        return getMessageClient(timerFactHolder).timerPublishFact(timerFactHolder);
+        return getMessageClient(timerFactHolder)
+                .flatMapCompletable(messageClient -> messageClient.timerPublishFact(timerFactHolder));
     }
 
     /**
@@ -468,7 +470,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable timerPublishRequest(TimerRequestHolder timerRequestHolder) {
-        return getMessageClient(timerRequestHolder).timerPublishRequest(timerRequestHolder);
+        return getMessageClient(timerRequestHolder)
+                .flatMapCompletable(messageClient -> messageClient.timerPublishRequest(timerRequestHolder));
     }
 
     /**
@@ -479,7 +482,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable timerPublishRequestOrResponse(TimerRequestHolder timerRequestHolder) {
-        return getMessageClient(timerRequestHolder).timerPublishRequestOrResponse(timerRequestHolder);
+        return getMessageClient(timerRequestHolder)
+                .flatMapCompletable(messageClient -> messageClient.timerPublishRequestOrResponse(timerRequestHolder));
     }
 
     @Override
@@ -518,7 +522,20 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
     }
 
-    private MessageClientRxImpl getMessageClient(TimerFactHolder timerFactHolder) {
-        return (MessageClientRxImpl) (timerFactHolder).getMessageClient();
+    private Single<MessageClientRxImpl> getMessageClient(TimerFactHolder timerFactHolder) {
+        /* getTokenClient validates authZ token from timerFactHolder and throws exception if not valid or expired,
+        this is very important step/validation to do before timer message actually gets published to kafka. */
+        return TLAuthzTokenFactory.getInstance().getTokenClient(
+                        DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                .withLogger(defaultLogger)
+                                .withModuleContext(moduleContext)
+                                .withHeader(new HeadersInternalRequestHeaderV2()
+                                        .withContext(new HeaderContextV2()
+                                                .withAuthzToken(timerFactHolder.getAuthzToken())))
+                                .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
+                                .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
+                                .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
+                .map(ignore -> timerFactHolder.getMessageClient())
+                .map(MessageClientRxImpl.class::cast);
     }
 }

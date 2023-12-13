@@ -26,10 +26,10 @@ public class JsMultiGetResponse {
     }
 
     @JsProperty(type = JsMultiGetItemResponse.class,
-            name = "responses",
+            name = "jsMultiGetItemResponses",
             isArray = true,
-            description = "Get item responses")
-    @JsonProperty("responses")
+            description = "Multi-Get item responses")
+    @JsonProperty("jsMultiGetItemResponses")
     public JsMultiGetItemResponse[] getResponses() {
         return jsMultiGetItemResponses;
     }

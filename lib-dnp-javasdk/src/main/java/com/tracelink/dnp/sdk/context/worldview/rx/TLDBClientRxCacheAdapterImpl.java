@@ -4,11 +4,13 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
+import com.tracelink.dnp.sdk.context.ModuleHealthCheckConfig;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultEntryImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.wv.common.model.context.ReadContext;
+import com.tracelink.wv.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.security.RequestAccessControl;
 import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
@@ -190,20 +192,25 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     /**
      * {@inheritDoc}
      */
-    public Maybe<String> getPagingInfo(String pagingInfoKey) {
-        Maybe<String> pagingInfo = memcachedClient.get(pagingInfoKey);
-        return pagingInfo;
+    public Maybe<PagingInfoWrapper> getPagingInfo(String pagingInfoKey) {
+        return memcachedClient.get(pagingInfoKey).map(obj ->
+                (PagingInfoWrapper) Json.decodeValue(obj, PagingInfoWrapper.class));
     }
 
     /**
      * {@inheritDoc}
      */
-    public Single<String> addPagingInfo(String pagingInfo) {
+    public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo) {
         String pagingInfoKey = "page-" + Guid.type1();
-        return memcachedClient.set(pagingInfoKey, 30 * 60, pagingInfo)
+        String pagingInfoStr = Json.encode(pagingInfo);
+        logger.debug(
+                "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}'",
+                pagingInfoKey, pagingInfoStr);
+        return memcachedClient.set(pagingInfoKey, 30 * 60, pagingInfoStr)
                 .doOnError(throwable -> {
                     logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable);
-                }).map(ignored -> pagingInfoKey);
+                })
+                .map(ignored -> pagingInfoKey);
     }
 
     public static class Builder {

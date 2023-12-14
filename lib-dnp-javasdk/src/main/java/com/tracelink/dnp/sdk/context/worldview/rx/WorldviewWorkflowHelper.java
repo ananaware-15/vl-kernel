@@ -104,7 +104,7 @@ public class WorldviewWorkflowHelper {
     public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
     public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
     public static final String WORKFLOW_DIRECTORY_NOT_FOUND = "Directory key not found";
-    public static final String WORKFLOW_DIRECTORY_SUB_WORKFLOW = "SubWorkflow";
+    public static final String WORKFLOW_DIRECTORY_BASE_WORKFLOW = "BaseWorkflow";
     public static final String APP_OWNER_SOLUTION_ASSOCIATION = "APP_OWNER_SOLUTION_ASSOCIATION";
     public static final String ROUTE_OWNER_ID = "routeOwnerId";
     public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
@@ -863,7 +863,7 @@ public class WorldviewWorkflowHelper {
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient,
                                                         Pair<String, String> subWorkflowAndVersion) {
-        context.log().info("Begin Transition for subWorkflowId: {} and workflowVersionId : {}",
+        context.log().debug("Begin Transition for subWorkflowId: {} and workflowVersionId : {}",
                 subWorkflowAndVersion.getLeft(), subWorkflowAndVersion.getRight());
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json).toSingle()
@@ -1264,7 +1264,7 @@ public class WorldviewWorkflowHelper {
                 ? String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
                 context.headers().event().contextualOwner())
                 : String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID);
-        context.log().info("Checking for subWorkflowId in table: {} for objectType: {}", tableName, objectType);
+        context.log().debug("Checking for subWorkflowId in table: {} for objectType: {}", tableName, objectType);
         if (isCustomSolution) {
             return redisClient.rxGetMultiHashFieldValue(String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
                                     PROMETHEUS_OWNER_ID),
@@ -1383,7 +1383,8 @@ public class WorldviewWorkflowHelper {
         return WorkflowUtils.getNextStates(context, workflow, currentState, context.headers().event().contextualOwner())
                 .flatMap(nextStates -> {
                     if (!nextStates.isEmpty() || StringUtils.isEmpty(workflowId)
-                            || !StringUtils.contains(workflowId, WORKFLOW_DIRECTORY_SUB_WORKFLOW)
+                            || StringUtils.contains(workflowId, WORKFLOW_DIRECTORY_BASE_WORKFLOW)
+                            || StringUtils.contains(workflowId, WORKFLOW_DIRECTORY_NONE)
                             || StringUtils.equals(PROMETHEUS_OWNER_ID, context.headers().event().contextualOwner())) {
                         return Single.just(nextStates);
                     } else {
@@ -1408,7 +1409,8 @@ public class WorldviewWorkflowHelper {
                 .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
                 .flatMap(workflowData -> {
                     if (StringUtils.isEmpty(workflow)
-                            || !StringUtils.contains(workflow, WORKFLOW_DIRECTORY_SUB_WORKFLOW)) {
+                            || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_BASE_WORKFLOW)
+                            || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_NONE)) {
                         return Single.just(workflowData);
                     } else {
                         return getSubWorkflowData(context, workflow, redisClient)

@@ -864,7 +864,7 @@ public class WorldviewWorkflowHelper {
                                                         RedisClient redisClient,
                                                         Pair<String, String> subWorkflowAndVersion) {
         context.log().info("Begin Transition for subWorkflowId: {} and workflowVersionId : {}",
-                subWorkflowAndVersion.getLeft(), subWorkflowAndVersion.getRight() );
+                subWorkflowAndVersion.getLeft(), subWorkflowAndVersion.getRight());
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> StringUtils.isEmpty(subWorkflowAndVersion.getRight())

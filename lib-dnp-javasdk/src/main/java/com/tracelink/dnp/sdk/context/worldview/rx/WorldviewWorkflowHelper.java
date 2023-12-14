@@ -863,6 +863,8 @@ public class WorldviewWorkflowHelper {
                                                         CommonConditionV1 condition,
                                                         RedisClient redisClient,
                                                         Pair<String, String> subWorkflowAndVersion) {
+        context.log().info("Begin Transition for subWorkflowId: {} and workflowVersionId : {}",
+                subWorkflowAndVersion.getLeft(), subWorkflowAndVersion.getRight() );
         Timer.Sample timerMeasure = Timer.start();
         return JsonObject.fromJson(json).toSingle()
                 .flatMap(newObject -> StringUtils.isEmpty(subWorkflowAndVersion.getRight())
@@ -1262,7 +1264,7 @@ public class WorldviewWorkflowHelper {
                 ? String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
                 context.headers().event().contextualOwner())
                 : String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID);
-        context.log().debug("Checking for subWorkflowId in table: " + tableName);
+        context.log().info("Checking for subWorkflowId in table: {} for objectType: {}", tableName, objectType);
         if (isCustomSolution) {
             return redisClient.rxGetMultiHashFieldValue(String.join(":", REDIS_SUB_WORKFLOW_DIRECTORY_HASH,
                                     PROMETHEUS_OWNER_ID),
@@ -1284,7 +1286,7 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Gets the message type for sening a redis rebuild data message to WM.
+     * Gets the message type for sending a redis rebuild data message to WM.
      *
      * @param context DNP Context
      * @return V1 or V2 message type

@@ -24,9 +24,6 @@ import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.pojos.common.transitionresponsev1.CommonTransitionResponseV1;
 import com.tracelink.dnp.pojos.common.transitionv1.CommonTransitionV1;
 import com.tracelink.dnp.pojos.workflowmanager.actiontransitionmessagev1.WorkflowManagerActionTransitionMessageV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.WorkflowManagerGetTransitionActionsResponseV1;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.ActionGetTransitionActionsRequestData;
-import com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.WorkflowManagerGetTransitionActionsV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.CodeSnippetTypeDefinition;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsresponsev1.WorkflowManagerGetTransitionConditionsResponseV1;
 import com.tracelink.dnp.pojos.workflowmanager.gettransitionconditionsv2.GetTransitionConditionsData;
@@ -598,20 +595,22 @@ public class WorldviewWorkflowHelper {
      * @param workflowWorldviewAdapter Adapter that carries out workflow operations against WV client
      * @param redisClient              redis client
      * @param subWorkflowObjectType    Base object type if there is no sub object type
+     * @param subWorkflowId            subWorkflowId if exists
      * @return Status of the transition and write result
      */
     public static Single<Boolean> processTransition(CommonConditionV1 condition,
                                                     boolean bypassWorkflow,
                                                     DnpContextRx context,
                                                     WorkflowWorldviewAdapter workflowWorldviewAdapter,
-                                                    RedisClient redisClient, String subWorkflowObjectType) {
+                                                    RedisClient redisClient, String subWorkflowObjectType,
+                                                    String subWorkflowId) {
 
         if (!shouldProcessTransition(condition, bypassWorkflow)) {
             return Single.just(false);
         } else {
             condition.getData().setPayloadRef(workflowWorldviewAdapter.getWrittenPayload(condition));
             return startTransition(condition, context, redisClient, subWorkflowObjectType,
-                    GlobalConstants.WorkflowType.INTERACTIVE.toString());
+                    GlobalConstants.WorkflowType.INTERACTIVE.toString(), subWorkflowId);
         }
     }
 
@@ -634,7 +633,7 @@ public class WorldviewWorkflowHelper {
                                         bulkOperationHelper.isBypassWorkflow(),
                                         context, workflowTLDBAdapter, bulkOperationHelper.getRedisClient(),
                                         WorldviewWorkflowHelper.getObjectTypeFromJson(context,
-                                                JsonObject.fromJson(modifiedJson).get()))
+                                                JsonObject.fromJson(modifiedJson).get()), "")
                                 .onErrorResumeNext(err -> {
                                     bulkOperationHelper.getErrorList()
                                             .add(JsonObject.fromJson(modifiedJson).get()
@@ -701,7 +700,36 @@ public class WorldviewWorkflowHelper {
             String workflowProcessingType) {
         Timer.Sample timerMeasure = Timer.start();
         return invokeTransitionMessage(condition, context)
-                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType))
+                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, "",
+                        redisClient))
+                .andThen(invokeTransitionHandler(condition, context, redisClient))
+                .doOnEvent((response, potentialError) -> {
+                    incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
+                            Objects.isNull(potentialError), potentialError, workflowProcessingType);
+                    Timer workflowProcessTimer = context.metric().timer(
+                            WorldviewWorkflowHelper.class, "workflowTransitionTimer");
+                    timerMeasure.stop(workflowProcessTimer);
+                });
+    }
+
+    /**
+     * Publishes the transition message and then invokes the transition handler
+     *
+     * @param condition              Condition request to be populated
+     * @param context                write context
+     * @param redisClient            redis client
+     * @param subWorkflowObjectType  Base object type if there is no sub object type
+     * @param workflowProcessingType workflow processing type (Interactive or message flow)
+     * @param subWorkflowId          subWorkflow guid
+     * @return Status of the transition and write result
+     */
+    public static Single<Boolean> startTransition(
+            CommonConditionV1 condition, DnpContextRx context, RedisClient redisClient, String subWorkflowObjectType,
+            String workflowProcessingType, String subWorkflowId) {
+        Timer.Sample timerMeasure = Timer.start();
+        return invokeTransitionMessage(condition, context)
+                .andThen(executeTransitionActionJavaScript(condition, context, subWorkflowObjectType, subWorkflowId,
+                        redisClient))
                 .andThen(invokeTransitionHandler(condition, context, redisClient))
                 .doOnEvent((response, potentialError) -> {
                     incrementWorkflowProcessCounter(context, condition.getData().getObjectType(),
@@ -899,14 +927,15 @@ public class WorldviewWorkflowHelper {
                         .flatMap(objType -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                                 context, objType, bulkOperationHelper.getRedisClient(),
                                 bulkOperationHelper.isBypassWorkflow()))
-                        .flatMap(typeVersionOwner -> {
+                        .flatMap(subWorkflowVersionOwner -> {
                             CommonConditionV1 condition = bulkOperationHelper.getConditionMap()
                                     .get(JsonObject.fromJson(modifiedJson).get().getString(JsonAttributes.ID));
-                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                             return WorldviewWorkflowHelper.beginTransition(
                                     modifiedJson, context, bulkOperationHelper.isBypassWorkflow(), condition,
                                             bulkOperationHelper.getRedisClient(),
-                                            Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()))
+                                            Pair.of(subWorkflowVersionOwner.getLeft(),
+                                                    subWorkflowVersionOwner.getMiddle()))
                                     .onErrorResumeNext(err -> {
                                         if (err instanceof BadRequestException) {
                                             bulkOperationHelper.getBadRequestErrorList()
@@ -1571,10 +1600,13 @@ public class WorldviewWorkflowHelper {
      * @param condition             - common condition
      * @param context               - dnp context
      * @param subWorkflowObjectType - Base object type if there is no sub object type
+     * @param subWorkflowId         - subWorkflow guid
+     * @param redisClient           - redis client
      * @return completable
      */
     private static Completable executeTransitionActionJavaScript(CommonConditionV1 condition, DnpContextRx context,
-                                                                 String subWorkflowObjectType) {
+                                                                 String subWorkflowObjectType, String subWorkflowId,
+                                                                 RedisClient redisClient) {
         context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Action JS Execution.");
         CommonTransitionV1 transition = new CommonTransitionV1()
                 .withId(condition.getId())
@@ -1590,10 +1622,10 @@ public class WorldviewWorkflowHelper {
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
-                ? getTransitionJavascriptSnippet(condition, subWorkflowObjectType, context)
-                .flatMapCompletable(response -> Completable.merge(response.getData()
-                        .getCustomTransitionActionSnippets().stream().map(snippet -> executeJavaScriptTransitionAction(
-                                context, transition, snippet)).collect(Collectors.toList())))
+                ? getTransitionJavascriptSnippet(redisClient, subWorkflowId)
+                .flatMapCompletable(codeSnippits -> Completable.merge(codeSnippits.stream()
+                        .map(snippet -> executeJavaScriptTransitionAction(context, transition, snippet))
+                        .collect(Collectors.toList())))
                 : Completable.complete();
     }
 
@@ -1607,9 +1639,9 @@ public class WorldviewWorkflowHelper {
      */
     private static Completable executeJavaScriptTransitionAction(
             DnpContextRx context, CommonTransitionV1 transition,
-            com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsresponsev1.CodeSnippetTypeDefinition snippet) {
-        if (!StringUtils.isEmpty(snippet.getCodeSnippet())) {
-            return Completable.fromSingle(context.javaScript().execute(snippet.getCodeSnippet(), "triggerTransition",
+            SubWorkflowData.CodeSnippit snippet) {
+        if (!StringUtils.isEmpty(snippet.snippit)) {
+            return Completable.fromSingle(context.javaScript().execute(snippet.snippit, "triggerTransition",
                             context, transition)
                     .onErrorResumeNext(err -> {
                         context.log().error("Error while executing js snippet", err);
@@ -1666,43 +1698,21 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the transition action javascript snippet.
      *
-     * @param condition             - common condition
-     * @param subWorkflowObjectType - Base object type if there is no sub object type
-     * @param context               - dnp context
+     * @param redisClient           - redis client
+     * @param subWorkflowId         - subWorkflow guid
      * @return Single of WorkflowManagerGetTransitionActionsResponseV0
      */
-    private static Single<WorkflowManagerGetTransitionActionsResponseV1> getTransitionJavascriptSnippet(
-            CommonConditionV1 condition, String subWorkflowObjectType, DnpContextRx context) {
-        WorkflowManagerGetTransitionActionsV1 request = new WorkflowManagerGetTransitionActionsV1()
-                .withData(new ActionGetTransitionActionsRequestData()
-                .withCompanyId(context.headers().event().ownerId())
-                .withObjectTypeFqn(subWorkflowObjectType)
-                .withFromState(new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1
-                        .TransitionFromStateTypeDefinition()
-                    .withBaseStateName(condition.getData().getFromState().getBaseState()))
-                .withToState(
-                    new com.tracelink.dnp.pojos.workflowmanager.gettransitionactionsv1.TransitionToStateTypeDefinition()
-                    .withBaseStateName(condition.getData().getToState().getBaseState())));
-        String solutionId = context.solution().id();
-        if (StringUtils.isNotEmpty(solutionId) && solutionId.length() == GUID_SIZE) {
-            request.getData().setSolutionId(solutionId);
-        }
-        if (StringUtils.isNotBlank(condition.getData().getFromState().getSubState())) {
-            request.getData().getFromState()
-                    .setSubStateName(condition.getData().getFromState().getSubState());
-        }
-        if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
-            request.getData().getToState().setSubStateName(condition.getData().getToState().getSubState());
-        }
+    private static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
+            RedisClient redisClient, String subWorkflowId) {
 
-        context.log().debug("TLDBWorkflowHelper: Retrieving Transition Action JS Snippets.");
-        return context.transport().events()
-                .send(GET_TRANSITION_JS, WORKFLOW_MANAGER_APP_NAME,
-                        request, WorkflowManagerGetTransitionActionsResponseV1.class)
-                .onErrorResumeNext(ex -> {
-                    context.log().error("Unable to retrieve transition action js snippet", ex);
-                    return Single.error(ex);
-                });
+        return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH, subWorkflowId)
+                .flatMap(subWorkflowBlob -> StringUtils.isEmpty(subWorkflowBlob)
+                        ? Single.error(new KeyNotFoundException())
+                        : Single.just(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class)))
+                .flatMap(subWorkflowData -> Observable.fromIterable(subWorkflowData.getCustomTransitions())
+                        .flatMapIterable(customTransition -> customTransition.customTransitionActions != null
+                                ? customTransition.customTransitionActions
+                                : new ArrayList<>()).toList());
     }
 
     private static Single<String> sendCacheRebuildMessage(DnpContextRx context, String rebuildMessage) {

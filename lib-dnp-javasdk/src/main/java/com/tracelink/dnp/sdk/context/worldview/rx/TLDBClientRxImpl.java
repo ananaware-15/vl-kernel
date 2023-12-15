@@ -18,7 +18,6 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
-import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBClientBase;
@@ -50,6 +49,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 
@@ -153,6 +153,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        AtomicReference<String> subWorkflowId = new AtomicReference<>("");
 
         return JsonObject.fromJson(modifiedJson)
                 .toSingle()
@@ -160,6 +161,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                         dnpContext, objType, redisClient, bypassWorkflow))
                 .flatMap(subWorkflowVersionOwner -> {
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
+                    subWorkflowId.set(subWorkflowVersionOwner.getLeft());
                     return WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
                             bypassWorkflow, condition, redisClient, Pair.of(
                                     subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle()));
@@ -178,7 +180,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
                                     WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
-                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType))
+                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType,
+                                            subWorkflowId.get()))
                             .map(pair -> result);
                 });
     }
@@ -218,16 +221,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
+        AtomicReference<String> subWorkflowId = new AtomicReference<>("");
 
         return JsonObject.fromJson(modifiedJson).toSingle()
                 .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(dnpContext,
                                 jsonObject, redisClient, bypassWorkflow)
-                        .flatMapCompletable(typeVersionOwner -> {
-                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
+                        .flatMapCompletable(subworkflowVersionOwner -> {
+                            condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subworkflowVersionOwner.getRight());
+                            subWorkflowId.set(subworkflowVersionOwner.getLeft());
                             return WorldviewWorkflowHelper.processWorkflow(jsonObject, dnpContext, bypassWorkflow,
                                     condition, this.createWorkflowWorldviewAdapter(), redisClient,
                                     WorldviewWorkflowHelper.getPrimaryKey(jsonObject),
-                                    Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()));
+                                    Pair.of(subworkflowVersionOwner.getLeft(), subworkflowVersionOwner.getMiddle()));
                         }))
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
@@ -240,7 +245,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                                     .flatMap(subWorkflowObjectType -> WorldviewWorkflowHelper
                                             .processTransition(condition, bypassWorkflow, dnpContext,
-                                                    workflowTLDBAdapter, redisClient, subWorkflowObjectType))
+                                                    workflowTLDBAdapter, redisClient, subWorkflowObjectType,
+                                                    subWorkflowId.get()))
                                     .map(pair -> result);
                         }));
     }

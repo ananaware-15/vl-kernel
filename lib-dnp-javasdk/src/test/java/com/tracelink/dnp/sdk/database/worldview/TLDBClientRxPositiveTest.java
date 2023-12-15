@@ -265,6 +265,8 @@ public class TLDBClientRxPositiveTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyString())).thenReturn(Single.just(TLDBTestUtils.subWorkflowBlob()));
         when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
                         WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)),
                 anyList()))
@@ -365,7 +367,6 @@ public class TLDBClientRxPositiveTest {
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
-        verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
@@ -457,7 +458,6 @@ public class TLDBClientRxPositiveTest {
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
-        verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 

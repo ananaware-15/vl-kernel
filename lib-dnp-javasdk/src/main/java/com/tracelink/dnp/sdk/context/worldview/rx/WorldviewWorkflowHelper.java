@@ -330,7 +330,7 @@ public class WorldviewWorkflowHelper {
      * @param redisClient - redis client
      * @return solution id
      */
-    private static Single<Boolean> isCustomSolution(DnpContextRx contextRx, RedisClient redisClient) {
+    protected static Single<Boolean> isCustomSolution(DnpContextRx contextRx, RedisClient redisClient) {
         if (StringUtils.equals(contextRx.headers().event().contextualOwner(), PROMETHEUS_OWNER_ID)) {
             return Single.just(false);
         } else {
@@ -342,7 +342,8 @@ public class WorldviewWorkflowHelper {
             return redisClient.rxGetHashFieldValue(appOwnerSolutionRedisTableName, contextualOwnerKey)
                     .flatMap(ownerSolutionId -> redisClient.rxGetHashFieldValue(appOwnerSolutionRedisTableName,
                                     prometheusKey)
-                            .map(promSolutionId -> !StringUtils.equals(ownerSolutionId, promSolutionId)));
+                            .map(promSolutionId -> !StringUtils.equals(ownerSolutionId, promSolutionId)))
+                    .onErrorResumeNext(err -> Single.just(false));
         }
     }
 
@@ -1303,7 +1304,8 @@ public class WorldviewWorkflowHelper {
                         return checkRebuildFlagFromPrometheus(context, workflowDirectoryRedisMap,
                                 WORKFLOW_DATA_CACHE_REBUILD_MESSAGE_V2, objectType);
                     })
-                    .flatMap(emptyString -> redisClient.rxGetHashFieldValue(tableName, objectType));
+                    .flatMap(emptyString -> redisClient.rxGetHashFieldValue(tableName, objectType))
+                    .onErrorResumeNext(err -> Single.just(""));
         } else {
             return redisClient.rxGetMultiHashFieldValue(tableName, List.of(objectType, REDIS_REBUILD_FLAG))
                     .flatMap(workflowDirectoryRedisMap -> {

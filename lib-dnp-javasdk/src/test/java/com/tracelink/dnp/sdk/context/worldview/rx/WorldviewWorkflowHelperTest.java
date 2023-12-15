@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -518,6 +519,35 @@ public class WorldviewWorkflowHelperTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(x -> StringUtils.equals("mockSubWorkflow", x.getLeft()));
+    }
+
+    @Test
+    public void isCustomSolution_proceedsWithBaseWorkflowOnError() {
+        when(redisClient.rxGetHashFieldValue(eq(String.join("_", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", "mockApplicationName", "mockContextualOwnerId"))))
+                .thenReturn(Single.just("mockSubWorkflowId"));
+        when(redisClient.rxGetHashFieldValue(eq(String.join("_", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", "mockApplicationName", PROMETHEUS_OWNER_ID))))
+                .thenReturn(Single.error(new NotFoundException("")));
+        when(eventHeaders.contextualOwner()).thenReturn("mockContextualOwnerId");
+
+        WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(isCustomSolution -> !isCustomSolution);
+
+        when(redisClient.rxGetHashFieldValue(eq(String.join("_", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", "mockApplicationName", "mockContextualOwnerId"))))
+                .thenReturn(Single.error(new NotFoundException("")));
+
+        WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(isCustomSolution -> !isCustomSolution);
     }
 
     private JsonObject mockJsonObject() {

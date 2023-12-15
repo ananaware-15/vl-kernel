@@ -405,6 +405,18 @@ public class TLDBTestUtils {
                 + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
     }
 
+    public static String subWorkflowBlob_withConditionSnippets() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\"},"
+                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":[{\"snippit\":\"codeSnippet\"}],"
+                + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
     public static String messageflowBlob() {
         return "{\"baseStates\":["
                 + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"

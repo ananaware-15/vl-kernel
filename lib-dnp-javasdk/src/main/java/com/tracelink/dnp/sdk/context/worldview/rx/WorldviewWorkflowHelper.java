@@ -475,10 +475,10 @@ public class WorldviewWorkflowHelper {
                                 .andThen(Completable.defer(() ->
                                         invokeConditionHandler(dnpContextRx, newObject, existingObject, condition,
                                                 redisClient)
-                                                .andThen(executeConditionJavaScript(
-                                                        WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContextRx,
-                                                                newObject),
-                                                        nextState, currentState, condition, dnpContextRx))));
+                                                .andThen(executeConditionJavaScript(WorldviewWorkflowHelper
+                                                                .getObjectTypeFromJson(dnpContextRx, newObject),
+                                                        nextState, currentState, condition, dnpContextRx, redisClient,
+                                                        subWorkflowId))));
                     }
                     return result;
                 });
@@ -1553,6 +1553,33 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Executes the condition java script snippet for custom transition.
+     *
+     * @param objectType       - object type
+     * @param nextState        - next workflow state
+     * @param currentState     - current workflow state
+     * @param condition        - common condition
+     * @param context          - dnp context
+     * @param redisClient      - redis client
+     * @param subWorkflowId    - sub workflow id
+     * @return completable
+     */
+    public static Completable executeConditionJavaScript(String objectType,
+                                                         WorkflowState nextState,
+                                                         WorkflowState currentState,
+                                                         CommonConditionV1 condition,
+                                                         DnpContextRx context,
+                                                         RedisClient redisClient, String subWorkflowId) {
+        context.log().debug("TLDBWorkflowHelper: Starting Custom Transition Condition JS Execution.");
+        return isSubStateChanged(nextState.getSubState(), currentState.getSubState())
+                ? getConditionJavascriptSnippet(context, redisClient, subWorkflowId)
+                .flatMapCompletable(snippets -> Completable.merge(snippets.stream().map(snippet ->
+                        evaluateJavascriptCondition(cloneConditionObj(condition, objectType),
+                                context, snippet)).collect(Collectors.toList())))
+                : Completable.complete();
+    }
+
+    /**
      * Clones the current condition in case the condition is executing for a sub type.
      *
      * @param condition   Populated condition object for clone
@@ -1594,6 +1621,28 @@ public class WorldviewWorkflowHelper {
         }
     }
 
+
+    /**
+     * Checks that the result of a javascript condition succeeds.
+     *
+     * @param condition object being evaluated
+     * @param context   DNP Context
+     * @param snippet   snippet to invoke
+     * @return Complete if "true", "Invalid Transition" error if "false"
+     */
+    private static Completable evaluateJavascriptCondition(CommonConditionV1 condition, DnpContextRx context,
+                                                           SubWorkflowData.CodeSnippit snippet) {
+        if (!StringUtils.isEmpty(snippet.snippit)) {
+            return context.javaScript().execute(snippet.snippit, "evaluateCondition",
+                            context, condition)
+                    .flatMapCompletable(result -> Boolean.parseBoolean(result)
+                            ? Completable.complete()
+                            : Completable.error(new ValidationException(INVALID_TRANSITION)));
+        } else {
+            return Completable.complete();
+        }
+    }
+
     /**
      * Executes the transition action java script snippet for custom transition.
      *
@@ -1622,7 +1671,7 @@ public class WorldviewWorkflowHelper {
 
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
-                ? getTransitionJavascriptSnippet(redisClient, subWorkflowId)
+                ? getTransitionJavascriptSnippet(context, redisClient, subWorkflowId)
                 .flatMapCompletable(codeSnippits -> Completable.merge(codeSnippits.stream()
                         .map(snippet -> executeJavaScriptTransitionAction(context, transition, snippet))
                         .collect(Collectors.toList())))
@@ -1657,9 +1706,6 @@ public class WorldviewWorkflowHelper {
     /**
      * Gets the condition javascript snippet.
      *
-     * @param objectType       - object type
-     * @param nextState        - next workflow state
-     * @param currentState     - current workflow state
      * @param context        - dnp context
      * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
      */
@@ -1696,15 +1742,38 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
+     * Gets the condition javascript snippet.
+     *
+     * @param context        - dnp context
+     * @param redisClient        - redis client
+     * @param subWorkflowId        - sub workflow id
+     * @return Single of WorkflowManagerGetTransitionConditionsResponseV1
+     */
+    private static Single<List<SubWorkflowData.CodeSnippit>> getConditionJavascriptSnippet(
+            DnpContextRx context, RedisClient redisClient, String subWorkflowId) {
+        context.log().trace("TLDBWorkflowHelper: Retrieving Condition JS Snippets.");
+        return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH, subWorkflowId)
+                .flatMap(subWorkflowBlob -> StringUtils.isEmpty(subWorkflowBlob)
+                        ? Single.error(new KeyNotFoundException())
+                        : Single.just(Json.decodeValue(subWorkflowBlob, SubWorkflowData.class)))
+                .flatMap(subWorkflowData -> Observable.fromIterable(subWorkflowData.getCustomTransitions())
+                        .flatMapIterable(customTransition -> customTransition.customTransitionConditions != null
+                                ? customTransition.customTransitionConditions
+                                : new ArrayList<>()).toList());
+    }
+
+    /**
      * Gets the transition action javascript snippet.
      *
+     *
+     * @param contextRx             - dnp context
      * @param redisClient           - redis client
      * @param subWorkflowId         - subWorkflow guid
      * @return Single of WorkflowManagerGetTransitionActionsResponseV0
      */
     private static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
-            RedisClient redisClient, String subWorkflowId) {
-
+            DnpContextRx contextRx, RedisClient redisClient, String subWorkflowId) {
+        contextRx.log().debug("TLDBWorkflowHelper: Retrieving Transition JS Snippets.");
         return redisClient.rxGetHashFieldValue(REDIS_SUB_WORKFLOW_DATA_HASH, subWorkflowId)
                 .flatMap(subWorkflowBlob -> StringUtils.isEmpty(subWorkflowBlob)
                         ? Single.error(new KeyNotFoundException())

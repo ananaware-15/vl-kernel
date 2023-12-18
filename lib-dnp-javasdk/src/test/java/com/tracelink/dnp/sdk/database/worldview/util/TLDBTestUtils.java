@@ -407,12 +407,17 @@ public class TLDBTestUtils {
 
     public static String subWorkflowBlob_withConditionSnippets() {
         return "{\"subStates\":["
-                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"1\",\"displayName\":\"displayName1\"},"
-                + "{\"baseStateName\":\"firstState\",\"subStateName\":\"2\",\"displayName\":\"displayName2\"}],"
+                + "{\"baseStateName\":\"TestInitialState1\",\"subStateName\":\"originalSub1\",\"displayName\":\"displayName1\"},"
+                + "{\"baseStateName\":\"TestSecondState\",\"subStateName\":\"newSub\",\"displayName\":\"displayName2\"},"
+                + "{\"baseStateName\":\"TestInitialState2\",\"subStateName\":\"originalSub2\",\"displayName\":\"displayName2\"},"
+                + "{\"baseStateName\":\"TestSecondState2\",\"subStateName\":\"newSub2\",\"displayName\":\"displayName2\"}],"
                 + "\"customTransitions\":["
-                + "{\"fromBaseState\":\"firstState\",\"toBaseState\":\"secondState\","
+                + "{\"fromBaseState\":\"TestInitialState1\",\"toBaseState\":\"TestSecondState\","
                 + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
-                + "\"fromSubState\":\"1\",\"toSubState\":\"2\",\"customTransitionConditions\":[{\"snippit\":\"codeSnippet\"}],"
+                + "\"fromSubState\":\"originalSub1\",\"toSubState\":\"newSub\",\"customTransitionConditions\":[{\"snippit\":\"codeSnippet\", \"arguments\":[]}],\"customTransitionActions\":null},"
+                + "{\"fromBaseState\":\"TestInitialState2\",\"toBaseState\":\"TestSecondState2\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"originalSub2\",\"toSubState\":\"newSub2\",\"customTransitionConditions\":[{\"snippit\":\"codeSnippet\", \"arguments\":[]}],"
                 + "\"customTransitionActions\":null}],\"subWorkflowId\":\"subWorkflowId\","
                 + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
     }

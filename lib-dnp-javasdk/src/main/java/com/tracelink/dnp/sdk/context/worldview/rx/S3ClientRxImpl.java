@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.policy.rx.PolicyClientRx;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -1434,12 +1435,13 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
-                                    this.redisClient, keyRelative, typeAndVersion)
+                                    this.redisClient, keyRelative, typeAndVersion, new WorkflowData())
                                     .toSingleDefault(originalJsonObject);
 
                         } else {
                             return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
-                                    this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion)
+                                    this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion,
+                                            new WorkflowData())
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {
@@ -1674,7 +1676,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                     workflowS3Adapter.setData(writtenJsonObject);
                                     return WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow,
                                             dnpContextRx, workflowS3Adapter, redisClient,
-                                                    writtenJsonObject.getString(JsonAttributes.OBJECT_TYPE), "")
+                                                    writtenJsonObject.getString(JsonAttributes.OBJECT_TYPE),
+                                                    new WorkflowData())
                                             .map(bool -> result);
                                 });
                     } else {

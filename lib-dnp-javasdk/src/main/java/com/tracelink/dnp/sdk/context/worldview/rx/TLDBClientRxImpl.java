@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.google.common.collect.Sets;
+import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -154,6 +155,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
+        WorkflowData workflowData = new WorkflowData();
 
         return JsonObject.fromJson(modifiedJson)
                 .toSingle()
@@ -164,7 +166,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                     subWorkflowId.set(subWorkflowVersionOwner.getLeft());
                     return WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
                             bypassWorkflow, condition, redisClient, Pair.of(
-                                    subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle()));
+                                    subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle()),
+                            workflowData);
                 })
                 .flatMap(writeJson -> {
                     return getDataMapWithActonType(FactGenerator.Action.CREATE, List.of(writeJson))
@@ -180,8 +183,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
                                     WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
-                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType,
-                                            subWorkflowId.get()))
+                                            workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
                             .map(pair -> result);
                 });
     }
@@ -222,6 +224,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
+        WorkflowData workflowData = new WorkflowData();
 
         return JsonObject.fromJson(modifiedJson).toSingle()
                 .flatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(dnpContext,
@@ -232,7 +235,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             return WorldviewWorkflowHelper.processWorkflow(jsonObject, dnpContext, bypassWorkflow,
                                     condition, this.createWorkflowWorldviewAdapter(), redisClient,
                                     WorldviewWorkflowHelper.getPrimaryKey(jsonObject),
-                                    Pair.of(subworkflowVersionOwner.getLeft(), subworkflowVersionOwner.getMiddle()));
+                                    Pair.of(subworkflowVersionOwner.getLeft(), subworkflowVersionOwner.getMiddle()),
+                                    workflowData);
                         }))
                 .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, List.of(modifiedJson))
                         .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
@@ -246,7 +250,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                     .flatMap(subWorkflowObjectType -> WorldviewWorkflowHelper
                                             .processTransition(condition, bypassWorkflow, dnpContext,
                                                     workflowTLDBAdapter, redisClient, subWorkflowObjectType,
-                                                    subWorkflowId.get()))
+                                                    workflowData))
                                     .map(pair -> result);
                         }));
     }

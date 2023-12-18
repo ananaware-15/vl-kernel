@@ -19,16 +19,18 @@ import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
-import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.Context;
 import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.collections4.ListUtils;
 import org.junit.AfterClass;
@@ -88,7 +90,14 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
 
+        var client = RedisClientHolder.getInstance(vertx);
+        PowerMockito.when(client.rxGetHashFieldValue(anyString(), anyString())).thenReturn(Single.just(""));
+
         AwsHub mockAwsHub = Mockito.mock(AwsHub.class);
+        Mockito.when(mockAwsHub.createClient(anyString(), any(), any(), any(), any())).thenAnswer(inv -> {
+            Class<?> clientClass = inv.getArgument(2);
+            return Mockito.mock(clientClass);
+        });
         PowerMockito.mockStatic(AwsHub.class);
         PowerMockito.when(AwsHub.getInstance(any(),any(),any())).thenReturn(mockAwsHub);
 
@@ -107,9 +116,11 @@ public class DefaultEventHandlerRegistrantTest extends JsTestBase {
 
     @Test
     public void testRegisterHandlers() {
+        Context context = PowerMockito.mock(Context.class);
+
         TLApplicationVerticle vertical = new TLApplicationVerticle();
         vertical.setMessageRegistries(new TLMessageHandlerRegistry());
-        vertical.init(VertxHelper.getVertx().getDelegate(), VertxHelper.getVertx().getOrCreateContext().getDelegate());
+        vertical.init(vertx.getDelegate(), context);
         vertical.rxStart().test().assertNoErrors();
 
         io.vertx.core.json.JsonObject verticleConfig = new io.vertx.core.json.JsonObject();

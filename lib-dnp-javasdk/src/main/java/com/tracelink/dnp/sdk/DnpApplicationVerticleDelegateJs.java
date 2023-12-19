@@ -135,6 +135,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPrefixLookupManager(parent.getPrefixLookupManager())
                 .withPolicyVerifier(parent.getPolicyVerifier())

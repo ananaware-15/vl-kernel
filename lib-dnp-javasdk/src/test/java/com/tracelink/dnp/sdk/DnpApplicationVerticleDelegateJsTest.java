@@ -581,12 +581,14 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .test()
                 .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors();
     }
 
     private MPFContextReqsCarrier createMPFContextReqsCarrier() {
         MPFContextReqsCarrier carrierMock = Mockito.mock(MPFContextReqsCarrier.class);
         when(carrierMock.getVaultKeyLoader()).thenReturn(jsVerticleDelegate.parent.getVaultKeyLoader());
+        when(carrierMock.getCoordinator()).thenReturn(jsVerticleDelegate.parent.getApplicationCoordinator());
         return carrierMock;
     }
 }

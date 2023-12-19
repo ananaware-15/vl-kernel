@@ -1,10 +1,19 @@
 package com.tracelink.dnp.sdk.polyglot;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 
 public class ApplicationEntity<T> {
 
@@ -15,6 +24,10 @@ public class ApplicationEntity<T> {
     private final Class<T> responseType;
     private String cacheId;
     private PolyglotSource polyglotSource;
+
+    static {
+        registerTLObjectDeserializer();
+    }
 
     /**
      * Construct ApplicationEntity.
@@ -102,5 +115,29 @@ public class ApplicationEntity<T> {
      */
     public T decodeResponse(String response) {
         return Json.decodeValue(response, responseType).orElseThrow(RuntimeException::new);
+    }
+
+    /**
+     * Registers a specialized Deserializer for TLObject class because it is an interface and by default
+     * the mapper fails to deserialize the TLObject class.
+     */
+    private static void registerTLObjectDeserializer() {
+        SimpleModule simpleModule = new SimpleModule();
+        simpleModule.addDeserializer(TLObject.class, new TLObjectDeserializer());
+        Json.IMPL.getMapper().registerModule(simpleModule);
+    }
+
+    private static class TLObjectDeserializer extends StdDeserializer<TLObject> {
+        protected TLObjectDeserializer() {
+            super(TLObject.class);
+        }
+
+        @Override
+        public TLObject deserialize(JsonParser parser, DeserializationContext ctxt) throws IOException {
+            JsonNode node = parser.readValueAsTree();
+            return Objects.isNull(node)
+                    ? new GenericTLObject()
+                    : Json.convertValue(node, GenericTLObject.class).orElseThrow(IOException::new);
+        }
     }
 }

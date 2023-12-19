@@ -67,23 +67,6 @@ public class JavaScriptErrorUtils {
                 });
     }
 
-    /**
-     * Add the JavaScript stack trace to the Throwable.
-     *
-     * @param stack     - JavaScript Error stack
-     * @param throwable - Throwable to update
-     */
-    public static void addJsStackToThrowable(String stack, Throwable throwable) {
-        Try.ofNullable(stack)
-                .filter(StringUtils::isNotEmpty)
-                .map(stk -> stk.split("\n"))
-                .map(stk -> Arrays.stream(stk)
-                        .skip(1)
-                        .map(JavaScriptErrorUtils::parseStackTraceElement)
-                        .collect(Collectors.toList()))
-                .onSuccess(elems -> throwable.setStackTrace(elems.toArray(new StackTraceElement[0])));
-    }
-
     private static Try<Value> getTLJavaScriptErrorDirect(PolyglotContext context,
                                                          String name,
                                                          String message,

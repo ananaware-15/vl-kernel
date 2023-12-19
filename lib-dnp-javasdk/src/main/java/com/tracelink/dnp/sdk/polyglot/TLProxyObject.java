@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot;
 
 import io.vertx.core.json.Json;
 import org.graalvm.polyglot.Value;

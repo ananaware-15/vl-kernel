@@ -12,8 +12,6 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
-import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
@@ -35,7 +33,6 @@ import java.util.List;
 public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implements DnpMessageProcessorJsV2 {
 
     private final JavaScriptHandlerEntity<TLDeciderReturnV2> entity;
-    private final JsMessageHandlerEntityV2<TLDeciderReturnV2> messageHandler;
 
     /**
      * The constructor method for DnpDeciderProcessorJsV2
@@ -48,14 +45,7 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLDeciderReturnV2.class);
 
-        this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
-    }
-
-    @Override
-    public JsEntity getEntity() {
-        return messageHandler;
     }
 
     @Override
@@ -101,10 +91,6 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
 
     private Single<TLDeciderReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
-        if (JsLanguageProvider.isUseNewJavaScript(context)) {
-            return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
-        } else {
-            return messageHandler.processMessage(context, payloadWrapper, TLDeciderReturnV2.class);
-        }
+        return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
 }

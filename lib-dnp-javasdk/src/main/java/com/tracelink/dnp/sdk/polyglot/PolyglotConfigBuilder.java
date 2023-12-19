@@ -13,7 +13,6 @@ public class PolyglotConfigBuilder {
     static {
         FACTORIES = Maps.newHashMap();
         FACTORIES.put(Language.JavaScript, JavaScriptConfig::new);
-        FACTORIES.put(Language.JavaScriptLegacy, JavaScriptConfig::new);
     }
 
     private Language language;

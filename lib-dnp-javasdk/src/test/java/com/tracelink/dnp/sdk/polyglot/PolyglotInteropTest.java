@@ -33,7 +33,6 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         Arrays.stream(Language.values()).forEach(this::testPerformance);
 
         // Run tests again and display results
-        System.out.printf(">> %20s : %s\n", Language.JavaScriptLegacy, testPerformance(Language.JavaScriptLegacy));
         System.out.printf(">> %20s : %s\n", Language.JavaScript, testPerformance(Language.JavaScript));
     }
 

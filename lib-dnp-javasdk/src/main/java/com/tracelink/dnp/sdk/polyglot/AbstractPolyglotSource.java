@@ -1,6 +1,6 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import org.graalvm.polyglot.Source;
 
 import java.nio.file.Path;
@@ -74,7 +74,7 @@ public abstract class AbstractPolyglotSource implements PolyglotSource {
      */
     @Override
     public String getSimpleName() {
-        if (source.getName().equals(JsUtils.CODE_NAME)) {
+        if (source.getName().equals(GlobalConstants.POLYGLOT_CODE_SOURCE_NAME)) {
             return "CUSTOM_SCRIPT";
         } else {
             String[] parts = source.getName().split("/");

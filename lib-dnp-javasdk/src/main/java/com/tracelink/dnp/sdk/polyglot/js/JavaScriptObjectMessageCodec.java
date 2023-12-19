@@ -16,7 +16,7 @@
 
 package com.tracelink.dnp.sdk.polyglot.js;
 
-import com.tracelink.dnp.sdk.graal.StructuredClone;
+import com.tracelink.dnp.sdk.polyglot.StructuredClone;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.eventbus.MessageCodec;
 import io.vertx.core.json.Json;

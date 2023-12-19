@@ -86,8 +86,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
                 PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap()),
                 new PolicyVerifier(vertx),
-                null,
-                name -> null);
+                null);
 
         return createContext()
                 .doOnSuccess(ctx -> context = ctx)
@@ -503,7 +502,6 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier())
                 .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(Maps.newConcurrentMap())
-                .withJsContextPoolSupplier(mpfContextReqsCarrier.getPoolSupplier())
                 .buildRx()
                 .map(DnpContextRx.class::cast);
     }

@@ -99,7 +99,6 @@ public class ProcessorTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManagerVertex(prefixLookupManager)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withScanRecord(record)
                 .buildNonRx("test")
                 .blockingGet();
@@ -147,7 +146,6 @@ public class ProcessorTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManagerVertex(prefixLookupManager)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withScanRecord(record)
                 .buildRx("test")
                 .blockingGet();

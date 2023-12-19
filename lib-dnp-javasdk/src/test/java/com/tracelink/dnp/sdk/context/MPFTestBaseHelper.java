@@ -489,7 +489,7 @@ public class MPFTestBaseHelper {
                 .get();
 
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), applicationCoordinator, ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), applicationCoordinator);
 
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);
@@ -638,7 +638,6 @@ public class MPFTestBaseHelper {
         PowerMockito.when(dnpContextBuilder.withPolicyVerifier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPrefixLookupManager(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withApplicationCoordinator(any())).thenReturn(dnpContextBuilder);
-        PowerMockito.when(dnpContextBuilder.withJsContextPoolSupplier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withHandlerDisableLinking(anyBoolean())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withMessage(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.build()).thenReturn(Maybe.just(context));

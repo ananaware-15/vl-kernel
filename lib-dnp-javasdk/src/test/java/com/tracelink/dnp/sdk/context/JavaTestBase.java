@@ -87,7 +87,6 @@ public class JavaTestBase extends ContextTestHelper {
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyVerifier(mock(PolicyVerifier.class));
         dnpContext = (DnpContextRx) dnpContextBuilder

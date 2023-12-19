@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.ImmutableList;
 import org.graalvm.polyglot.Value;

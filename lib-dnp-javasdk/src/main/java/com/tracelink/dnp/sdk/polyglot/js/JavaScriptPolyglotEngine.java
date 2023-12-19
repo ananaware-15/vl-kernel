@@ -9,7 +9,6 @@ import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngineBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import io.netty.buffer.Unpooled;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.eventbus.EventBus;
@@ -123,7 +122,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                         Value.class,
                         Throwable.class,
                         Value::isException,
-                        JsUtils::jsErrorToException,
+                        JavaScriptErrorUtils::jsErrorToException,
                         HostAccess.TargetMappingPrecedence.HIGHEST);
     }
 
@@ -166,7 +165,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                     .execute(callback);
         }
 
-        Value bindings = context.getBindings(JsUtils.LANG);
+        Value bindings = context.getBindings(Language.JavaScript.id());
 
         // Remove specific features that we don't want to expose
         for (String identifier : Arrays.asList("exit", "quit", "Packages", "java", "javafx", "javax", "org", "edu")) {

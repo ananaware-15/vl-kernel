@@ -8,6 +8,8 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
@@ -42,11 +44,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.IntStream;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
@@ -69,15 +68,12 @@ public class HotReloadControllerImplTest {
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
     private static final CountDownLatchHelper FILE_CONTENTS_LATCH_HELPER = new CountDownLatchHelper(1);
-    private static final CountDownLatchHelper ENTITY_LATCH_HELPER = new CountDownLatchHelper(ENTITY_COUNT);
     private static VerticleMessenger messenger;
 
-    private final AtomicInteger onChangeCount = new AtomicInteger();
-    private final AtomicInteger noopCount = new AtomicInteger();
     private final AtomicInteger fileContentsChange = new AtomicInteger();
     private final AtomicReference<String> fileContentsChangeName = new AtomicReference<>();
     private HotReloadControllerImpl controller;
-    private GraalContext graalContext;
+    private PolyglotContext polyglotContext;
     private String subId;
     private ModuleContext moduleContext;
 
@@ -103,18 +99,8 @@ public class HotReloadControllerImplTest {
         PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
 
         FILE_CONTENTS_LATCH_HELPER.reset();
-        ENTITY_LATCH_HELPER.reset();
-        onChangeCount.set(0);
-        noopCount.set(0);
         fileContentsChange.set(0);
         fileContentsChangeName.set(null);
-
-        List<JsEntity> jsEntities = JsEntitySet.newInstance();
-        IntStream.range(0, ENTITY_COUNT)
-                .mapToObj(i -> String.format("path/to/file/" + FILENAME_FORMAT, i))
-                .map(relativeName -> Path.of(TARGET_DIRECTORY, relativeName))
-                .map(name -> createEntity(name.toString()))
-                .forEach(jsEntities::add);
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         DnpContextRx contextRx = PowerMockito.mock(DnpContextRx.class);
@@ -124,13 +110,13 @@ public class HotReloadControllerImplTest {
         PowerMockito.when(contextJs.log()).thenReturn(logger);
         PowerMockito.when(contextJs.contextRx()).thenReturn(contextRx);
 
-        graalContext = PowerMockito.mock(GraalContext.class);
-        PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenReturn(Value.asValue("{}"));
+        polyglotContext = PowerMockito.mock(PolyglotContext.class);
+        PowerMockito.when(polyglotContext.eval(any(PolyglotSource.class))).thenReturn(Value.asValue("{}"));
 
-        ReferencedObject<GraalContext> referencedObject = PowerMockito.mock(ReferencedObject.class);
-        PowerMockito.when(referencedObject.data()).thenReturn(graalContext);
+        ReferencedObject<PolyglotContext> referencedObject = PowerMockito.mock(ReferencedObject.class);
+        PowerMockito.when(referencedObject.data()).thenReturn(polyglotContext);
 
-        GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
+        GenericReferencedObjectPool<PolyglotContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
         PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
 
         moduleContext = ModuleContext.builder().build();
@@ -147,12 +133,9 @@ public class HotReloadControllerImplTest {
                 .get();
 
         controller = HotReloadControllerImpl.builder()
-                .withContext(contextJs)
-                .withJsEntities(jsEntities)
                 .withMessenger(messenger)
                 .withRootDirectory(TARGET_DIRECTORY)
                 .withApplicationCoordinator(coordinator)
-                .withPoolSupplier(name -> pool)
                 .build()
                 .get();
         controller.enable(true);
@@ -189,7 +172,7 @@ public class HotReloadControllerImplTest {
         assertThat(read, is(contents));
 
         // Verify FILE_CONTENTS_CHANGE was sent
-        verifyOnFileChange(target, true);
+        verifyOnFileChange(target);
     }
 
     @Test
@@ -212,7 +195,7 @@ public class HotReloadControllerImplTest {
 
     @Test
     public void testWriteFileBadCode() throws IOException {
-        PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
+        PowerMockito.when(polyglotContext.eval(any(PolyglotSource.class))).thenThrow(new RuntimeException("expected"));
 
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(FAIL_SCRIPT_LOCATION);
@@ -240,7 +223,7 @@ public class HotReloadControllerImplTest {
         assertThat(read, is(contents));
 
         // Verify FILE_CONTENTS_CHANGE was sent
-        verifyOnFileChange(target, false);
+        verifyOnFileChange(target);
     }
 
     @Test
@@ -279,7 +262,7 @@ public class HotReloadControllerImplTest {
 
     @Test
     public void testWriteLibraryBadCode() throws IOException {
-        PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
+        PowerMockito.when(polyglotContext.eval(any(PolyglotSource.class))).thenThrow(new RuntimeException("expected"));
 
         String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
         String contents = Files.readString(FAIL_SCRIPT_LOCATION);
@@ -311,50 +294,10 @@ public class HotReloadControllerImplTest {
                 .assertError(ex -> ex.getMessage().contains(HotReloadControllerImpl.DISABLED_MSG));
     }
 
-    private void verifyOnFileChange(Path target, boolean expectNoop) {
+    private void verifyOnFileChange(Path target) {
         assertTrue(FILE_CONTENTS_LATCH_HELPER.await());
-        assertTrue(ENTITY_LATCH_HELPER.await());
 
         assertThat(fileContentsChange.get(), is(1));
         assertThat(fileContentsChangeName.get(), is(target.toString()));
-
-        assertThat(onChangeCount.get(), is(ENTITY_COUNT));
-        assertThat(noopCount.get(), is(expectNoop ? 1 : 0));
-    }
-
-    private JsEntity createEntity(String name) {
-        return new HotReloadControllerJsEntity(name, onChangeCount, noopCount);
-    }
-
-    private static class HotReloadControllerJsEntity extends JsEntity {
-
-        private final AtomicInteger onChangeCount;
-        private final AtomicInteger noopCount;
-
-        HotReloadControllerJsEntity(String name, AtomicInteger onChangeCount, AtomicInteger noopCount) {
-            super(name, Collections.emptyList());
-            this.name = name;
-            this.onChangeCount = onChangeCount;
-            this.noopCount = noopCount;
-        }
-
-        @Override
-        public boolean onFileChange(String filename, ContextLogger logger) {
-            onChangeCount.incrementAndGet();
-            ENTITY_LATCH_HELPER.countDown();
-            return filename.equals(this.name);
-        }
-
-        @Override
-        public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
-                                       DnpContextJs dnpContextJs) {
-            noopCount.incrementAndGet();
-            return Completable.complete();
-        }
-
-        @Override
-        void reloadSourceFile(ContextLogger logger) {
-            // Do nothing
-        }
     }
 }

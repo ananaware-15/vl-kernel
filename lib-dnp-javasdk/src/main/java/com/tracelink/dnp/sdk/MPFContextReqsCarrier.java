@@ -5,14 +5,11 @@ import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Function;
 
 /**
  * Object to transport several clients available at the verticle level down to where MPF can use them.
@@ -24,7 +21,6 @@ public class MPFContextReqsCarrier {
     private final PrefixLookupManager prefixLookupManager;
     private final PolicyVerifier policyVerifier;
     private final ApplicationCoordinator coordinator;
-    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
      * Instantiates a new MPF context carrier.
@@ -33,18 +29,15 @@ public class MPFContextReqsCarrier {
      * @param prefixLookupManager Prefix Lookup Manager
      * @param policyVerifier      Policy Verifier instance
      * @param coordinator         Application coordinator
-     * @param poolSupplier        Graal context pool supplier
      */
     public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader,
                                  PrefixLookupManager prefixLookupManager,
                                  PolicyVerifier policyVerifier,
-                                 ApplicationCoordinator coordinator,
-                                 Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
+                                 ApplicationCoordinator coordinator) {
         this.vaultKeyLoader = vaultKeyLoader;
         this.prefixLookupManager = prefixLookupManager;
         this.policyVerifier = policyVerifier;
         this.coordinator = coordinator;
-        this.poolSupplier = poolSupplier;
     }
 
     /**
@@ -53,7 +46,7 @@ public class MPFContextReqsCarrier {
      * @return {@code true} if all items are not null;  {@code false} otherwise.
      */
     public boolean allNotNull() {
-        return ObjectUtils.allNotNull(vaultKeyLoader, prefixLookupManager, policyVerifier, poolSupplier);
+        return ObjectUtils.allNotNull(vaultKeyLoader, prefixLookupManager, policyVerifier);
     }
 
     /**
@@ -71,9 +64,6 @@ public class MPFContextReqsCarrier {
         }
         if (Objects.isNull(policyVerifier)) {
             missing.add("policyVerifier");
-        }
-        if (Objects.isNull(poolSupplier)) {
-            missing.add("poolSupplier");
         }
 
         return missing;
@@ -116,15 +106,6 @@ public class MPFContextReqsCarrier {
     }
 
     /**
-     * Gets the Graal Context pool supplier.
-     *
-     * @return Pool supplier
-     */
-    public Function<String, GenericReferencedObjectPool<GraalContext>> getPoolSupplier() {
-        return poolSupplier;
-    }
-
-    /**
      * Creates an mpf context reqs carrier to transport clients down to mpf level to use them.
      *
      * @param builder dnp context builder
@@ -135,7 +116,6 @@ public class MPFContextReqsCarrier {
                 builder.getVaultKeyLoader(),
                 builder.getPrefixLookupManager(),
                 builder.getPolicyVerifier(),
-                builder.getApplicationCoordinator(),
-                builder.getJsContextPoolSupplier());
+                builder.getApplicationCoordinator());
     }
 }

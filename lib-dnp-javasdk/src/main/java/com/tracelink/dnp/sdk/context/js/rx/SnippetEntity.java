@@ -4,11 +4,11 @@ import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 
 import java.nio.file.Path;
 import java.util.function.Supplier;
 
-import static com.tracelink.dnp.sdk.utils.JsUtils.CODE_NAME;
 import static java.util.Collections.singletonList;
 
 abstract class SnippetEntity extends ApplicationEntity<String> {
@@ -18,7 +18,7 @@ abstract class SnippetEntity extends ApplicationEntity<String> {
     private final String functionName;
 
     SnippetEntity(Language language, String functionName, Supplier<PolyglotSource> sourceFactory) {
-        super(language, CODE_NAME, PATH, singletonList(functionName), String.class);
+        super(language, GlobalConstants.POLYGLOT_CODE_SOURCE_NAME, PATH, singletonList(functionName), String.class);
         this.source = sourceFactory.get();
         this.functionName = functionName;
     }

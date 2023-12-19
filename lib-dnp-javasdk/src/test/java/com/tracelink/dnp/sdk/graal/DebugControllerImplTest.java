@@ -7,10 +7,10 @@ import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
@@ -39,7 +39,6 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -67,7 +66,6 @@ public class DebugControllerImplTest {
     private static VerticleMessenger messenger;
 
     private ContextLogger logger;
-    private List<JsEntity> jsEntities;
     private ApplicationEntitySet appEntities;
     private DebugControllerImpl debugController;
 
@@ -96,13 +94,11 @@ public class DebugControllerImplTest {
     public void beforeEach() {
         DEBUG_CONFIG_DATA.set(null);
         LATCH_HELPER.reset();
-        TestUtils.setupThreading();
         TestUtils.setupMicrometerMetrics();
 
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         DnpContextJs context = Mockito.mock(DnpContextJs.class);
         Mockito.when(context.log()).thenReturn(logger);
-        jsEntities = JsEntitySet.newInstance();
         appEntities = new ApplicationEntitySet();
 
         CachedFileSystem fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY);
@@ -120,9 +116,7 @@ public class DebugControllerImplTest {
                 .withCoordinator(applicationCoordinator)
                 .withConfig(new JsonObject())
                 .withContext(context)
-                .withJsEntities(jsEntities)
                 .withMessenger(messenger)
-                .withPoolSupplier(name -> null)
                 .build()
                 .get();
     }
@@ -155,17 +149,15 @@ public class DebugControllerImplTest {
     @Test
     public void testOnPoolCreate() {
         AtomicBoolean noopExecuted = new AtomicBoolean(false);
-        var jsEntity = new TestJsEntity(noopExecuted);
         var appEntity = new TestJavaScriptSnippetEntity(noopExecuted);
 
-        jsEntities.add(jsEntity);
         appEntities.add(appEntity);
 
         // Update config to turn on debugging
         LATCH_HELPER.reset(3);
         JsContextOptions jsContextOptions = new JsContextOptions()
                 .withInspect("localhost:1234")
-                .withDebugHandlers(List.of(jsEntity.getName(), appEntity.getName()));
+                .withDebugHandlers(List.of(appEntity.getName(), appEntity.getName()));
         JsonObject config = new JsonObject().put("jsContextOptions", JsonObject.mapFrom(jsContextOptions).get());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
         assertTrue(LATCH_HELPER.await());
@@ -185,23 +177,6 @@ public class DebugControllerImplTest {
             System.out.println("**** onDebugConfigChange " + data);
             DEBUG_CONFIG_DATA.set(MessageHelper.removeSequenceNumber(data));
         });
-    }
-
-    private static class TestJsEntity extends JsEntity {
-        private static final String scriptLocation = "src/test/resources/js/context/configuration/configClientTest.js";
-        private final AtomicBoolean noopExecuted;
-
-        TestJsEntity(AtomicBoolean noopExecuted) {
-            super(scriptLocation, Collections.singletonList("handleEvent"));
-            this.noopExecuted = noopExecuted;
-            this.name = getClass().getSimpleName();
-        }
-
-        @Override
-        public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
-                                       DnpContextJs dnpContextJs) {
-            return Completable.fromAction(() -> noopExecuted.set(true));
-        }
     }
 
     private static class TestJavaScriptSnippetEntity extends JavaScriptSnippetEntity {

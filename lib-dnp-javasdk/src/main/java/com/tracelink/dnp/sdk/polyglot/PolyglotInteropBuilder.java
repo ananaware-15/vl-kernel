@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptInterop;
 
 import java.util.Map;
@@ -15,7 +14,6 @@ public class PolyglotInteropBuilder {
     static {
         FACTORIES = Maps.newHashMap();
         FACTORIES.put(Language.JavaScript, JavaScriptInterop::new);
-        FACTORIES.put(Language.JavaScriptLegacy, JsJava::new);
     }
 
     private Language language;

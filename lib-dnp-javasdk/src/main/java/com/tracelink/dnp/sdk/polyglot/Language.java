@@ -1,8 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 public enum Language {
-    JavaScript("js"),
-    JavaScriptLegacy("js");
+    JavaScript("js");
 
     private final String id;
 

@@ -9,12 +9,10 @@ package com.tracelink.dnp.sdk.handlers.messages;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -26,7 +24,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 import static java.util.Objects.isNull;
 
@@ -42,7 +39,6 @@ public abstract class DnpMessageProcessorBuilderBase {
     protected Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected ModuleContext moduleContext;
     protected MessageHandler jsMessageHandlerInfo;
-    protected Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     protected ScanRecord scanRecord;
     protected TLMessagePipelineManager pipelineManager;
     private ApplicationCoordinator applicationCoordinator;
@@ -115,18 +111,6 @@ public abstract class DnpMessageProcessorBuilderBase {
         return this;
     }
 
-    /**
-     * Pass poolSupplier to js message processor
-     *
-     * @param poolSupplier - poolSupplier that will be used by the message handler.
-     * @return DnpMessageProcessorBuilder
-     */
-    public DnpMessageProcessorBuilderBase withJsContextPoolSupplier(
-            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
     public DnpMessageProcessorBuilderBase withScanRecord(ScanRecord scanRecord) {
         this.scanRecord = scanRecord;
         return this;
@@ -168,10 +152,6 @@ public abstract class DnpMessageProcessorBuilderBase {
 
     public MessageHandler getJsMessageHandlerInfo() {
         return jsMessageHandlerInfo;
-    }
-
-    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
     }
 
     public ScanRecord getScanRecord() {
@@ -232,8 +212,8 @@ public abstract class DnpMessageProcessorBuilderBase {
             if (isNull(jsMessageHandlerInfo)) {
                 missing.add("jsMessageHandlerInfo");
             }
-            if (isNull(jsContextPoolSupplier)) {
-                missing.add("jsContextPoolSupplier");
+            if (isNull(applicationCoordinator)) {
+                missing.add("applicationCoordinator");
             }
             if (CollectionUtils.isNotEmpty(missing)) {
                 throw new IllegalArgumentException("Builder missing required components: " + missing);

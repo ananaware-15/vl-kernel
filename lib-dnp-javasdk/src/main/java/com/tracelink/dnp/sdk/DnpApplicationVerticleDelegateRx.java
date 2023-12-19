@@ -4,28 +4,22 @@ import com.tracelink.dnp.api.annotation.TLConditionHandler;
 import com.tracelink.dnp.api.annotation.TLTransitionEventHandler;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.api.module.rx.DnpApplicationModuleRx;
 import com.tracelink.dnp.sdk.appregister.ConditionEventScanRecord;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.appregister.TransitionEventScanRecord;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.GenericEventHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
-import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
@@ -39,8 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.STARTUP_DATASPACE;
 
 final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleDelegate {
 
@@ -83,7 +75,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withPrefixLookupManager(parent.getPrefixLookupManager())
                 .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildRx();
@@ -105,7 +96,6 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                                 .withModuleContext(parent.moduleContext)
                                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                                 .withLicensePlate(defaultLogger.getLicensePlate())
-                                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                                 .withScanRecord(scanRecord)
                                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                                 .withPipelineManager(parent.getPipelineManagerRegistry()
@@ -203,30 +193,5 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
                             return ex1;
                         })
                         .map(TransitionKey::fromAnnotation));
-    }
-
-    @Override
-    protected Completable postRegistration(ModuleContext moduleContext, TLAppScannerResults scannerResults) {
-        return super.postRegistration(moduleContext, scannerResults)
-                .andThen(Completable.defer(() -> setupContextPoolMonitoring(moduleContext)));
-    }
-
-    private Completable setupContextPoolMonitoring(ModuleContext moduleContext) {
-        ContextLogger logger = Utils.createLogger(STARTUP_DATASPACE,
-                "context-pool-monitor",
-                GlobalConstants.LOGGER_OWNER_ID,
-                ContextPoolConductor.class,
-                GlobalConstants.INITIAL_LP,
-                moduleContext);
-
-        logger.info("Initializing ContextPool monitoring");
-
-        return Try.ofNullable(startupContext)
-                .mapTry(DnpContextRx.class::cast)
-                .onSuccess(context -> context.timer()
-                        .schedulePeriodicTask(60000, ctx -> parent.getContextPoolConductor().logStats(logger)))
-                .toMaybe()
-                .ignoreElement()
-                .onErrorComplete();
     }
 }

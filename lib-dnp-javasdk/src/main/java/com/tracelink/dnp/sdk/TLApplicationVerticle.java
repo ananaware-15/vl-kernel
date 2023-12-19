@@ -16,7 +16,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
@@ -77,7 +76,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
     private CachedFileSystem fileSystem;
     private ApplicationCoordinator applicationCoordinator;
-    private ContextPoolConductor contextPoolConductor;
     private ModuleStartupMonitor moduleStartupMonitor;
 
     public void setMessageRegistries(TLMessageHandlerRegistry messageHandlerRegis) {
@@ -91,10 +89,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     protected Vertx getRxVertx() {
         return vertx;
-    }
-
-    protected ContextPoolConductor getContextPoolConductor() {
-        return contextPoolConductor;
     }
 
     protected PolicyVerifier getPolicyVerifier() {
@@ -131,8 +125,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 vaultKeyLoader,
                 getPrefixLookupManager(),
                 policyVerifier,
-                applicationCoordinator,
-                contextPoolConductor::getPoolForHandler);
+                applicationCoordinator);
     }
 
     /**
@@ -160,7 +153,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return Completable.fromAction(() -> {
             policyVerifier = new PolicyVerifier(vertx);
             moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, getCircuitBreakerRegistry());
-            contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
             MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
                     this::createContextReqsCarrier);
             fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));

@@ -5,9 +5,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -36,7 +36,7 @@ public class PolicyClientJs {
                             name = "policyName",
                             description = "Name of policy to verify")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = Boolean.class,
                     description = "Boolean promise of whether policy was able to be verified"))
     @HostAccess.Export
@@ -61,7 +61,7 @@ public class PolicyClientJs {
                             name = "additionalInfo",
                             description = "Additional information")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = Boolean.class,
                     description = "Boolean promise of whether policy + info was able to be verified"))
     @HostAccess.Export
@@ -85,7 +85,7 @@ public class PolicyClientJs {
                             name = "policyName",
                             description = "Name of policy to evaluate")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = GenericTLObject.class,
                     description = "Object promise of whole evaluation response"))
     @HostAccess.Export
@@ -110,7 +110,7 @@ public class PolicyClientJs {
                             name = "additionalInfo",
                             description = "Additional information")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = GenericTLObject.class,
                     description = "Object promise of whole evaluation response"))
     @HostAccess.Export

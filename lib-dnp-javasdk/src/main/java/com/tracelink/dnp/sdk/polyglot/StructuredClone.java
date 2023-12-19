@@ -14,7 +14,7 @@
  *  You may elect to redistribute this code under either of these licenses.
  */
 
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot;
 
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.JsonArray;

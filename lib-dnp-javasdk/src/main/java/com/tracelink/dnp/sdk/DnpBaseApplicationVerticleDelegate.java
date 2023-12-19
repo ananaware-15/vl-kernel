@@ -361,7 +361,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
@@ -394,7 +393,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
@@ -450,7 +448,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withScanRecord(new MessageScanRecord(messageHandler))
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
@@ -789,7 +786,6 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withLicensePlate(defaultLogger.getLicensePlate())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withPolicyVerifier(parent.getPolicyVerifier())
                 .withPrefixLookupManagerVertex(parent.getPrefixLookupManager());
     }

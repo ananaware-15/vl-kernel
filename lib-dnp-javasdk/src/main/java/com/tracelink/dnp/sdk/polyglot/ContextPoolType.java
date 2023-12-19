@@ -1,4 +1,4 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot;
 
 public enum ContextPoolType {
     STANDARD,

@@ -145,8 +145,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <!--TODO Use released version https://tracelink.jira.com/browse/TL-23006-->
-            <version>1.104.0-CB-PR-163-STAGED-SNAPSHOT</version>
+            <version>1.104.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

@@ -512,7 +512,7 @@ public class MPFTestBaseHelper {
         topicTypeDef.setNumberPartitions(10);
         Mockito.when(redisClient.rxGetHashFieldValue(eq("MESSAGE_TOPICS_TABLE"), anyString()))
                 .thenReturn(Single.just(Json.encode(topicTypeDef)));
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
 
     }
 

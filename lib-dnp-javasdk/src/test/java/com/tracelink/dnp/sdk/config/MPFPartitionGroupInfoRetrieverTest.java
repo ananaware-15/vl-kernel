@@ -109,7 +109,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     @Test
     public void mpfPartitionGroupInfoRetrieverTest() {
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic")
                 .test().assertNoErrors();
         Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
@@ -123,7 +123,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     @Test
     public void mpfPartitionGroupInfoRetrieverDefaultExistsTest() {
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic("myTopic2")
                 .test().assertNoErrors();
         Map<String, PartitionGroup> myPgs = MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic2");
@@ -136,7 +136,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
 
     @Test
     public void mpfPartitionGroupInfoRetrieverTestFail() {
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         try {
             MPFPartitionGroupInfoRetriever.getInstance().getPartitionGroupsFromCache("myTopic");
             Assert.fail("Should not reach this");
@@ -155,7 +155,7 @@ public class MPFPartitionGroupInfoRetrieverTest {
         String pg = "pg";
         int partition = 5;
 
-        MPFPartitionGroupInfoRetriever.getInstance().init(vertx, moduleContext);
+        MPFPartitionGroupInfoRetriever.getInstance().init(vertx);
         Whitebox.setInternalState(MPFPartitionGroupInfoRetriever.getInstance(), "metricRegistry", metricRegistry);
         MPFPartitionGroupInfoRetriever.getInstance().incrementProducerPartitionCounter(topic, pg, partition);
 

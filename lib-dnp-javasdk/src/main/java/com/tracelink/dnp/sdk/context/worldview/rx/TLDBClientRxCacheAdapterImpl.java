@@ -200,12 +200,13 @@ public class TLDBClientRxCacheAdapterImpl implements TLDBClientRxCacheAdapter {
     /**
      * {@inheritDoc}
      */
-    public Single<String> addPagingInfo(String pagingInfo) {
+    public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo) {
         String pagingInfoKey = "page-" + Guid.type1();
+        String pagingInfoStr = Json.encode(pagingInfo);
         logger.debug(
                 "TLDBClientRxCacheAdapterImpl#mapPagingInfoToKey pagingInfo set key '{}' value '{}'",
-                pagingInfoKey, pagingInfo);
-        return memcachedClient.set(pagingInfoKey, 30 * 60, pagingInfo)
+                pagingInfoKey, pagingInfoStr);
+        return memcachedClient.set(pagingInfoKey, 30 * 60, pagingInfoStr)
                 .doOnError(throwable -> {
                     logger.error("Failed to add to memcached query pagingInfo " + pagingInfoKey, throwable);
                 })

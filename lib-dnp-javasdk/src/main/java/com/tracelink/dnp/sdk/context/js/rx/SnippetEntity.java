@@ -7,19 +7,18 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 
 import java.nio.file.Path;
-import java.util.function.Supplier;
 
 import static java.util.Collections.singletonList;
 
 abstract class SnippetEntity extends ApplicationEntity<String> {
 
     private static final Path PATH = Path.of(".").toAbsolutePath();
-    private final PolyglotSource source;
+    private final String contents;
     private final String functionName;
 
-    SnippetEntity(Language language, String functionName, Supplier<PolyglotSource> sourceFactory) {
+    SnippetEntity(Language language, String contents, String functionName) {
         super(language, GlobalConstants.POLYGLOT_CODE_SOURCE_NAME, PATH, singletonList(functionName), String.class);
-        this.source = sourceFactory.get();
+        this.contents = contents;
         this.functionName = functionName;
     }
 
@@ -29,7 +28,14 @@ abstract class SnippetEntity extends ApplicationEntity<String> {
 
     @Override
     public PolyglotSource buildSource(CachedFileSystem fileSystem) {
-        return source;
+        return PolyglotSource.builder()
+                .withLanguage(getLanguage())
+                .withCharacters(contents)
+                .withName(getName())
+                .withCached(false)
+                .withInternal(false)
+                .withExports(singletonList(functionName))
+                .build();
     }
 
     @Override

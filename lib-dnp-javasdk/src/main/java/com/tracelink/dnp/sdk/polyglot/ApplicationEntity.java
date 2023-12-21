@@ -99,6 +99,7 @@ public class ApplicationEntity<T> {
             polyglotSource = PolyglotSource.builder()
                     .withLanguage(language)
                     .withPath(cacheFile.getPath())
+                    .withName(getName())
                     .withExports(cacheFile.getExports())
                     .build();
             cacheId = cacheFile.getId();

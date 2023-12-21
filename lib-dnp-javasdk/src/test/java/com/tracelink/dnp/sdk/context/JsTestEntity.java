@@ -16,6 +16,7 @@ public class JsTestEntity extends JavaScriptSnippetEntity {
 
     private final ApplicationCoordinator applicationCoordinator;
     private final DnpContextJs dnpContextJs;
+    private final String sourceCodeLocation;
     private final String funcName;
 
     public JsTestEntity(String sourceCodeLocation,
@@ -32,7 +33,13 @@ public class JsTestEntity extends JavaScriptSnippetEntity {
 
         this.applicationCoordinator = applicationCoordinator;
         this.dnpContextJs = dnpContextJs;
+        this.sourceCodeLocation = sourceCodeLocation;
         this.funcName = funcName;
+    }
+
+    @Override
+    public String getName() {
+        return sourceCodeLocation;
     }
 
     public Single<String> asyncExecute() {

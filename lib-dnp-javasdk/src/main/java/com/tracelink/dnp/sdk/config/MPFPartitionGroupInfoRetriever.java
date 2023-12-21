@@ -15,10 +15,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.A
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroupRangeTypeDefinition;
 import com.tracelink.dnp.sdk.cache.TLCache;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.parser.Json;
@@ -55,7 +53,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
     private Cache<String, Map<String, PartitionGroup>> partitionGroupCache;
     private static MPFPartitionGroupInfoRetriever INSTANCE = new MPFPartitionGroupInfoRetriever();
     private volatile boolean initialized = false;
-    private DefaultMetricRegistry metricRegistry;
+    private MetricRegistry metricRegistry;
 
     public MPFPartitionGroupInfoRetriever() {
     }
@@ -73,15 +71,14 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * Initializes the config retriever instance
      *
      * @param vertx         Vertx object to init with
-     * @param moduleContext ModuleContext object
      */
-    public synchronized void init(Vertx vertx, ModuleContext moduleContext) {
+    public synchronized void init(Vertx vertx) {
         if (!initialized) {
             this.redisClient = RedisClientHolder.getInstance(vertx);
             this.partitionGroupCache = getNoExpireCache();
+            this.metricRegistry = new MetricRegistry();
             initialized = true;
         }
-        this.metricRegistry = DefaultMetricRegistry.instance(moduleContext);
     }
 
     /**
@@ -92,7 +89,7 @@ public class MPFPartitionGroupInfoRetriever implements TLCache {
      * @param partitionNumber       Partition Number the message will be published to
      */
     public void incrementProducerPartitionCounter(String topic, String partitionGroupName, int partitionNumber) {
-        metricRegistry.counter(MPFKafkaProducer.class, MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(
+        metricRegistry.counter(MESSAGE_PRODUCER_PARTITION_COUNTER, List.of(
                 Pair.of(MESSAGE_TOPIC_NAME_TAG, topic),
                 Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, partitionGroupName),
                 Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(partitionNumber))))

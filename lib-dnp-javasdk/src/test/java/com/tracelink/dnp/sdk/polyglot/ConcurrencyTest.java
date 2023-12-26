@@ -93,27 +93,24 @@ public class ConcurrencyTest {
         final AtomicReference<Throwable> exception = new AtomicReference<>(null);
         final Context context = newContextBuilder().allowHostAccess(HostAccess.ALL).allowHostClassLookup(s -> true).build();
 
-        context.getBindings("js").putMember("onThreadException", (Thread.UncaughtExceptionHandler) (t, e) -> {
-            exception.set(e);
-            endGate.countDown();
-        });
-
-        final String threadCode = "var Thread = Java.type('java.lang.Thread');" +
-                "var t = new Thread(function() {" +
-                "    console.log('hello from another thread');" +
-                "});" +
-                "t.setUncaughtExceptionHandler(onThreadException);" +
-                "t.start();" +
-                "t.join();";
-        try {
+        try (context) {
+            context.getBindings("js").putMember("onThreadException", (Thread.UncaughtExceptionHandler) (t, e) -> {
+                exception.set(e);
+                endGate.countDown();
+            });
+            final String threadCode = "var Thread = Java.type('java.lang.Thread');" +
+                    "var t = new Thread(function() {" +
+                    "    console.log('hello from another thread');" +
+                    "});" +
+                    "t.setUncaughtExceptionHandler(onThreadException);" +
+                    "t.start();" +
+                    "t.join();";
             context.eval("js", threadCode);
 
             endGate.await();
             Throwable throwable = exception.get();
             assertNotNull(throwable);
             assertTrue(throwable instanceof IllegalStateException);
-        } finally {
-            context.close();
         }
     }
 

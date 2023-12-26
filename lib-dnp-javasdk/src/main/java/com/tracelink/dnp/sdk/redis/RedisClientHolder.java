@@ -4,11 +4,11 @@ import com.google.common.collect.Maps;
 import com.tracelink.redisclient.utils.RedisEnvironment;
 import io.vertx.reactivex.core.Vertx;
 
-import java.util.Map;
+import java.util.concurrent.ConcurrentMap;
 
 public class RedisClientHolder {
 
-    private static final Map<String, RedisClient> INSTANCE_MAP = Maps.newHashMap();
+    private static final ConcurrentMap<String, RedisClient> INSTANCE_MAP = Maps.newConcurrentMap();
 
     public static RedisClient getInstance(Vertx vertx) {
         return getInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx);

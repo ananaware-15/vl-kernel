@@ -589,6 +589,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         MPFContextReqsCarrier carrierMock = Mockito.mock(MPFContextReqsCarrier.class);
         when(carrierMock.getVaultKeyLoader()).thenReturn(jsVerticleDelegate.parent.getVaultKeyLoader());
         when(carrierMock.getCoordinator()).thenReturn(jsVerticleDelegate.parent.getApplicationCoordinator());
+        when(carrierMock.getPolicyVerifier()).thenReturn(jsVerticleDelegate.parent.getPolicyVerifier());
         return carrierMock;
     }
 }

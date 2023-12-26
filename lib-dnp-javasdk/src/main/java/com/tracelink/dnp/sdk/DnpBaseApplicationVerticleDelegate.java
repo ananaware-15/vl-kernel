@@ -784,6 +784,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .withModuleConfig(configMapAsJsonObject)
                 .withModuleContext(parent.moduleContext)
                 .withLicensePlate(defaultLogger.getLicensePlate())
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withVaultKeyLoader(parent.vaultKeyLoader)
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
                 .withPolicyVerifier(parent.getPolicyVerifier())

@@ -56,6 +56,10 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
@@ -101,12 +105,12 @@ public class MPFController {
     private void buildControllerMetrics() {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(pipelineManager.getModuleContext());
         for (MPFMessageClass messageClass : MPFMessageClass.values()) {
-            successCounters.put(messageClass, registry.counter(this.getClass(), "message.success",
-                    Pair.of("message.class", messageClass.name())));
-            errorCounters.put(messageClass, registry.counter(this.getClass(), "message.error",
-                    Pair.of("message.class", messageClass.name())));
-            skipCounters.put(messageClass, registry.counter(this.getClass(), "message.skip",
-                    Pair.of("message.class", messageClass.name())));
+            successCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SUCCESS_COUNTER,
+                    Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
+            errorCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_ERROR_COUNTER,
+                    Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
+            skipCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
+                    Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
         }
     }
 

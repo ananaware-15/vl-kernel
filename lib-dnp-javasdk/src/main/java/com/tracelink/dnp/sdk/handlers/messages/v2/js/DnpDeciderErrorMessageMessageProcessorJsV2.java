@@ -24,6 +24,8 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_JS_TAG;
+
 /**
  * The class for V2 Javascript decider error processor
  * Created by Astucki 14Mar2022
@@ -73,7 +75,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                                     TLDeciderReturnV2.class)
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,
-                                    MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                                    MESSAGE_HANDLER_CODE_TYPE_JS_TAG)))
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TL Decider Error return is empty"))
                                     : Single.just(response));

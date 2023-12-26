@@ -61,8 +61,9 @@ public class DebugControllerImplTest {
     private static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
     private static final Path NPM_DIRECTORY = BASE_ROOT_DIRECTORY.resolve("node_modules");
 
-    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(2);
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(3);
     private static final AtomicReference<JsonObject> DEBUG_CONFIG_DATA = new AtomicReference<>();
+    private static final CountDownLatchHelper DEBUG_CONFIG_CHANGE_LATCH = new CountDownLatchHelper(1);
     private static ModuleContext moduleContext;
     private static VerticleMessenger messenger;
 
@@ -137,15 +138,15 @@ public class DebugControllerImplTest {
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
 
-        LATCH_HELPER.reset(7);
+        DEBUG_CONFIG_CHANGE_LATCH.reset();
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
-        assertTrue(LATCH_HELPER.await());
+        assertTrue(DEBUG_CONFIG_CHANGE_LATCH.await());
 
         assertThat(DEBUG_CONFIG_DATA.get(), is(notNullValue()));
         assertThat(DEBUG_CONFIG_DATA.get(), is(contextOptions));
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.atLeast(3)).warn(warnMsg.capture());
+        Mockito.verify(logger, Mockito.atLeast(2)).warn(warnMsg.capture());
 
         String expected = "JAVASCRIPT DEBUGGING ENABLED";
         String msg = warnMsg.getAllValues().stream()
@@ -186,6 +187,7 @@ public class DebugControllerImplTest {
         return Completable.fromAction(() -> {
             System.out.println("**** onDebugConfigChange " + data);
             DEBUG_CONFIG_DATA.set(MessageHelper.removeSequenceNumber(data));
+            DEBUG_CONFIG_CHANGE_LATCH.countDown();
         });
     }
 

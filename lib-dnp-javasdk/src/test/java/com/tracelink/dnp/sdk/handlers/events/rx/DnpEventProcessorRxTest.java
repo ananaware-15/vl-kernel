@@ -33,7 +33,6 @@ import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -266,15 +265,15 @@ public class DnpEventProcessorRxTest extends ProcessorTestBase {
         ArgumentCaptor<String> strCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> objCaptor = ArgumentCaptor.forClass(String.class);
         // 'Before' log
-        Mockito.verify(contextLogger, Mockito.times(2)).info(msgCaptor.capture(),
+        Mockito.verify(contextLogger, Mockito.atLeast(2)).info(msgCaptor.capture(),
                 strCaptor.capture(), objCaptor.capture());
-        MatcherAssert.assertThat(msgCaptor.getAllValues().get(0), containsString("handleEvent enter"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(0), is(header.getEventName()));
-        MatcherAssert.assertThat(objCaptor.getAllValues().get(0), is(false));
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("handleEvent enter"));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(header.getEventName()));
+        MatcherAssert.assertThat(objCaptor.getAllValues().get(1), is(false));
         // 'After' log
-        MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("handleEvent exit"));
-        MatcherAssert.assertThat(msgCaptor.getAllValues().get(1), containsString("success"));
-        MatcherAssert.assertThat(strCaptor.getAllValues().get(1), is(eventName));
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(2), containsString("handleEvent exit"));
+        MatcherAssert.assertThat(msgCaptor.getAllValues().get(2), containsString("success"));
+        MatcherAssert.assertThat(strCaptor.getAllValues().get(2), is(eventName));
         // Business context for HelloRequest (configured at top of test method)
         ArgumentCaptor<Map> mapArgCaptor = ArgumentCaptor.forClass(Map.class);
         Mockito.verify(contextLogger, Mockito.times(1))

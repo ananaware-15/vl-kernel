@@ -88,6 +88,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         messenger.unsubscribe(debugConfigSubId);
         messenger.unsubscribe(fileChangeSubId);
         VertxUtils.getInstance().getVertx().orElse(Vertx.vertx()).cancelTimer(periodicLoggingId);
+        runners.values().forEach(EntityRunner::close);
     }
 
     /**
@@ -249,6 +250,11 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     language.name().toLowerCase());
         }
 
+        void close() {
+            Optional.ofNullable(standardPool).ifPresent(GenericReferencedObjectPool::close);
+            Optional.ofNullable(debugPool).ifPresent(GenericReferencedObjectPool::close);
+        }
+
         Single<String> execute(String handlerName,
                                DnpGuestContext dnpContext,
                                PolyglotSource source,
@@ -362,6 +368,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     existing.close();
                 }
 
+                logger.info("Creating engine for context pool [{}] {}", name, debugOptions.toMap());
                 return PolyglotEngine.builder()
                         .withAllowAccess(allowAccess)
                         .withDebugOptions(debugOptions)

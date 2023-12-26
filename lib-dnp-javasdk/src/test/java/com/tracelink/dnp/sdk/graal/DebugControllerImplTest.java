@@ -38,6 +38,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +68,7 @@ public class DebugControllerImplTest {
 
     private ContextLogger logger;
     private ApplicationEntitySet appEntities;
+    private ApplicationCoordinator applicationCoordinator;
     private DebugControllerImpl debugController;
 
     @BeforeClass
@@ -102,7 +104,7 @@ public class DebugControllerImplTest {
         appEntities = new ApplicationEntitySet();
 
         CachedFileSystem fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY);
-        ApplicationCoordinator applicationCoordinator = ApplicationCoordinator.builder()
+        applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(VertxHelper.getVertx())
                 .withModuleContext(moduleContext)
                 .withMessenger(messenger)
@@ -122,14 +124,15 @@ public class DebugControllerImplTest {
     }
 
     @After
-    public void afterEach() {
+    public void afterEach() throws IOException {
         debugController.shutdown();
+        applicationCoordinator.close();
     }
 
     @Test
     public void testOnConfigChange() {
         JsContextOptions jsContextOptions = new JsContextOptions()
-                .withInspect("localhost:9229")
+                .withInspect("localhost:9999")
                 .withDebuggingSource("test-handler-v1");
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
@@ -143,7 +146,14 @@ public class DebugControllerImplTest {
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
         Mockito.verify(logger, Mockito.atLeast(3)).warn(warnMsg.capture());
-        assertThat(warnMsg.getAllValues().get(2), containsString("JAVASCRIPT DEBUGGING ENABLED"));
+
+        String expected = "JAVASCRIPT DEBUGGING ENABLED";
+        String msg = warnMsg.getAllValues().stream()
+                .filter(str -> str.contains(expected))
+                .findFirst()
+                .orElse("STRING NOT FOUND");
+
+        assertThat(msg, containsString(expected));
     }
 
     @Test

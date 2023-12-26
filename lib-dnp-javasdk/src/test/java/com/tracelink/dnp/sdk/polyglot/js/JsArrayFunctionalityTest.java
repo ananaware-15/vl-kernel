@@ -1,20 +1,13 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,13 +20,9 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({DefaultMetricRegistry.class})
 public class JsArrayFunctionalityTest extends JsTestBase {
 
-    private static final String scriptLocation = "src/test/resources/js/graal/arrayFunctionalityTest.js";
+    private static final String scriptLocation = "src/test/resources/js/utils/arrayFunctionalityTest.js";
 
     public JsArrayFunctionalityTest() {
         super(scriptLocation);

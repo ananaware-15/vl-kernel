@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.TLObject;
@@ -51,6 +52,7 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -123,6 +125,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -135,6 +142,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Matchers.anyList;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -1319,7 +1327,71 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxCommit();
     }
 
+    @Test
+    public void incrementConsumerPartitionCounter() throws Exception {
+        Counter counter = mock(Counter.class);
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any()))
+                .thenReturn(true);
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(metricRegistry).counter(eq(MPFKafkaConsumer.class), eq(MESSAGE_CONSUMER_PARTITION_COUNTER), eq(List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, "ConsumerGroupName"),
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, TOPIC),
+                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, DEFAULT_PARTITION_GROUP),
+                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(0)))));
+        verify(counter).increment();
+    }
+
+    @Test
+    public void incrementConsumerPartitionCounterNullPartitionGroup() throws Exception {
+        Counter counter = mock(Counter.class);
+        DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
+        when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "defaultMetricRegistry", metricRegistry);
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() ->
+                Observable.just(getMockKafkaConsumerRecords(null, false).recordAt(0)));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(Math.round(Runtime.getRuntime().maxMemory() * 0.2));
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any()))
+                .thenReturn(true);
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(metricRegistry).counter(eq(MPFKafkaConsumer.class), eq(MESSAGE_CONSUMER_PARTITION_COUNTER), eq(List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, "ConsumerGroupName"),
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, TOPIC),
+                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, "null"),
+                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(0)))));
+        verify(counter).increment();
+    }
+
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig) {
+        return getMockKafkaConsumerRecords(pgConfig, true);
+    }
+
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig,
+                                                                             boolean setPublishedToPartitionGroup) {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
         MessageContext messageContext = new MessageContext().withHeaders(headers);
@@ -1327,7 +1399,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .orElse(new PartitionGroupConfiguration());
         String key = Json.encode(partitionGroupConfiguration);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,
-                Json.encode(createMockDeciderMessage(contextLogger).withContext(messageContext)
+                Json.encode(createDeciderMessage(contextLogger, setPublishedToPartitionGroup).withContext(messageContext)
                         .withTotalMessageSize(500L)));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
@@ -1345,6 +1417,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord(PartitionGroupConfiguration pgConfig) {
         return getMockKafkaConsumerRecords(pgConfig).recordAt(0);
+    }
+
+    private Message createDeciderMessage(ContextLogger logger, boolean setPublishedToPartitionGroup) {
+        Message message = createMockDeciderMessage(logger);
+        if (!setPublishedToPartitionGroup) {
+            message.setPublishedToPartitionGroup(null);
+        }
+        return message;
     }
 }
 

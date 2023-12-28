@@ -42,6 +42,11 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.EXECUTE_PRECOMMITHOOK_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_MESSAGE_PROCESS_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRECOMMITHOOK_TIMER;
+
 /**
  * The class that captures the sequence of messages based on their offset values.
  * In addition, it keeps track of the messages' status i.e. processed or not based on the number of pending
@@ -101,7 +106,7 @@ public class OffsetTracker {
 
         Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
-                        false),"execute.precommithook"))
+                        false), EXECUTE_PRECOMMITHOOK_TIMER))
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
@@ -192,7 +197,8 @@ public class OffsetTracker {
      * @return Completable
      */
     public Completable postMessageProcessing(KafkaConsumerRecord<String, String> consumerRecord) {
-        return wrapInMetricsCompletable(postMessageProcessing(consumerRecord, false),"post.message.process");
+        return wrapInMetricsCompletable(postMessageProcessing(consumerRecord, false),
+                POST_MESSAGE_PROCESS_TIMER);
     }
 
     /**
@@ -246,7 +252,8 @@ public class OffsetTracker {
         if (batchSizeCounter.get() >= batchMaxSize) {
             var lock = Guid.type1();
             contextLogger.debug("MPF_BATCH: Triggering size based execution of preCommitHook with lock {}", lock);
-            return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lock, true), "execute.precommithook");
+            return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lock, true),
+                    EXECUTE_PRECOMMITHOOK_TIMER);
         } else {
             return Completable.complete();
         }
@@ -360,7 +367,7 @@ public class OffsetTracker {
                                                 messageIdTypePairs.toString());
                                         var dnpContextRx = (DnpContextRx) context;
                                         return wrapInMetricsCompletable(handler.preCommitHook(dnpContextRx,
-                                                messageIdTypePairs),"preCommitHook")
+                                                messageIdTypePairs), PRECOMMITHOOK_TIMER)
                                                 .retryWhen(errors -> {
                                                     var backoff = ExponentialRetryRx.builder().withExponentialDelay(
                                                             EnvironmentUtils.getMessageBackoffMs(), 1.5)
@@ -380,7 +387,7 @@ public class OffsetTracker {
                     return Completable.complete();
                 }).doOnError(err -> {
                     contextLogger.error("MPF_BATCH: Completed preCommitHook execution with Error {}", err);
-                    mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",err).increment(1);
+                    mpfMetricRegistry.getFailureCounter(EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER,err).increment(1);
                 })
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
@@ -415,14 +422,14 @@ public class OffsetTracker {
                         contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
                                 Thread.currentThread().getName());
                         return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
-                                "execute.precommithook").subscribe();
+                                EXECUTE_PRECOMMITHOOK_TIMER).subscribe();
                     } else {
                         return Completable.complete();
                     }
                 }))
                 ).doOnError(e -> {
                     contextLogger.error("Error while executePreCommitHookAndCommitRecords", e);
-                    mpfMetricRegistry.getFailureCounter("execute.precommithook.failure.counter",e).increment(1);
+                    mpfMetricRegistry.getFailureCounter(EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER,e).increment(1);
                 })
                 .doFinally(() -> {
                     boolean lockReleased = releaseLock(lockGuid);

@@ -26,6 +26,8 @@ import org.graalvm.polyglot.Value;
 
 import java.util.Objects;
 
+import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN;
+
 /**
  * Single Message implementation for passing messages to v2 message handlers.
  * Created by itopping on 13Dec2021
@@ -38,6 +40,7 @@ public class PayloadWrapperImplJs {
     GenericTLObject jsPayload;
     long totalMessageSize;
     long totalMessagePayloadSize;
+    PartitionGroupConfigurationJs partitionGroupConfiguration;
 
     /**
      * Constructor
@@ -53,6 +56,7 @@ public class PayloadWrapperImplJs {
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
         estimateAndSetMessageSizes();
+        initPartitionGroupConfig(message);
     }
 
     /**
@@ -72,6 +76,7 @@ public class PayloadWrapperImplJs {
                 ? new MessageErrorJs(messageError)
                 : new MessageErrorJs();
         estimateAndSetMessageSizes();
+        initPartitionGroupConfig(message);
     }
 
     /**
@@ -83,6 +88,17 @@ public class PayloadWrapperImplJs {
                 (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
         this.totalMessagePayloadSize =
                 (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
+    }
+
+    /**
+     * Init the PG config. If the message has an instantiated config, use that, else create a new one.
+     *
+     * @param message Message to init from
+     */
+    private void initPartitionGroupConfig(Message message) {
+        partitionGroupConfiguration = Objects.nonNull(message.getPartitionGroupConfiguration())
+                ? new PartitionGroupConfigurationJs(message.getPartitionGroupConfiguration())
+                : new PartitionGroupConfigurationJs();
     }
 
     @JsFunction(description = "Get the payload",
@@ -208,6 +224,39 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public boolean isPaused() {
         return message.isPaused();
+    }
+
+    @JsFunction(description = "Get the partition a message was consumed from",
+            parameters = {},
+            returnType = @JsReturnType(type = int.class, description = "Consumed from partition"))
+    @HostAccess.Export
+    public int getConsumedFromPartition() {
+        return message.getConsumedFromPartition();
+    }
+
+    @JsFunction(description = "Get the partition group a message was published to",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Published to partition group"))
+    @HostAccess.Export
+    public String getPublishedToPartitionGroup() {
+        return message.getPublishedToPartitionGroup();
+    }
+
+    @JsFunction(description = "Get the topic a message was consumed from",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Consumed from topic"))
+    @HostAccess.Export
+    public String getConsumedFromTopic() {
+        return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
+    }
+
+    @JsFunction(description = "Get the partition group configuration",
+            parameters = {},
+            returnType = @JsReturnType(type = PartitionGroupConfigurationJs.class,
+            description = "Partition Group Config"))
+    @HostAccess.Export
+    public Value getPartitionGroupConfiguration() {
+        return new JsWrapper().wrapForJavaScript(partitionGroupConfiguration);
     }
 
     /**

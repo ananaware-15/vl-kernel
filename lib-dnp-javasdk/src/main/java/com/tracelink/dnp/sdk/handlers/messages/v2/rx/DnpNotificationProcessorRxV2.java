@@ -7,22 +7,20 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
-import com.tracelink.dnp.api.exceptions.MessageProcessException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLNotificationMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
-import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseNotificationProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.utils.functional.Try;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
+
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_RX_TAG;
 
 /**
  * The class for reactive notification processor
@@ -63,7 +61,7 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
                                     .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_NOTIFICATION_TIMER_TAG_VALUE,
-                                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                                            MESSAGE_HANDLER_CODE_TYPE_RX_TAG))))
                             .getOrElseGet(Single::error)
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TLNotificationReturnV2 is empty"))

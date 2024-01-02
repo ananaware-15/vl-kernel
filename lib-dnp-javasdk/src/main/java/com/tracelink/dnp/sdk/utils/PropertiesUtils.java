@@ -14,15 +14,6 @@ public class PropertiesUtils {
     }
 
     /**
-     * Check if running local ignite for testing ignite changes.
-     *
-     * @return isLocalIgnite
-     */
-    public static boolean isLocalIgnite() {
-        return getBooleanProperty("localIgnite", "false");
-    }
-
-    /**
      * Check if disabled dynamic routing
      *
      * @return disableRouting

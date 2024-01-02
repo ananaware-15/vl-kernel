@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -34,6 +34,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_CUSTOM_PARTITIONER_CLASSPATH;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
 
@@ -45,7 +47,6 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
  */
 public class MPFKafkaProducer implements TLKafkaProducer {
     private KafkaProducer<Object, String> kafkaProducer;
-    private String transactionalId;
     private final Vertx vertx;
     private final ContextLogger contextLogger;
     private static TLKafkaProducer kafkaProducerInstance;
@@ -94,8 +95,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.request.size.bytes");
-        kafkaMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.request.latency");
+        kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_REQUEST_SIZE_BYTES_SUMMARY);
+        kafkaMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, KAFKA_REQUEST_LATENCY_TIMER);
     }
 
     /**
@@ -116,7 +117,6 @@ public class MPFKafkaProducer implements TLKafkaProducer {
                     .withRetries(3)
                     .withIsLocal(PropertiesUtils.isLocal());
 
-            transactionalId = builder.getTransactionalId();
             TLKafkaProducerConfig kafkaProducerConfig = builder.build();
 
             Map<String, String> producerConfigs = kafkaProducerConfig.toMap();
@@ -153,14 +153,11 @@ public class MPFKafkaProducer implements TLKafkaProducer {
     public Single<Boolean> handleKafkaTransaction(List<KafkaOutboundMessageWrapper> outputMessages,
                                                   KafkaConsumerRecord<String, String> consumerRecord,
                                                   ContextLogger messageLogger) {
-
-        messageLogger.info("handleKafkaTransaction: " + kafkaProducer + " - " + transactionalId);
         return Observable.fromIterable(outputMessages)
                 .flatMapSingle(this::publishKafkaMessageTransactional)
                 .toList()
                 .map(recordMetadata -> true)
-                .retryWhen(throwableFlowable ->
-                        recreateProducerOnInvalidPidMappingException((Flowable<Throwable>) throwableFlowable));
+                .retryWhen(this::recreateProducerOnInvalidPidMappingException);
     }
 
     /**

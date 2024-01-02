@@ -1,11 +1,12 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
@@ -16,13 +17,16 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.utils.JsWrapper;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
 import java.util.Objects;
+
+import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -34,6 +38,9 @@ public class PayloadWrapperImplJs {
     PayloadWrapper.ResponseType responseType;
     MessageErrorJs messageError;
     GenericTLObject jsPayload;
+    long totalMessageSize;
+    long totalMessagePayloadSize;
+    PartitionGroupConfigurationJs partitionGroupConfiguration;
 
     /**
      * Constructor
@@ -48,6 +55,8 @@ public class PayloadWrapperImplJs {
         messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
+        estimateAndSetMessageSizes();
+        initPartitionGroupConfig(message);
     }
 
     /**
@@ -66,6 +75,30 @@ public class PayloadWrapperImplJs {
         this.messageError = Objects.nonNull(messageError)
                 ? new MessageErrorJs(messageError)
                 : new MessageErrorJs();
+        estimateAndSetMessageSizes();
+        initPartitionGroupConfig(message);
+    }
+
+    /**
+     * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
+     */
+    private void estimateAndSetMessageSizes() {
+        int decodedPayloadLength = StringUtils.length(Json.encode(jsPayload));
+        this.totalMessageSize =
+                (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        this.totalMessagePayloadSize =
+                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
+    }
+
+    /**
+     * Init the PG config. If the message has an instantiated config, use that, else create a new one.
+     *
+     * @param message Message to init from
+     */
+    private void initPartitionGroupConfig(Message message) {
+        partitionGroupConfiguration = Objects.nonNull(message.getPartitionGroupConfiguration())
+                ? new PartitionGroupConfigurationJs(message.getPartitionGroupConfiguration())
+                : new PartitionGroupConfigurationJs();
     }
 
     @JsFunction(description = "Get the payload",
@@ -114,6 +147,27 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public long getMessageProcessingStartedTime() {
         return message.getMessageProcessingStartedTime();
+    }
+
+    @JsFunction(description = "Get the total size (in bytes) of the message file and files referenced by the payload.",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Total message size"))
+    @HostAccess.Export
+    public long getTotalMessageSize() {
+        return totalMessageSize;
+    }
+
+    /**
+     * Get the total size (in bytes) of the message payload and any files it references.
+     *
+     * @return Total message payload size
+     */
+    @JsFunction(description = "Get the total size (in bytes) of the message payload and any files it references.",
+            parameters = {},
+            returnType = @JsReturnType(type = long.class, description = "Total message payload size"))
+    @HostAccess.Export
+    public long getTotalMessagePayloadSize() {
+        return totalMessagePayloadSize;
     }
 
     @JsFunction(description = "Get the response type for the message; SUCCESS, TIMEOUT, or ERROR",
@@ -172,6 +226,39 @@ public class PayloadWrapperImplJs {
         return message.isPaused();
     }
 
+    @JsFunction(description = "Get the partition a message was consumed from",
+            parameters = {},
+            returnType = @JsReturnType(type = int.class, description = "Consumed from partition"))
+    @HostAccess.Export
+    public int getConsumedFromPartition() {
+        return message.getConsumedFromPartition();
+    }
+
+    @JsFunction(description = "Get the partition group a message was published to",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Published to partition group"))
+    @HostAccess.Export
+    public String getPublishedToPartitionGroup() {
+        return message.getPublishedToPartitionGroup();
+    }
+
+    @JsFunction(description = "Get the topic a message was consumed from",
+            parameters = {},
+            returnType = @JsReturnType(type = String.class, description = "Consumed from topic"))
+    @HostAccess.Export
+    public String getConsumedFromTopic() {
+        return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
+    }
+
+    @JsFunction(description = "Get the partition group configuration",
+            parameters = {},
+            returnType = @JsReturnType(type = PartitionGroupConfigurationJs.class,
+            description = "Partition Group Config"))
+    @HostAccess.Export
+    public Value getPartitionGroupConfiguration() {
+        return new JsWrapper().wrapForJavaScript(partitionGroupConfiguration);
+    }
+
     /**
      * This would not compile without a javadoc comment.
      *
@@ -207,6 +294,15 @@ public class PayloadWrapperImplJs {
     @HostAccess.Export
     public String getRequestMessageType() {
         throw new NotImplementedException("Scatter/Gather not yet implemented");
+    }
+
+    @JsFunction(description = "Get the retry configuration for the message",
+            parameters = {},
+            returnType = @JsReturnType(type = MessageRetrialConfigurationJs.class,
+                    description = "Message Retrial Configuration"))
+    @HostAccess.Export
+    public Value getRetryConfiguration() {
+        return new JsWrapper().wrapForJavaScript(message.getRetrialConfiguration());
     }
 
     @JsEnum(displayName = "ResponseType",

@@ -20,7 +20,7 @@ public class MessageRegistries {
      * Initialize the registries.
      */
     public static void init() {
-        INSTANCE.pipelineManagerRegistry = new MPFMessagePipelineManagerRegistry();
+        INSTANCE.pipelineManagerRegistry = MPFMessagePipelineManagerRegistry.getInstance();
         INSTANCE.messageHandlerRegistries = new ConcurrentHashMap<>();
     }
 

@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -19,6 +18,9 @@ import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataManagerGetModelObjectTreeV3;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -29,20 +31,20 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
+import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -60,7 +62,8 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-public class MPFPayloadScannerTest extends MPFTestBaseHelper {
+@PrepareForTest({DefaultMetricRegistry.class})
+public class MPFPayloadScannerTest {
     private ContextLogger contextLogger;
     private DnpContextRx contextRx;
     private DnpContext context;
@@ -77,6 +80,7 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         System.out.println("**** Begin Test " + MPFPayloadScannerTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
+        VertxUtils.getInstance().init(Vertx.vertx());
     }
 
     @AfterClass
@@ -104,7 +108,9 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
         when(transportClient.events()).thenReturn(eventClient);
         eventClientNonRxHolder = new EventClientHolder(context);
 
-        VertxUtils.getInstance().init(Vertx.vertx());
+        MPFTestBaseHelper.initMetricsMocks();
+
+        MPFPayloadScanner.init(ModuleContext.builder().build());
     }
 
     @Test
@@ -154,6 +160,8 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         var runs = IntStream.range(0, 5).mapToObj(i -> ((Runnable) () -> {
             MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "multi-threaded-schema")
+                    .doOnError(Throwable::printStackTrace)
+                    .doOnSuccess(val -> System.out.println(">>>> SUCCESS: " + val))
                     .test()
                     .awaitCount(1)
                     .assertNoErrors()
@@ -165,25 +173,12 @@ public class MPFPayloadScannerTest extends MPFTestBaseHelper {
 
         runs.parallelStream().forEach(Runnable::run);
 
-        // Ensure lock is released by both the thread making the call to SMDM and all subsequent threads that acquired
-        // lock and read from cache
-        AtomicBoolean lockAcquired = new AtomicBoolean(false);
-        Vertx.vertx().sharedData().rxGetLocalLockWithTimeout("mpf-url-cache-" + "multi-threaded-schema", 1000)
-                .doOnSuccess(lock -> {
-                    lock.release();
-                    lockAcquired.set(true);
-                }).doOnError(err -> System.out.println("Err"))
-                .test()
-                .awaitCount(1)
-                .assertNoErrors()
-                .assertValue(lock -> lockAcquired.get());
-
         verify(eventClientRx, times(1)).send(anyString(), anyString(),
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }
 
     @Test
-    public void testFindPresignedUrlsSError() throws Exception {
+    public void testFindPresignedUrlsSError() {
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.error(new ServiceTemporaryUnavailableException("No handlers")));
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schema3")

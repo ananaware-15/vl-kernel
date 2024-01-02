@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.circuitbreaker.build;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.ServiceTemporaryUnavailableException;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
@@ -10,6 +9,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;

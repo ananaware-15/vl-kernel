@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.module.common.TLApplicationModuleHolder;
 import com.tracelink.dnp.sdk.module.rx.DnpApplicationModuleHolderRx;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TransitionKey;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -136,11 +137,9 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
         return setupEventProcessorBuilder(config, handler)
                 .buildGeneric(parent.moduleContext.getPrefix())
                 .doOnSuccess(eventProcessors::add)
-                .flatMapCompletable(proc -> proc.localRegister(startupContext))
-                .doOnComplete(() -> defaultLogger.info("Registered {} generic event handler [{}]",
-                        getType(), handler.getInput()))
                 .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                        + " generic event handler [" + handler.getInput() + "]", ex));
+                        + " generic event handler [" + handler.getInput() + "]", ex))
+                .ignoreElement();
     }
 
     @Override
@@ -212,16 +211,14 @@ final class DnpApplicationVerticleDelegateRx extends DnpBaseApplicationVerticleD
     }
 
     private Completable setupContextPoolMonitoring(ModuleContext moduleContext) {
-        LogLicensePlate logLicensePlate = new LogLicensePlate("");
-
         ContextLogger logger = Utils.createLogger(STARTUP_DATASPACE,
                 "context-pool-monitor",
-                "prometheus",
+                GlobalConstants.LOGGER_OWNER_ID,
                 ContextPoolConductor.class,
-                logLicensePlate.get(),
+                GlobalConstants.INITIAL_LP,
                 moduleContext);
 
-        logger.info("setupContextPoolMonitoring");
+        logger.info("Initializing ContextPool monitoring");
 
         return Try.ofNullable(startupContext)
                 .mapTry(DnpContextRx.class::cast)

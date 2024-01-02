@@ -3,10 +3,12 @@ package com.tracelink.dnp.sdk.context.synchronize.rx;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.synchronize.LeaderElectClient;
 import com.tracelink.dnp.api.context.synchronize.Uniqueness;
+import com.tracelink.dnp.api.context.synchronize.rx.LockClientRx;
 import com.tracelink.dnp.api.context.synchronize.rx.SynchronizationClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectCollection;
 import com.tracelink.dnp.sdk.context.synchronize.LeaderElectTestClient;
+import com.tracelink.dnp.sdk.context.synchronize.LockTestClient;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -81,9 +83,9 @@ public class SynchronizationClientRxImplTest {
     }
 
     @Test
-    public void testMetrics() {
+    public void testLeaderMetrics() {
         // Create leader elect client
-        String name = "testMetrics";
+        String name = "testLeaderMetrics";
         LeaderElectClient client = synchronizationClient.leader(name);
         assertThat(client, is(notNullValue()));
 
@@ -108,6 +110,27 @@ public class SynchronizationClientRxImplTest {
         measurements = Lists.newArrayList(meter.measure().iterator());
         assertThat(measurements.size(), is(1));
         assertThat(measurements.get(0).getValue(), is(1.0));
+    }
+
+    @Test
+    public void testLockDefault() {
+        String name = "testLockDefault";
+        LockClientRx client = synchronizationClient.lock(name);
+        assertThat(client, is(notNullValue()));
+
+        LockTestClient testClient = (LockTestClient) client;
+        assertThat(testClient.getName(), is(String.join(".", APP_NAME, MANIFEST, MODULE_NAME, VERSION, name)));
+    }
+
+    @Test
+    public void testLockUniqueness() {
+        String name = "testLockUniqueness";
+        LockClientRx client = synchronizationClient
+                .lock(name, EnumSet.of(Uniqueness.MODULE, Uniqueness.MANIFEST));
+        assertThat(client, is(notNullValue()));
+
+        LockTestClient testClient = (LockTestClient) client;
+        assertThat(testClient.getName(), is(String.join(".", APP_NAME, MANIFEST, MODULE_NAME, name)));
     }
 
     private ModuleContext genModuleContext() {

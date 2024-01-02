@@ -318,7 +318,7 @@ public class DnpContextImpl implements DnpContext {
                      wvCacheEnabled, cacheCfg.isEnableTLDBDataCache(), cacheCfg.isEnableTLDBQueryCache(),
                      cacheCfg.isCacheTestMode());
 
-        if (wvCacheEnabled && (cacheCfg.isEnableTLDBDataCache() || cacheCfg.isEnableTLDBQueryCache())) {
+        if (wvCacheEnabled) {
             return TLDBClientRxCacheAdapterImpl.Builder.newInstance()
                                                        .withMemcachedClient(memcachedClientRx)
                                                        .withLogger(logger)

@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.context;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -19,6 +19,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -29,16 +31,23 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 
 public class SchemasRepoTest {
     private final ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class));
     private final String appName = "test";
     private final Vertx vertx = Mockito.mock(Vertx.class);
+    private static SchemasRepo schemasRepo;
+    final String APPNAME1 = "app1";
 
     @Before
     public void beforeEach() {
+        var contextLogger = UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class);
+        schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
     }
 
     @After
@@ -185,5 +194,32 @@ public class SchemasRepoTest {
         public void remove(SchemasRepo repo, String appName) {
             logger.debug("REMOVE {} for idx {}", appName, idx);
         }
+    }
+
+    @Test
+    public void testGetESMappingsForApp() {
+
+
+        // At first its empty
+        schemasRepo.getSchemasForApp(APPNAME1)
+                .doOnSuccess(map -> assertThat(map, is(notNullValue())))
+                .doOnSuccess(map -> assertThat(map.size(), is(0)))
+                .test()
+                .assertNoErrors();
+
+        // Load schemas
+        Path testSchemaPath = Paths.get(getClass().getClassLoader().getResource("schemas/loadSchemasTestNew").getPath());
+
+        io.reactivex.observers.TestObserver<Integer> test = schemasRepo.getSchemasFromDirPath(testSchemaPath)
+                .flatMapCompletable(schemas -> schemasRepo.putSchemasForApp(APPNAME1, schemas))
+                .andThen(schemasRepo.getSchemasForApp(APPNAME1))
+                .map(Map::size)
+                .doOnSuccess(size -> assertThat(size, is(6)))
+                .test()
+                .assertNoErrors();
+        test.dispose();
+
+        schemasRepo.getESMappingsForApp(APPNAME1);
+
     }
 }

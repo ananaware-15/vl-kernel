@@ -20,6 +20,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.impl.DefaultClaims;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 
@@ -28,6 +29,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -60,6 +63,57 @@ public class DnpOpaInput {
             LIBRARY_SOURCE_EVENT_NAME,
             MODULE_SOURCE_EVENT_NAME,
             MODULE_CONFIGURE_HOT_RELOAD);
+
+    private static final Map<String, Set<String>> PASS_FREE_MAP_FOR_BASE_APPS =
+            Map.ofEntries(
+                    Map.entry("network-administration:query-applicationInstantiatesService",
+                            Set.of("authorization-manager", "solution-builder")),
+                    Map.entry("network-administration:query-networkNodeRelationshipProcessNetwork",
+                            Set.of("authorization-manager")),
+                    Map.entry("network-administration:query-processNetworkAssociatesSolution",
+                            Set.of("authorization-manager")),
+                    Map.entry("network-administration:query-serviceAssociatesSolution",
+                            Set.of("authorization-manager")),
+                    Map.entry("environment-manager:query-deploymentInformation",
+                            Set.of("authorization-manager")),
+                    Map.entry("environment-manager:read-deploymentInformation",
+                            Set.of("authorization-manager")),
+                    Map.entry("authorization-manager:active-solution-messageService:network-administration:"
+                            + "msg-solution-activated",
+                            Set.of("network-administration")),
+                    Map.entry("network-administration:read-service",
+                            Set.of("network-administration", "solution-builder")),
+                    Map.entry("network-administration:batch-read-service",
+                            Set.of("network-administration")),
+                    Map.entry("application-manager:query-application",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:query-service",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:get-solutionId",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:read-processNetwork",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:activate-solution",
+                            Set.of("solution-builder")),
+                    Map.entry("authorization-manager:import-solutionpackage-activity-authorization-manager"
+                                    + "-message-service-v2:authorization-manager:import-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder")),
+                    Map.entry("authorization-manager:validation-solutionpackage-activity-authorization-manager"
+                                    + "-message-service-v2:authorization-manager:validation-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:import-solutionpackage-activity-network-administration"
+                                    + "-message-service-v2:network-administration:import-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder")),
+                    Map.entry("network-administration:validation-solutionpackage-activity-network-administration"
+                                    + "-message-service-v2:network-administration:validation-solutionpackage"
+                                    + "-activity-request",
+                            Set.of("solution-builder"))
+            );
+
+    private static final String VERSIONLESS_PATTERN = "([\\w:-]+):v\\d+";
     private final JsonObject authorizationSection;
     private final JsonObject dataSection;
     private final String ownerId;
@@ -193,6 +247,31 @@ public class DnpOpaInput {
         return findAppMembership(currentAppName, GlobalConstants.PROMETHEUS_OWNER_ID)
                 .map(this::findSpecialPermission)
                 .orElse(false);
+    }
+
+    /**
+     * TL-17227
+     * This method is designed to be a temporary solution to a more complex resolution for an issue where in our system
+     * sometimes system apps can have a newly activated solution that doesnt have any bundled policies yet,
+     * and they need certain calls to work in order for those policies to get bundled
+     * The reason these apps are involved in activating a new solution, but run into issues when their own
+     * solutionId is being activated. The allowed enforcement points are above in PASS_FREE_MAP_FOR_BASE_APPS
+     *
+     *
+     * @param enforcementPoint  - the enforcement point to check
+     * @return true if this call should be allowed, regardless of OPA validation
+     */
+    public boolean checkInternalSystemCall(String enforcementPoint) {
+        Pattern pattern = Pattern.compile(VERSIONLESS_PATTERN);
+        Matcher matcher = pattern.matcher(enforcementPoint);
+        if (matcher.find()) {
+            var callingAppsSet = PASS_FREE_MAP_FOR_BASE_APPS.get(matcher.group(1));
+            if (CollectionUtils.isNotEmpty(callingAppsSet)) {
+                var callingApp = CallStackUtils.getCallingAppName(internalHeader);
+                return callingAppsSet.contains(callingApp);
+            }
+        }
+        return false;
     }
 
     private Optional<com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership> findAppMembership(

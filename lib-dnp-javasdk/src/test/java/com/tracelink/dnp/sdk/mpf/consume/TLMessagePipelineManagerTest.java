@@ -7,8 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -55,7 +55,8 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
  * @author astucki
  */
 @RunWith(PowerMockRunner.class)
-@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class})
+@PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
+        MPFMessagePipelineManagerRegistry.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static MPFContextReqsCarrier contextReqs;
@@ -65,6 +66,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private static MPFConfigRetriever mpfConfigRetriever;
     private TLMessagePipeline mockPipeline;
     private TLMessagePipeline mockPipeline2;
+    private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private ClassLoader classLoader;
 
     @BeforeClass
@@ -88,7 +90,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         Vertx vertx = Vertx.vertx();
 
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
@@ -125,6 +127,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mockPipeline2.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline2.pauseAllConsumers(any())).thenReturn(Completable.complete());
         PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline, mockPipeline2);
+
+        pipelineManagerRegistry = mock(MPFMessagePipelineManagerRegistry.class);
+        when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(true);
+        mockStatic(MPFMessagePipelineManagerRegistry.class);
+        when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(pipelineManagerRegistry);
     }
 
     @Test
@@ -140,6 +147,25 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(tlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
                 anyString());
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
+    }
+
+    @Test
+    public void startPipelineManagerMessageConsumptionDisabledTest() throws Exception {
+        when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(false);
+        Completable[] completables = new Completable[5];
+        for (int i = 0; i < 5; i++) {
+            completables[i] = powerMockTlMessagePipelineManager.start(contextReqs, moduleContext.getAppName());
+        }
+
+        Completable.mergeArray(completables).blockingAwait();
+
+        verify(powerMockTlMessagePipelineManager, times(5)).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        assertTrue(powerMockTlMessagePipelineManager.isPausedForStartup());
+        verifyPrivate(powerMockTlMessagePipelineManager, never())
+                .invoke("startAndStoreMessagePipeline", any());
+        verifyPrivate(powerMockTlMessagePipelineManager, times(1))
+                .invoke("getMessagePipelineConfigs", any());
     }
 
     @Test
@@ -275,5 +301,25 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verify(mockPipeline2, times(1)).shutdown();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+    }
+
+    /**
+     * Verify that checkAndConfigChange() does nothing if message processing is globally disabled.
+     */
+    @Test
+    public void checkAndConfigChange_MessageConsumptionDisabled() throws Exception {
+        when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(false);
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
+    }
+
+    /**
+     * Verify that checkAndConfigChange() does nothing if module context is marked as stale.
+     */
+    @Test
+    public void checkAndConfigChange_StaleModuleContext() throws Exception {
+        when(tlMessagePipelineManager.isModuleContextStale()).thenReturn(true);
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
     }
 }

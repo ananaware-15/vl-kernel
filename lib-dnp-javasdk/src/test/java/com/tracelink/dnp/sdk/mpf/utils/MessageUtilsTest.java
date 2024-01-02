@@ -9,17 +9,14 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFHistoryEntry;
-import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.messages.MPFStackEntry;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
-import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -29,29 +26,16 @@ import com.tracelink.dnp.pojos.resourcemanager.resourcev1.LocalizedValueTypeDefi
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
-import com.tracelink.dnp.sdk.exceptions.StackEmptyException;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
-import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV1Impl;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackEntryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackImpl;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
@@ -69,13 +53,7 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import software.amazon.awssdk.core.ResponseBytes;
-import software.amazon.awssdk.services.s3.model.GetObjectResponse;
-import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,12 +65,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_SCHEMA_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
-import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
-import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -118,17 +94,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
-
-    private static final String MESSAGE_TYPE_1 = "messageType1";
-    private static final String MESSAGE_TYPE_2 = "messageType2";
-    private static final String MESSAGE_SERVICE = "messageService";
-    private static final String KEY_ID = "keyID";
-    private static final String TEST_SCHEMA = "testSchema";
-    private static final String MPF_ID_1 = "mpfId1";
-    private static final long CONSUMED_TIME = 1L;
-    private static final long PROCESS_TIME = 10L;
-    private static final long PUBLISH_TIME = 11L;
-    private static final int SEQUENCE_NUMBER = 1;
+    private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private static DnpContextRx context;
 
     @BeforeClass
@@ -158,6 +124,8 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
 
         moduleContext = mock(ModuleContext.class);
         when(moduleContext.getModuleClassLoader()).thenReturn(getClass().getClassLoader());
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(MPFBaseUtil.createMockNotificationMessage(contextLogger))
+                .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
     }
 
     @Test
@@ -177,94 +145,8 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void testUpdateMpfContextForHistory() {
-        var msgInternal = getMessage();
-        var history = msgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory();
-        history.get(0).setProcessTime(0);
-        history.get(0).setPublishTime(0);
-        var consumedTime = Instant.now().toEpochMilli();
-        history.get(0).setConsumedTime(consumedTime);
-        var updateMsgInternal = MessageUtils.updateMPFContextForHistory(msgInternal);
-        var historyEntry1 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(0);
-        var historyEntry2 = updateMsgInternal.getMpfContextInternal().getMpfHistoryInternal().getHistory().get(1);
-        assertEquals(historyEntry1.getProcessTime(), historyEntry2.getPublishTime() - historyEntry1.getConsumedTime());
-    }
-
-    @Test
-    public void testPopEmptyStack() {
-        var stack = new MPFStackInternal();
-        stack.setStack(Collections.emptyList());
-        var internalMsg = getMessage();
-        internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
-        var contextImpl = MessageAdapterV1Impl.buildMpfContext(internalMsg);
-
-        try {
-            assertTrue(contextImpl.mpfStack().isEmpty());
-            contextImpl.mpfStack().pop();
-            fail();
-        } catch (StackEmptyException e) {
-            assertEquals("Cannot pop on an empty stack", e.getMessage());
-        }
-    }
-
-    @Test
-    public void testPeekEmptyStack() {
-        var stack = new MPFStackInternal();
-        stack.setStack(Collections.emptyList());
-        var internalMsg = getMessage();
-        internalMsg.getMpfContextInternal().setMpfStackInternal(stack);
-        var contextImpl = MessageAdapterV1Impl.buildMpfContext(internalMsg);
-
-        try {
-            assertTrue(contextImpl.mpfStack().isEmpty());
-            contextImpl.mpfStack().peek();
-            fail();
-        } catch (StackEmptyException e) {
-            assertEquals("Cannot peek on an empty stack", e.getMessage());
-        }
-    }
-
-    @Test
-    public void testSortStackEntries() {
-        var list = new ArrayList<MPFStackEntry>();
-        list.add(MPFStackEntryImpl.builder().withSequenceNumber(3).build());
-        list.add(MPFStackEntryImpl.builder().withSequenceNumber(1).build());
-        list.add(MPFStackEntryImpl.builder().withSequenceNumber(2).build());
-        var stack = MPFStackImpl.builder().withStack(list).build();
-
-        assertEquals(3, stack.pop().sequenceNumber());
-        assertEquals(2, stack.pop().sequenceNumber());
-        assertEquals(1, stack.pop().sequenceNumber());
-        assertTrue(stack.isEmpty());
-    }
-
-    @Test
-    public void testSortHistoryEntries() {
-        var list = new ArrayList<MPFHistoryEntry>();
-        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(2).build());
-        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(1).build());
-        list.add(MPFHistoryEntryImpl.builder().withSequenceNumber(3).build());
-        var history = MPFHistoryImpl.builder().withHistory(list).build();
-
-        assertEquals(1, history.history().get(0).sequenceNumber());
-        assertEquals(2, history.history().get(1).sequenceNumber());
-        assertEquals(3, history.history().get(2).sequenceNumber());
-    }
-
-    @Test
-    public void testMessageVersionBumpUp() {
-        var msgInternal = getMessage();
-        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 1);
-        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
-        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 2);
-        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
-        MessageUtils.bumpUpMessageVersion(msgInternal.getMpfContextInternal());
-        assertEquals(msgInternal.getMpfContextInternal().getVersion(), 4);
-    }
-
-    @Test
     public void testTimerPublishFact() {
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
@@ -300,15 +182,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         spiedMessageClientRx = spy(messageClientRx);
         ForwardingOutboundMpfMessageV1 message = new ForwardingOutboundMpfMessageV1();
 
-        TimerFactHolder factHolder = new TimerFactHolder(
-                spiedMessageClientRx, "type",
-                message, "AuthTokenOVERWRITE",
-                "licensePlateOVERWRITE",
-                "localeOVERWRITE",
-                "pnId",
-                "contextualOwner",
-                "ownerId","", "{\"id\":\"value\"}")
-                .withDestinationRegion(CURRENT_TL_REGION);
+        TimerFactHolder factHolder = new TimerFactHolder.Builder()
+                .setMessageClient(spiedMessageClientRx)
+                .setMessageType("type")
+                .setPayload(message)
+                .setAuthzToken("AuthTokenOVERWRITE")
+                .setLicensePlate("licensePlateOVERWRITE")
+                .setLocalizationCode("localeOVERWRITE")
+                .setProcessNetworkId("pnId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack("")
+                .setHeaderStack("{\"id\":\"value\"}")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .build();
 
         DNPMessageHeaderInternal headers = MessageUtils.createDNPTimerMessageHeader(headersV2,factHolder);
 
@@ -320,8 +207,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Test
     public void testGetPayloadActV2() {
         context = Mockito.mock(DnpContextRx.class);
-        initTranslationMocksV2(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
-                context, contextLogger);
+        initTranslationMocksV2(mpfIntermediateMessage, context, contextLogger);
         String v1 = "No UiScreen(s) found matching Route: {{route}}.";
         String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
         initResourceKeysV2(v1, v2);
@@ -339,8 +225,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Test
     public void testTranslatePayloadActV2() {
         context = Mockito.mock(DnpContextRx.class);
-        initTranslationMocksV2(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
-                context, contextLogger);
+        initTranslationMocksV2(mpfIntermediateMessage, context, contextLogger);
         String v1 = "No UiScreen(s) found matching Route: {{route}}.";
         String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
         initResourceKeysV2(v1, v2);
@@ -401,8 +286,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Test
     public void testGetPayloadAct() {
         context = Mockito.mock(DnpContextRx.class);
-        initTranslationMocks(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
-                context, contextLogger);
+        initTranslationMocks(mpfIntermediateMessage.getMessage(), context, contextLogger);
         String v1 = "No UiScreen(s) found matching Route: {{route}}.";
         String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
         initResourceKeys(v1, v2);
@@ -420,8 +304,7 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     @Test
     public void testTranslatePayloadAct() {
         context = Mockito.mock(DnpContextRx.class);
-        initTranslationMocks(MPFBaseUtil.createMockActivityRequestMessageInternal(contextLogger),
-                context, contextLogger);
+        initTranslationMocks(mpfIntermediateMessage.getMessage(), context, contextLogger);
         String v1 = "No UiScreen(s) found matching Route: {{route}}.";
         String v2 = "An error occurred getting UiScreen(s) matching Route: \"/somewhere\".";
         initResourceKeys(v1, v2);
@@ -496,6 +379,20 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getRight().equals(PAYLOAD_SCHEMA_NAME))
+                .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
+    }
+
+    @Test
+    public void testGetPayloadToUpdateForOutgoingTimerMessageError() {
+        String initiatingPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("pre-signed url"));
+        int numNestedErrorPayloads = 1;
+        String payload = MPFBaseUtil.createMockNestedErrorPayload(numNestedErrorPayloads, initiatingPayload,
+                DECIDER_MESSAGE_TYPE_PRESIGNED_URL);
+        Message message = MPFBaseUtil.createMockTimerMessageError(contextLogger, payload, mock(TranslateClient.class));
+        MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
+                .test()
+                .assertNoErrors()
+                .assertValue(value -> value.getRight().equals(PRESIGNED_URL_PAYLOAD_SCHEMA_NAME))
                 .assertValue(value -> value.getLeft().get("mypresignedurl").equals("pre-signed url"));
     }
 
@@ -580,15 +477,14 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         );
         Message message = MPFBaseUtil.createMockActivityMessage(contextLogger, new MPFBaseUtil.MessagePayload().withId("forwardingId"));
         String payload = Json.encode(forwardingMessagePayload);
-        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        MPFS3Helper mpfs3Helper = mock(MPFS3Helper.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
-                        messageAsStringWithAdditionalFields.getBytes())));
+        Mockito.when(mpfs3Helper.getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(messageAsStringWithAdditionalFields));
         MessageUtils.getPayloadToUpdateForForwardingMessage(payload,
                         MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
-                        mpfs3Client, contextLogger)
+                        contextLogger, mpfs3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> value.getLeft().get("id").equals("forwardingId"))
@@ -606,17 +502,16 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         );
         String payload = Json.encode(forwardingMessagePayload);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        MPFS3Helper mpfs3Helper = mock(MPFS3Helper.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
-                        messageAsStringWithAdditionalFields.getBytes())));
-        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
-                .thenReturn(Single.just(PutObjectResponse.builder().build()));
+        Mockito.when(mpfs3Helper.getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(messageAsStringWithAdditionalFields));
+        Mockito.when(mpfs3Helper.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Completable.complete());
         MessageUtils.getUpdatedPayloadForForwardingMessage(payload,
                         MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
-                        updatedPayload, mpfs3Client, contextLogger)
+                        updatedPayload, contextLogger, mpfs3Helper)
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> {
@@ -638,20 +533,19 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
         );
         String payload = Json.encode(forwardingMessagePayload);
         String updatedPayload = Json.encode(MPFBaseUtil.createMockTlObjectWithPresignedUrls("mpf s3 location"));
-        MPFS3Client mpfs3Client = mock(MPFS3Client.class);
+        MPFS3Helper mpfs3Helper = mock(MPFS3Helper.class);
         String messageAsStringWithAdditionalFields =
                 MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields(message);
-        Mockito.when(mpfs3Client.readV2MessageFromS3Transfer(anyString(), any(ContextLogger.class)))
-                .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(),
-                        messageAsStringWithAdditionalFields.getBytes())));
-        Mockito.when(mpfs3Client.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
-                .thenReturn(Single.just(PutObjectResponse.builder().build()));
+        Mockito.when(mpfs3Helper.getMPFMessageFromS3Transfer(anyString(), any(ContextLogger.class)))
+                .thenReturn(Single.just(messageAsStringWithAdditionalFields));
+        Mockito.when(mpfs3Helper.putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class)))
+                .thenReturn(Completable.complete());
         MessageUtils.getUpdatedPayloadForForwardingMessage(payload,
                         MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX,
-                        updatedPayload, mpfs3Client, contextLogger)
+                        updatedPayload, contextLogger, mpfs3Helper)
                 .test()
                 .assertNoErrors();
-        verify(mpfs3Client, times(1)).putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class));
+        verify(mpfs3Helper, times(1)).putObjectAsBytes(anyString(), any(), any(S3TypeEnum.class));
     }
 
     @Test
@@ -683,36 +577,6 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     }
 
     @Test
-    public void testDecodePayloadPojo() {
-        PowerMockito.mockStatic(PojoSchemaUtils.class);
-        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn(TestMpfMessageV2.class.getName());
-
-        String name = "testDecodePayloadPojo";
-        String payload = String.format("{\"name\":\"%s\"}", name);
-
-        MPFHeaderInternal mpfHeaderInternal = mock(MPFHeaderInternal.class);
-        when(mpfHeaderInternal.getPayloadSchemaName()).thenReturn(TestMpfMessageV2.class.getName());
-
-        MessageInternal messageInternal = mock(MessageInternal.class);
-        when(messageInternal.getMpfHeaderInternal()).thenReturn(mpfHeaderInternal);
-        when(messageInternal.getPayload()).thenReturn(payload);
-
-        MPFIntermediateMessageV1 mpfIntermediateMessage = mock(MPFIntermediateMessageV1.class);
-        when(mpfIntermediateMessage.getMessageInternal()).thenReturn(messageInternal);
-        when(mpfIntermediateMessage.getContextLogger()).thenReturn(contextLogger);
-
-        MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext)
-                .doOnSuccess(obj -> {
-                    assertThat(obj, is(instanceOf(TestMpfMessageV2.class)));
-                    TestMpfMessageV2 mpfMessageV2 = (TestMpfMessageV2) obj;
-                    assertThat(mpfMessageV2.getName(), is(name));
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    @Test
     public void testValidateMessageOptions() {
         try {
             MessageOptions messageOptions = new AdminMessageOptions().withDestinationRegion(CURRENT_TL_REGION);
@@ -729,107 +593,5 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
             fail();
         } catch (Exception ignored) {
         }
-    }
-
-    @Test
-    public void testDecodePayloadJson() {
-        PowerMockito.mockStatic(PojoSchemaUtils.class);
-        PowerMockito.when(PojoSchemaUtils.getFullClassName(anyString())).thenReturn("not.a.real.classname");
-
-        String name = "testDecodePayloadJson";
-        String payload = String.format("{\"name\":\"%s\"}", name);
-
-        MPFHeaderInternal mpfHeaderInternal = mock(MPFHeaderInternal.class);
-        when(mpfHeaderInternal.getPayloadSchemaName()).thenReturn(TestMpfMessageV2.class.getName());
-
-        MessageInternal messageInternal = mock(MessageInternal.class);
-        when(messageInternal.getMpfHeaderInternal()).thenReturn(mpfHeaderInternal);
-        when(messageInternal.getPayload()).thenReturn(payload);
-
-        MPFIntermediateMessageV1 mpfIntermediateMessage = mock(MPFIntermediateMessageV1.class);
-        when(mpfIntermediateMessage.getMessageInternal()).thenReturn(messageInternal);
-        when(mpfIntermediateMessage.getContextLogger()).thenReturn(contextLogger);
-
-        MessageUtils.decodePayload(mpfIntermediateMessage, moduleContext)
-                .doOnSuccess(obj -> {
-                    assertThat(obj, is(instanceOf(TLJsonObject.class)));
-                    TLJsonObject jsonObject = (TLJsonObject) obj;
-                    assertThat(jsonObject.getString("name"), is(name));
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-    }
-
-    private List<MPFStackEntryInternal> getStackEntries() {
-        var list = new ArrayList<MPFStackEntryInternal>();
-        var stackEntry = new MPFStackEntryInternal();
-        stackEntry.setInputMessgeType(MESSAGE_TYPE_1);
-        stackEntry.setMessageClass(MPFMessageClass.ACTIVITY_RESPONSE);
-        stackEntry.setReturnMessageService(MESSAGE_SERVICE);
-        stackEntry.setSequenceNumber(SEQUENCE_NUMBER);
-        list.add(stackEntry);
-        return list;
-    }
-
-    private MPFStackInternal getStack() {
-        var stack = new MPFStackInternal();
-        stack.setStack(getStackEntries());
-        return stack;
-    }
-
-    private List<MPFHistoryEntryInternal> getHistoryEntries() {
-        var list = new ArrayList<MPFHistoryEntryInternal>();
-        var entry = new MPFHistoryEntryInternal();
-        entry.setConsumedTime(CONSUMED_TIME);
-        entry.setProcessTime(PROCESS_TIME);
-        entry.setPublishTime(PUBLISH_TIME);
-        entry.setSequenceNumber(SEQUENCE_NUMBER);
-        entry.setMpfHeader(getHeader());
-        list.add(entry);
-        return list;
-    }
-
-    private MPFHistoryInternal getHistory() {
-        var history = new MPFHistoryInternal();
-        history.setHistory(getHistoryEntries());
-        return history;
-    }
-
-    private MPFHeaderInternal getHeader() {
-        var header = new MPFHeaderInternal();
-        header.setDestinationMessageService(MESSAGE_SERVICE);
-        header.setInputMessageType(MESSAGE_TYPE_1);
-        header.setMessageClass(MPFMessageClass.ACTIVITY_REQUEST);
-        header.setMessageKeyId(KEY_ID);
-        header.setNeedSkip(false);
-        header.setPayloadSchemaName(TEST_SCHEMA);
-        return header;
-    }
-
-    private DNPMessageHeaderInternal getMessageHeader() {
-        DNPMessageHeaderInternal messageHeader = new DNPMessageHeaderInternal();
-        messageHeader.setPublishingAppName("test-app");
-        return messageHeader;
-    }
-
-    private MPFContextInternal getContext() {
-        var context = new MPFContextInternal();
-        context.setMessageProcessingId(MPF_ID_1);
-        context.setMpfHistoryInternal(getHistory());
-        context.setMpfStackInternal(getStack());
-        return context;
-    }
-
-    private MessageInternal getMessage() {
-        var msg = new MessageInternal();
-        msg.setMpfContextInternal(getContext());
-
-        var header = getHeader();
-        header.setInputMessageType(MESSAGE_TYPE_2);
-        msg.setMpfHeaderInternal(header);
-
-        msg.setDnpMessageHeaderInternal(getMessageHeader());
-        return msg;
     }
 }

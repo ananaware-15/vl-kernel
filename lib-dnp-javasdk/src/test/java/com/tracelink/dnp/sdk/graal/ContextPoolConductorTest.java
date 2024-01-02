@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
@@ -11,14 +10,20 @@ import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.pool2.impl.GenericObjectPool;
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -36,6 +41,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 
 @RunWith(PowerMockRunner.class)
@@ -44,17 +50,30 @@ import static org.mockito.ArgumentMatchers.any;
 @PrepareForTest({Schedulers.class, DefaultMetricRegistry.class, ContextPoolConductor.class})
 public class ContextPoolConductorTest {
 
-    private Vertx vertx;
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
+    private static Vertx vertx;
     private ContextLogger logger;
     private VerticleMessenger messenger;
+
+    @BeforeClass
+    public static void beforeAll() {
+        vertx = VertxHelper.init();
+    }
+
+    @AfterClass
+    public static void afterAll() {
+        VertxHelper.close();
+    }
 
     @Before
     public void beforeEach() {
         TestUtils.setupThreading();
+        LATCH_HELPER.reset();
 
-        vertx = PowerMockito.mock(Vertx.class);
         logger = PowerMockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
-        messenger = new VerticleMessenger();
+        messenger = VerticleMessengerBuilder.builder()
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
+                .build(getClass());
 
         DefaultMetricRegistry metricRegistry = PowerMockito.mock(DefaultMetricRegistry.class);
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
@@ -112,7 +131,7 @@ public class ContextPoolConductorTest {
         // Simulate DebugController updating debugging config
         JsonObject.mapFrom(jsContextOptions)
                 .onSuccess(options -> messenger.publish(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, options));
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         var standardPool = getPool(conductor, "standardPool");
         var debugPool = getPool(conductor, "debugPool");
@@ -134,16 +153,17 @@ public class ContextPoolConductorTest {
         // Enable
         HotReloadConfigMessage message = new HotReloadConfigMessage(true);
         messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         ContextBuildOptions buildOptions = conductor.getBuildOptions();
         assertThat(buildOptions, is(notNullValue()));
         assertThat(buildOptions.isEnableHotReload(), is(true));
 
         // Disable
+        LATCH_HELPER.reset();
         message = new HotReloadConfigMessage(false);
         messenger.publish(VerticleTopic.HOT_RELOAD_CONFIG_CHANGE, message);
-        messenger.waitForPublish();
+        assertTrue(LATCH_HELPER.await());
 
         buildOptions = conductor.getBuildOptions();
         assertThat(buildOptions, is(notNullValue()));

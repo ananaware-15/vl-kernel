@@ -9,7 +9,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
-import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -17,13 +16,11 @@ import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFKafkaMessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -31,7 +28,6 @@ import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -51,15 +47,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMPFKafkaMessageInternal;
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.when;
@@ -75,7 +66,6 @@ public class JsTestBase extends ContextTestHelper {
     protected DnpContextJs dnpContextJs;
     protected DnpContextRx dnpContext;
     protected MPFS3Helper mpfs3Helper;
-    protected MPFS3Client mpfs3Client;
     protected S3ClientRx s3ClientRx;
     protected HttpsClientRx httpsClientRx;
 
@@ -113,28 +103,20 @@ public class JsTestBase extends ContextTestHelper {
 
         mpfs3Helper = mock(MPFS3Helper.class);
         s3ClientRx = mock(S3ClientRx.class);
-        mpfs3Client = mock(MPFS3Client.class);
-        Single<MPFKafkaMessageInternal> mpfKafkaMessageInternal = Single
-                .just(createMockDeciderMPFKafkaMessageInternal(contextLogger));
-        when(mpfs3Helper.saveMPFMessageToS3(any(MessageInternal.class), any(Timer.Sample.class),
-                any(MPFContextReqsCarrier.class))).thenReturn(mpfKafkaMessageInternal);
-        when(mpfs3Helper.getS3Client(any(MPFContextReqsCarrier.class), any(Message.class)))
-                .thenReturn(Single.just(s3ClientRx));
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenCallRealMethod();
-        when(mpfs3Helper.getMPFMessageFromS3(anyString(), any(MPFS3Client.class), any(ContextLogger.class)))
-                .thenCallRealMethod();
+        Single<Message> message = Single.just(MPFBaseUtil.createMockNotificationMessage(contextLogger));
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class)))
+                .thenReturn(message);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class)))
+                .thenReturn(message);
+        when(mpfs3Helper.getAndDecodeS3File(anyString(), anyString(),
+                any(ContextLogger.class))).thenReturn(message);
         when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                any(Message.class), any(MPFS3Client.class), any(ContextLogger.class)))
+                any(Message.class), any(ContextLogger.class)))
                 .thenReturn(Completable.complete());
-        Mockito.when(mpfs3Helper.copyPresignedUrlsToMPFS3Location(anyList(), anyMap(), anyString(),
-                        any(Message.class), any(S3ClientRx.class), any(ContextLogger.class)))
-                .thenAnswer(invocation -> Single.just(io.vertx.core.json.Json.encode(invocation.getArgument(1))));
-        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(),
-                any(MPFS3Client.class), anyBoolean()))
+        when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString())).thenReturn(Single.just("s3_id"));
+        when(mpfs3Helper.generatePresignedUrlsFromMPFS3Location(anyList(), anyMap(), anyString(), anyBoolean()))
                 .thenAnswer(invocation -> Single.just(Json.encode(invocation.getArgument(1)).get()));
 
-        whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
 
         JsonObject defaultConfig = new JsonObject();

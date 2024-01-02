@@ -1,55 +1,63 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
 
 package com.tracelink.dnp.sdk.mpf.adapter;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.api.messages.TLMessageFlowState;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaProducer;
 import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
-import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.s3details.MessageSubscribingAppEntry;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Client;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
@@ -60,10 +68,9 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 public class MessageAdapterV2Impl implements MessageAdapter {
     private final ModuleContext moduleContext;
     private final MPFS3Helper mpfS3Helper;
-    private final MPFS3Client mpfs3Client;
-
     private Message incomingMessage;
     private DistributionSummary kafkaMetricThrottle;
+    private Counter invalidPartitionGroupsCounter;
     private ContextLogger messageLogger;
     private final MPFContextReqsCarrier contextReqs;
     private boolean skipMessage = false;
@@ -71,20 +78,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     /**
      * Constructor for V2 message adapter.
      *
-     * @param vertx           vertx instance
      * @param incomingMessage Incoming message from Kafka
      * @param moduleContext   module context
      * @param contextLogger   context logger
      * @param contextReqs     required objects for context
-     * @param mpfs3Client     the mpf s3 client
      */
-    private MessageAdapterV2Impl(Vertx vertx, Message incomingMessage, ModuleContext moduleContext,
-                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs,
-                                 MPFS3Client mpfs3Client) {
+    private MessageAdapterV2Impl(Message incomingMessage, ModuleContext moduleContext,
+                                 ContextLogger contextLogger, MPFContextReqsCarrier contextReqs) {
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.throttle.time");
-        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext, vertx);
-        this.mpfs3Client = mpfs3Client;
+        kafkaMetricThrottle = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_THROTTLE_TIME_SUMMARY);
+        invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
+        this.mpfS3Helper = new MPFS3Helper(contextLogger, moduleContext);
 
         this.incomingMessage = incomingMessage;
         this.moduleContext = moduleContext;
@@ -106,35 +110,34 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         this.moduleContext = moduleContext;
         this.contextReqs = contextReqs;
         this.messageLogger = messageLogger;
-        this.mpfs3Client = null;
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        invalidPartitionGroupsCounter = metricRegistry.counter(MPFKafkaProducer.class, PARTITION_GROUP_INVALID_COUNTER);
     }
 
     /**
-     * Initialization of the message adapter. Retrieves the payload from the message if available,
-     * and from s3 if not available.
+     * Initialization of the message adapter.
      *
-     * @param vertx           vertx instance
+     * @param pipelineManager Pipeline manager for app
      * @param incomingMessage Incoming message from Kafka
-     * @param moduleContext   module context
-     * @param contextLogger   context logger
-     * @param contextReqs     required objects for context
-     * @param mpfs3Client     the mpf s3 client
      * @return this message adapter to allow processing to continue
      */
-    public static Single<MessageAdapter> createAdapter(Vertx vertx, Message incomingMessage,
-                                                       ModuleContext moduleContext, ContextLogger contextLogger,
-                                                       MPFContextReqsCarrier contextReqs, MPFS3Client mpfs3Client) {
-        MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(vertx, incomingMessage, moduleContext,
-                contextLogger, contextReqs, mpfs3Client);
+    public static Single<MessageAdapter> createAdapter(Message incomingMessage,
+                                                       TLMessagePipelineManager pipelineManager) {
+        return Single.fromCallable(() -> {
+            MessageAdapterV2Impl messageAdapter = new MessageAdapterV2Impl(incomingMessage,
+                    pipelineManager.getModuleContext(), pipelineManager.getContextLogger(),
+                    pipelineManager.getContextReqs());
 
-        messageAdapter.messageLogger = Utils.createLogger(
-                GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.STARTUP_EVENTNAME,
-                GlobalConstants.LOGGER_OWNER_ID,
-                MessageAdapterV2Impl.class,
-                incomingMessage.getContext().getHeaders().getLicensePlate(),
-                moduleContext);
-        return messageAdapter.retrievePayload();
+            messageAdapter.messageLogger = Utils.createLogger(
+                    GlobalConstants.STARTUP_DATASPACE,
+                    GlobalConstants.STARTUP_EVENTNAME,
+                    GlobalConstants.LOGGER_OWNER_ID,
+                    MessageAdapterV2Impl.class,
+                    incomingMessage.getContext().getHeaders().getLicensePlate(),
+                    pipelineManager.getModuleContext());
+
+            return messageAdapter;
+        });
     }
 
     /**
@@ -177,33 +180,17 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     @Override
     public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message) {
         Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just(uploadMessage.determineS3MessageKey())
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, uploadMessage.determineS3MessageKey(), mpfs3Client);
-        return s3IdSingle.map(id -> Pair.of(id, message));
+        return Json.encode(message).toSingle()
+                .map(encodedMsg -> {
+                    uploadMessage.increaseTotalMessageSize(encodedMsg.length());
+                    return message;
+                })
+                .flatMap(updatedMsg -> isErrorMessageForDLQ(uploadMessage)
+                        ? Single.just(MessageKeyUtils.determineS3MessageKey(uploadMessage))
+                        : mpfS3Helper.saveMPFMessageToS3(uploadMessage,
+                        MessageKeyUtils.determineS3MessageKey(uploadMessage)))
+                .map(id -> Pair.of(id, message));
     }
-
-    /**
-     * Upload a message to s3 using the worldview S3 client. Only for use in message client.
-     *
-     * @param message              Message object
-     * @param clientRx             Worldview S3 client
-     * @param mpfS3Helper          MPF S3 Helper
-     * @param wasMessagePreCreated True if message was created prior to invoking message client.
-     *                             False if created by message client.
-     * @return Pair of the S3 ID and the message that was uploaded
-     */
-    public Single<Pair<String, MPFPayloadBase>> uploadMessageToS3(MPFPayloadBase message,
-                                                                  S3ClientRx clientRx,
-                                                                  MPFS3Helper mpfS3Helper,
-                                                                  boolean wasMessagePreCreated) {
-        Message uploadMessage = (Message) message;
-        Single<String> s3IdSingle = isErrorMessageForDLQ(uploadMessage)
-                ? Single.just("")
-                : mpfS3Helper.saveMPFMessageToS3(uploadMessage, wasMessagePreCreated ? null : false, clientRx);
-        return s3IdSingle.map(id -> Pair.of(id, message));
-    }
-
 
     /**
      * Creates the MPF Kafka Message objects given a list of MPF Payload objects
@@ -246,7 +233,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
             int messageSize = Json.encode(message).get().length();
             boolean isMessageForDLQ = isErrorMessageForDLQ(outgoingMessage);
 
-            messageLogger.debug(() -> "Message size: " + messageSize);
+            messageLogger.debug(() -> "Message file size: " + messageSize + " Total Message Size: "
+                    + outgoingMessage.getTotalMessageSize());
             if (isMessageForDLQ) {
                 messageLogger.debug(() -> "Message is being sent to DLQ. Storing message "
                         + "payload only in kafka. Message processing Id [" + outgoingMessage.getS3MessageFile() + "]");
@@ -270,7 +258,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessageAndIsForDLQ.getRight())
                 .flatMap(topic -> MPFPartitionGroupInfoRetriever.getInstance().getConfigForMessageTopic(topic)
                         .map(pgMap -> {
-                            validatePartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
+                            validateAndSetPartitionGroupName(outgoingMessageAndIsForDLQ.getLeft(), pgMap, topic);
                             return topic;
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
@@ -280,24 +268,40 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Check if user provides PartitionGroupConfiguration with a partitionGroupName and
      * failOnInvalidPartitionGroup is set to true that the partitionGroupName is valid for the topic. Throw
      * IllegalArgumentException if it is not.
+     * Set the setPublishedToPartitionGroup value on the message.
      *
      * @param message           Message with partitionGroupConfiguration
      * @param partitionGroups   Map of partitionGroups for the topic
      * @param topic             Topic message will be published to
      */
-    private void validatePartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
-                                            String topic) {
+    private void validateAndSetPartitionGroupName(Message message, Map<String, PartitionGroup> partitionGroups,
+                                                  String topic) {
         if (Objects.nonNull(message.getPartitionGroupConfiguration())
-                && !partitionGroups.containsKey(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
-            if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
-                throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
-                        message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
-            } else {
-                messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
-                        message.getPartitionGroupConfiguration().getPartitionGroupName(),
-                        topic,
-                        DEFAULT_PARTITION_GROUP);
+                && Objects.nonNull(message.getPartitionGroupConfiguration().getPartitionGroupName())) {
+            Optional<PartitionGroup> existingPartitionGroup = Optional
+                    .ofNullable(partitionGroups.get(message.getPartitionGroupConfiguration().getPartitionGroupName()));
+            // Sender specified PG on message
+            if (existingPartitionGroup.isEmpty()) {
+                // Sender specified group, but it is invalid
+                invalidPartitionGroupsCounter.increment();
+                if (message.getPartitionGroupConfiguration().getFailOnInvalidPartitionGroup()) {
+                    throw new IllegalArgumentException(String.format("PartitionGroup %s is invalid for topic %s",
+                            message.getPartitionGroupConfiguration().getPartitionGroupName(), topic));
+                } else {
+                    // Sender specified invalid group, use default
+                    messageLogger.warn("PartitionGroup {} is invalid for topic {}. The {} will be used instead",
+                            message.getPartitionGroupConfiguration().getPartitionGroupName(),
+                            topic,
+                            DEFAULT_PARTITION_GROUP);
+                    message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
+                }
+            }  else {
+                // sender specified valid group, use provided group
+                message.setPublishedToPartitionGroup(existingPartitionGroup.get().getName());
             }
+        } else {
+            // Sender did not specify group, use default
+            message.setPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
         }
     }
 
@@ -386,42 +390,47 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      * Retrieves the payload and stores the value no this adapter.
      * Retrieves the payload from the input kafka message, if it exists, or from s3.
      *
-     * @return this message adapter to allow processing to continue
+     * @return Completable
      */
-    private Single<MessageAdapter> retrievePayload() {
-        return (incomingMessage.getPayload() != null && incomingMessage.getS3Details() != null)
-                || StringUtils.isBlank(incomingMessage.getS3MessageFile())
-                ? Single.just(this)
-                : retrievePayloadS3();
+    @Override
+    public Completable retrievePayload() {
+        return Single.fromCallable(() -> (incomingMessage.getPayload() != null
+                        && incomingMessage.getS3Details() != null)
+                        || StringUtils.isBlank(incomingMessage.getS3MessageFile()))
+        .flatMapCompletable(kafkaMessageContainsPayload -> kafkaMessageContainsPayload
+                ? Completable.complete()
+                : retrievePayloadS3())
+                .andThen(Completable.defer(() -> Completable.fromAction(this::setConsumedTime)));
     }
 
     /**
      * Retrieves the payload from s3.
      *
-     * @return this message adapter to allow processing to continue
+     * @return Completable
      */
-    private Single<MessageAdapter> retrievePayloadS3() {
-        messageLogger.info("Retrieving message from s3 with object id: " + incomingMessage.determineS3MessageKey());
+    private Completable retrievePayloadS3() {
+        String messageKey = MessageKeyUtils.determineS3MessageKey(incomingMessage);
+        messageLogger.info("Retrieving message from s3 with object id: "
+                + messageKey);
 
-        return mpfS3Helper.getMPFMessageFromS3(incomingMessage.determineS3MessageKey(),
-                        incomingMessage.getS3VersionId(), mpfs3Client, messageLogger)
-                .map(responseString -> Json.IMPL.decodeValueRelaxed(responseString, Message.class)
-                        .map(decodedValue -> incomingMessage =
-                                decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
-                                        .withS3VersionId(incomingMessage.getS3VersionId())))
-                .map(ign -> this);
+        return mpfS3Helper.getAndDecodeS3File(messageKey, incomingMessage.getS3VersionId(), messageLogger)
+                        .flatMapCompletable(decodedValue -> {
+                            incomingMessage = decodedValue.withS3MessageFile(incomingMessage.getS3MessageFile())
+                                    .withS3VersionId(incomingMessage.getS3VersionId())
+                                    .withConsumedFromTopic(incomingMessage.getConsumedFromTopic())
+                                    .withConsumedFromPartition(incomingMessage.getConsumedFromPartition())
+                                    .withPublishedToPartitionGroup(incomingMessage.getPublishedToPartitionGroup());
+                            return Completable.complete();
+                        });
     }
 
     /**
      * Captures the kafka throttle metric. How long it took to process the kafka message.
      * Processing end time - processing start time.
-     *
-     * @return this message adapter to allow processing to continue
      */
     @Override
-    public Single<MessageAdapter> captureKafkaThrottleMetric() {
-        kafkaMetricThrottle.record(MessageUtils.getTimeNow() - incomingMessage.getMessagePublishedTime());
-        return Single.just(this);
+    public void captureKafkaThrottleMetric() {
+        kafkaMetricThrottle.record(getTimeNow() - incomingMessage.getMessagePublishedTime());
     }
 
     @Override
@@ -462,11 +471,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public String getS3ObjectId() {
-        return incomingMessage.determineS3MessageKey();
+        return MessageKeyUtils.determineS3MessageKey(incomingMessage);
     }
 
-    @Override
-    public void setConsumedTime() {
+    private void setConsumedTime() {
+        if (Objects.isNull(incomingMessage.getS3Details())) {
+            incomingMessage.setS3Details(new MessageS3Detail().withSubscribingApps(new ArrayList<>()));
+        }
         incomingMessage.getS3Details().getSubscribingApps()
                 .add(new MessageSubscribingAppEntry()
                         .withAppName(moduleContext.getAppName())
@@ -485,7 +496,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
-        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error, mpfs3Client)
+        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error,
+                        mpfS3Helper, this.moduleContext)
                 .map(message -> {
                     incomingMessage.setMessageType(MPFErrorHandlingUtil
                             .getErrorMessageTypeFQN(moduleContext.getAppName()));
@@ -513,6 +525,13 @@ public class MessageAdapterV2Impl implements MessageAdapter {
         return Objects.nonNull(incomingMessage.getMessageFlow());
     }
 
+    @Override
+    public boolean hasCompletedMessageFlow() {
+        return StringUtils.equals(Optional.ofNullable(incomingMessage.getMessageFlow())
+                        .orElse(new TLMessageFlowState()).getMessageSentForBstpa(),
+                WorldviewWorkflowHelper.END_OF_WORKFLOW);
+    }
+
     /**
      * Process the message. Calls processMessage on the message processor after creating the
      * MPFIntermediateMessage object.
@@ -523,8 +542,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.validateIntermediateMessage(payload)
-                .andThen(Single.defer(() -> processor.processMessage(new MPFIntermediateMessageV2((Message) payload,
-                        contextReqs))));
+        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+    }
+
+    @Override
+    public ModuleContext getModuleContext() {
+        return this.moduleContext;
+    }
+
+    @Override
+    public MPFS3Helper getMpfS3Helper() {
+        return this.mpfS3Helper;
     }
 }

@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk;
 
 import com.google.common.collect.Lists;
-import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -25,9 +24,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
@@ -35,13 +32,11 @@ import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.testutils.annotations.HostExport;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.vertx.core.Context;
-import io.vertx.core.Vertx;
-import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
@@ -56,6 +51,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.ERROR_MESSAGE_TYPE_VERSION;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -66,6 +64,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
+@SuppressWarnings("NewClassNamingConvention")
 @PrepareForTest({EnvironmentUtils.class, TLDBDelegatorsCache.class,
         MPFConfigRetriever.class, KafkaProducer.class, ProducerRegistry.class, MPFPayloadScanner.class})
 public class JsVertxTestBase extends JsTestBase {
@@ -76,7 +75,6 @@ public class JsVertxTestBase extends JsTestBase {
     protected io.vertx.reactivex.core.Vertx coreVertx;
     protected TLDBClientRxImpl tldbClientRx;
     protected TLApplicationVerticle parentVerticle;
-    private io.vertx.core.Vertx vertx;
 
     @Mock
     protected TLDBDelegator tldbDelegator;
@@ -127,6 +125,10 @@ public class JsVertxTestBase extends JsTestBase {
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_V1_MESSAGE_TYPE))
                 .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
 
+        when(mpfConfigRetriever.getConfigForMessageType(
+                StringUtils.joinWith(COLON_DELIMITER, MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION)))
+                .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
+
         when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
                 .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
 
@@ -152,26 +154,9 @@ public class JsVertxTestBase extends JsTestBase {
         mockStatic(ProducerRegistry.class);
         when(ProducerRegistry.getInstance()).thenReturn(producerRegistry);
 
-        parentVerticle = new TLApplicationVerticle();
-        this.vertx = Vertx.vertx();
-        parentVerticle.init(this.vertx, Mockito.mock(Context.class));
-        parentVerticle.moduleContext = moduleContext;
-        parentVerticle.baseLogger = Utils.createStartUpLogger(TLApplicationVerticle.class, moduleContext);
-        parentVerticle.config = new JsonObject();
-        parentVerticle.vaultKeyLoader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
-        parentVerticle.setMessageRegistries(new MPFMessagePipelineManagerRegistry(), new TLMessageHandlerRegistry());
-
-        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
-        Whitebox.setInternalState(parentVerticle, conductor, TLApplicationVerticle.class);
-
-        PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
-        Whitebox.setInternalState(parentVerticle, policyVerifier, TLApplicationVerticle.class);
-
-        PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
-        Whitebox.setInternalState(parentVerticle, prefixLookupManager, TLBaseVerticle.class);
-
-        coreVertx = new io.vertx.reactivex.core.Vertx(vertx);
-        TLDBDelegatorsCache.getInstance().init(new io.vertx.reactivex.core.Vertx(vertx));
+        parentVerticle = createTLApplicationVerticle();
+        coreVertx = new io.vertx.reactivex.core.Vertx(vertx.getDelegate());
+        TLDBDelegatorsCache.getInstance().init(coreVertx);
 
         TLCircuitBreaker tlCircuitBreaker = PowerMockito.mock(TLCircuitBreaker.class);
         TLToggleCircuitBreaker tlToggleCircuitBreaker = PowerMockito.mock(TLToggleCircuitBreaker.class);
@@ -195,22 +180,22 @@ public class JsVertxTestBase extends JsTestBase {
 
     @After
     public void afterEach() {
-        super.afterEach();
         if (jsVerticleDelegate != null) {
             jsVerticleDelegate.onStop()
                     .test()
                     .awaitDone(5, TimeUnit.SECONDS);
+            jsVerticleDelegate = null;
         }
         parentVerticle.rxStop()
                 .test()
                 .awaitDone(5, TimeUnit.SECONDS);
-        moduleContext = null;
-        jsVerticleDelegate = null;
+        super.afterEach();
     }
 
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
+                .map(results -> TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateJs.class))
                 .flatMapCompletable(results ->
                         jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
                                 .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
@@ -237,7 +222,9 @@ public class JsVertxTestBase extends JsTestBase {
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
-        return EventClientImplTest.createClient(contextBuilder);
+        EventClient eventClient = EventClientImplTest.createClient(contextBuilder);
+        parentVerticle.onStartup().test().awaitCount(1).assertNoErrors();
+        return eventClient;
     }
 
     @Override
@@ -261,15 +248,12 @@ public class JsVertxTestBase extends JsTestBase {
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/" + moduleName))
                 .withDeploymentName("testDep")
                 .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
+                .withManifestId(uuid())
                 .withModuleName(moduleName)
                 .withBuildName("testBuild")
                 .withAppName(appName)
                 .withConfigMap(moduleConfig.getMap())
                 .withModuleClassLoader(this.getClass().getClassLoader())
                 .build();
-    }
-
-    protected String getBasePackage() {
-        return getClass().getPackageName();
     }
 }

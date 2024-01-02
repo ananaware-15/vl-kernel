@@ -11,33 +11,23 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageErrorResponse;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnError;
-import com.tracelink.dnp.api.messages.TLNotificationMessageReturnSuccess;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
-import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFContextInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFHeaderInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.MessageInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.history.MPFHistoryInternal;
-import com.tracelink.dnp.sdk.mpf.message.v1.stack.MPFStackInternal;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.wv.common.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.functions.Function;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.updateProcessNetworkIdIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -49,114 +39,8 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_OR_PAYLOA
  */
 public class NotificationMessageUtils {
 
-    /**
-     * The method to create a MessageInternal instance for fact message
-     *
-     * @param logger                   - contextlogger to log errors
-     * @param dnpMessageHeaderInternal - dnp message header
-     * @param messageType              - message type
-     * @param payload                  - payload
-     * @param translateClient          - translateClient
-     * @return a single of MessageInternal
-     */
-    public static Single<MessageInternal> createFactMessageInternal(ContextLogger logger,
-                                                                    DNPMessageHeaderInternal dnpMessageHeaderInternal,
-                                                                    String messageType, TLObject payload,
-                                                                    Optional<TranslateClient> translateClient) {
-        return MessageUtils.validatePublishFactRequest(messageType, payload)
-                .andThen(createFactMessageInternalUnsafe(
-                        dnpMessageHeaderInternal,
-                        messageType,
-                        MessageUtils.getPayload(logger, payload, "Notification createFactMessageInternal",
-                                translateClient)));
-    }
-
-
-    /**
-     * The method to create a MessageInternal instance for fact message. This verison accepts an arbitrary string and
-     * performs no validation on it at all. This is only intended for use in special cases like the Opus jumpbox, you
-     * should probably use the safe version instead.
-     *
-     * @param dnpMessageHeaderInternal - dnp message header
-     * @param messageType              - message type
-     * @param payload                  - payload
-     * @return a single of MessageInternal
-     */
-    public static Single<MessageInternal> createFactMessageInternalUnsafe(
-            DNPMessageHeaderInternal dnpMessageHeaderInternal,
-            String messageType,
-            String payload) {
-
-        return Single.fromCallable(() -> messageType)
-                .flatMap(NotificationMessageUtils::generateMPFHeaderForFact)
-                .map(mpfHeaderInternal -> {
-                    MessageInternal messageInternal = new MessageInternal();
-                    messageInternal.setMpfContextInternal(generateMPFContextForFact(messageType));
-                    messageInternal.setDnpMessageHeaderInternal(dnpMessageHeaderInternal);
-                    messageInternal.setPayload(payload);
-                    messageInternal.setMpfHeaderInternal(mpfHeaderInternal);
-                    return messageInternal;
-                });
-    }
-
     private static String generateFactMessageId(String messageType, String guid) {
         return String.format("%s-%s-%s", messageType, "FACT", guid);
-    }
-
-    /**
-     * Creates an MPFContextInternal for a fact.
-     *
-     * @param messageType   type of the fact
-     * @return              context for a fact
-     */
-    public static MPFContextInternal generateMPFContextForFact(String messageType) {
-
-        MPFContextInternal mpfContextInternal = new MPFContextInternal();
-        mpfContextInternal.setMessageProcessingId(generateFactMessageId(messageType, Guid.type1()));
-        mpfContextInternal.setMpfHistoryInternal(new MPFHistoryInternal());
-        mpfContextInternal.setMpfStackInternal(new MPFStackInternal());
-        return mpfContextInternal;
-    }
-
-    /**
-     * Creates an MPFHeaderInternal for a fact.
-     *
-     * @param messageType   type of the fact
-     * @return              header for a fact
-     */
-    public static Single<MPFHeaderInternal> generateMPFHeaderForFact(String messageType) {
-        return Single.just(messageType)
-                .flatMap(MessageUtils::getPayloadSchemaNameForMessageType)
-                .map(payloadSchemaName -> {
-                    MPFHeaderInternal mpfHeaderInternal = new MPFHeaderInternal();
-                    mpfHeaderInternal.setMessageClass(MPFMessageClass.FACT);
-                    mpfHeaderInternal.setInputMessageType(messageType);
-                    mpfHeaderInternal.setMessageKeyId(generateFactMessageId(messageType, Guid.type1()));
-                    mpfHeaderInternal.setPayloadSchemaName(payloadSchemaName);
-                    mpfHeaderInternal.setPublishTime(getTimeNow());
-                    return mpfHeaderInternal;
-                });
-    }
-
-    /**
-     * Function to handle Notification handler message return
-     *
-     * @return - TLNotificationMessageReturnSuccess or the corresponding single error if its an error return
-     */
-    public static Function<TLNotificationMessageReturn,
-            Single<TLNotificationMessageReturnSuccess>> handleNotificationMessageReturn() {
-        return notificationMessageReturn -> {
-            if (notificationMessageReturn == null) {
-                return Single.error(new MPFBadRequestException("TLNotificationMessageReturn is empty"));
-            } else if ((notificationMessageReturn).isError()) {
-                TLMessageErrorResponse errorResponse
-                        = ((TLNotificationMessageReturnError) notificationMessageReturn).getErrorResponse();
-                return Single.error(MPFErrorHandlingUtil
-                        .createDnpExceptionFromTLMessageErrorResponse((errorResponse)));
-            } else {
-                return Single.fromCallable(() -> (TLNotificationMessageReturnSuccess) notificationMessageReturn);
-            }
-        };
     }
 
     /**
@@ -187,12 +71,15 @@ public class NotificationMessageUtils {
      * @param payload         - payload
      * @param header          - Headers for the message being created
      * @param translateClient - translateClient
+     * @param retrialConfig   - retry config on the message
      * @return Message object for sending a fact
      */
     public static Single<Message> createFactMessage(ContextLogger logger, String messageType, TLObject payload,
                                                     HeadersInternalRequestHeaderV2 header,
-                                                    Optional<TranslateClient> translateClient) {
-        return createFactMessage(logger, messageType, payload, header, translateClient, new MessageOptions());
+                                                    Optional<TranslateClient> translateClient,
+                                                    MessageRetrialConfiguration retrialConfig) {
+        return createFactMessage(logger, messageType, payload, header, translateClient,
+                new MessageOptions().withRetrialConfiguration(retrialConfig));
     }
 
     /**
@@ -215,6 +102,7 @@ public class NotificationMessageUtils {
                 .flatMapCompletable(availableTLRegions ->
                         Completable.fromAction(() -> {
                             validateMessageOptions(messageOptions, availableTLRegions, logger);
+                            populateRetrialDefaultsIfNeeded(messageOptions);
                             updateProcessNetworkIdIfNeeded(header, messageOptions);
                         })).andThen(Single.defer(() ->
                         MultiRegionMessageUtils.getCurrentTLRegion(logger)))
@@ -246,11 +134,13 @@ public class NotificationMessageUtils {
                             String guid = Guid.type1();
                             String messageProcessingId = generateFactMessageId(messageType, guid);
                             return MessageUtils.createMessage(logger, messageType, null, payload, header,
-                                    redisMessageType, messageProcessingId,
-                                    MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
-                                            .orElse(currentRegion), currentRegion,
-                                    messageOptions.getPartitionGroupConfiguration(),
-                                    translateClient, new ArrayList<>(), null);
+                                            redisMessageType, messageProcessingId,
+                                            MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
+                                                    .orElse(currentRegion), currentRegion,
+                                            messageOptions.getPartitionGroupConfiguration(), translateClient,
+                                            new ArrayList<>(), null)
+                                    .withRetrialConfiguration(
+                                            messageOptions.getRetrialConfiguration());
                         }
                 );
     }
@@ -262,13 +152,15 @@ public class NotificationMessageUtils {
      * @param messageHeaders         - Message context headers to use for outbound message
      * @param logger                 - contextLogger to log errors
      * @param translateClient        - translateClient
+     * @param retrialConfig          - retrial config on the message
      * @return Outbound message object for sending a multi-region fact
      */
     public static Single<Message> createOutboundMpfFactMessage(ForwardingOutboundMpfMessageV1 outboundMessagePayload,
                                                                HeadersInternalRequestHeaderV2 messageHeaders,
                                                                ContextLogger logger,
-                                                               Optional<TranslateClient> translateClient) {
+                                                               Optional<TranslateClient> translateClient,
+                                                               MessageRetrialConfiguration retrialConfig) {
         return createFactMessage(logger, FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE, outboundMessagePayload,
-                messageHeaders, translateClient);
+                messageHeaders, translateClient, retrialConfig);
     }
 }

@@ -1,7 +1,5 @@
 package com.tracelink.dnp.sdk.utils;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
-import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.ContextBuildOptions;
@@ -10,6 +8,8 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.testutils.annotations.HostExport;
 import io.vertx.core.Handler;
 import io.vertx.core.file.FileSystem;
 import io.vertx.core.json.Json;
@@ -20,7 +20,6 @@ import org.powermock.api.mockito.PowerMockito;
 
 import java.nio.file.Path;
 import java.util.Collections;
-import java.util.Map;
 
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;

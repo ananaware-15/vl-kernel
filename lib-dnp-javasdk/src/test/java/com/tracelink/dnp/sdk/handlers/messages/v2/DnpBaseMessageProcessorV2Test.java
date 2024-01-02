@@ -6,7 +6,8 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
@@ -29,9 +30,8 @@ import com.tracelink.dnp.sdk.models.TestMpfMessageV2;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
@@ -40,15 +40,15 @@ import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PojoSchemaUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -57,6 +57,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
@@ -64,6 +65,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
@@ -85,9 +87,6 @@ import static org.mockito.Mockito.when;
         NotificationMessageUtils.class, RequestMessageUtils.class, ModuleCollection.class})
 public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
-    @Mock
-    private Vertx vertx;
-
     private final Message message = new Message();
     private final MPFIntermediateMessageV2 intermediateMessageV2 = new MPFIntermediateMessageV2(message, contextReqs);
     private ModuleContext moduleContext;
@@ -95,6 +94,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     private DnpNotificationProcessorRxV2 processor;
     private final DnpContextRx context = mock(DnpContextRx.class);
     private static TranslateClient translate;
+    private MPFS3Helper mpfs3Helper;
 
     @Before
     public void beforeEach() throws Exception {
@@ -103,6 +103,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         ContextLogger contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
         intermediateMessageV2.withContextLogger(contextLogger)
                 .withUpdatedHeader(new HeadersInternalRequestHeaderV2().withContext(new HeaderContextV2()));
+        mpfs3Helper = mock(MPFS3Helper.class);
 
         JsonSchemaManager schemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.when(schemaManager.validateJson(any(), anyString(), anyString(), anyString(), any()))
@@ -122,8 +123,13 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         PowerMockito.mockStatic(NotificationMessageUtils.class);
         PowerMockito.mockStatic(RequestMessageUtils.class);
         ForwardingOutboundMpfMessageV1 outboundMpfMessageV1 = new ForwardingOutboundMpfMessageV1();
-        PowerMockito.doReturn(Single.just(outboundMpfMessageV1)).when(MultiRegionMessageUtils.class, "saveMessageAndCreateOutboundPayload", any(), any(), any(), any());
+        PowerMockito.doReturn(Single.just(outboundMpfMessageV1)).when(MultiRegionMessageUtils.class, "saveMessageAndCreateOutboundPayload", any(), any(), any());
         PowerMockito.doReturn(Single.just(message)).when(RequestMessageUtils.class, "createOutboundMpfRequestMessage", any(), any(), any(), any());
+    }
+
+    @After
+    public void afterEach() {
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test
@@ -180,7 +186,6 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
 
     @Test
     public void testPopulateLoggerJs() {
-        moduleContext = ConfigUtilsForTest.getGeneralModuleContextJs(this.getClass());
         DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
         processor.populateLogger(intermediateMessageV2)
                 .doOnSuccess(msg -> {
@@ -193,28 +198,44 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testFormatTimeoutErrorRx() {
+        processor.formatTimeoutError(new TimeoutException())
+                .test()
+                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        MessageHandlerV2.class.getSimpleName()));
+    }
+
+    @Test
+    public void testFormatTimeoutErrorJs() {
+        DnpNotificationProcessorRxV2 processor = createJsProcessor(new MessageHandlerV2());
+        processor.formatTimeoutError(new TimeoutException())
+                .test()
+                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                        "/js/handler.js"));
+    }
+
+    @Test
     public void testCreateAllOutboundMessages() {
-        moduleContext = ConfigUtilsForTest.getGeneralModuleContext(this.getClass());
         Message message = intermediateMessageV2.getMessage().withContext(new MessageContext()
                 .withPublishingOwnerId(OWNER_ID).withHeaders(new HeadersInternalRequestHeaderV2()
                         .withDataspace(MPFBaseUtil.DATASPACE)));
         List<Message> outboundMessages = new ArrayList<>();
         outboundMessages.add(message);
-        var verticleMessenger = new VerticleMessenger();
+        var verticleMessenger = new VerticleMessenger(VERTX, moduleContext);
         var metricRegistry = new MetricRegistry(moduleContext);
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry);
-        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors();
         assertEquals(0.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
         outboundMessages.get(0).setDestinationTLRegion(OTHER_REGION);
-        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors();
         assertEquals(1.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
-        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2)
+        processor.createAllOutgoingOutboundMessages(outboundMessages, intermediateMessageV2, mpfs3Helper)
                 .test()
                 .assertNoErrors();
         assertEquals(2.0, metricRegistry.counter(MULTIREGION_PROCESSOR_MESSAGE_COUNT).count(), 0.0);
@@ -325,7 +346,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         DnpMessageProcessorV2Builder messageProcessorBuilder =
             (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                 .withMessageHandler(messageHandler)
-                .withVertx(vertx)
+                .withVertx(VERTX)
                 .withModuleConfig(moduleConfig)
                 .withModuleContext(moduleContext)
                 .withLicensePlate("lp")
@@ -346,8 +367,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         messageHandlerJs.setDisableTranslation(false);
         DnpMessageProcessorV2Builder messageProcessorBuilder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
-                        .withMessageHandler(messageHandler)
-                        .withVertx(vertx)
+                        .withVertx(VERTX)
                         .withModuleConfig(new JsonObject())
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")

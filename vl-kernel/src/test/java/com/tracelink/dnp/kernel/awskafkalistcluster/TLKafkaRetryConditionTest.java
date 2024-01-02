@@ -1,6 +1,6 @@
 package com.tracelink.dnp.kernel.awskafkalistcluster;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import org.junit.Before;
 import org.junit.Test;

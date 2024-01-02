@@ -6,12 +6,14 @@ import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.ExternalMessageClient;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageContext;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.exceptions.MPFRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.MPFVersion;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -19,13 +21,12 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
+import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
-import com.tracelink.dnp.sdk.mpf.message.v2.MessageContext;
 import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
@@ -34,7 +35,6 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAME;
 
@@ -66,8 +67,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     ExternalMessageClientImpl() {
         Map<String, Object> moduleConfigMap = Map.of(
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
-                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE,
-                GlobalConstants.DISABLE_SOLUTION_ID_LOOKUP_KEY, true);
+                "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
         this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         this.moduleContext = ModuleContext.builder()
@@ -79,7 +79,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .build();
         ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
-        this.presignedS3MessageTimer = new MetricRegistry().timer("multiregion.get.presigned.message");
+        this.presignedS3MessageTimer = new MetricRegistry().timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
     }
 
     Single<ExternalMessageClient> initialize() {
@@ -267,6 +267,19 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     /**
+     * Replay a message that is stored in S3.  This can be used to reprocess messages that have gone in DLQ for example.
+     *
+     * @param dnpContextRx DNP Context
+     * @param s3MessageKey the full S3 message key.
+     * @return Completable
+     */
+    @Override
+    public Completable replayMessage(DnpContextRx dnpContextRx, String s3MessageKey) {
+        MessageClientRxImpl client = (MessageClientRxImpl) dnpContextRx.transport().messages();
+        return client.sendUpdatedMessageForReplay(s3MessageKey);
+    }
+
+    /**
      * Default any missing values for provided admin message options.
      *
      * @param messageOptions Admin message options to populate defaults for.
@@ -361,13 +374,13 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                                 outboundMpfMessage.getData().getPresignedS3MessageFile())
                                 .doOnEvent((ign, ex) -> sample.stop(presignedS3MessageTimer))
                                 .map(bytes -> new String(bytes, StandardCharsets.UTF_8)).onErrorResumeNext(err ->
-                                Single.error(new MPFRetryableException("Failed to access presignedS3MessageFile")
+                                Single.error(new RetryableException("Failed to access presignedS3MessageFile")
                                         .initCause(err)));
                     }
                 }).flatMap(presignedMessageContents -> {
                     Single<String> messageFileJson;
                     if (presignedMessageContents.contains(EXPIRED_URL_CONTENTS)) {
-                        messageFileJson = Single.error(new MPFRetryableException(
+                        messageFileJson = Single.error(new RetryableException(
                                 "Request for presignedS3MessageFile has expired"));
                     } else {
                         messageFileJson = Single.just(presignedMessageContents);
@@ -445,7 +458,8 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable timerPublishFact(TimerFactHolder timerFactHolder) {
-        return getMessageClient(timerFactHolder).timerPublishFact(timerFactHolder);
+        return getMessageClient(timerFactHolder)
+                .flatMapCompletable(messageClient -> messageClient.timerPublishFact(timerFactHolder));
     }
 
     /**
@@ -456,7 +470,20 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
      */
     @Override
     public Completable timerPublishRequest(TimerRequestHolder timerRequestHolder) {
-        return getMessageClient(timerRequestHolder).timerPublishRequest(timerRequestHolder);
+        return getMessageClient(timerRequestHolder)
+                .flatMapCompletable(messageClient -> messageClient.timerPublishRequest(timerRequestHolder));
+    }
+
+    /**
+     * Publish a timer request or response.
+     *
+     * @param timerRequestHolder - Request info
+     * @return Completable
+     */
+    @Override
+    public Completable timerPublishRequestOrResponse(TimerRequestHolder timerRequestHolder) {
+        return getMessageClient(timerRequestHolder)
+                .flatMapCompletable(messageClient -> messageClient.timerPublishRequestOrResponse(timerRequestHolder));
     }
 
     @Override
@@ -495,11 +522,20 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withDataspace(configMapAsJsonObject.getString("initialOutboundDataSpace"));
     }
 
-    private MessageClientRxImpl getMessageClient(TimerFactHolder timerFactHolder) {
-        return (MessageClientRxImpl) (timerFactHolder).getMessageClient();
-    }
-
-    private MessageClientRxImpl getMessageClient(TimerRequestHolder timerRequestHolder) {
-        return (MessageClientRxImpl) (timerRequestHolder).getMessageClient();
+    private Single<MessageClientRxImpl> getMessageClient(TimerFactHolder timerFactHolder) {
+        /* getTokenClient validates authZ token from timerFactHolder and throws exception if not valid or expired,
+        this is very important step/validation to do before timer message actually gets published to kafka. */
+        return TLAuthzTokenFactory.getInstance().getTokenClient(
+                        DnpContextBuilder.ofType(DnpContextBuilder.BuilderType.RX)
+                                .withLogger(defaultLogger)
+                                .withModuleContext(moduleContext)
+                                .withHeader(new HeadersInternalRequestHeaderV2()
+                                        .withContext(new HeaderContextV2()
+                                                .withAuthzToken(timerFactHolder.getAuthzToken())))
+                                .withVaultKeyLoader(mpfContextReqsCarrier.getVaultKeyLoader())
+                                .withPrefixLookupManager(mpfContextReqsCarrier.getPrefixLookupManager())
+                                .withPolicyVerifier(mpfContextReqsCarrier.getPolicyVerifier()))
+                .map(ignore -> timerFactHolder.getMessageClient())
+                .map(MessageClientRxImpl.class::cast);
     }
 }

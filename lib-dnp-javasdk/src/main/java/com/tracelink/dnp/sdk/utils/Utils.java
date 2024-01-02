@@ -10,6 +10,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -229,6 +231,19 @@ public class Utils {
      */
     public static boolean isValidGUID(String guid) {
         return GUID_PATTERN.matcher(guid).matches();
+    }
+
+    /**
+     * Convert metadata keys from camelCase to snake_case
+     *
+     * @param metadata metadata with keys in camelCase
+     * @return metadata with keys in snake_case
+     */
+    public static Map<String, String> convertMetadataKeysToSnakeCase(Map<String, String> metadata) {
+        Map<String, String> result = new HashMap<>();
+        metadata.keySet().forEach(key ->
+                result.put(CaseUtils.camelCaseToSnakeCase(key), metadata.get(key)));
+        return result;
     }
 
 }

@@ -21,6 +21,8 @@ import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Single;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_RX_TAG;
+
 /**
  * The class for reactive error message processor
  * Created by Alex Stucki 01APR20222
@@ -61,7 +63,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                                     .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
                                             mpfIntermediateMessage,
                                             MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,
-                                            MESSAGE_HANDLER_CODE_TYPE_RX_TIMER_TAG_VALUE))))
+                                            MESSAGE_HANDLER_CODE_TYPE_RX_TAG))))
                             .getOrElseGet(Single::error)
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TL Decider Error return is empty"))

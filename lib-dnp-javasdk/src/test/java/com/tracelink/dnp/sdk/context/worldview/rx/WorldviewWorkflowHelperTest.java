@@ -48,6 +48,7 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
+import org.apache.commons.lang3.StringUtils;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -68,6 +69,9 @@ import java.util.Optional;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
@@ -329,11 +333,116 @@ public class WorldviewWorkflowHelperTest {
         verify(messages, times(1)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
     }
 
-    private String mockJson() {
-        return "{\n"
-                + "    \"id\": \"mockId123456,\"\n"
-                + "    \"schemaId\": \"mockSchemaId123\"\n"
-                + "}";
+    @Test
+    public void testRecentRebuild() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId:module:mockObjectType:v1", "mockWorkflowVersionId")));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
+        when(events.send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+
+        when(cache.get(RECENTLY_SENT_REBUILD)).thenReturn(true);
+
+        WorldviewWorkflowHelper.workflowVersionExistsInRedis(context, redisClient, mockNewJsonObject1().toString())
+                .doOnSuccess(res -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertFailure(err -> err.getMessage().contains("Workflow rebuild already triggered, wait 30 seconds"));
+        verify(messages, times(0)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
+    }
+
+    @Test
+    public void testRecentRebuildFalse() {
+        doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of("mockContextualOwnerId:module:mockObjectType:v1", "mockWorkflowVersionId")));
+        when(WorkflowUtils.getNextStates(any(DnpContextRx.class), any(WorkflowData.class), any(WorkflowState.class), anyString()))
+                .thenReturn(Single.just(List.of(new WorkflowState("mockNewBaseState1", "displayName"))));
+        when(events.send(anyString(), anyString(),
+                any(WorkflowManagerGetTransitionConditionsV2.class),
+                eq(WorkflowManagerGetTransitionConditionsResponseV1.class))).thenReturn(mockGetConditionSnippetResponse());
+        when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
+        when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
+
+        when(cache.get(RECENTLY_SENT_REBUILD)).thenReturn(false);
+
+        WorldviewWorkflowHelper.workflowVersionExistsInRedis(context, redisClient, mockNewJsonObject1().toString())
+                .doOnSuccess(res -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
+        verify(messages, times(1)).publishFact(anyString(), any(WorkflowManagerRebuildCacheMessageV1.class));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_baseStateNotPopulated() {
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
+                        mockBlankCondition(), mockStartingStates())
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(MULTIPLE_STARTING_STATES));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_baseStatePopulated() {
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject3(),
+                        mockBlankCondition(), mockStartingStates())
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertValue(x -> StringUtils.contains(x, "startingBase1"));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_baseStatePopulated_noMatch() {
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject1(),
+                        mockBlankCondition(), mockStartingStates())
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
+
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject5(),
+                        mockBlankCondition(), mockStartingStates())
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_baseStateAndSubStatePopulated() {
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject4(),
+                        mockBlankCondition(), mockStartingStates())
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertValue(x -> StringUtils.contains(x, "startingBase3"))
+                .assertValue(x -> StringUtils.contains(x, "startingSub1"));
+    }
+
+    @Test
+    public void testPopulateStartingState_multipleStates_baseStateAndSubStatePopulated_noMatch() {
+        WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject2(),
+                        mockBlankCondition(), mockStartingStates())
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
+    }
+
+
+    private JsonObject mockJsonObject() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        return jsonObject;
     }
 
     private JsonObject mockSameJsonObject() {
@@ -358,6 +467,31 @@ public class WorldviewWorkflowHelperTest {
         jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
         jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
         jsonObject.put(JsonAttributes.WORKFLOW_SUB_STATE, "mockNewSubState1");
+        return jsonObject;
+    }
+
+    private JsonObject mockNewJsonObject3() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "startingBase1");
+        return jsonObject;
+    }
+
+    private JsonObject mockNewJsonObject4() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "startingBase3");
+        jsonObject.put(JsonAttributes.WORKFLOW_SUB_STATE, "startingSub1");
+        return jsonObject;
+    }
+
+    private JsonObject mockNewJsonObject5() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "startingBase3");
         return jsonObject;
     }
 
@@ -431,6 +565,23 @@ public class WorldviewWorkflowHelperTest {
             .withCodeSnippet("mockSnippet"));
         return Single.just(new WorkflowManagerGetTransitionActionsResponseV1()
             .withData(new ActionGetTransitionActionsResponseData().withCustomTransitionActionSnippets(snippets)));
+    }
+
+    private CommonConditionV1 mockBlankCondition() {
+        return new CommonConditionV1().withData(new com.tracelink.dnp.pojos.common.conditionv1.Data());
+    }
+
+    private List<WorkflowState> mockStartingStates() {
+        List<WorkflowState> startingStates = new ArrayList<>();
+        WorkflowState state1 = new WorkflowState("startingBase1", "startingBase1");
+        WorkflowState state2 = new WorkflowState("startingBase2", "startingBase2");
+        WorkflowState state3 = new WorkflowState("startingBase3", "startingSub1", "startingBase3", "startingSub1");
+        WorkflowState state4 = new WorkflowState("startingBase4", "startingSub2", "startingBase4", "startingSub2");
+        startingStates.add(state1);
+        startingStates.add(state2);
+        startingStates.add(state3);
+        startingStates.add(state4);
+        return startingStates;
     }
 
     private Single<String> mockJavascriptResponse(boolean success) {

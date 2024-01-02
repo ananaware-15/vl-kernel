@@ -1,13 +1,17 @@
 package com.tracelink.dnp.sdk.graal;
 
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
+import com.tracelink.dnp.sdk.pubsub.messages.MessageHelper;
+import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -27,6 +31,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -42,38 +47,44 @@ import static org.junit.Assert.assertTrue;
 @PrepareForTest({Schedulers.class})
 public class DebugControllerImplTest {
 
-    private static final VerticleMessenger MESSENGER = new VerticleMessenger();
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(2);
+    private static VerticleMessenger messenger;
     private static JsonObject debugConfigData;
 
     private ContextLogger logger;
-    private JsEntitySet jsEntities;
+    private List<JsEntity> jsEntities;
     private DebugControllerImpl debugController;
 
     @BeforeClass
     public static void beforeAll() {
-        MESSENGER.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
+        messenger = VerticleMessengerBuilder.builder()
+                .withSubCompleteCallback(LATCH_HELPER::countDown)
+                .build(DebugControllerImplTest.class);
+        messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, DebugControllerImplTest::onDebugConfigChange);
     }
 
     @AfterClass
     public static void afterAll() {
-        MESSENGER.close();
+        messenger.close();
+        VertxHelper.close();
     }
 
     @Before
     public void beforeEach() {
         debugConfigData = null;
+        LATCH_HELPER.reset();
         TestUtils.setupThreading();
 
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         DnpContextJs context = Mockito.mock(DnpContextJs.class);
         Mockito.when(context.log()).thenReturn(logger);
-        jsEntities = new JsEntitySet();
+        jsEntities = JsEntitySet.newInstance();
 
         debugController = DebugControllerImpl.builder()
                 .withConfig(new JsonObject())
                 .withContext(context)
                 .withJsEntities(jsEntities)
-                .withMessenger(MESSENGER)
+                .withMessenger(messenger)
                 .withPoolSupplier(name -> null)
                 .build().get();
     }
@@ -90,8 +101,8 @@ public class DebugControllerImplTest {
                 .withDebuggingSource("test-handler-v1");
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
-        MESSENGER.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
-        MESSENGER.waitForPublish();
+        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        assertTrue(LATCH_HELPER.await());
 
         assertThat(debugConfigData, is(notNullValue()));
         assertThat(debugConfigData, is(contextOptions));
@@ -112,20 +123,24 @@ public class DebugControllerImplTest {
                 .withInspect("localhost:1234")
                 .withDebuggingSource(entity.getName());
         JsonObject config = new JsonObject().put("jsContextOptions", JsonObject.mapFrom(jsContextOptions).get());
-        MESSENGER.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
-        MESSENGER.waitForPublish();
+        messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
+        assertTrue(LATCH_HELPER.await());
 
         // Notify of new pool created
+        LATCH_HELPER.reset();
         ContextPoolCreatedMessage message =
                 new ContextPoolCreatedMessage("testPool", ContextPoolType.DEBUG, new GenericObjectPoolConfig<>(), Map.of());
-        MESSENGER.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
-        MESSENGER.waitForPublish();
+        messenger.publish(VerticleTopic.CONTEXT_POOL_CREATED, message);
+        assertTrue(LATCH_HELPER.await());
 
         assertTrue(noopExecuted.get());
     }
 
     private static Completable onDebugConfigChange(JsonObject data) {
-        return Completable.fromAction(() -> debugConfigData = data);
+        return Completable.fromAction(() -> {
+            System.out.println("**** onDebugConfigChange " + data);
+            debugConfigData = MessageHelper.removeSequenceNumber(data);
+        });
     }
 
     private static class TestJsEntity extends JsEntity {

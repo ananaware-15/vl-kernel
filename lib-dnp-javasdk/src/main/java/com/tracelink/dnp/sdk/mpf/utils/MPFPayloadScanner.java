@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.RemovalCause;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.ActionAttributeAuditInfoTypeDef;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
@@ -15,14 +16,13 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataMana
 import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.lock.DistributedLockClientProviderImpl;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
+import io.vertx.reactivex.core.shareddata.SharedData;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -48,7 +48,6 @@ public class MPFPayloadScanner implements TLCache {
     public static final String CLASS_SEPARATOR = "|";
 
     private volatile Cache<String, List<String>> presignedUrlFieldCache;
-    private final DistributedLockClientProviderImpl lockClientProvider = new DistributedLockClientProviderImpl();
     private final AtomicLong cacheSizeLimit;
     private static final String PRESIGNED_URL_CACHE_SIZE_LIMIT = "presignedUrlCacheSizeLimit";
     private static final long PRESIGNED_URL_CACHE_SIZE_LIMIT_DEFAULT = 5000;
@@ -58,11 +57,13 @@ public class MPFPayloadScanner implements TLCache {
     private final Counter cacheSizeCounter;
     private final Timer scanPresignedUrlsTimer;
     private final Timer loadCacheItemTimer;
+    private final SharedData sharedData;
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
     private static final String APP_NAME = "metadata-manager";
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
     private static final String GET_MODEL_OBJECT_TREE_EVENT = APP_NAME + ":get-model-object-tree:v3";
     private static final String LOCK_PREFIX = "mpf-url-cache-";
+    private static final long LOCK_TIMEOUT_MS = 10000;
 
     /**
      * Get mpf paylaod scanner instance.
@@ -107,6 +108,7 @@ public class MPFPayloadScanner implements TLCache {
                         recreateCache(newCacheSizeLimit);
                     }
                 }));
+        this.sharedData = VertxUtils.getInstance().getVertx().orElseThrow().sharedData();
         MetricRegistry metricRegistry = new MetricRegistry();
         cacheRemovalSizeCounter = metricRegistry.counter("presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
@@ -157,16 +159,15 @@ public class MPFPayloadScanner implements TLCache {
      * @param payloadSchemaName Schema Name of payload object
      * @return Single list of payload fields
      */
-    public Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient, String payloadSchemaName) {
-//        return Single.fromCallable(Timer::start).flatMap(sample -> {
-//            List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
-//            return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-//                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
-//                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
-//        });
-        return Single.just(Collections.emptyList());
+    public Single<List<String>> getPreSignedUrlFields(EventClientHolder eventClient,
+                                                                   String payloadSchemaName) {
+        return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
+            List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+            return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
+                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
+        });
     }
-
 
     /**
      * Determine if cache entry is null. If it is null, send get model object tree event to retrieve payload fields,
@@ -209,9 +210,7 @@ public class MPFPayloadScanner implements TLCache {
      * @return Single list of payload fields
      */
     private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
-        return lockClientProvider.getClient().acquireLocalLockSingle(LOCK_PREFIX + payloadSchemaName, 10000,
-                        TimeUnit.MILLISECONDS)
-                .observeOn(Schedulers.io())
+        return sharedData.rxGetLocalLockWithTimeout(LOCK_PREFIX + payloadSchemaName, LOCK_TIMEOUT_MS)
                 .flatMap(lock -> {
                     List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
                     if (Objects.nonNull(retrievedFields)) {
@@ -282,7 +281,8 @@ public class MPFPayloadScanner implements TLCache {
      * @param attributes        List of pre-signed URL attributes associated with the schema
      * @return Single list of payload fields
      */
-    private List<String> populateCache(String payloadSchemaName, List<ActionAttributeAuditInfoTypeDef> attributes) {
+    private List<String> populateCache(String payloadSchemaName,
+                                              List<ActionAttributeAuditInfoTypeDef> attributes) {
         List<String> urlPaths = new ArrayList<>();
         traversModeledObject(attributes, "", urlPaths);
         presignedUrlFieldCache.put(payloadSchemaName, urlPaths);

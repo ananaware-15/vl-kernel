@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2023. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -10,12 +10,18 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Objects;
+
+import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -26,6 +32,8 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     Message message;
     ResponseType responseType;
     MessageError messageError;
+    long totalMessageSize;
+    long totalMessagePayloadSize;
 
     /**
      * Constructor
@@ -38,6 +46,7 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         responseType = ResponseType.SUCCESS;
         messageError = message.getMessageError();
+        estimateAndSetMessageSizes();
     }
 
     /**
@@ -54,6 +63,18 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         decodedPayload = payload;
         this.responseType = responseType;
         this.messageError = messageError;
+        estimateAndSetMessageSizes();
+    }
+
+    /**
+     * Estimate the current totalMessageSize and totalMessagePayload and set for retrieval from the payload wrapper.
+     */
+    private void estimateAndSetMessageSizes() {
+        int decodedPayloadLength = StringUtils.length(Json.encode(decodedPayload));
+        this.totalMessageSize =
+                (message.getTotalMessageSize() - StringUtils.length(message.getPayload())) + decodedPayloadLength;
+        this.totalMessagePayloadSize =
+                (message.getTotalMessageSize() - StringUtils.length(Json.encode(message))) + decodedPayloadLength;
     }
 
     @Override
@@ -84,6 +105,16 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     @Override
     public long getMessageProcessingStartedTime() {
         return message.getMessageProcessingStartedTime();
+    }
+
+    @Override
+    public long getTotalMessageSize() {
+        return totalMessageSize;
+    }
+
+    @Override
+    public long getTotalMessagePayloadSize() {
+        return totalMessagePayloadSize;
     }
 
     @Override
@@ -137,6 +168,27 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     }
 
     @Override
+    public int getConsumedFromPartition() {
+        return message.getConsumedFromPartition();
+    }
+
+    @Override
+    public String getPublishedToPartitionGroup() {
+        return message.getPublishedToPartitionGroup();
+    }
+
+    @Override
+    public String getConsumedFromTopic() {
+        return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
+    }
+
+    @Override
+    public PartitionGroupConfiguration getPartitionGroupConfiguration() {
+        return message.getPartitionGroupConfiguration();
+    }
+
+
+    @Override
     public Pair<String, String> getCurrentMessageFlowState() {
         TLMessageFlowState state = message.getMessageFlow();
         return Objects.isNull(state) ? Pair.of("", "")
@@ -169,6 +221,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
      * @return S3 File Key
      */
     public String getMessageS3Key() {
-        return message.determineS3MessageKey();
+        return MessageKeyUtils.determineS3MessageKey(message);
     }
 }

@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
+import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.client.IndicesClient;
 import org.elasticsearch.client.RequestOptions;
@@ -41,6 +42,8 @@ public class ElasticsearchIndexUtilsTest {
     private final IndicesClient indicesClient = PowerMockito.mock(IndicesClient.class);
     private final CreateIndexResponse createIndexResponse = mock(CreateIndexResponse.class);
 
+    private Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
+
     /**
      * To prepare mocks / stubs for each UT
      */
@@ -64,9 +67,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenReturn(createIndexResponse);
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
     /**
@@ -83,7 +86,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithInitializationError() throws IOException {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new IOException());
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
     /**
@@ -102,9 +105,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new ElasticsearchStatusException("resource_already_exists_exception", RestStatus.FOUND));
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
     /**
@@ -121,7 +124,7 @@ public class ElasticsearchIndexUtilsTest {
     public void createIndexAndAliasesTest_WithConflictError() throws IOException {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenThrow(new ElasticsearchStatusException("resource_conflict", RestStatus.CONFLICT));
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
     /**
@@ -140,9 +143,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().exists(any(GetIndexRequest.class), any(RequestOptions.class)))
                 .thenReturn(true);
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
     /**
@@ -161,9 +164,9 @@ public class ElasticsearchIndexUtilsTest {
         when(restHighLevelClient.indices().create(any(CreateIndexRequest.class), any(RequestOptions.class)))
                 .thenReturn(createIndexResponse);
 
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, true);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
         PowerMockito.verifyStatic(ElasticsearchIndexUtils.class);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, true);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
     }
 
 }

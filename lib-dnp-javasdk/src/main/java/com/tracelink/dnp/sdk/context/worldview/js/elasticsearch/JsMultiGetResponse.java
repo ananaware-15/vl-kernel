@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.annotations.js.JsProperty;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetResponse;
 
@@ -24,6 +25,10 @@ public class JsMultiGetResponse {
                 .withResponses(multiGetResponse.getResponses());
     }
 
+    @JsProperty(type = JsMultiGetItemResponse.class,
+            name = "jsMultiGetItemResponses",
+            isArray = true,
+            description = "Multi-Get item responses")
     @JsonProperty("jsMultiGetItemResponses")
     public JsMultiGetItemResponse[] getResponses() {
         return jsMultiGetItemResponses;

@@ -6,8 +6,8 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientRegistry;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -18,10 +18,11 @@ import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
-import com.tracelink.dnp.sdk.mpf.message.v2.Message;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wv.common.util.AwsUtils;
 import com.tracelink.wv.common.util.Guid;
@@ -48,8 +49,12 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROU
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
@@ -65,7 +70,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @PrepareForTest({Cluster.class, MPFPartitionGroupInfoRetriever.class, DefaultMetricRegistry.class,
         TLRedisClientRegistry.class, AwsUtils.class, MPFConfigRetriever.class, KafkaProducer.class,
         ProducerRegistry.class, MPFMessagePipelineManagerRegistry.class, FeatureToggleClient.class,
-        RedisClientHolder.class})
+        RedisClientHolder.class, MPFPayloadScanner.class})
 public class MPFCustomPartitionerTest {
 
     public static final String PARTITION_GROUP_1 = "PG1";
@@ -133,6 +138,7 @@ public class MPFCustomPartitionerTest {
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -146,6 +152,7 @@ public class MPFCustomPartitionerTest {
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -157,6 +164,7 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithNoGroupAndKey() selected partition is {}", partition);
         assertEquals(25, partition);
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -169,6 +177,7 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithDefaultGroupAndKey() selected partition is {}", partition);
         assertEquals(25, partition);
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     @Test
@@ -180,6 +189,7 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG1AndNoKey() selected partition is {}", partition);
         assertTrue(partition > 9 && partition < 20);
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_1), anyInt());
     }
 
     @Test
@@ -192,6 +202,7 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG1AndKey() selected partition is {}", partition);
         assertEquals(16, partition);
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_1), anyInt());
     }
 
     @Test
@@ -203,6 +214,7 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG2AndNoKey() selected partition is {}", partition);
         assertTrue(partition > 29 && partition < 40);
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_2), anyInt());
     }
 
     @Test
@@ -215,6 +227,7 @@ public class MPFCustomPartitionerTest {
                 serializedMessage, cluster);
         contextLogger.info("testPartitionWithPG2AndKey() selected partition is {}", partition);
         assertEquals(36, partition);
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(PARTITION_GROUP_2), anyInt());
     }
 
     @Test
@@ -234,6 +247,7 @@ public class MPFCustomPartitionerTest {
         }
         assertEquals(-1, partition);
         assertTrue(exceptionCaught);
+        verify(configRetriever, never()).incrementProducerPartitionCounter(anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -247,6 +261,7 @@ public class MPFCustomPartitionerTest {
         assertTrue((partition >= 0 && partition < 10)
                 || (partition > 19 && partition < 30)
                 || (partition > 39 && partition < 50));
+        verify(configRetriever).incrementProducerPartitionCounter(eq(MPF_TEST_TOPIC), eq(DEFAULT_PARTITION_GROUP), anyInt());
     }
 
     private void loadPartitionGroups() {

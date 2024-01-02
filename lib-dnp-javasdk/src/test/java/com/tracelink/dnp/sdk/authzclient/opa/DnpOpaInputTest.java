@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.authzclient.opa;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.authorization.TokenV2ToV3Translator;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.authorization.tokenv2.AuthorizationTokenV2;
 import com.tracelink.dnp.pojos.authorization.tokenv3.ApplicationMembership;
@@ -12,6 +11,7 @@ import com.tracelink.dnp.pojos.authorization.tokenv3.Roles;
 import com.tracelink.dnp.pojos.authorization.tokenv3.User;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.jsonwebtoken.Claims;
@@ -329,6 +329,648 @@ public class DnpOpaInputTest {
         DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
                 Map.of("appName", "solution-builder"), logger);
         assertTrue(input.userHasSpecialPermission());
+    }
+
+    @Test
+    public void testInternalSystemCall_query_applicationInstantiatesService_Success() {
+        String enforcementPoint = "network-administration:query-applicationInstantiatesService:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+        stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        headerContext = new HeaderContextV2().withAppName("solution-builder");
+        headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "app-manager"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_applicationInstantiatesService_Failure() {
+        String enforcementPoint = "network-administration:query-applicationInstantiatesService:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|app-manager|app-manager|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_networkNodeRelationshipProcessNetwork_Success() {
+        String enforcementPoint = "network-administration:query-networkNodeRelationshipProcessNetwork:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_networkNodeRelationshipProcessNetwork_Failure() {
+        String enforcementPoint = "network-administration:query-networkNodeRelationshipProcessNetwork:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_processNetworkAssociatesSolution_Success() {
+        String enforcementPoint =
+                "network-administration:query-processNetworkAssociatesSolution:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_processNetworkAssociatesSolution_Failure() {
+        String enforcementPoint =
+                "network-administration:query-processNetworkAssociatesSolution:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_read_service_Success() {
+        String enforcementPoint = "network-administration:read-service:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|module-naa|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration-proxy|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+        stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|solution-builder|solution-builder|"
+                        + "solution-builder:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration-proxy|naamodule|" + enforcementPoint);
+        headerContext = new HeaderContextV2().withAppName("solution-builder");
+        headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_read_service_Failure() {
+        String enforcementPoint =
+                "network-administration:read-service:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|app-manager|app-manager|"
+                        + "solution-builder:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration-proxy|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "app-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_batch_read_service_Success() {
+        String enforcementPoint =
+                "network-administration:batch-read-service:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|module-naa|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration-proxy|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_batch_read_service_Failure() {
+        String enforcementPoint =
+                "network-administration:batch-read-service:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|solution-builder|solution-builder|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration-proxy|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_serviceAssociatesSolution_Success() {
+        String enforcementPoint =
+                "network-administration:query-serviceAssociatesSolution:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "2", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_serviceAssociatesSolution_Failure() {
+        String enforcementPoint =
+                "network-administration:query-serviceAssociatesSolution:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_service_Success() {
+        String enforcementPoint = "network-administration:query-service:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_query_service_Failure() {
+        String enforcementPoint = "network-administration:query-service:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_query_application_Success() {
+        String enforcementPoint = "application-manager:query-application:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|application-manager|application-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_query_application_Failure() {
+        String enforcementPoint =  "application-manager:query-application:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|application-manager|application-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_getSolutionId_Success() {
+        String enforcementPoint =  "network-administration:get-solutionId:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_getSolutionId_Failure() {
+        String enforcementPoint =  "network-administration:get-solutionId:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_read_processNetwork_Success() {
+        String enforcementPoint =  "network-administration:read-processNetwork:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_read_processNetwork_Failure() {
+        String enforcementPoint =  "network-administration:read-processNetwork:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_activateSolution_Success() {
+        String enforcementPoint =  "network-administration:activate-solution:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_activateSolution_Failure() {
+        String enforcementPoint =  "network-administration:activate-solution:v1";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_authz_import_Success() {
+        String enforcementPoint =  "authorization-manager:import-solutionpackage-activity-authorization-manager"
+                + "-message-service-v2:authorization-manager:import-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|authorization-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_authz_import_Failure() {
+        String enforcementPoint =  "authorization-manager:import-solutionpackage-activity-authorization-manager"
+                + "-message-service-v2:authorization-manager:import-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|environment-manager|environment-manager|environment-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|authorization-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("environment-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "environment-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_authz_validate_Success() {
+        String enforcementPoint =  "authorization-manager:validation-solutionpackage-activity-authorization-manager"
+                + "-message-service-v2:authorization-manager:validation-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|authorization-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_authz_validate_Failure() {
+        String enforcementPoint =  "authorization-manager:validation-solutionpackage-activity-authorization-manager"
+                + "-message-service-v2:authorization-manager:validation-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|environment-manager|environment-manager|environment-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|authorization-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("environment-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "environment-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_nos_import_Success() {
+        String enforcementPoint = "network-administration:import-solutionpackage-activity-network-administration"
+                + "-message-service-v2:network-administration:import-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_nos_import_Failure() {
+        String enforcementPoint = "network-administration:import-solutionpackage-activity-network-administration"
+                + "-message-service-v2:network-administration:import-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_nos_validate_Success() {
+        String enforcementPoint = "network-administration:validation-solutionpackage-activity-network-administration"
+                + "-message-service-v2:network-administration:validation-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+    @Test
+    public void testInternalSystemCall_nos_validate_Failure() {
+        String enforcementPoint = "network-administration:validation-solutionpackage-activity-network-administration"
+                + "-message-service-v2:network-administration:validation-solutionpackage-activity-request:v2";
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|authorization-manager|authorization-manager|authorization-manager:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|network-administration|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("authorization-manager");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "authorization-manager"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_AuthZ_Success() {
+        String enforcementPoint = "authorization-manager:active-solution-messageService:"
+                + "network-administration:msg-solution-activated:v2";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|"
+                        + "network-administration:activate-solution:v1",
+                "2", "plattestfkt03|authorization-manager|module-auth-manager|" + enforcementPoint);
+
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_AuthZ_Failure() {
+        String enforcementPoint = "authorization-manager:active-solution-messageService:"
+                + "network-administration:msg-solution-activated:v2";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|authorization-manager|module-auth-manager|" + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Query_Success() {
+        String enforcementPoint = "environment-manager:query-deploymentInformation:v1";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|"
+                        + "network-administration:activate-solution:v1",
+                "2", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "3", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + enforcementPoint);
+
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Query_Failure() {
+        String enforcementPoint = "environment-manager:query-deploymentInformation";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Read_Success() {
+        String enforcementPoint = "environment-manager:query-deploymentInformation:v1";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|network-administration|naamodule|"
+                        + "network-administration:activate-solution:v1",
+                "2", "plattestfkt03|authorization-manager|module-auth-manager|"
+                        + "network-administration:msg-solution-activated:v2|null",
+                "3", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + enforcementPoint);
+
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertTrue(input.checkInternalSystemCall(enforcementPoint));
+    }
+
+    @Test
+    public void testInternalSystemCall_EM_Read_Failure() {
+        String enforcementPoint = "environment-manager:read-deploymentInformation";
+
+        Map<String, Object> stackInfo = Map.of(
+                "0", "prod|solution-builder|solution-builder|solution-builder:import-solutionPackage:v1",
+                "1", "plattestfkt03|environment-manager|module-environment-manager|"
+                        + enforcementPoint);
+        HeaderContextV2 headerContext = new HeaderContextV2().withAppName("solution-builder");
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2()
+                .withContext(headerContext)
+                .withStack(stackInfo);
+        headers.withContextualOwner("1e3a4f40-80c0-11ea-90af-0242ac110018");
+        DnpOpaInput input = DnpOpaInput.generate(createDefaultTokenClaims(), headers,
+                Map.of("appName", "solution-builder"), logger);
+        assertFalse(input.checkInternalSystemCall(enforcementPoint));
     }
 
     @Test

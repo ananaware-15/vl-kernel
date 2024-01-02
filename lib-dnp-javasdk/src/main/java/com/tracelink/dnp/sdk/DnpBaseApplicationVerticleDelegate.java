@@ -53,12 +53,10 @@ import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -75,10 +73,7 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_S
 abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
     TLContext startupContext;
     private final TLMessagePipelineManager messagePipelineManager;
-    private final List<String> knownFailedRegisterEventTopics = new ArrayList<>();
-    private static final long VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL = 10000;
     private static final int HANDLER_REGISTER_PARALLELISM = 4;
-    private long verifyRegisteredEventHandlersTimerId;
 
     DnpBaseApplicationVerticleDelegate(TLApplicationVerticle parent) {
         super(parent);
@@ -160,20 +155,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                 .doOnError(err -> logRegisterError("condition/transition handlers", err))
                 .andThen(Completable.defer(() -> postRegistration(moduleContext, scannerResults)))
                 .doOnError(err -> logRegisterError("post registration", err))
-                .andThen(Completable.fromAction(() -> {
-                    verifyRegisteredEventHandlersTimerId = getVertex().setPeriodic(
-                            VERIFY_REGISTERED_EVENT_HANDLERS_INTERVAL,
-                            (id) -> Maybe.empty()
-                                    .flatMap(ign -> verifyRegisteredEventHandlers().toMaybe())
-                                    .subscribeOn(Schedulers.io())
-                                    .subscribe(Functions.emptyConsumer(),
-                                            ex -> logRegisterError(
-                                                    "VerifyRegisteredEventHandlers Timer [ "
-                                                            + id + " ] callback failed", ex),
-                                            Functions.EMPTY_ACTION)
-                    );
-                }))
-                .doOnError(err -> logRegisterError("verify registered event handlers", err));
+                .doOnComplete(() -> defaultLogger.info("Finished registering application module and handlers"));
     }
 
     private void logRegisterError(String msgSuffix, Throwable err) {
@@ -217,39 +199,11 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                                 getType(), proc.getInput()))
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " event handler", ex))
-                        .flatMapCompletable(proc -> proc.localRegister(startupContext)
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                        + " event handler [" + proc.getInput() + "]", ex))
-                                // Ignore error if handler fails to register
-                                .onErrorComplete())
                         .toFlowable())
                 .sequential()
                 .doOnComplete(() -> defaultLogger.info("Total {} Event Handlers registered: {}",
                         getType(), eventProcessors.size()))
                 .ignoreElements();
-    }
-
-    private Completable verifyRegisteredEventHandlers() {
-        return Observable.just(eventProcessors)
-                .flatMapIterable(eventProcessors -> {
-                    eventProcessors.stream().forEach(eventProcessor -> {
-                        if (!eventProcessor.isRegistered()) {
-                            if (!knownFailedRegisterEventTopics.contains(eventProcessor.getEventTopic())) {
-                                // TODO: do something meaningful with result e.g. trigger healthcheck, metric
-                                defaultLogger.error("Event handler [" + eventProcessor.getEventTopic()
-                                        + "] is not registered");
-                                knownFailedRegisterEventTopics.add(eventProcessor.getEventTopic());
-                            }
-                        } else {
-                            if (knownFailedRegisterEventTopics.contains(eventProcessor.getEventTopic())) {
-                                knownFailedRegisterEventTopics.remove(eventProcessor.getEventTopic());
-                                defaultLogger.debug("Event handler [" + eventProcessor.getEventTopic()
-                                        + "] was not registered but is now registered");
-                            }
-                        }
-                    });
-                    return eventProcessors;
-                }).ignoreElements();
     }
 
     protected abstract Single<TLEventProcessor> createEventProcessor(ScanRecord scanRecord, JsonObject config);
@@ -262,11 +216,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                         .doOnSuccess(eventProcessors::add)
                         .doOnError(ex -> defaultLogger.error("Failed to create " + getType()
                                 + " proxy event handler", ex))
-                        .flatMapCompletable(processor -> processor.localRegister(startupContext)
-                                .doOnError(ex -> defaultLogger.error("Failed to register " + getType()
-                                        + " proxy event handler [" + processor.getInput() + "]", ex)))
-                        // Ignore error if event handler fails to register
-                        .onErrorComplete())
+                        .ignoreElement())
                 .doOnComplete(() -> defaultLogger.info("Total {} Proxy Event Handlers registered: {}",
                         getType(), eventProcessors.size() - eventHandlerCount));
     }
@@ -306,6 +256,17 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         return Flowable.fromIterable(scanRecords)
                 .parallel(HANDLER_REGISTER_PARALLELISM)
                 .runOn(Schedulers.io())
+                .filter(record -> {
+                    MessageHandler handler = ((MessageScanRecord) record).getHandlerInfo();
+                    boolean doRegister = true;
+                    if (handler.getHandlerVersion() == 1) {
+                        defaultLogger.warn("V1 message handlers are no longer supported and should be removed from "
+                                + "your code base. V1 Handler message type: {} and message service {}",
+                                handler.getHandlerType(), handler.getMessageService());
+                        doRegister = false;
+                    }
+                    return doRegister;
+                })
                 .flatMap(record -> createMessageProcessor(record, config)
                         .doOnSuccess(messageProcessors::add)
                         .doOnSuccess(proc -> defaultLogger.debug("Created {} message handler [{}]",
@@ -681,7 +642,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
 
     @Override
     Completable onStop() {
-        if (appModules.size() > 0 && startupContext != null) {
+        if (!appModules.isEmpty() && startupContext != null) {
             return Observable.fromIterable(appModules)
                     .doOnNext(moduleHolder -> defaultLogger.info("Stopping {}", moduleHolder.toString()))
                     .flatMapCompletable(this::stopModule)
@@ -759,20 +720,21 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
                     defaultLogger.info("Unregistered ({}) {} event handlers and processors",
                             eventProcessors.size(), getType());
                     eventProcessors.clear();
-                    getVertex().cancelTimer(verifyRegisteredEventHandlersTimerId);
                 });
     }
 
     private Completable startModule(TLApplicationModuleHelper module) {
         Function<String, Maybe<TLContext>> contextCreator = getContextCreator(module);
         return module.start(contextCreator)
-                .doOnComplete(() -> moduleHealthCheckMonitor.addHealthCheckToMonitor(module.getHealthCheckName()));
+                .doOnComplete(() -> parent.applicationContext.getHealthCheckMonitor()
+                        .addName(module.getHealthCheckName()));
     }
 
     private Completable stopModule(TLApplicationModuleHelper module) {
         Function<String, Maybe<TLContext>> contextCreator = getContextCreator(module);
         return module.stop(contextCreator)
-                .doOnEvent(ex -> moduleHealthCheckMonitor.removeHealthCheckToMonitor(module.getHealthCheckName()));
+                .doOnEvent(ex -> parent.applicationContext.getHealthCheckMonitor()
+                        .removeName(module.getHealthCheckName()));
     }
 
     private Function<String, Maybe<TLContext>> getContextCreator(TLApplicationModuleHelper module) {

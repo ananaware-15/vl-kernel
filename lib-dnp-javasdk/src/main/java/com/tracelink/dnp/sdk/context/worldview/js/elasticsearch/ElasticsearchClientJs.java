@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
+import com.github.jknack.handlebars.internal.lang3.tuple.Pair;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -9,6 +10,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -286,5 +289,54 @@ public class ElasticsearchClientJs {
                 .map(JsSearchResponse::fromElasticsearchResponse);
         return jsJava.toPromiseElasticsearchSearchResultJson(result);
 
+    }
+
+    /**
+     * Searches for documents within a specified document creation date range in the Elasticsearch index
+     * of the given type.
+     *
+     * @param esIndexType              The type of Elasticsearch index to search within. Should be WRITE_ONCE only.
+     * @param queryObject              The query object used to filter search results.
+     * @param fromDocumentCreationUTCTimestampInMS The starting time of the document creation in UTC timestamp in
+     *                                             Milliseconds format for date range filtering.
+     * @param toDocumentCreationUTCTimestampInMS   The ending time of the document creation in UTC timestamp in
+     *                                             Milliseconds format for date range filtering.
+     * @return A Single representing the search results within the specified date range.
+     * @throws BadRequestException BadRequestException
+     */
+    @JsFunction(description = "Searches for documents within a specified document creation date range in the "
+            + "Elasticsearch index of the given type.",
+            parameters = {
+                    @JsParameter(type = JsESIndexType.class,
+                            name = "esIndexType",
+                            description = "Elasticsearch index to search within"),
+                    @JsParameter(type = JsQueryObject.class,
+                            name = "queryObject",
+                            description = "Query object used to filter search results"),
+                    @JsParameter(type = Long.class,
+                            name = "fromDocumentCreationUTCTimestampInMS",
+                            description = "The starting time of the document creation in UTC timestamp in Milliseconds "
+                                    + "format for date range filtering."),
+                    @JsParameter(type = Long.class,
+                            name = "toDocumentCreationUTCTimestampInMS",
+                            description = "The ending time of the document creation in UTC timestamp in Milliseconds "
+                                    + "format for date range filtering.")
+            },
+            returnType = @JsReturnType(type = JsPromise.class,
+                    genericType = JsSearchResponse.class,
+                    description = "Search response for search action"))
+    @HostAccess.Export
+    public Value searchWithinDateRange(String esIndexType,
+                                       JsonObject queryObject,
+                                       Long fromDocumentCreationUTCTimestampInMS,
+                                       Long toDocumentCreationUTCTimestampInMS) {
+
+        ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
+        var result = Single.defer(() ->
+                delegate.searchWithinDateRange(indexType, JsQueryObject.toQueryObject(queryObject),
+                                fromDocumentCreationUTCTimestampInMS,
+                                toDocumentCreationUTCTimestampInMS)
+                        .map(JsSearchResponse::fromElasticsearchResponse));
+        return jsJava.toPromiseElasticsearchSearchResultJson(result);
     }
 }

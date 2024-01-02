@@ -23,9 +23,7 @@ public class GlobalConstants {
     public static final String PROMETHEUS_OWNER_ID = new UUID(0, 0).toString();
     public static final String LOGGER_OWNER_ID = "prometheus";
     public static final String COLON_DELIMITER = ":";
-    public static final String DISABLE_SOLUTION_ID_LOOKUP_KEY = "disableSolutionIdLookup";
     public static final String S3_SOLUTION_ID_FALLBACK = "s3SolutionIdFallback";
-    public static final String SOLUTION_ID_KEY = "solutionId";
     public static final String INITIAL_LP = null;
     public static final String DNP_RUNTIME_APP_NAME = "opus";
     public static final String DNP_RUNTIME_MODULE_NAME = "runtime";
@@ -37,7 +35,7 @@ public class GlobalConstants {
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
     public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
     public static final String MESSAGE_FLOW_DEFAULT_PAUSE_TYPE = "workflow-manager:messageFlowPayload:v1";
-    public static final String TL_203_MPF_BATCH_PROCESSING = "TL_203_MPF_Batch_Processing";
+    public static final String TL_902_DISABLE_MPFMESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";
     public static final String TL_4717_OPENSEARCH_BATCH_PROCESSING = "TL_4717_Opensearch_Batch_Processing";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";
     public static final String TL_13854_NEW_MPF_S3_PREFIX = "TL_13854_NewMpfS3Prefix";
@@ -54,6 +52,8 @@ public class GlobalConstants {
     public static final String MPF_CUSTOM_PARTITIONER_CLASSPATH =
             "com.tracelink.dnp.sdk.mpf.kafka.MPFCustomPartitioner";
     public static final String PARTITIONER_CLASS = "partitioner.class";
+    public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT = 5;
+    public static final String EXPECTED_TIMEOUT_ERROR_MESSAGE = "Timeout executing %s:handleMessage";
 
     public enum WorkflowType {
         INTERACTIVE("interactive workflow"),
@@ -83,4 +83,7 @@ public class GlobalConstants {
             return this.value;
         }
     }
+
+    public static final String TIMER_MESSAGE_TYPE_V4 = "message-service-manager:submit-message-timer:v4";
+    public static final String TIMER_MESSAGE_TYPE_V5 = "message-service-manager:submit-message-timer:v5";
 }

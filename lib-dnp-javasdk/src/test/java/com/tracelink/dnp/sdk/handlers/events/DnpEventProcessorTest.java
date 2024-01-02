@@ -44,7 +44,6 @@ import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-import io.reactivex.disposables.Disposable;
 import io.reactivex.observers.TestObserver;
 import io.vertx.core.eventbus.DeliveryOptions;
 import io.vertx.core.json.Json;
@@ -161,7 +160,7 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         assertThat(processor, is(not(nullValue())));
 
         DnpContext context = PowerMockito.mock(DnpContext.class);
-        processor.localRegister(context).test().assertNoErrors();
+        processor.register(context).test().assertNoErrors();
         assertThat(handler.isDidRegister(), is(true));
     }
 
@@ -170,9 +169,6 @@ public class DnpEventProcessorTest extends ProcessorTestBase {
         TLEventHandlerGood handler = new TLEventHandlerGood();
         DnpEventProcessor processor = buildProcessor(handler);
         assertThat(processor, is(not(nullValue())));
-
-        Disposable consumerDisposable = PowerMockito.mock(Disposable.class);
-        Whitebox.setInternalState(processor, consumerDisposable, DnpBaseEventProcessor.class);
 
         MessageConsumer messageConsumer = PowerMockito.mock(MessageConsumer.class);
         PowerMockito.when(messageConsumer.rxUnregister()).thenReturn(Completable.complete());

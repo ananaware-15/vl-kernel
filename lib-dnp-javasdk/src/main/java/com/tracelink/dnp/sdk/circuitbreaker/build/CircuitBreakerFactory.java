@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.config.TLCircuitBreakerConfig;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.Utils;
 import io.vertx.core.json.Json;
@@ -32,6 +33,20 @@ public class CircuitBreakerFactory {
                 TLToggleCircuitBreaker.class, TLToggleCircuitBreaker::builder);
     }
 
+    private final ModuleContext moduleContext;
+    private final MetricRegistry metricRegistry;
+
+    /**
+     * Construct CircuitBreakerFactory.
+     *
+     * @param moduleContext  - Module context
+     * @param metricRegistry - Metric registry
+     */
+    public CircuitBreakerFactory(ModuleContext moduleContext, MetricRegistry metricRegistry) {
+        this.moduleContext = moduleContext;
+        this.metricRegistry = metricRegistry;
+    }
+
     /**
      * Create a new circuit breaker.
      *
@@ -39,16 +54,14 @@ public class CircuitBreakerFactory {
      * @param targetInterface - Target interface, for special circuit breakers (can be null)
      * @param config          - Circuit breaker configuration
      * @param breakerType     - Circuit breaker type
-     * @param metricRegistry  - Metric registry
      * @param closeCallback   - Callback to perform when closing the circuit breaker
      * @return New CircuitBreaker
      */
-    public static TLCircuitBreaker createCircuitBreaker(String breakerName,
-                                                        Class<?> targetInterface,
-                                                        TLCircuitBreakerConfig config,
-                                                        TLCircuitBreakerType breakerType,
-                                                        MetricRegistry metricRegistry,
-                                                        Consumer<TLCircuitBreaker> closeCallback) {
+    public TLCircuitBreaker createCircuitBreaker(String breakerName,
+                                                 Class<?> targetInterface,
+                                                 TLCircuitBreakerConfig config,
+                                                 TLCircuitBreakerType breakerType,
+                                                 Consumer<TLCircuitBreaker> closeCallback) {
 
         String logName;
         if (breakerName.contains(".")) {
@@ -57,7 +70,7 @@ public class CircuitBreakerFactory {
         } else {
             logName = breakerName;
         }
-        ContextLogger logger = Utils.createStartUpLogger(LOGGER_PACKAGE + logName, null);
+        ContextLogger logger = Utils.createStartUpLogger(LOGGER_PACKAGE + logName, moduleContext);
 
         TLCircuitBreakerBuilder<?> builder;
         if (Objects.nonNull(targetInterface)) {

@@ -71,9 +71,6 @@ public class TLCircuitBreaker implements Closeable {
         this.closeCallback = builder.getCloseCallback();
         this.displayName = getDisplayNameInternal(circuitBreaker.getName());
 
-        // Remove ourselves from the dependency list
-        this.dependsOn.remove(builder.getName());
-
         // Setup metrics
         logger.info("Circuit Breaker [{}] initialize metrics [{}]", getName(), displayName);
         this.circuitBreakerMetrics = new TLCircuitBreakerMetricsImpl(circuitBreaker, builder.getType(),
@@ -103,6 +100,7 @@ public class TLCircuitBreaker implements Closeable {
         circuitBreakerMetrics.close();
         closeCallback.accept(this);
         isClosed = true;
+        logger.info("Closed circuit breaker [{}]", getName());
     }
 
     /**
@@ -183,6 +181,16 @@ public class TLCircuitBreaker implements Closeable {
      * @param message - Transition message
      */
     public void notifyStateChange(CircuitBreakerTransitionMessage message) {
+        notifyStateChange(message, logger);
+    }
+
+    /**
+     * Notify the CircuitBreaker of a transition event.
+     *
+     * @param message       - Transition message
+     * @param contextLogger - Context logger to use
+     */
+    public void notifyStateChange(CircuitBreakerTransitionMessage message, ContextLogger contextLogger) {
         String name = message.getCircuitBreakerName();
         if (dependsOn.contains(name)) {
             dependencyStates.put(name, message.getCurrentState());
@@ -194,6 +202,9 @@ public class TLCircuitBreaker implements Closeable {
                     .orElse(0);
 
             int currentStateIndex = STATES.indexOf(circuitBreaker.getState());
+            contextLogger.info(() -> String.format("Circuit Breaker [%s] Notify state change, "
+                            + "state=%s stateIdx=%d depStateIdx=%d msg=%s states=%s",
+                    getName(), getState(), currentStateIndex, maxDependencyStateIndex, message, dependencyStates));
             if ((maxDependencyStateIndex > currentStateIndex) || (getState() == CircuitBreaker.State.FORCED_OPEN)) {
                 setStateSafe(STATES.get(maxDependencyStateIndex), name);
             }

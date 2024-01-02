@@ -7,19 +7,17 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
@@ -29,6 +27,7 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -59,12 +58,14 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.net.URL;
 import java.util.concurrent.CompletableFuture;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.INVALID_VERSION_ID_SPECIFIED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.KEY_RELATIVE_NOT_FOUND;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_DOES_NOT_EXIST;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.VERSION_ID_NOT_FOUND_FOR_KEY_RELATIVE;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -76,11 +77,11 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
- * Test class for MPFS3Helper.
+ * Test class for MPFS3Client.
  * <p>
- * Create 10JUN2020
+ * Create 12APR2023
  *
- * @author jlaske
+ * @author Alex Stucki
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -100,6 +101,11 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     private static PresignedGetObjectRequest presignedGetObjectRequest;
     private static ContextLogger logger;
     private static Vertx vertx;
+    private ArgumentCaptor<GetObjectRequest> getObjectRequestCaptor;
+    private ArgumentCaptor<GetObjectPresignRequest> presignGetObjectCaptor;
+    private ArgumentCaptor<CopyObjectRequest> copyObjectCaptor;
+    private static final String STATIC_BUCKET_NAME = "devkubvir-devtest03-dnp-static";
+    private static final String TRANSFER_BUCKET_NAME = "devkubvir-devtest03-dnp-transfer";
 
     @BeforeClass
     public static void before() throws Exception {
@@ -107,7 +113,6 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         System.out.println("**** Begin Test " + MPFS3ClientTest.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
-
         vertx = Vertx.vertx();
 
         s3AsyncClient = mock(S3AsyncClient.class);
@@ -148,8 +153,12 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         reset(s3Presigner);
         init();
 
+        getObjectRequestCaptor = ArgumentCaptor.forClass(GetObjectRequest.class);
+        presignGetObjectCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
+        copyObjectCaptor = ArgumentCaptor.forClass(CopyObjectRequest.class);
+
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -169,7 +178,12 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        mpfs3Client = new MPFS3Client(new TLMessagePipelineManager(moduleContext, vertx, new TLMessageHandlerRegistry()));
+        mpfs3Client = new MPFS3Client(logger, moduleContext);
+
+        when(s3AsyncClient.getObjectAttributes(any(GetObjectAttributesRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(GetObjectAttributesResponse.builder().objectSize(101L).build()));
+        when(s3AsyncClient.copyObject(copyObjectCaptor.capture()))
+                .thenReturn(CompletableFuture.completedFuture(CopyObjectResponse.builder().build()));
     }
 
     @Test
@@ -227,8 +241,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     @Test
     public void testReadV2MessageFromS3TransferSuccess() {
         when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
-                .thenReturn(CompletableFuture.completedFuture(new ResponseInputStream<>(GetObjectResponse.builder().build(),
-                        AbortableInputStream.createEmpty())));
+                .thenReturn(CompletableFuture.completedFuture(createMockGetObjectResponse("", "1")));
         mpfs3Client.readV2MessageFromS3Transfer(MPF_S3_TRANSFER_URI, logger)
                 .test()
                 .awaitCount(1)
@@ -416,6 +429,23 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(s3AsyncClient, times(1)).getObjectAttributes(any(GetObjectAttributesRequest.class));
+    }
+
+    @Test
+    public void testCopyObjectFromUriAndGetContentLength() throws Exception {
+        String srcKey = "static/key/in/s3/file";
+        String destKey = "transfer/key/in/s3/file";
+        mpfs3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, srcKey, S3TypeEnum.TRANSFER, destKey)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> 101L == val);
+        verify(s3AsyncClient, times(1)).copyObject(any(CopyObjectRequest.class));
+        verify(s3AsyncClient, times(1)).getObjectAttributes(any(GetObjectAttributesRequest.class));
+        assertEquals(srcKey, copyObjectCaptor.getValue().sourceKey());
+        assertEquals(destKey, copyObjectCaptor.getValue().destinationKey());
+        assertEquals(STATIC_BUCKET_NAME, copyObjectCaptor.getValue().sourceBucket());
+        assertEquals(TRANSFER_BUCKET_NAME, copyObjectCaptor.getValue().destinationBucket());
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

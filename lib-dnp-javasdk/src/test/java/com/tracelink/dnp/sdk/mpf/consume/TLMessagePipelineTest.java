@@ -7,20 +7,17 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
-import com.tracelink.dnp.api.messages.TLDeciderMessage;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
-import com.tracelink.dnp.api.messages.TLDeciderMessageReturnSuccess;
-import com.tracelink.dnp.api.messages.TLEndProcessingMessage;
-import com.tracelink.dnp.api.messages.TLFactMessage;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev1.ApplicationManagerFetchAppMessageInfoResponseV1;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
+import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
+import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
@@ -28,25 +25,29 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.circuitbreaker.CircuitBreakerProxy;
 import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.circuitbreaker.TLToggleCircuitBreaker;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.CircuitBreakerTransitionMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
+import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpBaseDeciderProcessorV1;
-import com.tracelink.dnp.sdk.handlers.messages.v1.DnpMessageProcessorV1Builder;
-import com.tracelink.dnp.sdk.handlers.messages.v1.rx.DnpDeciderProcessorRxV1;
-import com.tracelink.dnp.sdk.health.check.ModuleHealthCheckMonitor;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
+import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
-import com.tracelink.dnp.sdk.mpf.message.v1.MPFIntermediateMessageV1;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
+import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.Completable;
@@ -66,7 +67,6 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
@@ -78,6 +78,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DEFAULT_DECIDER_NO
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
+import static junit.framework.TestCase.assertEquals;
+import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -111,48 +113,52 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     private int numberOfConsumers;
     private TLMessagePipeline spiedMessagePipeline;
     private MPFContextReqsCarrier contextReqs;
-    private ModuleHealthCheckMonitor moduleHealthCheckMonitor;
+    private CircuitBreakerTransitionMonitor healthCheckMonitor;
     private TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
             messageService = "app1:decider-message-service:v1"
     )
-    public static class TLDeciderTest extends TLDeciderMessageHandlerRx {
+    public static class TLDeciderTest implements TLDeciderMessageHandlerRxV2<SingleMessage<HelloRequest>> {
 
         @Override
-        public Single<TLDeciderMessageReturn> processMessage(DnpContextRx dnpContextRx, MPFContext mpfContext,
-                                                             TLObject payload) {
-            System.out.println("processMessage.");
+        public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
+                                                        SingleMessage<HelloRequest> helloRequestSingleMessage) {
             return null;
         }
     }
 
-    public static class DeciderTestProcessorV1V1 extends DnpDeciderProcessorRxV1 {
+    public static class DeciderTestProcessorV2 extends DnpDeciderProcessorRxV2 {
 
         String name;
 
-        public DeciderTestProcessorV1V1(DnpMessageProcessorV1Builder messageProcessorBuilder, String name) {
-            super(messageProcessorBuilder);
+        /**
+         * The constructor method for DnpDeciderProcessorRx
+         *
+         * @param builder - DnpMessageProcessorBuilder
+         */
+        public DeciderTestProcessorV2(DnpMessageProcessorV2Builder builder, String name) {
+            super(builder);
             this.name = name;
         }
 
         @Override
-        protected Single<TLDeciderMessageReturnSuccess> handleMessage(MPFIntermediateMessageV1 intermediateMessage) {
+        protected <T extends TLObject> Single<TLDeciderReturnV2> handleMessage(MPFIntermediateMessageV2 intermediateMessage,
+                                                                               T payload) {
             System.out.println("DeciderTestProcessor.handleMessage.");
-            TLFactMessage factMessage = new TLFactMessage();
+            TLFactMessageV2 factMessage = new TLFactMessageV2();
             factMessage.setMessageType(FACT_MESSAGE_TYPE);
             factMessage.setPayload(new HelloResponse());
-            List<TLFactMessage> facts = new ArrayList<>();
-            facts.add(factMessage);
-            TLDeciderMessage deciderMessage = new TLEndProcessingMessage();
-            deciderMessage.setMessageType(DECIDER_MESSAGE_TYPE);
-            deciderMessage.setMessageService(DECIDER_MESSAGE_SERVICE);
-            deciderMessage.setPayload(new HelloResponse());
-            TLDeciderMessageReturnSuccess deciderMessageReturn = new TLDeciderMessageReturnSuccess();
-            deciderMessageReturn.setFacts(facts);
-            deciderMessageReturn.setDeciderMessage(deciderMessage);
-            return Single.just(deciderMessageReturn);
+
+            TLDeciderReturnV2 deciderMessage = new TLDeciderReturnV2();
+            deciderMessage.withFact(factMessage);
+
+            TLRequestMessageV2 requestMessageV2 = new TLRequestMessageV2()
+                    .withMessageService(DECIDER_MESSAGE_SERVICE)
+                    .withMessageType(DECIDER_MESSAGE_TYPE)
+                    .withPayload(new HelloResponse());
+            return Single.just(deciderMessage.withRequest(requestMessageV2));
         }
 
         @Override
@@ -189,7 +195,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Vertx vertx = Vertx.vertx();
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV1.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -209,25 +215,29 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(VertxUtils.getInstance()).thenReturn(vertxUtils);
         when(VertxUtils.getInstance().getVertx()).thenReturn(java.util.Optional.ofNullable(vertx));
 
-        VerticleMessenger messenger = new VerticleMessenger();
-        moduleHealthCheckMonitor = spy(new ModuleHealthCheckMonitor(messenger));
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
+        VerticleMessenger messenger = new VerticleMessenger(VERTX, moduleContext);
+        healthCheckMonitor = spy(new CircuitBreakerTransitionMonitor());
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
+
+        ApplicationContext applicationContext = ApplicationCollection.get(moduleContext);
+        Whitebox.setInternalState(applicationContext, "healthCheckMonitor", healthCheckMonitor, ApplicationContext.class);
+
         ResourceCircuitBreakerMonitor.getInstance().init();
 
         TLDeciderTest handler = new TLDeciderTest();
-        DnpMessageProcessorV1Builder messageProcessorBuilder =
-                (DnpMessageProcessorV1Builder) new DnpMessageProcessorV1Builder()
+        DnpMessageProcessorV2Builder messageProcessorBuilder =
+                (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                         .withMessageHandler(handler)
                         .withVertx(vertx)
                         .withModuleConfig(moduleConfig)
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
                         .withScanRecord(createScanRecord(handler));
-        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor1 =
-                new DeciderTestProcessorV1V1(messageProcessorBuilder,
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor1 =
+                new DeciderTestProcessorV2(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE);
-        DnpBaseDeciderProcessorV1 dnpBaseDeciderProcessor2 =
-                new DeciderTestProcessorV1V1(messageProcessorBuilder,
+        DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
+                new DeciderTestProcessorV2(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
         handlerRegistry = new TLMessageHandlerRegistry();
@@ -264,7 +274,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(registry.getCustomCircuitBreaker(anyString(), any(), any(), anyBoolean())).thenReturn(breaker);
         ModuleStartupMonitor moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, registry);
 
-        ModuleCollection.addItems(moduleContext, messenger, moduleHealthCheckMonitor, moduleStartupMonitor);
+        ModuleCollection.addItems(moduleContext, messenger, moduleStartupMonitor);
 
         pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
         pipelineManager.setContextReqs(contextReqs);
@@ -285,14 +295,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Mockito.verify(moduleHealthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
+        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
     public void healthCheckFailureTest() throws InterruptedException {
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -300,7 +310,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
@@ -347,7 +357,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureRetryResumeTest() throws InterruptedException {
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -355,7 +365,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
 
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(true);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(true);
         // Ensure that at least one polling cycle occurs after health check mock is changed to healthy.
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency() * 2);
 
@@ -377,7 +387,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureBypassTest() throws InterruptedException {
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
         moduleContext.getConfigMap().put("bypassHealthCheckPause", true);
 
         spiedMessagePipeline.start().subscribe();
@@ -386,14 +396,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Mockito.verify(moduleHealthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
+        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
 
     @Test
     public void healthCheckFailureBypassWhenPausedTest() throws InterruptedException {
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -407,7 +417,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.shutdown().subscribe();
 
-        Mockito.verify(moduleHealthCheckMonitor, Mockito.atLeastOnce()).isHealthy();
+        Mockito.verify(healthCheckMonitor, Mockito.atLeastOnce()).isNoneOpen();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
     }
@@ -476,7 +486,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void healthCheckFailureNoRecoveryTest() throws InterruptedException {
-        Mockito.when(moduleHealthCheckMonitor.isHealthy()).thenReturn(false);
+        Mockito.when(healthCheckMonitor.isNoneOpen()).thenReturn(false);
 
         spiedMessagePipeline.start().subscribe();
 
@@ -486,6 +496,15 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
+    }
+
+    @Test
+    public void throttlingOptOutsTest() {
+        String mpfTestKafkaTopicName = "mpf-test.default-topic";
+        assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).isPresent());
+        assertEquals(2, spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).get().size());
+        assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic(mpfTestKafkaTopicName).get().containsAll(List.of("pg1", "pg2")));
+        assertTrue(spiedMessagePipeline.getPartitionGroupOptOutsForTopic("NoExistingTopic").isEmpty());
     }
 }
 

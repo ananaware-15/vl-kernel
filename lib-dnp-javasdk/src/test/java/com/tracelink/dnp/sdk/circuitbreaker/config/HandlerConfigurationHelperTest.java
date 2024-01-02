@@ -5,23 +5,20 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.HandlerCircuitBreakerConfigurationTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv5.OptOutResourceBreaker;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.HandlerCircuitBreakerConfigurationTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.OptOutResourceBreaker;
 import com.tracelink.dnp.sdk.circuitbreaker.ResourceCircuitBreakerType;
+import com.tracelink.dnp.sdk.circuitbreaker.TLCircuitBreakerType;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.hamcrest.junit.MatcherAssert;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,9 +28,6 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*"})
 public class HandlerConfigurationHelperTest {
 
     private static final List<Class<? extends Throwable>> configureErrorClasses =
@@ -54,7 +48,7 @@ public class HandlerConfigurationHelperTest {
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
-        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(topic);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topic);
         assertThat(breakerConfig, is(notNullValue()));
 
         // Verify explicit values
@@ -86,7 +80,7 @@ public class HandlerConfigurationHelperTest {
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
-        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(topic);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topic);
         assertThat(breakerConfig, is(notNullValue()));
 
         // Verify
@@ -101,7 +95,7 @@ public class HandlerConfigurationHelperTest {
         assertThat(result, is(true));
 
         // Verify config has updated
-        breakerConfig = configurationHelper.getConfig(topic);
+        breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topic);
         assertThat(breakerConfig, is(notNullValue()));
         assertThat(breakerConfig.getFailureRateThreshold(), is(threshold));
     }
@@ -126,7 +120,7 @@ public class HandlerConfigurationHelperTest {
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
-        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(topic);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topic);
         assertThat(breakerConfig, is(notNullValue()));
 
         // Verify explicit values
@@ -155,7 +149,7 @@ public class HandlerConfigurationHelperTest {
                 .build();
 
         HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
-        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(topic);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.HANDLER, topic);
         assertThat(breakerConfig, is(notNullValue()));
 
         // Verify implicit values
@@ -169,6 +163,64 @@ public class HandlerConfigurationHelperTest {
         assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(defaultConfig.getWaitDurationInOpenStateMs()));
         assertThat(breakerConfig.getRecordExceptions(), is(defaultConfig.getRecordExceptions()));
         assertThat(breakerConfig.getDependsOn(), is(defaultConfig.getDependsOn()));
+    }
+
+    @Test
+    public void testGetConfigModuleHealth() {
+        String topic = "module-demo-kerneltest.qa-javakerneltest.mainline-1.2.0-9.moduleHealth";
+
+        // Initialize
+        KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition();
+
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(Maps.newHashMap())
+                .withKernelConfiguration(kernelConfig)
+                .build();
+
+        HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.MODULE_HEALTH, topic);
+        assertThat(breakerConfig, is(notNullValue()));
+
+        // Verify implicit values
+        TLCircuitBreakerConfig defaultConfig = new TLCircuitBreakerConfig().withDependsAllResources();
+        assertThat(breakerConfig.getFailureRateThreshold(), is(defaultConfig.getFailureRateThreshold()));
+        assertThat(breakerConfig.getSlowCallRateThreshold(), is(defaultConfig.getSlowCallRateThreshold()));
+        assertThat(breakerConfig.getMinimumNumberOfCalls(), is(defaultConfig.getMinimumNumberOfCalls()));
+        assertThat(breakerConfig.getSlowCallDurationThresholdMs(), is(defaultConfig.getSlowCallDurationThresholdMs()));
+        assertThat(breakerConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
+        assertThat(breakerConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
+        assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(defaultConfig.getWaitDurationInOpenStateMs()));
+        assertThat(breakerConfig.getRecordExceptions(), is(defaultConfig.getRecordExceptions()));
+        assertThat(breakerConfig.getDependsOn(), is(Collections.emptySet()));
+    }
+
+    @Test
+    public void testGetConfigModuleStart() {
+        String topic = "module-demo-kerneltest.qa-javakerneltest.mainline-1.2.0-9.moduleStart";
+
+        // Initialize
+        KernelConfigurationSettingsTypeDefinition kernelConfig = new KernelConfigurationSettingsTypeDefinition();
+
+        ModuleContext moduleContext = ModuleContext.builder()
+                .withConfigMap(Maps.newHashMap())
+                .withKernelConfiguration(kernelConfig)
+                .build();
+
+        HandlerConfigurationHelper configurationHelper = new HandlerConfigurationHelper(moduleContext);
+        TLCircuitBreakerConfig breakerConfig = configurationHelper.getConfig(TLCircuitBreakerType.MODULE_START, topic);
+        assertThat(breakerConfig, is(notNullValue()));
+
+        // Verify implicit values
+        TLCircuitBreakerConfig defaultConfig = new TLCircuitBreakerConfig().withDependsAllResources();
+        assertThat(breakerConfig.getFailureRateThreshold(), is(defaultConfig.getFailureRateThreshold()));
+        assertThat(breakerConfig.getSlowCallRateThreshold(), is(defaultConfig.getSlowCallRateThreshold()));
+        assertThat(breakerConfig.getMinimumNumberOfCalls(), is(defaultConfig.getMinimumNumberOfCalls()));
+        assertThat(breakerConfig.getSlowCallDurationThresholdMs(), is(defaultConfig.getSlowCallDurationThresholdMs()));
+        assertThat(breakerConfig.getPermittedNumberOfCallsInHalfOpenState(), is(defaultConfig.getPermittedNumberOfCallsInHalfOpenState()));
+        assertThat(breakerConfig.getSlidingWindowSize(), is(defaultConfig.getSlidingWindowSize()));
+        assertThat(breakerConfig.getWaitDurationInOpenStateMs(), is(defaultConfig.getWaitDurationInOpenStateMs()));
+        assertThat(breakerConfig.getRecordExceptions(), is(defaultConfig.getRecordExceptions()));
+        assertThat(breakerConfig.getDependsOn(), is(Collections.emptySet()));
     }
 
     private Map<String, Object> createConfigMap(String topic,

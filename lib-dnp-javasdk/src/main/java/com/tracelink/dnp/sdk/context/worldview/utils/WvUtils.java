@@ -1,9 +1,17 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.DbUtils;
+import io.reactivex.Completable;
 import org.apache.commons.lang3.StringUtils;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Calendar;
+import java.util.TimeZone;
 
 /**
  * Collection of utility methods specific to Worldview
@@ -13,6 +21,7 @@ public class WvUtils {
     public static final String ID_FIELD = "id";
     public static final String EMPTY_STRING = "";
     public static final String QUERY_SCOPE_SCHEMA_ID = "system:tldbQueryScope";
+    public static final String SUBTYPE = "subType";
 
     /**
      * Given json representing an object, this method attempts to build the effective primary key
@@ -40,4 +49,44 @@ public class WvUtils {
         return DbUtils.generatePrimaryKey(schemaId,id);
     }
 
+    /**
+     * Returns the subType field from jsonObject
+     * @param jsonObject jsonObject
+     * @return subType field
+     */
+    public static String getSubTypeFromJsonObject(JsonObject jsonObject) {
+        if (jsonObject != null) {
+            String subType = jsonObject.getString(SUBTYPE);
+            if (StringUtils.isNotBlank(subType)) {
+                return subType;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Converts the timestamp to ZonedDateTime
+     *
+     * @param timestamp timestamp
+     * @return ZonedDateTime zonedDateTime
+     */
+    public static ZonedDateTime convertUTCTimestampToDateTime(Long timestamp) {
+        Instant instant = Instant.ofEpochMilli(timestamp);
+        return ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
+    }
+
+    /**
+     * Validates if from and to timestamp values are null
+     * @param from from
+     * @param to to
+     * @return Completable
+     */
+    public static Completable validateIfDateRangeIsNotNull(Long from, Long to) {
+        if (from == null || to == null) {
+            return Completable.error(new BadRequestException("fromDocumentCreationUTCTimestampInMS and "
+                    + "toDocumentCreationUTCTimestampInMS are required fields and must be provided "
+                    + "with valid 'UTC timestamp' format of Long type"));
+        }
+        return Completable.complete();
+    }
 }

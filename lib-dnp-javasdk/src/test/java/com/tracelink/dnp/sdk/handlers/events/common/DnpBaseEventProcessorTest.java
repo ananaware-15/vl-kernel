@@ -31,7 +31,6 @@ import com.tracelink.dnp.sdk.handlers.events.ProcessorTestHelper.TLEventHandlerG
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
@@ -78,6 +77,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -652,7 +652,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
 
         DnpEventProcessorRx processor = buildProcessor(new TLEventHandlerRxGood(), config);
         assertThat(processor, is(not(nullValue())));
-        processor.baseRegister(false).test().assertNoErrors();
+        processor.baseRegister().test().assertNoErrors();
 
         Try<MessageConsumer> messageConsumerTry =
                 Try.of(() -> Whitebox.getInternalState(processor, MessageConsumer.class, DnpBaseEventProcessor.class));
@@ -672,16 +672,18 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                 Try.of(() -> Whitebox.getInternalState(breaker, CircuitBreaker.class, TLCircuitBreaker.class));
         assertThat(circuitBreakerTry.isSuccess(), is(true));
 
-        VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
-
+        verticleMessengerCountDown.reset(2);
         CircuitBreaker circuitBreaker = circuitBreakerTry.get();
         circuitBreaker.transitionToOpenState();
-        messenger.waitForPublish();
+        assertTrue(verticleMessengerCountDown.await());
         assertThat(messageConsumer.isRegistered(), is(false));
 
         // Simulate transition to HALF_OPEN
+        verticleMessengerCountDown.reset(2);
         circuitBreaker.transitionToHalfOpenState();
-        messenger.waitForPublish();
+        assertTrue(verticleMessengerCountDown.await());
+
+        messageConsumer = Whitebox.getInternalState(processor, MessageConsumer.class, DnpBaseEventProcessor.class);
         assertThat(messageConsumer.isRegistered(), is(true));
     }
 }

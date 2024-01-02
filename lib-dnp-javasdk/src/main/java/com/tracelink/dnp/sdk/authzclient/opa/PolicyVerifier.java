@@ -297,6 +297,7 @@ public class PolicyVerifier {
         public Single<Map<String, JsonObject>> evaluate(DnpOpaInput opaInput,
                                                         String solutionId,
                                                         List<String> eps) {
+
             if (CollectionUtils.isEmpty(eps)) {
                 return Single.error(new IllegalArgumentException("No enforcement points specified for evaluation"));
             }
@@ -306,6 +307,12 @@ public class PolicyVerifier {
                 if (StringUtils.isEmpty(solutionId)
                         && (opaInput.userBelongsToPrometheusCompany() || opaInput.userHasSpecialPermission())) {
                     opaInput.getLogger().warn(NULL_SOLUTION_ID_ALLOW);
+                    return createDefaultAllowResults(eps);
+                }
+
+                if (eps.size() == 1 && opaInput.checkInternalSystemCall(eps.get(0))) {
+                    opaInput.getLogger().info(() ->
+                            String.format("Allowing %s Internal System request", eps.get(0)));
                     return createDefaultAllowResults(eps);
                 }
 

@@ -369,7 +369,7 @@ public class TLDBClientRxNegativeTest {
             clientRx.insertOne(TLDBTestUtils.jsonWithState("new", "newSub"), mockContext).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e) {
-            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_BASE_STATE_FOR_TRANSITION));
+            assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.INVALID_TRANSITION));
         }
     }
 
@@ -470,6 +470,7 @@ public class TLDBClientRxNegativeTest {
                 e.printStackTrace();
             }
             assertTrue(e.getMessage().contains(TLDatabaseRxNegativeTestImp.TRANSITION_FAILED));
+            assertTrue(e.getMessage().contains("BadRequestException"));
         }
         verify(dnpContext.transport().events(), times(1)).sendCondition(any());
         verify(dnpContext.transport().events(), times(1)).sendTransition(any());
@@ -566,8 +567,8 @@ public class TLDBClientRxNegativeTest {
             clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e){
-            assertFalse(e.getMessage().contains("123: Invalid BaseState for Transition"));
-            assertTrue(e.getMessage().contains("456: Invalid BaseState for Transition"));
+            assertFalse(e.getMessage().contains("123: Invalid transition"));
+            assertTrue(e.getMessage().contains("456: Invalid transition"));
         }
 
         verify(internalTLDB, never()).insertMany(any(), any());
@@ -623,8 +624,8 @@ public class TLDBClientRxNegativeTest {
             clientRx.insertMany(docs, mockWriteContext(), false).blockingGet();
             fail(FAILURE_MESSAGE);
         } catch (Exception e){
-            assertTrue(e.getMessage().contains("123: Invalid BaseState for Transition"));
-            assertTrue(e.getMessage().contains("456: Invalid BaseState for Transition"));
+            assertTrue(e.getMessage().contains("123: Invalid transition"));
+            assertTrue(e.getMessage().contains("456: Invalid transition"));
         }
 
         verify(internalTLDB, never()).insertMany(any(), any());

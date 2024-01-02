@@ -17,6 +17,8 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.wv.utils.schema.SchemaType;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.admin.cluster.health.ClusterHealthRequest;
 import org.elasticsearch.client.RequestOptions;
 import software.amazon.awssdk.services.elasticsearch.ElasticsearchAsyncClient;
@@ -65,12 +67,23 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return RestHighLevelClient
      */
     public RestHighLevelClient getElasticsearchRxClient() {
+        return this.getElasticsearchRxClient(false);
+    }
+
+    /**
+     * Get Elasticsearch rx client
+     *
+     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
+     * @return RestHighLevelClient
+     */
+    public RestHighLevelClient getElasticsearchRxClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(RestHighLevelClient.class));
+                Arrays.asList(RestHighLevelClient.class),
+                createNewClient);
         return (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
     }
 
@@ -80,12 +93,23 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
      * @return org.elasticsearch.client.RestHighLevelClient
      */
     public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient() {
+        return this.getElasticsearchClient(false);
+    }
+
+    /**
+     * Get Elasticsearch non-rx client
+     *
+     * @param createNewClient Flag to determine whether a new client should be created or a cached one returned
+     * @return org.elasticsearch.client.RestHighLevelClient
+     */
+    public org.elasticsearch.client.RestHighLevelClient getElasticsearchClient(Boolean createNewClient) {
         var coreClients = loadClients(this,
                 awsHub,
                 contextLogger,
                 dnpHeaderData.getDataSpace(),
                 awsClientConfiguration,
-                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class));
+                Arrays.asList(org.elasticsearch.client.RestHighLevelClient.class),
+                createNewClient);
         return (org.elasticsearch.client.RestHighLevelClient) coreClients
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
     }
@@ -139,19 +163,35 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
             if (esEndpoint.equals(DEFAULT_ES_ENDPOINT)) { // when running ES in the cloud
                 try {
                     String domainName = getDomainName(restHighLevelClient);
-                    boolean isUltrawarmAvailable = isUltrawarmAvailable(domainName);
-                    contextLogger.debug("Creating indices for domain name {} with ultrawarm {}",
-                            domainName, isUltrawarmAvailable);
-                    ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint, isUltrawarmAvailable);
+                    boolean isUltrawarmAvailable = false;
+                    String appName = moduleContext.getAppName();
+                    // ISM Policy should be pushed by OSM application only to get rid of rate limit issue
+                    // from AWS OS. (TL-20497)
+                    boolean isISMPolicyToBePushed = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
+                    contextLogger.debug("App name {} & isISMPolicyToBePushed {} ",appName, isISMPolicyToBePushed);
+                    if (isISMPolicyToBePushed) {
+                        isUltrawarmAvailable = isUltrawarmAvailable(domainName);
+                    }
+                    Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(isISMPolicyToBePushed,
+                            isUltrawarmAvailable);
+                    contextLogger.debug("Creating indices for domain name {} with "
+                                    + "shouldPushISMPolicyAndUltrawarmEnabled {}",
+                            domainName, shouldPushISMPolicyAndUltrawarmEnabled);
+                    ElasticsearchIndexUtils.createIndices(restHighLevelClient, esEndpoint,
+                            shouldPushISMPolicyAndUltrawarmEnabled);
                 } catch (ExecutionException | InterruptedException | IOException e) {
                     var errorMessage = "Error thrown when detecting ultrawarm or bootstrapping Elasticsearch indices";
                     contextLogger.error(errorMessage, e);
                     throw new ElasticsearchInitializationException(errorMessage, e);
                 }
             } else { // when run Elasticsearch locally
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE);
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE);
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT);
+                Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, esEndpoint,
+                        shouldPushISMPolicyAndUltrawarmEnabled);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
+                        esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
+                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, esEndpoint,
+                        shouldPushISMPolicyAndUltrawarmEnabled);
             }
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);

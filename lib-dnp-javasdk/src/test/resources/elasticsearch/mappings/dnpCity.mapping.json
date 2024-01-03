@@ -36,9 +36,15 @@
       "store": true
     },
     "creationDateTime": {
-      "type": "long",
-      "index": false,
-      "store": false
+      "type": "keyword",
+      "fields": {
+        "normalized": {
+          "type": "keyword",
+          "normalizer": "lowercase"
+        }
+      },
+      "index": true,
+      "store": true
     },
     "lastUpdatedDateTime": {
       "type": "long",

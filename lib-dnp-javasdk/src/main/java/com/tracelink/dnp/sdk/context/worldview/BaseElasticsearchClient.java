@@ -975,12 +975,14 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         if (apiVersion == ESApiVersionEnum.V1) {
             return Single.just(payload);
         }
-
+        JsonObject payloadJson = JsonObject.fromJson(payload).get();
         // Version V2 : Strip off the field whose index and store set as false in ES mapping
-        return Single.fromCallable(() -> JsonObject.fromJson(payload).get()
-                        .getString(SCHEMA_ID))
+        return Single.fromCallable(() -> Pair.of(payloadJson
+                        .getString(SCHEMA_ID), payloadJson.getString(SUBTYPE)))
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap(schemaId -> ElasticsearchUtils.getESMappingStoredFieldSet(schemaId, application, contextLogger)
+                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet
+                                (baseSchemaIdAndSubTypeName.getLeft(), application,
+                                        baseSchemaIdAndSubTypeName.getRight(), getSolutionId(), contextLogger)
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
                 .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),

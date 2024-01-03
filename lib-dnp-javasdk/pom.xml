@@ -188,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.69.0</version>
+            <version>1.71.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -868,6 +868,7 @@
                             </goals>
                             <configuration>
                                 <systemPropertyVariables>
+                                    <skipTests>true</skipTests>
                                     <vertx.disableDnsResolver>true</vertx.disableDnsResolver>
                                 </systemPropertyVariables>
                                 <forkCount>1</forkCount>

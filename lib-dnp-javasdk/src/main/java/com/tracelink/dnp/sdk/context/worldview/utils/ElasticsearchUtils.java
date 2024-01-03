@@ -79,14 +79,18 @@ public class ElasticsearchUtils {
     /**
      * Retrieves the Elasticsearch mapping stored field set for a given schema Id and application name.
      *
-     * @param schemaId      the schema ID
-     * @param appName       the application name associated with the mapping
-     * @param contextLogger the logger to be used for logging
+     * @param appName The Name of the application
+     * @param baseSchemaId schemaId sent in the request
+     * @param solutionId solutionId from the application running on this kernel
+     * @param subTypeName Subtype sent in the request
+     * @param contextLogger Instance to log messages
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
-    public static Maybe<Set<String>> getESMappingStoredFieldSet(String schemaId, String appName,
+    public static Maybe<Set<String>> getESMappingStoredFieldSet(String baseSchemaId, String appName,
+                                                                String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger) {
-        return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
+        return ElasticsearchMappingCache.getStoredFieldSet(baseSchemaId, appName,
+                subTypeName, solutionId, contextLogger);
     }
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,

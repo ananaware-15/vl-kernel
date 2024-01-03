@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptFileAdapter;
+import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
@@ -81,6 +82,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
 
         String cacheDirName = rootDirectory.getFileName().toString() + "__cache__";
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
+
+        if (!nodeModulesDirectory.toFile().exists()) {
+            Try.run(() -> Files.createDirectories(nodeModulesDirectory))
+                    .onFailure(ex -> logger.warn("Failed to create directory [" + nodeModulesDirectory + "]", ex));
+        }
 
         // Populate file adapters map
         FILE_ADAPTER_FACTORIES.forEach(factory -> {

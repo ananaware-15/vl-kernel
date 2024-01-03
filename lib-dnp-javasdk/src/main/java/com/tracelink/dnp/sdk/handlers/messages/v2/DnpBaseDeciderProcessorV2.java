@@ -62,6 +62,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
+import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
@@ -921,16 +922,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     private Single<Message> updateChildListAndHistory(Message message, List<Message> children,
                                                       TLDeciderReturnV2.ActionType actionType) {
         Map<Boolean, List<Message>> messagesMap = children.stream()
-                .collect(Collectors.partitioningBy(childMessage -> childMessage.getPayloadSchemaName()
+                .collect(Collectors.partitioningBy(childMessage -> childMessage.getMessageClass() == FACT
+                        || childMessage.getPayloadSchemaName()
                         .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
-                        || CollectionUtils.isEmpty(childMessage.getStack())));
+                        || childMessage.isDecoupledRequest()));
         if (actionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message.getS3Details().getChildList().addAll(messagesMap.get(false).stream()
                     .map(MessageChildListEntry::convertToChildListEntry)
                     .collect(Collectors.toList()));
         }
         message.getS3Details().getHistory().addAll(messagesMap.get(true).stream()
-                .map(MessageChildListEntry::convertToChildListEntry)
                 .map(MessageHistoryEntry::convertToHistoryEntry)
                 .collect(Collectors.toList()));
         return Single.just(message);

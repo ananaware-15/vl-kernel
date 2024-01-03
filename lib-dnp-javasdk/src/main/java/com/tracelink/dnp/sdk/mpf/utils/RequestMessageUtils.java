@@ -527,7 +527,8 @@ public class RequestMessageUtils {
                                 .orElse(currentRegion), currentRegion,
                         messageOptions.getPartitionGroupConfiguration(),
                         translateClient, stack, messageFlow)
-                .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+                .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
+                .withIsDecoupledRequest(messageOptions.isDecoupledRequest());
     }
 
     /**

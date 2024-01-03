@@ -980,8 +980,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return Single.fromCallable(() -> Pair.of(payloadJson
                         .getString(SCHEMA_ID), payloadJson.getString(SUBTYPE)))
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet
-                                (baseSchemaIdAndSubTypeName.getLeft(), application,
+                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
+                        baseSchemaIdAndSubTypeName.getLeft(), application,
                                         baseSchemaIdAndSubTypeName.getRight(), getSolutionId(), contextLogger)
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))

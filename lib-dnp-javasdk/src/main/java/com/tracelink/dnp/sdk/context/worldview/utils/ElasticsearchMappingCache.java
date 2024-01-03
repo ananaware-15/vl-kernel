@@ -100,7 +100,7 @@ public class ElasticsearchMappingCache {
      * @param solutionId solutionId from the application running on this kernel
      * @param subTypeName Subtype sent in the request
      * @param contextLogger Instance to log messages
-     * @return
+     * @return Returns cached base and subtype mappings
      */
     public Single<Map<String, Set<String>>> cacheAndReturnBaseAndSubTypeESMappings(String appName,
                                                                    String baseSchemaId,
@@ -113,14 +113,14 @@ public class ElasticsearchMappingCache {
         contextLogger.debug("OSM_SUBTYPE: Querying local cache for key: {}", cacheKey);
         contextLogger.debug("OSM_SUBTYPE: Localcache currently has keys: {}", schemaVsStoredFieldsMap.keySet());
         //2. Check if key exists in Local Cache.
-        if (!schemaVsStoredFieldsMap.isEmpty() &&
-                schemaVsStoredFieldsMap.containsKey(cacheKey)) {
+        if (!schemaVsStoredFieldsMap.isEmpty()
+                && schemaVsStoredFieldsMap.containsKey(cacheKey)) {
             contextLogger.debug("OSM_SUBTYPE: Found key: {} in local cache", cacheKey);
             return Single.just(schemaVsStoredFieldsMap);
         }
 
-        contextLogger.debug("OSM_SUBTYPE: Mapping/StoredFieldSet not found in local cache, querying backend " +
-                "with baseSchemaId: {}, subTypeName: {}, solutionId: {}", baseSchemaId, subTypeName, solutionId);
+        contextLogger.debug("OSM_SUBTYPE: Mapping/StoredFieldSet not found in local cache, querying backend "
+                + "with baseSchemaId: {}, subTypeName: {}, solutionId: {}", baseSchemaId, subTypeName, solutionId);
         //3. Now that it doesnt exist in local cache, fall back and
         // fetch & load schema from schema repo/redis into local cache.
         return Observable.fromIterable(queryBaseAndSubTypeMappingsSchemaCacheOrRedis(appName,
@@ -143,23 +143,22 @@ public class ElasticsearchMappingCache {
      * @param solutionId solutionId from the application running on this kernel
      * @param subTypeName Subtype sent in the request
      * @param contextLogger Instance to log messages
-     * @return
+     * @return returns base or subtype es mappings
      */
     private List<String> queryBaseAndSubTypeMappingsSchemaCacheOrRedis(String appName,
                                                      String baseSchemaId,
                                                      String solutionId,
                                                      String subTypeName,
-                                                     ContextLogger contextLogger){
+                                                     ContextLogger contextLogger) {
         if (subTypeName.equals(SubTypeUtils.EMPTY_STRING)) {
             contextLogger.info("OSM_SUBTYPE: Subtype value in request was empty string, querying base schema");
             return SchemasRepo.getInstance(null, contextLogger)
                     .getESMappingsForApp(appName);
-        }
-        else
+        } else {
             return List.of(SubTypeUtils.getSubTypeMappingFromRedisWithSubTypeName(
                     redisClientProvider.getClient().blockingGet(),
                     solutionId, baseSchemaId, subTypeName, contextLogger).blockingGet());
-
+        }
     }
 
     /**
@@ -167,15 +166,16 @@ public class ElasticsearchMappingCache {
      * @param appName The Name of the application
      * @param baseSchemaId schemaId sent in the request
      * @param subTypeName Subtype sent in the request
-     * @return
+     * @return Returns the key used to cache the mapping locally
      */
     private static String getLocalCacheKey(String appName, String baseSchemaId, String subTypeName) {
-        if (subTypeName.equals(""))
+        if (subTypeName.equals("")) {
             return baseSchemaId;
-        else if (subTypeName == null)
+        } else if (subTypeName == null) {
             return baseSchemaId + SubTypeUtils.NULL_STRING;
-        else
+        } else {
             return appName + subTypeName;
+        }
     }
 
     /**

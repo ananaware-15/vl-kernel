@@ -6,6 +6,14 @@
 
 package com.tracelink.dnp.sdk.handlers.messages.v2;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildResponseDetails;
+import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.headers.EventHeaders;
@@ -22,25 +30,17 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageHistoryEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildListEntry;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageChildResponseDetails;
-import com.tracelink.dnp.adminutils.mpf.message.s3details.childlist.MessageErrorDetails;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -62,7 +62,6 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ACTIVITY_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.DECIDER_RESPONSE;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.ERROR_RESPONSE;
-import static com.tracelink.dnp.api.context.messages.MPFMessageClass.FACT;
 import static com.tracelink.dnp.api.context.messages.MPFMessageClass.MESSAGEFLOW_RESPONSE;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.TIMER_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getLatestMessageStackEntry;
@@ -232,7 +231,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         long numTimerRequests = timerMessages.stream().filter(tlTimerMessageV2 ->
                 StringUtils.isNotEmpty(tlTimerMessageV2.getMessageService())).count();
 
-        Single<List<Message>> requestMessage = getRequestListMessages(translatedClient, mpfIntermediateMessage,
+        Single<List<Message>> requestMessages = getRequestListMessages(translatedClient, mpfIntermediateMessage,
                 deciderReturn, messageProcessingId, messageProcessingStartedTime, s3MessageKey, s3VersionId,
                 numTimerRequests, mpfs3Helper);
 
@@ -241,7 +240,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                         mpfIntermediateMessage, disableTranslate, mpfIntermediateMessage.getContextLogger());
 
         String finalS3MessageKey = s3MessageKey;
-        return Single.zip(factList, requestMessage, timersInternal, (facts, requests, timers) -> {
+        return Single.zip(factList, requestMessages, timersInternal, (facts, requests, timers) -> {
             List<Message> messageList = new ArrayList<>(facts);
             messageList.addAll(requests);
             messageList.addAll(timers);
@@ -340,7 +339,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                 tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
                                             .andThen(Single.defer(() -> {
                                                 if (tlRequestMessage.getMessageOptions().isDecoupledRequest()) {
-                                                    return Single.just(Collections.emptyList());
+                                                    return Single.just(Collections.<MessageStackEntry>emptyList());
                                                 } else {
                                                     return RequestMessageUtils
                                                             .getUpdatedStackForRequestMessage(mpfIntermediateMessage);
@@ -349,7 +348,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                             .flatMap(updatedStack -> getOutgoingRequestMessage(mpfIntermediateMessage,
                                                     tlRequestMessage,
                                                     translateClient,
-                                                    (List<MessageStackEntry>) updatedStack))
+                                                    updatedStack))
                                             .flatMap(requestMessage -> RequestMessageUtils
                                                     .validateRequestMessageStackOriginatingTLRegion(requestMessage)
                                                             .toSingleDefault(requestMessage)))
@@ -922,16 +921,16 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     private Single<Message> updateChildListAndHistory(Message message, List<Message> children,
                                                       TLDeciderReturnV2.ActionType actionType) {
         Map<Boolean, List<Message>> messagesMap = children.stream()
-                .collect(Collectors.partitioningBy(childMessage -> childMessage.getMessageClass() == FACT
-                        || childMessage.getPayloadSchemaName()
+                .collect(Collectors.partitioningBy(childMessage -> childMessage.getPayloadSchemaName()
                         .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
-                        || childMessage.isDecoupledRequest()));
+                        || CollectionUtils.isEmpty(childMessage.getStack())));
         if (actionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message.getS3Details().getChildList().addAll(messagesMap.get(false).stream()
                     .map(MessageChildListEntry::convertToChildListEntry)
                     .collect(Collectors.toList()));
         }
         message.getS3Details().getHistory().addAll(messagesMap.get(true).stream()
+                .map(MessageChildListEntry::convertToChildListEntry)
                 .map(MessageHistoryEntry::convertToHistoryEntry)
                 .collect(Collectors.toList()));
         return Single.just(message);

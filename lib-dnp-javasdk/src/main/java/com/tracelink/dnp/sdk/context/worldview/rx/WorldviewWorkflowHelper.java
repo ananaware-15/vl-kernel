@@ -1700,7 +1700,9 @@ public class WorldviewWorkflowHelper {
                         .withToState(new com.tracelink.dnp.pojos.common.transitionv1.WorkflowState()
                                 .withBaseState(toBaseState)
                                 .withSubState(toSubState)));
-
+        context.log().debug("Condition Info: fromBaseState-{}, fromSubState-{}, toBaseState-{}, toSubState-{}",
+                fromBaseState, fromSubState, toBaseState, toSubState);
+        context.log().debug("WorkflowData blob for post transition actions: {}", workflowData);
         return isSubStateChanged(condition.getData().getFromState().getSubState(),
                 condition.getData().getToState().getSubState())
                 ? getTransitionJavascriptSnippet(context, condition, subWorkflowObjectType, workflowData,
@@ -1832,7 +1834,6 @@ public class WorldviewWorkflowHelper {
     private static Single<List<SubWorkflowData.CodeSnippit>> getTransitionJavascriptSnippet(
             DnpContextRx contextRx, CommonConditionV1 condition, String subWorkflowObjectType,
             WorkflowData workflowData, WorkflowState currentState, WorkflowState nextState) {
-        contextRx.log().debug("TLDBWorkflowHelper: Retrieving Transition JS Snippets.");
         if  (StringUtils.isEmpty(workflowData.getBaseWorkflowId())) {
             WorkflowManagerGetTransitionActionsV1 request = new WorkflowManagerGetTransitionActionsV1()
                     .withData(new ActionGetTransitionActionsRequestData()
@@ -1855,7 +1856,8 @@ public class WorldviewWorkflowHelper {
             if (StringUtils.isNotBlank(condition.getData().getToState().getSubState())) {
                 request.getData().getToState().setSubStateName(condition.getData().getToState().getSubState());
             }
-            contextRx.log().debug("TLDBWorkflowHelper: Retrieving Transition Action JS Snippets.");
+            contextRx.log().debug("TLDBWorkflowHelper: Retrieving Transition Action JS Snippets "
+                    + "from Workflow Manager.");
             return contextRx.transport().events()
                     .send(GET_TRANSITION_JS, WORKFLOW_MANAGER_APP_NAME,
                             request, WorkflowManagerGetTransitionActionsResponseV1.class)
@@ -1868,11 +1870,12 @@ public class WorldviewWorkflowHelper {
                         return Single.error(ex);
                     });
         } else {
+            contextRx.log().debug("TLDBWorkflowHelper: Retrieving Transition JS Snippets from data blob.");
             return Observable.fromIterable(workflowData.getSubWorkflow().getCustomTransitions())
                     .filter(customTransition -> doAllFromToStatesMatch(currentState, nextState, customTransition))
                     .flatMapIterable(matchingCustomTransition ->
-                            matchingCustomTransition.customTransitionConditions != null
-                            ? matchingCustomTransition.customTransitionConditions : new ArrayList<>())
+                            matchingCustomTransition.customTransitionActions != null
+                            ? matchingCustomTransition.customTransitionActions : new ArrayList<>())
                     .toList();
         }
     }

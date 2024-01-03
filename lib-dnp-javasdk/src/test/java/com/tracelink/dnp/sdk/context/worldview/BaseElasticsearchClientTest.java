@@ -135,7 +135,6 @@ public class BaseElasticsearchClientTest {
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, elasticsearchEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
 
         schemaValidator = new SchemaValidator(SchemaType.ELASTICSEARCH);
 

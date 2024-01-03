@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.50.0</version>
+            <version>4.51.0-integration-TL-21326-clean-up-mat-index-SNAPSHOT</version>
         </dependency>
 
         <dependency>

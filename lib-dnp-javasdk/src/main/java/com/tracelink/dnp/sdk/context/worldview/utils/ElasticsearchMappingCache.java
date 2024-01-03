@@ -105,7 +105,11 @@ public class ElasticsearchMappingCache {
                 .map(this::parseESMapping)
                 .filter(pair -> StringUtils.isNotBlank(cacheKey)
                         && !esMappingAndStoredFieldsMap.containsKey(cacheKey))
-                .doOnNext(pair -> esMappingAndStoredFieldsMap.put(cacheKey, pair.getRight()))
+                .doOnNext(pair -> {
+                    contextLogger.debug("OSM_SUBTYPE: Mapping for cacheKey: {} "
+                            + "is now cached locally with value: {}", cacheKey, pair.getRight());
+                    esMappingAndStoredFieldsMap.put(cacheKey, pair.getRight());
+                })
                 .ignoreElements()
                 .andThen(Single.just(esMappingAndStoredFieldsMap));
     }

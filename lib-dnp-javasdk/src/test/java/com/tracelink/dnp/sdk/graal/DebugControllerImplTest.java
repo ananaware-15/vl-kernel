@@ -63,7 +63,7 @@ public class DebugControllerImplTest {
 
     private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(3);
     private static final AtomicReference<JsonObject> DEBUG_CONFIG_DATA = new AtomicReference<>();
-    private static final CountDownLatchHelper DEBUG_CONFIG_CHANGE_LATCH = new CountDownLatchHelper(1);
+    private static final CountDownLatchHelper DEBUG_CONFIG_CHANGE_LATCH = new CountDownLatchHelper(2);
     private static ModuleContext moduleContext;
     private static VerticleMessenger messenger;
 

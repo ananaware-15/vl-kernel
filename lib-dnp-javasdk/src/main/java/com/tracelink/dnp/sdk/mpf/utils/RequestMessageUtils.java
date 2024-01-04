@@ -603,7 +603,9 @@ public class RequestMessageUtils {
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
                 outboundMessagePayload, message.getContext().getHeaders(), translateClient,
                 message.getStack(),
-                new MessageOptions().withRetrialConfiguration(message.getRetrialConfiguration()),
+                new MessageOptions()
+                        .withRetrialConfiguration(message.getRetrialConfiguration())
+                        .withDecoupledRequest(message.isDecoupledRequest()),
                 message.getMessageFlow());
     }
 

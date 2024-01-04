@@ -131,6 +131,7 @@ public class WorldviewWorkflowHelper {
                                               WorkflowWorldviewAdapter wvClient,
                                               RedisClient redisClient, String objectIdentifier,
                                               Pair<String, String> subWorkflowIdAndVersion, WorkflowData workflowData) {
+        context.log().info("GEN 2 PROCESSING: Got to processWorkflow(single)");
         context.log().debug("Are we bypassing workflow: " + bypassWorkflow);
         return (bypassWorkflow ? Completable.complete()
                 : handleWorkflowConditions(newObject, context, condition, wvClient, redisClient, objectIdentifier,
@@ -145,11 +146,17 @@ public class WorldviewWorkflowHelper {
      * @return completes if all object transitions are valid, returns list of errors otherwise
      */
     public static Completable bulkProcessWorkflow(DnpContextRx context, BulkOperationHelper helper) {
+        context.log().info("GEN 2 PROCESSING: got into bulk process workflow with helper json list size: "
+                + helper.getModifiedJsons().size());
         return Observable.fromIterable(helper.getModifiedJsons())
                 .flatMapSingle(modifiedJson -> JsonObject.fromJson(modifiedJson).toSingle())
                 .concatMapCompletable(jsonObject -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
                                 context, jsonObject, helper.getRedisClient(), helper.isBypassWorkflow())
                         .flatMapCompletable(typeVersionOwner -> {
+                            context.log().info("GEN 2 PROCESSING: Found type: " + typeVersionOwner.getLeft()
+                                    + ", version: " + typeVersionOwner.getMiddle()
+                                    + ", owner: " + typeVersionOwner.getRight());
+
                             CommonConditionV1 condition =
                                     helper.getConditionMap().get(jsonObject.getString(JsonAttributes.ID));
                             condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
@@ -161,6 +168,9 @@ public class WorldviewWorkflowHelper {
                                             Pair.of(typeVersionOwner.getLeft(), typeVersionOwner.getMiddle()),
                                             workflowData)
                                     .andThen(Completable.defer(() -> {
+                                        context.log().info("GEN 2 PROCESSING: workflow data after "
+                                                + "workflow process single method call: "
+                                                + workflowData.toString());
                                         helper.getWorkflowDataMap().put(WorldviewWorkflowHelper
                                                 .getObjectTypeFromJson(context, jsonObject), workflowData);
                                         return Completable.complete();
@@ -288,6 +298,8 @@ public class WorldviewWorkflowHelper {
      */
     public static Single<Triple<String, String, String>> getSubWorkflowAndVersionAndOwner(
             DnpContextRx context, JsonObject modifiedJson, RedisClient redisClient, boolean bypassWorkflow) {
+        context.log().info("GEN 2 PROCESSING: got into getSubWorkflowAndVersionAndOwner with json object: "
+                + modifiedJson.toString());
         if (bypassWorkflow) {
             return Single.just(Triple.of(null, null, null));
         } else {
@@ -331,6 +343,7 @@ public class WorldviewWorkflowHelper {
      */
     private static Single<String> getSubWorkflowIdFromRedis(DnpContextRx contextRx, RedisClient redisClient,
                                                             JsonObject modifiedJson) {
+        contextRx.log().info("GEN 2 PROCESSING: getting subworkflow id from redis");
         return isCustomSolution(contextRx, redisClient)
                 .flatMap(isCustomSolution -> checkWorkflowDirectoryTables(contextRx, redisClient,
                         WorldviewWorkflowHelper.getObjectTypeFromJson(contextRx, modifiedJson), isCustomSolution));
@@ -355,7 +368,11 @@ public class WorldviewWorkflowHelper {
             return redisClient.rxGetHashFieldValue(appOwnerSolutionRedisTableName, contextualOwnerKey)
                     .flatMap(ownerSolutionId -> redisClient.rxGetHashFieldValue(appOwnerSolutionRedisTableName,
                                     prometheusKey)
-                            .map(promSolutionId -> !StringUtils.equals(ownerSolutionId, promSolutionId)))
+                            .map(promSolutionId -> {
+                                contextRx.log().info("GEN 2 PROCESSING: Is custom solution: "
+                                        + !StringUtils.equals(ownerSolutionId, promSolutionId));
+                                return !StringUtils.equals(ownerSolutionId, promSolutionId);
+                            }))
                     .onErrorResumeNext(err -> Single.just(false));
         }
     }
@@ -417,6 +434,7 @@ public class WorldviewWorkflowHelper {
             JsonObject newObject, DnpContextRx context, CommonConditionV1 condition,
             WorkflowWorldviewAdapter wvClient, RedisClient redisClient, Timer.Sample timerMeasure,
             String subWorkflowId, String workflowVersionId, String objectIdentifier, WorkflowData workflowData) {
+        context.log().info("GEN 2 PROCESSING: Checking for valid transition");
         if (StringUtils.isNotEmpty(workflowVersionId)) {
             return isValidTransition(context, newObject, condition, wvClient, redisClient,
                     subWorkflowId, workflowVersionId, objectIdentifier, workflowData)
@@ -498,7 +516,9 @@ public class WorldviewWorkflowHelper {
                                                         nextState, currentState, condition, dnpContextRx,
                                                         workflowData))));
                     }
-                    return result;
+
+                    return result
+                            .doOnComplete(() -> dnpContextRx.log().info("GEN 2 PROCESSING: Is valid transition"));
                 });
     }
 

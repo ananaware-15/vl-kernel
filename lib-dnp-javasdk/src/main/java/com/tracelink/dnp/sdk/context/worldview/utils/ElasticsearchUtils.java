@@ -86,10 +86,10 @@ public class ElasticsearchUtils {
      * @param contextLogger Instance to log messages
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
-    public static Maybe<Set<String>> getESMappingStoredFieldSet(String baseSchemaId, String appName,
+    public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
                                                                 String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger) {
-        return ElasticsearchMappingCache.getStoredFieldSet(baseSchemaId, appName,
+        return ElasticsearchMappingCache.getStoredFieldSet(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger);
     }
 

@@ -963,25 +963,21 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * Validates a JSON payload against an Elasticsearch (ES) mapping.
      *
      * @param payload    the JSON payload to be validated.
-     * @param apiVersion the ES API version.
      * @return a Single that emits the validated JSON payload as a string.
      * @throws BadRequestException if the payload could not be translated to JSON.
      */
-    protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
-        // Version V1 is to maintain the backward compatibility
-        // Skip the strip off logic
-        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
+    protected Single<String> validatePayloadAgainstESMapping(String payload) {
+        // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
+        contextLogger.debug("OSM_SUBTYPE: About to load schema in cache and "
+                + "apply strip off logic irrespective of apiversion");
 
-        if (apiVersion == ESApiVersionEnum.V1) {
-            return Single.just(payload);
-        }
         JsonObject payloadJson = JsonObject.fromJson(payload).get();
         // Version V2 : Strip off the field whose index and store set as false in ES mapping
         return Single.fromCallable(() -> Pair.of(payloadJson
                         .getString(SCHEMA_ID), payloadJson.getString(SUBTYPE)))
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
                 .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
-                        baseSchemaIdAndSubTypeName.getLeft(), application,
+                                application, baseSchemaIdAndSubTypeName.getLeft(),
                                         baseSchemaIdAndSubTypeName.getRight(), getSolutionId(), contextLogger)
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))

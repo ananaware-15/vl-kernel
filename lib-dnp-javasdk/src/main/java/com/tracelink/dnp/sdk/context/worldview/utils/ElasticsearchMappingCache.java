@@ -55,7 +55,7 @@ public class ElasticsearchMappingCache {
      * @param contextLogger Instance to log messages
      * @return Single that emits a set of stored fields for the given schemaId and appName
      */
-    public static Maybe<Set<String>> getStoredFieldSet(String baseSchemaId, String appName,
+    public static Maybe<Set<String>> getStoredFieldSet(String appName, String baseSchemaId,
                                                        String subTypeName, String solutionId,
                                                        ContextLogger contextLogger) {
         String cacheKey = getLocalCacheKey(appName, baseSchemaId, subTypeName);
@@ -81,8 +81,8 @@ public class ElasticsearchMappingCache {
      */
     public Single<Map<String, Pair<String, Set<String>>>> cacheAndReturnBaseAndSubTypeESMappings(String appName,
                                                                    String baseSchemaId,
-                                                                   String solutionId,
                                                                    String subTypeName,
+                                                                   String solutionId,
                                                                    ContextLogger contextLogger) {
         //1. Create the cache key to be used to query local cache
         String cacheKey = getLocalCacheKey(appName, baseSchemaId, subTypeName);
@@ -100,8 +100,8 @@ public class ElasticsearchMappingCache {
                 + "with baseSchemaId: {}, subTypeName: {}, solutionId: {}", baseSchemaId, subTypeName, solutionId);
         //3. Now that it doesnt exist in local cache, fall back and
         // fetch & load schema from schema repo/redis into local cache.
-        return Observable.fromIterable(queryBaseAndSubTypeMappingsSchemaCacheOrRedis(appName,
-                        baseSchemaId, solutionId, subTypeName, contextLogger))
+        return Observable.fromIterable(queryBaseAndSubTypeMappingsInSchemaCacheOrRedis(appName,
+                        baseSchemaId, subTypeName, solutionId, contextLogger))
                 .map(this::parseESMapping)
                 .filter(pair -> StringUtils.isNotBlank(cacheKey)
                         && !esMappingAndStoredFieldsMap.containsKey(cacheKey))
@@ -123,13 +123,18 @@ public class ElasticsearchMappingCache {
      * @param contextLogger Instance to log messages
      * @return returns base or subtype es mappings
      */
-    private List<String> queryBaseAndSubTypeMappingsSchemaCacheOrRedis(String appName,
+    private List<String> queryBaseAndSubTypeMappingsInSchemaCacheOrRedis(String appName,
                                                      String baseSchemaId,
-                                                     String solutionId,
                                                      String subTypeName,
+                                                     String solutionId,
                                                      ContextLogger contextLogger) {
-        if (subTypeName != null && subTypeName.equals(SubTypeUtils.EMPTY_STRING)) {
-            contextLogger.info("OSM_SUBTYPE: Subtype value in request was empty string, querying base schema");
+        if ((subTypeName != null && subTypeName.equals(SubTypeUtils.EMPTY_STRING))
+                || (subTypeName == null && StringUtils.isEmpty(solutionId))) {
+            // We fall back to base schema if subtype is an empty string.
+            // OR if, subtype is null - we typically query redis - but in the case that we don't have solution id
+            // as well, we again have to fall back to the base schema, because we can't query redis without it.
+            contextLogger.info("OSM_SUBTYPE: Subtype value is: {} "
+                    + "with solutionId: {} querying base schema", subTypeName, solutionId);
             return SchemasRepo.getInstance(null, contextLogger)
                     .getESMappingsForApp(appName);
         } else {

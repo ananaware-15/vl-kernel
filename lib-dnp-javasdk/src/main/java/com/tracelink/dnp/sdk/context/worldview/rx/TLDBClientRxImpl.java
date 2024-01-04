@@ -307,7 +307,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),
-                        Collections.synchronizedList(new ArrayList<>()), redisClient);
+                        Collections.synchronizedList(new ArrayList<>()), redisClient,
+                        new HashMap<>());
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper
@@ -336,7 +337,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 packContext.getContextLogger());
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(modifiedJsons, bypassWorkflow,
-                        Collections.synchronizedList(new ArrayList<>()), redisClient).withTldbClient(this);
+                        Collections.synchronizedList(new ArrayList<>()), redisClient, new HashMap<>())
+                        .withTldbClient(this);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
@@ -375,7 +377,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         WorldviewWorkflowHelper.BulkOperationHelper bulkOperationHelper =
                 new WorldviewWorkflowHelper.BulkOperationHelper(tldbWriteBatch.getJsonMap(), bypassWorkflow,
                         Collections.synchronizedList(new ArrayList<>()),
-                        Collections.synchronizedList(new ArrayList<>()), redisClient).withTldbClient(this);
+                        Collections.synchronizedList(new ArrayList<>()), redisClient,
+                        new HashMap<>()).withTldbClient(this);
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflowsForBatchWrite(dnpContext, bulkOperationHelper)

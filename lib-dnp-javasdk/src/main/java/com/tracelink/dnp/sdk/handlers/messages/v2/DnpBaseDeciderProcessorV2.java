@@ -819,7 +819,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
     }
 
     /**
-     * If the message for which we are updating the s3Details uses the same message as an outgoing message,
+     * If the message for which we are updating the s3Details uses the same message key as an outgoing message,
      * combine the latest s3 details from the parent with the matching outgoing message. This will update both the
      * parent message being saved to s3 now and the response message that will be saved to s3 on publish
      *
@@ -834,7 +834,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                                 ContextLogger logger) {
         Message updatedMessage = parentMessage;
         if (deciderReturnV2.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && childMessages.stream().anyMatch(message -> StringUtils.isNotBlank(message.getMessageService()))) {
+                && childMessages.stream().anyMatch(message ->
+                StringUtils.isNotBlank(message.getMessageService()) && !message.isDecoupledRequest())) {
             List<Message> matchingChildMessages = childMessages.stream().filter(outgoingMessage ->
                     outgoingMessage.getMessageProcessingId().equals(parentMessage.getMessageProcessingId()))
                     .collect(Collectors.toList());
@@ -843,11 +844,12 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 + "despite the decider returning with a decider response and sending a message "
                                 + "with a message service.",
                         parentMessage.getS3MessageKey());
-            } else if (matchingChildMessages.size() > 1) {
-                logger.warn("{} outgoing messages were found with the s3MessageKey of the parent decider"
-                        + " {}, will use first message ",
-                        matchingChildMessages.size(), parentMessage.getS3MessageKey());
             } else {
+                if (matchingChildMessages.size() > 1) {
+                    logger.warn("{} outgoing messages were found with the s3MessageKey of the parent decider"
+                                    + " {}, will use first message ",
+                            matchingChildMessages.size(), parentMessage.getS3MessageKey());
+                }
                 Message matchingMessage = matchingChildMessages.get(0);
                 MessageS3Detail updatedS3Details = matchingMessage.getS3Details()
                         .withHistory(parentMessage.getS3Details().getHistory())

@@ -792,7 +792,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderUpdateChildListForDeciderResponseAndDecoupledRequestsAndFactTest() {
+    public void deciderUpdateHistoryForDeciderResponseAndDecoupledRequestsAndFactTest() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
                 .withFact(new TLFactMessageV2()
                         .withMessageType(FACT_MESSAGE_TYPE)
@@ -845,6 +845,35 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(3, historyEntries.stream().filter(MessageHistoryEntry::isDecoupledRequest).count());
         assertFalse(historyEntries.stream().filter(history -> history.getMessageType().equals(FACT_MESSAGE_TYPE))
                 .findFirst().orElseThrow().isDecoupledRequest());
+    }
+
+    @Test
+    public void deciderUpdateHistoryForEmptyDeciderResponseAndDecoupledRequestTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withMessageOptions(new MessageOptions()
+                                .withDecoupledRequest(true)))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        mpfIntermediateMessage.getMessage().setStack(List.of());
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> 1 == val.size())
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(ACTIVITY_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).isDecoupledRequest());
+        Message capturedMessage = updatedMessageCaptor.getValue();
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertEquals(1, capturedMessage.getS3Details().getHistory().size());
+        assertEquals(ACTIVITY_MESSAGE_TYPE, capturedMessage.getS3Details().getHistory().get(0).getMessageType());
+        assertTrue(capturedMessage.getS3Details().getHistory().get(0).isDecoupledRequest());
     }
 
     @Test

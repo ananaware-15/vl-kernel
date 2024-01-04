@@ -258,7 +258,9 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     StringUtils.isNotBlank(message.getMessageService())
                             && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message));
             return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
-                    || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists)
+                    || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists
+                    || deciderReturn.getRequestList().stream().anyMatch(message ->
+                    message.getMessageOptions().isDecoupledRequest()))
                     ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
                     deciderReturn, numTimerRequests > 0, mpfs3Helper)
                     .toSingleDefault(messages)

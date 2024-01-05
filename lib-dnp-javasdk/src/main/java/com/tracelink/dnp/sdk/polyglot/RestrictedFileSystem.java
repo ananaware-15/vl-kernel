@@ -51,14 +51,14 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private static final FileSystemProvider FILE_SYSTEM_PROVIDER = FileSystems.getDefault().provider();
     private final ContextLogger logger;
     private final Path rootDirectory;
-    private final Path nodeModulesDirectory;
-    private final Path tracelinkNpmDirectory;
+    private final Path importsDirectory;
+    private final Path tracelinkPackagesDirectory;
     private final Path cacheDirectory;
     private final ConcurrentMap<Path, CachedFile> fileCache = Maps.newConcurrentMap();
     private final Map<String, FileAdapter> fileAdapters = Maps.newHashMap();
 
     /**
-     * Construct SecureFileSystem.
+     * Construct RestrictedFileSystem.
      *
      * @param logger        - Context logger
      * @param rootDirectory - Module root directory
@@ -68,17 +68,17 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     /**
-     * Construct SecureFileSystem.
+     * Construct RestrictedFileSystem.
      *
-     * @param logger               - Context logger
-     * @param rootDirectory        - Module root directory
-     * @param nodeModulesDirectory - Node Modules directory
+     * @param logger           - Context logger
+     * @param rootDirectory    - Module root directory
+     * @param importsDirectory - Node Modules directory
      */
-    public RestrictedFileSystem(ContextLogger logger, Path rootDirectory, Path nodeModulesDirectory) {
+    public RestrictedFileSystem(ContextLogger logger, Path rootDirectory, Path importsDirectory) {
         this.logger = logger;
         this.rootDirectory = rootDirectory;
-        this.nodeModulesDirectory = nodeModulesDirectory;
-        this.tracelinkNpmDirectory = nodeModulesDirectory.resolve("@tracelink");
+        this.importsDirectory = importsDirectory;
+        this.tracelinkPackagesDirectory = importsDirectory.resolve("@tracelink");
 
         String cacheDirName = rootDirectory.getFileName().toString() + "__cache__";
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
@@ -102,7 +102,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path getImportDirectory() {
-        return nodeModulesDirectory;
+        return importsDirectory;
     }
 
     /**
@@ -193,7 +193,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
         } else if (path.startsWith(".")) {
             return rootDirectory.resolve(parsedPath);
         } else {
-            return nodeModulesDirectory.resolve(parsedPath);
+            return importsDirectory.resolve(parsedPath);
         }
     }
 
@@ -421,13 +421,13 @@ public class RestrictedFileSystem implements CachedFileSystem {
     }
 
     private boolean isPathNonTraceLinkNodeModule(Path maybeChild) {
-        return isPathInRoot(nodeModulesDirectory, maybeChild) && !isPathInRoot(tracelinkNpmDirectory, maybeChild);
+        return isPathInRoot(importsDirectory, maybeChild) && !isPathInRoot(tracelinkPackagesDirectory, maybeChild);
     }
 
     private boolean isPathAllowed(Path maybeChild) {
         return isPathInRoot(cacheDirectory, maybeChild)
                 || isPathInRoot(rootDirectory, maybeChild)
-                || isPathInRoot(nodeModulesDirectory, maybeChild);
+                || isPathInRoot(importsDirectory, maybeChild);
     }
 
     private static boolean isPathInRoot(Path root, Path maybeChild) {

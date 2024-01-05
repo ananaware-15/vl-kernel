@@ -15,6 +15,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -92,7 +93,9 @@ public class ElasticsearchMappingCache {
         //2. Check if key exists in Local Cache.
         if (!esMappingAndStoredFieldsMap.isEmpty()
                 && esMappingAndStoredFieldsMap.containsKey(cacheKey)) {
-            contextLogger.debug("OSM_SUBTYPE: Found key: {} in local cache", cacheKey);
+            contextLogger.debug("OSM_SUBTYPE: Found key: {} in local cache with mapping: {} and storedFields: {} ",
+                    cacheKey, esMappingAndStoredFieldsMap.get(cacheKey).getLeft(),
+                    esMappingAndStoredFieldsMap.get(cacheKey).getRight());
             return Single.just(esMappingAndStoredFieldsMap);
         }
 
@@ -107,7 +110,8 @@ public class ElasticsearchMappingCache {
                         && !esMappingAndStoredFieldsMap.containsKey(cacheKey))
                 .doOnNext(pair -> {
                     contextLogger.debug("OSM_SUBTYPE: Mapping for cacheKey: {} "
-                            + "is now cached locally with value: {}", cacheKey, pair.getRight());
+                            + "is now cached locally with value: {} and storedFields: {}",
+                            cacheKey, pair.getRight(), pair.getLeft());
                     esMappingAndStoredFieldsMap.put(cacheKey, pair.getRight());
                 })
                 .ignoreElements()
@@ -124,10 +128,10 @@ public class ElasticsearchMappingCache {
      * @return returns base or subtype es mappings
      */
     private List<String> queryBaseAndSubTypeMappingsInSchemaCacheOrRedis(String appName,
-                                                     String baseSchemaId,
-                                                     String subTypeName,
-                                                     String solutionId,
-                                                     ContextLogger contextLogger) {
+                                                                             String baseSchemaId,
+                                                                             String subTypeName,
+                                                                             String solutionId,
+                                                                             ContextLogger contextLogger) {
         if ((subTypeName != null && subTypeName.equals(SubTypeUtils.EMPTY_STRING))
                 || (subTypeName == null && StringUtils.isEmpty(solutionId))) {
             // We fall back to base schema if subtype is an empty string.
@@ -138,9 +142,11 @@ public class ElasticsearchMappingCache {
             return SchemasRepo.getInstance(null, contextLogger)
                     .getESMappingsForApp(appName);
         } else {
-            return List.of(SubTypeUtils.getSubTypeMappingFromRedisWithSubTypeName(
+            List<String> subTypesFoundInRedis = new ArrayList<>();
+            SubTypeUtils.getSubTypeMappingFromRedisWithSubTypeName(
                     redisClientProvider.getClient().blockingGet(),
-                    solutionId, baseSchemaId, subTypeName, contextLogger).blockingGet());
+                    baseSchemaId, subTypeName, solutionId, contextLogger).map(s -> subTypesFoundInRedis.add(s));
+            return subTypesFoundInRedis;
         }
     }
 

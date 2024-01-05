@@ -168,15 +168,18 @@ public class ElasticsearchMappingCache {
             // We fall back to base schema if subtype is an empty string.
             // OR if, subtype is null - we typically query redis - but in the case that we don't have solution id
             // as well, we again have to fall back to the base schema, because we can't query redis without it.
-            contextLogger.info("OSM_SUBTYPE: Subtype value is: {} "
-                    + "with solutionId: {} querying base schema", subTypeName, solutionId);
+            contextLogger.info("OSM_SUBTYPE: Querying base mappings For appName: {}, subTypeName value: {} "
+                    + "with solutionId: {}", appName, subTypeName, solutionId);
             return SchemasRepo.getInstance(null, contextLogger)
                     .getESMappingsForApp(appName);
         } else {
+            contextLogger.info("OSM_SUBTYPE: Querying subtypes for subTypeName value is: {} "
+                    + "with solutionId: {}", subTypeName, solutionId);
             List<String> subTypesFoundInRedis = new ArrayList<>();
             SubTypeUtils.getSubTypeMappingFromRedisWithSubTypeName(
                     redisClientProvider.getClient().blockingGet(),
                     baseSchemaId, subTypeName, solutionId, contextLogger).map(s -> subTypesFoundInRedis.add(s));
+            contextLogger.debug("OSM_SUBTYPE: Returning {} subtype", subTypesFoundInRedis.size());
             return subTypesFoundInRedis;
         }
     }

@@ -29,6 +29,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * as well as the baseSchema mappings.
  * The class provides methods to parse Elasticsearch mappings and store them in a map for efficient
  * retrieval of stored fields for a given schemaId.
+ * A. When subTypeName passed in a request is null ->
+ *    (to handle: the next request that again comes with null subtype in request)*
+ *      key of the cache entry is: baseSchemaId:NULL
+ *      value of the cache entry is: subType mapping
+ * B. When subTypeName passed in the request is not null ->
+ *    B-1. If subTypeName passed in the request is empty string ->
+ *         key of the cache entry is: baseSchemaId.
+ *         value of the cache entry is: base mapping
+ *    B-2. If subTypeName is a valid string ->
+ *         (to handle: multiple baseSchemaIds can have the same subTypeName)*
+ *         key of the cache entry is: baseSchemaId:subTypeName
+ *         value of the cache entry is: subType mapping
+ * This class assumes that the cache will exist for a single app so key doesn't include the appName.
  */
 public class ElasticsearchMappingCache {
 
@@ -59,7 +72,7 @@ public class ElasticsearchMappingCache {
     public static Maybe<Set<String>> getStoredFieldSet(String appName, String baseSchemaId,
                                                        String subTypeName, String solutionId,
                                                        ContextLogger contextLogger) {
-        String cacheKey = getLocalCacheKey(appName, baseSchemaId, subTypeName);
+        String cacheKey = getLocalCacheKey(baseSchemaId, subTypeName);
         return INSTANCE.cacheAndReturnBaseAndSubTypeESMappings(appName, baseSchemaId,
                         subTypeName, solutionId, contextLogger)
                 .map(schemaVsStoredFieldsMap -> schemaVsStoredFieldsMap
@@ -86,10 +99,12 @@ public class ElasticsearchMappingCache {
                                                                    String solutionId,
                                                                    ContextLogger contextLogger) {
         //1. Create the cache key to be used to query local cache
-        String cacheKey = getLocalCacheKey(appName, baseSchemaId, subTypeName);
+        String cacheKey = getLocalCacheKey(baseSchemaId, subTypeName);
 
         contextLogger.debug("OSM_SUBTYPE: Querying local cache for key: {}", cacheKey);
         contextLogger.debug("OSM_SUBTYPE: Localcache currently has keys: {}", esMappingAndStoredFieldsMap.keySet());
+
+
         //2. Check if key exists in Local Cache.
         if (!esMappingAndStoredFieldsMap.isEmpty()
                 && esMappingAndStoredFieldsMap.containsKey(cacheKey)) {
@@ -99,20 +114,36 @@ public class ElasticsearchMappingCache {
             return Single.just(esMappingAndStoredFieldsMap);
         }
 
+
         contextLogger.debug("OSM_SUBTYPE: Mapping/StoredFieldSet not found in local cache, querying backend "
                 + "with baseSchemaId: {}, subTypeName: {}, solutionId: {}", baseSchemaId, subTypeName, solutionId);
+
         //3. Now that it doesnt exist in local cache, fall back and
         // fetch & load schema from schema repo/redis into local cache.
         return Observable.fromIterable(queryBaseAndSubTypeMappingsInSchemaCacheOrRedis(appName,
                         baseSchemaId, subTypeName, solutionId, contextLogger))
                 .map(this::parseESMapping)
-                .filter(pair -> StringUtils.isNotBlank(cacheKey)
-                        && !esMappingAndStoredFieldsMap.containsKey(cacheKey))
+                .filter(pair -> StringUtils.isNotBlank(pair.getLeft()))
                 .doOnNext(pair -> {
+                    //4. We now have a list of esmappings.
+                    //4-a. These are all the baseSchema esmappings for this app:
+                    //     In this case, for each baseSchema, the esmapping will be different and so will be the
+                    //     name by which we put that mapping into local cache. So we use cacheKeyForPut to get a
+                    //     different key for each entry (vs using cacheKey)
+                    //4-b. This is a simpler case, where we get a subtype mapping:
+                    //     In this case, we get a single subtype mapping which we store on the basis of the
+                    //     cacheKey directly.
+
+                    String cacheKeyForPut = cacheKey;
+                    if (subTypeName != null && subTypeName.equals(SubTypeUtils.EMPTY_STRING)) {
+                        cacheKeyForPut = pair.getKey();
+                    }
+
                     contextLogger.debug("OSM_SUBTYPE: Mapping for cacheKey: {} "
-                            + "is now cached locally with value: {} and storedFields: {}",
-                            cacheKey, pair.getRight(), pair.getLeft());
-                    esMappingAndStoredFieldsMap.put(cacheKey, pair.getRight());
+                            + "is now cached locally with value: {}",
+                            cacheKeyForPut, pair.getRight());
+
+                    esMappingAndStoredFieldsMap.put(cacheKeyForPut, pair.getRight());
                 })
                 .ignoreElements()
                 .andThen(Single.just(esMappingAndStoredFieldsMap));
@@ -152,18 +183,20 @@ public class ElasticsearchMappingCache {
 
     /**
      * Defines the key for local cache
-     * @param appName The Name of the application
      * @param baseSchemaId schemaId sent in the request
      * @param subTypeName Subtype sent in the request
      * @return Returns the key used to cache the mapping locally
      */
-    private static String getLocalCacheKey(String appName, String baseSchemaId, String subTypeName) {
+    private static String getLocalCacheKey(String baseSchemaId, String subTypeName) {
         if (subTypeName == null) {
+            //this key stores the subtype mapping.
             return baseSchemaId + ":" + SubTypeUtils.NULL_STRING;
         } else if (subTypeName.equals(SubTypeUtils.EMPTY_STRING)) {
+            //this key stores the base mapping.
             return baseSchemaId;
         } else {
-            return appName + ":" + subTypeName;
+            //this key stores the subtype mapping.
+            return baseSchemaId + ":" + subTypeName;
         }
     }
 

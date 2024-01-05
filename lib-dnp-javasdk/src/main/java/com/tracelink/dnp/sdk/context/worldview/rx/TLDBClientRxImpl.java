@@ -342,22 +342,16 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         Map<String, String> primaryKeyContextualOwnerIdMap = new HashMap<>();
 
         return WorldviewWorkflowHelper.bulkProcessWorkflow(dnpContext, bulkOperationHelper)
-            .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
-            .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
-            .flatMap(ctx -> {
-                dnpContext.log().info("GEN 2 PROCESSING: Bulk processing complete with workflow data map size: "
-                        + bulkOperationHelper.getWorkflowDataMap().size());
-                dnpContext.log().info("GEN 2 PROCESSING: Bulk processing complete with modified json size: "
-                        + modifiedJsons.size());
-                return dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap);
-            })
-            .flatMap(result -> {
-                WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
-                workflowTLDBAdapter.setData(result.documents());
-                return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
-                            bulkOperationHelper)
-                    .map(writeResultEntryList -> result);
-            });
+                .andThen(getDataMapWithActonType(FactGenerator.Action.UPDATE, modifiedJsons))
+                .flatMap(map -> requestProcessorChain(map, packContext, dbRx, primaryKeyContextualOwnerIdMap))
+                .flatMap(ctx -> dbRx.saveMany(modifiedJsons, packContext, primaryKeyContextualOwnerIdMap))
+                .flatMap(result -> {
+                    WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
+                    workflowTLDBAdapter.setData(result.documents());
+                    return WorldviewWorkflowHelper.processMultipleTransitions(dnpContext, workflowTLDBAdapter,
+                                    bulkOperationHelper)
+                            .map(writeResultEntryList -> result);
+                });
     }
 
     @Override

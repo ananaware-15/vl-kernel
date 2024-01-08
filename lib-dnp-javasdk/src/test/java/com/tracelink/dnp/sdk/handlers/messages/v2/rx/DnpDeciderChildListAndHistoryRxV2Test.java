@@ -805,15 +805,14 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageType(DECIDER_MESSAGE_TYPE)
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(true)))
+                        .withSendNoResponse(true))
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
+                        .withSendNoResponse(true)
                         .withMessageOptions(new AdminMessageOptions()
-                                .withDestinationRegion(OTHER_REGION)
-                                .withDecoupledRequest(true)))
+                                .withDestinationRegion(OTHER_REGION)))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -854,8 +853,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(true)))
+                        .withSendNoResponse(true))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         mpfIntermediateMessage.getMessage().setStack(List.of());
 

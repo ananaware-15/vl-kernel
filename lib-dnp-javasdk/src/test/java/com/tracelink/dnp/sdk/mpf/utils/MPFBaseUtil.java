@@ -666,7 +666,7 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null).blockingGet()
+                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null, false).blockingGet()
                 .withContextVariables(contextVariables)
                 .withS3VersionId(VERSION_ID)
                 .withPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
@@ -750,7 +750,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions(), null).blockingGet();
+                new MessageOptions(), null, false).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -796,7 +796,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
-                        null)
+                        null, false)
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;

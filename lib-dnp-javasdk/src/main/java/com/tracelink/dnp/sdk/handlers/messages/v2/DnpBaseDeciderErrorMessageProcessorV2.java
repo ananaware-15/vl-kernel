@@ -109,14 +109,12 @@ public abstract class DnpBaseDeciderErrorMessageProcessorV2 extends DnpBaseDecid
                                 .flatMap(errorPayload ->
                                         RequestMessageUtils.createRequestMessageWithId(
                                                 mpfIntermediateMessage.getContextLogger(),
-                                                tlRequestMessage.getMessageType(), tlRequestMessage.getMessageService(),
-                                                tlRequestMessage.getPayload(),
+                                                tlRequestMessage,
                                                 mpfIntermediateMessage.getUpdatedHeader(),
                                                 disableTranslate
                                                         ? Optional.empty()
                                                         : Optional.of(translateClient),
                                                 stack,
-                                                tlRequestMessage.getMessageOptions(),
                                                 mpfIntermediateMessage.getMessage().getMessageFlow(),
                                                 errorPayload.getData().getMessageProcessingId()))
                                 .map(message -> message.withCurrentRetryCount(mpfIntermediateMessage.getMessage()

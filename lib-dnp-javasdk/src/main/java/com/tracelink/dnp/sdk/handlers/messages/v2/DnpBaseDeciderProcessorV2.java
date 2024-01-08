@@ -195,9 +195,6 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                     IllegalArgumentException("Context variables on decider response cannot be non-empty."));
         } else if (timerRequests.stream().anyMatch(timerMessageV2 -> timerMessageV2.getRecurIntervalType() != null)) {
             response = Completable.error(new MPFBadRequestException("Cannot send a recurring timer request message."));
-        } else if (timerRequests.stream().anyMatch(timerMessageV2 ->
-                timerMessageV2.getMessageOptions().isDecoupledRequest())) {
-            response = Completable.error(new MPFBadRequestException("Decoupled timer requests not implemented yet."));
         }
         return response;
     }
@@ -259,8 +256,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                             && MultiRegionMessageUtils.isOutgoingMessageMultiRegion(message));
             return (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.SEND_REQUEST
                     || deciderReturn.getFactList().size() > 0 || timerMessages.size() > 0 || multiRegionRequestExists
-                    || deciderReturn.getRequestList().stream().anyMatch(message ->
-                    message.getMessageOptions().isDecoupledRequest()))
+                    || deciderReturn.getRequestList().stream().anyMatch(TLRequestMessageV2::isSendNoResponse))
                     ? updateS3FileForOutgoingRequests(finalS3MessageKey, mpfIntermediateMessage, messages,
                     deciderReturn, numTimerRequests > 0, mpfs3Helper)
                     .toSingleDefault(messages)
@@ -339,11 +335,10 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                                               List<TLRequestMessageV2> tlRequestMessages,
                                                               MPFS3Helper mpfS3Helper) {
         return Observable.fromIterable(tlRequestMessages)
-                .filter(tlRequestMessage -> shouldCoupledMessageBeSent
-                        || tlRequestMessage.getMessageOptions().isDecoupledRequest())
+                .filter(tlRequestMessage -> shouldCoupledMessageBeSent || tlRequestMessage.isSendNoResponse())
                 .flatMapSingle(tlRequestMessage -> {
                     if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                            && !tlRequestMessage.getMessageOptions().isDecoupledRequest()) {
+                            && !tlRequestMessage.isSendNoResponse()) {
                         return RequestMessageUtils.validateAndSetDeciderResponseFields(
                                 mpfIntermediateMessage.getContextLogger(), tlRequestMessage,
                                         MessageUtils.getMessageServiceFromStack(mpfIntermediateMessage.getMessage()))
@@ -355,7 +350,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 .validateRequest(tlRequestMessage.getMessageType(),
                                         tlRequestMessage.getMessageService(), tlRequestMessage.getPayload())
                                 .andThen(Single.defer(() -> {
-                                    if (tlRequestMessage.getMessageOptions().isDecoupledRequest()) {
+                                    if (tlRequestMessage.isSendNoResponse()) {
                                         return Single.just(Collections.<MessageStackEntry>emptyList());
                                     } else {
                                         return RequestMessageUtils
@@ -389,7 +384,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
         List<TLRequestMessageV2> nonDecoupledRequests = Objects.isNull(requestList)
                 ? Collections.emptyList()
                 : requestList.stream()
-                .filter(request -> !request.getMessageOptions().isDecoupledRequest())
+                .filter(request -> !request.isSendNoResponse())
                 .collect(Collectors.toList());
 
         int requestListSize = nonDecoupledRequests.size();
@@ -548,7 +543,8 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 : Optional.of(translateClient),
                         stack,
                         tlRequestMessage.getMessageOptions(),
-                        mpfIntermediateMessage.getMessage().getMessageFlow())
+                        mpfIntermediateMessage.getMessage().getMessageFlow(),
+                        tlRequestMessage.isSendNoResponse())
                 .map(message -> message.withCurrentRetryCount(currentRetryCount));
     }
 

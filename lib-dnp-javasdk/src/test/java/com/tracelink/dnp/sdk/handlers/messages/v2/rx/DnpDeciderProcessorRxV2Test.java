@@ -372,8 +372,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageService(DECIDER_MESSAGE_SERVICE)
                         .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(true)))
+                        .withSendNoResponse(true))
                 .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
@@ -395,8 +394,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(true)));
+                        .withSendNoResponse(true));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -423,20 +421,17 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(true)))
+                        .withSendNoResponse(true))
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(false)))
+                        .withSendNoResponse(false))
                 .withRequest(new TLRequestMessageV2()
                         .withMessageType(ACTIVITY_MESSAGE_TYPE)
                         .withMessageService(ACTIVITY_MESSAGE_SERVICE)
                         .withPayload(new MessagePayload())
-                        .withMessageOptions(new MessageOptions()
-                                .withDecoupledRequest(false)));
+                        .withSendNoResponse(false));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));
@@ -1418,8 +1413,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         returnSuccess.setActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
         returnSuccess.withRequest(new TLRequestMessageV2()
-                .withMessageOptions(new MessageOptions()
-                        .withDecoupledRequest(true))
+                .withSendNoResponse(true)
                 .withPayload(new MessagePayload())
                 .withMessageType(DECIDER_MESSAGE_TYPE)
                 .withMessageService(DECIDER_MESSAGE_SERVICE));
@@ -1491,29 +1485,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
                 .withTimerName("recurringTimerRequest")
                 .withMsUntilExecute(1000));
-
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage, mpfs3Helper)
-                .test()
-                .awaitCount(1)
-                .assertError(MPFBadRequestException.class);
-    }
-
-    @Test
-    public void deciderRequestDecoupledTimerRequestTest() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.withTimer(new TLTimerMessageV2()
-                .withPayload(new MessagePayload())
-                .withMessageType(DECIDER_MESSAGE_TYPE)
-                .withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withTimerName("recurringTimerRequest")
-                .withMsUntilExecute(1000)
-                .withMessageOptions(new MessageOptions()
-                        .withDecoupledRequest(true)));
 
         Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
                 .thenReturn(Single.just(returnSuccess));

@@ -877,7 +877,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * Returns true if the immediate parent field type is nested
-     *
      * @param absoluteFieldPath absoluteFieldPath
      * @return boolean
      */
@@ -901,7 +900,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * Returns as map with field type and corresponding boolean result if it contains nested field or not
-     *
      * @param esMapping esMapping
      * @param key key
      * @param parent parent
@@ -936,7 +934,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * Gets a schema mapping from schema repo
-     *
      * @param schemaId schemaId
      * @return map
      */

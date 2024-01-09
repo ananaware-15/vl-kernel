@@ -219,7 +219,7 @@ public class ElasticsearchMappingCache {
      * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
      * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
      */
-    public Pair<String, Pair<String, Set<String>>> parseESMapping(String esMapping) {
+    private Pair<String, Pair<String, Set<String>>> parseESMapping(String esMapping) {
         try {
             ObjectMapper mapper = Json.IMPL.getMapper();
             JsonNode root = mapper.readTree(esMapping);
@@ -250,7 +250,7 @@ public class ElasticsearchMappingCache {
      *
      * @param parentFieldName  The name of the parent field of the nested field being processed
      * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
-     * @param storedFields StoredFields the set to which stored fields will be added
+     * @param storedFields    StoredFields the set to which stored fields will be added
      */
     private void processNestedField(String parentFieldName, JsonNode parentFieldProps, Set<String> storedFields) {
         JsonNode nestedProps = parentFieldProps.get("properties");

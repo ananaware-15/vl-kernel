@@ -44,10 +44,10 @@ public class ElasticsearchUtils {
     /**
      * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server
      *
-     * @param restHighLevelClient Elasticsearch Java REST High Level Client
-     * @param vertx               vertx instance
-     * @param appName             Application name
-     * @param contextLogger       contextLogger
+     * @param restHighLevelClient   Elasticsearch Java REST High Level Client
+     * @param vertx                 vertx instance
+     * @param appName               Application name
+     * @param contextLogger         contextLogger
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
@@ -65,9 +65,9 @@ public class ElasticsearchUtils {
     /**
      * Get Elasticsearch mappings from both SchemaRepo and elasticsearch/mappings if exists
      *
-     * @param vertx         Vertx instance
-     * @param appName       Application name
-     * @param contextLogger contextLogger
+     * @param vertx            Vertx instance
+     * @param appName          Application name
+     * @param contextLogger    contextLogger
      * @return List of elasticsearch mapping files content
      */
     public static List<String> getElasticsearchMapping(Vertx vertx, String appName, ContextLogger contextLogger) {

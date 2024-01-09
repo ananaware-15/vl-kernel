@@ -830,10 +830,10 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .findFirst().orElseThrow()).getS3Details().getHistory().size() == 4)
                 .assertValue(val -> ((Message) val.stream()
                         .filter(message -> ((Message) message).getMessageType().equals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
-                        .findFirst().orElseThrow()).isDecoupledRequest())
+                        .findFirst().orElseThrow()).isSendNoResponse())
                 .assertValue(val -> ((Message) val.stream()
                         .filter(message -> ((Message) message).getMessageType().equals(DECIDER_MESSAGE_TYPE))
-                        .findFirst().orElseThrow()).isDecoupledRequest());
+                        .findFirst().orElseThrow()).isSendNoResponse());
         Message capturedMessage = updatedMessageCaptor.getValue();
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
@@ -841,9 +841,9 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         List<MessageHistoryEntry> historyEntries = capturedMessage.getS3Details().getHistory();
         assertTrue(historyEntries.stream().map(BaseMessageDetail::getMessageType).collect(Collectors.toList())
                 .containsAll(List.of(FACT_MESSAGE_TYPE, DECIDER_MESSAGE_TYPE, ACTIVITY_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)));
-        assertEquals(3, historyEntries.stream().filter(MessageHistoryEntry::isDecoupledRequest).count());
+        assertEquals(3, historyEntries.stream().filter(MessageHistoryEntry::isSendNoResponse).count());
         assertFalse(historyEntries.stream().filter(history -> history.getMessageType().equals(FACT_MESSAGE_TYPE))
-                .findFirst().orElseThrow().isDecoupledRequest());
+                .findFirst().orElseThrow().isSendNoResponse());
     }
 
     @Test
@@ -865,13 +865,13 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(val -> 1 == val.size())
                 .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(ACTIVITY_MESSAGE_TYPE))
-                .assertValue(val -> ((Message) val.get(0)).isDecoupledRequest());
+                .assertValue(val -> ((Message) val.get(0)).isSendNoResponse());
         Message capturedMessage = updatedMessageCaptor.getValue();
         assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
         assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(ACTIVITY_MESSAGE_TYPE, capturedMessage.getS3Details().getHistory().get(0).getMessageType());
-        assertTrue(capturedMessage.getS3Details().getHistory().get(0).isDecoupledRequest());
+        assertTrue(capturedMessage.getS3Details().getHistory().get(0).isSendNoResponse());
     }
 
     @Test

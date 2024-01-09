@@ -762,7 +762,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .debug("Writing children to s3 message key: {}", s3MessageKey);
         return mpfS3Helper.getAndDecodeS3File(s3MessageKey, mpfIntermediateMessage.getContextLogger())
                 // If sending response message, update the parent file with response info in case multi-region
-                .map(message -> updateS3DetailsForParentAndMatchingResponse(message, childRequests, deciderReturnV2,
+                .map(message -> updateS3DetailsForParentAndMatchingResponse(message, childRequests,
                         mpfIntermediateMessage.getContextLogger()))
                 // If don't need to update versionId on an encoded timer request stack, update child list now
                 .flatMap(message -> timerRequestExists
@@ -782,7 +782,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                                 : Single.just(message)))
                         // If sending a response, update it with the new history so it doesn't get overwritten
                         .map(updatedParentMessage -> updateS3DetailsForParentAndMatchingResponse(updatedParentMessage,
-                                childRequests, deciderReturnV2, mpfIntermediateMessage.getContextLogger()))
+                                childRequests, mpfIntermediateMessage.getContextLogger()))
                         // Create outbound messages and add those to the history of the parent
                         .flatMap(updatedParentMessage ->
                                 createAllOutgoingOutboundMessages(childRequests, mpfIntermediateMessage, mpfS3Helper)
@@ -821,24 +821,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      *
      * @param parentMessage   Parent message file pulled from s3 with latest s3 details
      * @param childMessages   Outgoing messages
-     * @param deciderReturnV2 Decider return
      * @param logger          Context logger
      * @return Updated parent message to use when saving the s3Details for this set of outgoing messages
      */
     private Message updateS3DetailsForParentAndMatchingResponse(Message parentMessage, List<Message> childMessages,
-                                                                TLDeciderReturnV2 deciderReturnV2,
                                                                 ContextLogger logger) {
         Message updatedMessage = parentMessage;
-        if (deciderReturnV2.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
-                && childMessages.stream().anyMatch(message ->
-                StringUtils.isNotBlank(message.getMessageService()) && !message.isDecoupledRequest())) {
+        if (childMessages.stream().anyMatch(message -> message.getMessageClass().isResponse)) {
             List<Message> matchingChildMessages = childMessages.stream().filter(outgoingMessage ->
                     outgoingMessage.getMessageProcessingId().equals(parentMessage.getMessageProcessingId()))
                     .collect(Collectors.toList());
             if (CollectionUtils.isEmpty(matchingChildMessages)) {
                 logger.warn("No outgoing messages were found with s3MessageKey of the parent decider {} "
-                                + "despite the decider returning with a decider response and sending a message "
-                                + "with a message service.",
+                                + "despite publishing a response.",
                         parentMessage.getS3MessageKey());
             } else {
                 if (matchingChildMessages.size() > 1) {
@@ -929,7 +924,7 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
                 .collect(Collectors.partitioningBy(childMessage -> childMessage.getMessageClass() == FACT
                         || childMessage.getPayloadSchemaName()
                         .startsWith(FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX)
-                        || childMessage.isDecoupledRequest()));
+                        || childMessage.isSendNoResponse()));
         if (actionType == TLDeciderReturnV2.ActionType.SEND_REQUEST) {
             message.getS3Details().getChildList().addAll(messagesMap.get(false).stream()
                     .map(MessageChildListEntry::convertToChildListEntry)

@@ -1428,7 +1428,7 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(val -> val.size() == 1)
-                .assertValue(val -> ((Message) val.get(0)).isDecoupledRequest())
+                .assertValue(val -> ((Message) val.get(0)).isSendNoResponse())
                 .assertValue(val -> ((Message) val.get(0)).getStack().isEmpty())
                 .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(DECIDER_MESSAGE_TYPE))
                 .assertValue(val -> ((Message) val.get(0)).getMessageService().equals(DECIDER_MESSAGE_SERVICE));

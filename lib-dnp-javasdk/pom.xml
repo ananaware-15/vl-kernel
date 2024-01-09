@@ -144,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.105.0-integration-TL-2533-decoupled-requests-SNAPSHOT</version>
+            <version>1.105.0-CB-PR-167-STAGED-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

@@ -466,16 +466,16 @@ public class RequestMessageUtils {
     /**
      * The method to create a Message instance for send request message
      *
-     * @param logger             - contextLogger to log errors
-     * @param messageType        - message type
-     * @param messageService     - message service
-     * @param payload            - payload
-     * @param header             - Headers for the message being created
-     * @param translateClient    - translateClient
-     * @param stack              - message stack to persist
-     * @param messageOptions     - Message config options
-     * @param messageFlow        - Message flow info
-     * @param isDecoupledRequest - true if the request is decoupled and will not send a response. False otherwise.
+     * @param logger           - contextLogger to log errors
+     * @param messageType      - message type
+     * @param messageService   - message service
+     * @param payload          - payload
+     * @param header           - Headers for the message being created
+     * @param translateClient  - translateClient
+     * @param stack            - message stack to persist
+     * @param messageOptions   - Message config options
+     * @param messageFlow      - Message flow info
+     * @param isSendNoResponse - true if the request is decoupled and will not send a response. False otherwise.
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
@@ -483,7 +483,7 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
                                                        MessageOptions messageOptions, TLMessageFlowState messageFlow,
-                                                       boolean isDecoupledRequest) {
+                                                       boolean isSendNoResponse) {
         return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
@@ -493,7 +493,7 @@ public class RequestMessageUtils {
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                 return createRequestMessage(logger, messageType, messageService, payload, header,
                                         translateClient, stack, messageOptions, messageFlow, redisMessageType,
-                                        messageProcessingId, currentRegion, isDecoupledRequest);
+                                        messageProcessingId, currentRegion, isSendNoResponse);
                             });
                 });
     }
@@ -501,16 +501,16 @@ public class RequestMessageUtils {
     /**
      * Create a request message.
      *
-     * @param logger                - contextLogger to log errors
-     * @param header                - Headers for the message being created
-     * @param translateClient       - translateClient
-     * @param stack                 - message stack to persist
-     * @param messageOptions        - Message config options
-     * @param messageFlow           - Message flow info
-     * @param redisMessageType      - Redis info for message type
-     * @param messageProcessingId   - message processing ID to create request with
-     * @param currentRegion         - current region
-     * @param isDecoupledRequest    - true if the request is decoupled and will not send a response. False otherwise.
+     * @param logger              - contextLogger to log errors
+     * @param header              - Headers for the message being created
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param messageOptions      - Message config options
+     * @param messageFlow         - Message flow info
+     * @param redisMessageType    - Redis info for message type
+     * @param messageProcessingId - message processing ID to create request with
+     * @param currentRegion       - current region
+     * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Request Message
      */
     private static Message createRequestMessage(ContextLogger logger, String messageType, String messageService,
@@ -520,7 +520,7 @@ public class RequestMessageUtils {
                                                 TLMessageFlowState messageFlow,
                                                 ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                 String messageProcessingId, String currentRegion,
-                                                boolean isDecoupledRequest) {
+                                                boolean isSendNoResponse) {
         return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                         redisMessageType, messageProcessingId,
                         MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
@@ -528,7 +528,7 @@ public class RequestMessageUtils {
                         messageOptions.getPartitionGroupConfiguration(),
                         translateClient, stack, messageFlow)
                 .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
-                .withIsDecoupledRequest(isDecoupledRequest);
+                .withSendNoResponse(isSendNoResponse);
     }
 
     /**
@@ -602,7 +602,7 @@ public class RequestMessageUtils {
                 message.getStack(),
                 new MessageOptions()
                         .withRetrialConfiguration(message.getRetrialConfiguration()),
-                message.getMessageFlow(), message.isDecoupledRequest());
+                message.getMessageFlow(), message.isSendNoResponse());
     }
 
     /**

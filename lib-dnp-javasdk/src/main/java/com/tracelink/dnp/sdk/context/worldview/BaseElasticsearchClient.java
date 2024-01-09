@@ -207,8 +207,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         && schema.getDataNode().get(PROPERTIES_NODE)
                                         .get(PARTNER_NETWORK_NODE_ID) == null) ? null :
                                         Optional.ofNullable(((Map<String, Object>) docMap
-                                                .get(docMap.get(SCHEMA_ID).toString()))
-                                                .get(PARTNER_NETWORK_NODE_ID))
+                                                        .get(docMap.get(SCHEMA_ID).toString()))
+                                                        .get(PARTNER_NETWORK_NODE_ID))
                                                 .map(Object::toString).orElse(null);
 
                                 return new ElasticsearchValidationResult(doc,
@@ -746,12 +746,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected Map<String, String> validateKeysAndAccessControl(RestHighLevelClient restHighLevelClient,
                                                                ESIndexTypeEnum indexType,
-                                                               List<String> keys) 
+                                                               List<String> keys)
             throws BadRequestException, IOException {
 
         var keyValidationResult = getKeyValidationResult(keys);
         var keyValidationFailures = keyValidationResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
-        var keyValidationSuccesses  = keyValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
+        var keyValidationSuccesses = keyValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
 
         var docIds = keyValidationSuccesses.stream()
                 .map(s -> s.getResult().get().getMap())
@@ -877,6 +877,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * Returns true if the immediate parent field type is nested
+     *
      * @param absoluteFieldPath absoluteFieldPath
      * @return boolean
      */
@@ -900,6 +901,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * Returns as map with field type and corresponding boolean result if it contains nested field or not
+     *
      * @param esMapping esMapping
      * @param key key
      * @param parent parent
@@ -934,6 +936,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     /**
      * Gets a schema mapping from schema repo
+     *
      * @param schemaId schemaId
      * @return map
      */
@@ -968,17 +971,18 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected Single<String> validatePayloadAgainstESMapping(String payload) {
         // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
-        contextLogger.debug("OSM_SUBTYPE: About to load schema in cache and "
+        contextLogger.debug("OS_SUBTYPE: About to load schema in cache and "
                 + "apply strip off logic irrespective of apiversion");
 
-        JsonObject payloadJson = JsonObject.fromJson(payload).get();
-        // Version V2 : Strip off the field whose index and store set as false in ES mapping
-        return Single.fromCallable(() -> Pair.of(payloadJson
-                        .getString(SCHEMA_ID), payloadJson.getString(SUBTYPE)))
+        return Single.fromCallable(() -> {
+            JsonObject payloadJson = JsonObject.fromJson(payload).get();
+            return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
+        })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
                 .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
                                 application, baseSchemaIdAndSubTypeName.getLeft(),
-                                        baseSchemaIdAndSubTypeName.getRight(), getSolutionId(), contextLogger)
+                                baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
+                                contextLogger, this.redisClient.init())
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
                 .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),

@@ -1,13 +1,16 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -41,10 +44,10 @@ public class ElasticsearchUtils {
     /**
      * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server
      *
-     * @param restHighLevelClient   Elasticsearch Java REST High Level Client
-     * @param vertx                 vertx instance
-     * @param appName               Application name
-     * @param contextLogger         contextLogger
+     * @param restHighLevelClient Elasticsearch Java REST High Level Client
+     * @param vertx               vertx instance
+     * @param appName             Application name
+     * @param contextLogger       contextLogger
      * @return Responses for mapping loading operations {@code List<{@link AcknowledgedResponse}>}
      */
     public static List<AcknowledgedResponse> loadElasticsearchMapping(RestHighLevelClient restHighLevelClient,
@@ -62,9 +65,9 @@ public class ElasticsearchUtils {
     /**
      * Get Elasticsearch mappings from both SchemaRepo and elasticsearch/mappings if exists
      *
-     * @param vertx             Vertx instance
-     * @param appName           Application name
-     * @param contextLogger     contextLogger
+     * @param vertx         Vertx instance
+     * @param appName       Application name
+     * @param contextLogger contextLogger
      * @return List of elasticsearch mapping files content
      */
     public static List<String> getElasticsearchMapping(Vertx vertx, String appName, ContextLogger contextLogger) {
@@ -79,18 +82,21 @@ public class ElasticsearchUtils {
     /**
      * Retrieves the Elasticsearch mapping stored field set for a given schema Id and application name.
      *
-     * @param appName The Name of the application
-     * @param baseSchemaId schemaId sent in the request
-     * @param solutionId solutionId from the application running on this kernel
-     * @param subTypeName Subtype sent in the request
+     * @param appName       The Name of the application
+     * @param baseSchemaId  schemaId sent in the request
+     * @param solutionId    solutionId from the application running on this kernel
+     * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
+     * @param rcl Redis Client to query SMDM Customization Table
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
+     * @throws BadRequestException when subTypeName is null and multiple subTypes are found on redis lookup
      */
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
                                                                 String subTypeName, String solutionId,
-                                                                ContextLogger contextLogger) {
+                                                                ContextLogger contextLogger,
+                                                                Single<TLRedisClient> rcl) throws BadRequestException {
         return ElasticsearchMappingCache.getStoredFieldSet(appName, baseSchemaId,
-                subTypeName, solutionId, contextLogger);
+                subTypeName, solutionId, contextLogger, rcl);
     }
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,

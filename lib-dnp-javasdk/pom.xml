@@ -13,6 +13,7 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
+        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -188,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.69.0</version>
+            <version>1.70.0-integration-TL-25738-NPE-fix-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>

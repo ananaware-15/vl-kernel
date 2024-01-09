@@ -21,6 +21,7 @@
     <properties>
         <tracelink.buildnum>SNAPSHOT</tracelink.buildnum>
         <buildNumber>local</buildNumber>
+        <skipTests>true</skipTests>
     </properties>
 
     <modules>

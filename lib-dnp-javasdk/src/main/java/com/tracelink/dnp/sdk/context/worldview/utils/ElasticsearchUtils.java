@@ -9,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -80,7 +81,7 @@ public class ElasticsearchUtils {
     }
 
     /**
-     * Retrieves the Elasticsearch mapping stored field set for a given schema Id and application name.
+     * Retrieves the Elasticsearch mapping stored field set for a given schema Id, subTypeName and application name.
      *
      * @param appName       The Name of the application
      * @param baseSchemaId  schemaId sent in the request
@@ -89,15 +90,15 @@ public class ElasticsearchUtils {
      * @param contextLogger Instance to log messages
      * @param rcl Redis Client to query SMDM Customization Table
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
-     * @throws BadRequestException when subTypeName is null and multiple subTypes are found on redis lookup
      */
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
                                                                 String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger,
-                                                                Single<TLRedisClient> rcl) throws BadRequestException {
+                                                                Single<TLRedisClient> rcl) {
         return ElasticsearchMappingCache.getStoredFieldSet(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger, rcl);
     }
+
 
     private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                            String mapping,

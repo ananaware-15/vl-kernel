@@ -960,7 +960,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     /**
-     * Validates a JSON payload against an Elasticsearch (ES) mapping.
+     * Validates a JSON payload against an Elasticsearch (ES) mapping for subtype/base mapping.
      *
      * @param payload    the JSON payload to be validated.
      * @return a Single that emits the validated JSON payload as a string.

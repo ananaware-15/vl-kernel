@@ -115,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.51.0-CB-PR-489-STAGED-SNAPSHOT</version>
+            <version>4.51.0</version>
         </dependency>
 
         <dependency>
@@ -144,7 +144,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.105.0-CB-PR-167-STAGED-SNAPSHOT</version>
+            <version>1.105.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

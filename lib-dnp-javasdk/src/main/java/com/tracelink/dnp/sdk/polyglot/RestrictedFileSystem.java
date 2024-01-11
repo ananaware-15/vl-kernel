@@ -83,9 +83,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
         String cacheDirName = rootDirectory.getFileName().toString() + "__cache__";
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
 
-        if (!nodeModulesDirectory.toFile().exists()) {
-            Try.run(() -> Files.createDirectories(nodeModulesDirectory))
-                    .onFailure(ex -> logger.warn("Failed to create directory [" + nodeModulesDirectory + "]", ex));
+        if (!importsDirectory.toFile().exists()) {
+            Try.run(() -> Files.createDirectories(importsDirectory))
+                    .onFailure(ex -> logger.warn("Failed to create directory [" + importsDirectory + "]", ex));
         }
 
         // Populate file adapters map

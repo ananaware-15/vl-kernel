@@ -193,6 +193,7 @@ public class ElasticsearchMappingCache {
                                 esMappingAndStoredFieldsMap.keySet());
                         return esMappingAndStoredFieldsMap;
                     })
+                    .switchIfEmpty(Maybe.just(esMappingAndStoredFieldsMap))
                     .toSingle();
         }
 
@@ -216,7 +217,7 @@ public class ElasticsearchMappingCache {
      */
     private static void evictCacheEntry(String cacheKey, ContextLogger contextLogger) {
         contextLogger.debug("OS_SUBTYPE: Evicting the cacheKey {}"
-                + " from local cache", cacheKey);
+                + " from local cache (if it exists) ", cacheKey);
         INSTANCE.esMappingAndStoredFieldsMap.remove(cacheKey);
     }
 

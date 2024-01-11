@@ -63,7 +63,7 @@ public class DebugControllerImplTest {
 
     private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(3);
     private static final AtomicReference<JsonObject> DEBUG_CONFIG_DATA = new AtomicReference<>();
-    private static final CountDownLatchHelper DEBUG_CONFIG_CHANGE_LATCH = new CountDownLatchHelper(2);
+    private static final CountDownLatchHelper DEBUG_CONFIG_CHANGE_LATCH = new CountDownLatchHelper(1);
     private static ModuleContext moduleContext;
     private static VerticleMessenger messenger;
 
@@ -97,6 +97,7 @@ public class DebugControllerImplTest {
     public void beforeEach() {
         DEBUG_CONFIG_DATA.set(null);
         LATCH_HELPER.reset();
+        DEBUG_CONFIG_CHANGE_LATCH.reset();
         TestUtils.setupMicrometerMetrics();
 
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
@@ -122,6 +123,10 @@ public class DebugControllerImplTest {
                 .withMessenger(messenger)
                 .build()
                 .get();
+
+        // Let the initial DebugConfig message be received
+        DEBUG_CONFIG_CHANGE_LATCH.await();
+        DEBUG_CONFIG_CHANGE_LATCH.reset();
     }
 
     @After
@@ -138,7 +143,6 @@ public class DebugControllerImplTest {
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
 
-        DEBUG_CONFIG_CHANGE_LATCH.reset();
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
         assertTrue(DEBUG_CONFIG_CHANGE_LATCH.await());
 

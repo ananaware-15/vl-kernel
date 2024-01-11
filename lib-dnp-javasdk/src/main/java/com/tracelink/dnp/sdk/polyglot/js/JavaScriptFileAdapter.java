@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.polyglot.AbstractFileAdapter;
 import com.tracelink.dnp.sdk.polyglot.AdaptFileResult;
 import com.tracelink.dnp.sdk.polyglot.FileAdapter;
+import com.tracelink.dnp.sdk.polyglot.Language;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +28,16 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
 
     private static final Pattern MODULE_EXPORTS_DEF =
             Pattern.compile("module\\.exports\\h*=\\s*\\{");
+
+    /**
+     * Get the language this file adapter supports.
+     *
+     * @return Language
+     */
+    @Override
+    public Language getLanguage() {
+        return Language.JavaScript;
+    }
 
     /**
      * Get the list of file extensions this adapter supports.

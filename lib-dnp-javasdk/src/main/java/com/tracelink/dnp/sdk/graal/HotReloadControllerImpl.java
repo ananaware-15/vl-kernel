@@ -1,8 +1,10 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.sdk.polyglot.AdaptFileResult;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.FileAdapter;
+import com.tracelink.dnp.sdk.polyglot.FileAdapterFactory;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -22,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 public class HotReloadControllerImpl implements HotReloadController {
@@ -162,26 +165,33 @@ public class HotReloadControllerImpl implements HotReloadController {
     }
 
     private Single<Path> writeString(Path path, String contents) {
-        return verifyCode(contents)
+        return verifyCode(path, contents)
                 .flatMap(cnt -> Single.fromCallable(() -> Files.writeString(path, cnt, StandardCharsets.UTF_8,
                         StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)))
                 .doOnSuccess(p -> messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE,
                         new FileContentsChangeMessage(p.toString())));
     }
 
-    private Single<String> verifyCode(String contents) {
-        PolyglotSource source = PolyglotSource.builder()
-                .withLanguage(Language.JavaScript)
-                .withCharacters(contents)
-                .withName(GlobalConstants.POLYGLOT_CODE_SOURCE_NAME)
-                .build();
+    private Single<String> verifyCode(Path path, String contents) {
+        // Get file adapter based on file type
+        FileAdapter fileAdapter = FileAdapterFactory.getAdapterForFile(path);
+        if (fileAdapter == null) {
+            return Single.just(contents);
+        } else {
+            AdaptFileResult adaptFileResult = fileAdapter.adaptFile(contents, Collections.emptyList());
+            PolyglotSource source = PolyglotSource.builder()
+                    .withLanguage(fileAdapter.getLanguage())
+                    .withCharacters(adaptFileResult.getContent())
+                    .withName(GlobalConstants.POLYGLOT_CODE_SOURCE_NAME)
+                    .build();
 
-        return coordinator.verifySource(source)
-                .toSingleDefault(contents)
-                .onErrorResumeNext(ex -> {
-                    String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
-                    return Single.error(new BadRequestException(VERIFY_MSG + failure, ex));
-                });
+            return coordinator.verifySource(source)
+                    .toSingleDefault(contents)
+                    .onErrorResumeNext(ex -> {
+                        String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
+                        return Single.error(new BadRequestException(VERIFY_MSG + failure, ex));
+                    });
+        }
     }
 
     public static Builder builder() {

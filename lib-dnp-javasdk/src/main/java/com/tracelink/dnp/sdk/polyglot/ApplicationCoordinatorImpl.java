@@ -352,8 +352,8 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             poolConfig.setLifo(false);
             poolConfig.setFairness(true);
             poolConfig.setMinIdle(0);
-            poolConfig.setMaxIdle(1);
-            poolConfig.setMaxTotal(1);
+            poolConfig.setMaxIdle(0);
+            poolConfig.setMaxTotal(200);
 
             return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
         }

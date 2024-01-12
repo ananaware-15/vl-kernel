@@ -42,6 +42,7 @@ public class TLDBQueryLoader implements QueryLoader {
     private List<String> queryScopeStrings;
     private TLDBPagingInfoMap pagingInfoMap;
     private ContextLogger logger;
+    private final static long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
 
     /**
      * Constructor
@@ -174,6 +175,14 @@ public class TLDBQueryLoader implements QueryLoader {
         List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
                 .orElse(List.of());
 
+        if (currentQueryScopes == null || currentQueryScopes.isEmpty()) {
+            logger.warn("currentQueryScopes can not be empty to be fetched value from cache");
+            return true;
+        }
+
+        for (QueryScopeField queryScopeField: currentQueryScopes) {
+            logger.info("Animesh: queryScopeField: " + queryScopeField.getScopeIdentifier());
+        }
         Map<String, Long> cachedScopeValues =
                 cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
                         QueryScopeField::getTxSeq));
@@ -190,7 +199,16 @@ public class TLDBQueryLoader implements QueryLoader {
             Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
             Long caScopeTxSeq = entry.getValue();
 
-            if (dbScopeTxSeq > caScopeTxSeq) {
+            //  If txId in cache scope is zero, call to the DB
+            if (dbScopeTxSeq > caScopeTxSeq || caScopeTxSeq == 0) {
+                return true;
+            }
+
+            //  To check if the PVC is deleted and the value in the cache was populated
+            //      prior to the delete of PVC. MAX_ALLOWED_THRESHOLD_DIFF is defined in case of HA
+            //      where the follower node's dbScopeTxSeq can be smaller than caScopeTxSeq but it can not
+            //      be very small compared to caScopeTxSeq.
+            if (caScopeTxSeq - dbScopeTxSeq > MAX_ALLOWED_THRESHOLD_DIFF) {
                 return true;
             }
         }

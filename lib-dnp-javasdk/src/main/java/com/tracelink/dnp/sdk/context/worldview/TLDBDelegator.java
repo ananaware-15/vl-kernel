@@ -1450,14 +1450,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         }
         Query modifiedQuery = getModifiedQuery(query,emptyAllowedIndexes);
         return TLDBQueryConverter.toWorldviewQueryWithScope(modifiedQuery, emptyAllowedIndexes)
-                .map(qws -> {
-                    //  Animesh
-                    defaultLogger.info("Animesh: printing query scopes");
-                    for (String key: qws.getIndexScopes()) {
-                        defaultLogger.info("Animesh: getIndexScopes: key" + key);
-                    }
-                    return Pair.of(qws, context);
-                })
+                .map(qws -> Pair.of(qws, context))
                 .onFailure(ex -> context.getLogger().error("Invalid query: "
                         + Json.encode(modifiedQuery), ex))
                 .mapException(e -> new ValidationException("Bad query content.", e))
@@ -1514,13 +1507,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                     break;
                             }
                             return getQueryParams(query, context, database)
-                                    .flatMap(params -> {
-                                        defaultLogger.info("Animesh: params.getLeft(): " + params.getLeft());
-                                        for (String key: params.getLeft().getIndexScopes()) {
-                                            defaultLogger.info("Animesh: params.getLeft(): key: " + key);
-                                        }
-                                        return chainAsync(database, params, this::queryWithDb);
-                                    });
+                                    .flatMap(params -> chainAsync(database, params, this::queryWithDb));
                         });
     }
 

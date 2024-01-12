@@ -34,6 +34,7 @@ public class TLDBQueryLoader implements QueryLoader {
     //since tldb page tokens expire in 30 mins, and we don't want to return a cached page token that is no longer
     //valid, we expire the cache entry if it has a page token "a little less" than 30 mins old.
     static final long MAX_CACHE_PAGE_AGE = 28 * 60; //28 mins * 60 secs
+    private static final long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
     private ReadResult readResult;
     private QueryCacheConfig queryCacheConfig;
     private QueryWithScope queryWithScope;
@@ -42,7 +43,6 @@ public class TLDBQueryLoader implements QueryLoader {
     private List<String> queryScopeStrings;
     private TLDBPagingInfoMap pagingInfoMap;
     private ContextLogger logger;
-    private final static long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
 
     /**
      * Constructor

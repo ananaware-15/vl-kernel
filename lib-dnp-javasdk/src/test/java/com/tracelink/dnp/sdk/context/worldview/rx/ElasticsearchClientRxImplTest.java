@@ -117,6 +117,8 @@ import org.testcontainers.elasticsearch.ElasticsearchContainer;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -567,6 +569,118 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         // verify metrics
         verifyMetrics(ElasticsearchMetricsEnum.SEARCH, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    /**
+     * Unit test to verify that searching within a date range with toDate greater than fromDate
+     * throws the expected exception {@link BadRequestException}.
+     *
+     * @throws Exception if an error occurs during the test execution
+     */
+    @Test
+    public void testSearchWithinDateRangeToDateGreaterThanFromDate() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                false,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, null);
+
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer",
+                        "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+
+        long toDate = 1685602376000L; // Thursday, 1 June 2023 06:52:56
+        long fromDate = 1704080322000L; // Monday, 1 January 2024 03:38:42
+
+        elasticsearchClientRx.searchWithinDateRange(ESIndexTypeEnum.WRITE_ONCE, queryObject, fromDate, toDate)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(BadRequestException.class, "Search failed: " +
+                        "fromDocumentCreationUTCTimestampInMS cannot be greater than toDocumentCreationUTCTimestampInMS.");
+    }
+
+    /**
+     * Unit test to verify that searching within a date range with fromDate greater than current date
+     * throws the expected exception {@link BadRequestException}.
+     *
+     * @throws Exception if an error occurs during the test execution
+     */
+    @Test
+    public void testSearchWithinDateRangeFromDateGreaterThanCurrentDate() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                false,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, null);
+
+
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer",
+                        "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+
+        long toDate = 1685602376000L; // Thursday, 1 June 2023 06:52:56
+        // Get the current UTC time in milliseconds
+        long currentMillis = Instant.now().toEpochMilli();
+        // Add one day to the current time to get future date
+        long oneDayLaterMillis = Instant.ofEpochMilli(currentMillis)
+                .plus(1, ChronoUnit.DAYS)
+                .toEpochMilli();
+        long fromDate = oneDayLaterMillis;
+
+        elasticsearchClientRx.searchWithinDateRange(ESIndexTypeEnum.WRITE_ONCE, queryObject, toDate, fromDate)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(BadRequestException.class, "Search failed: " +
+                        "toDocumentCreationUTCTimestampInMS cannot be greater than today's date.");
+    }
+
+    /**
+     * Unit test to verify that searching within a date range on an unsupported index (mutable)
+     * throws the expected exception {@link BadRequestException}.
+     *
+     * @throws Exception if an error occurs during the test execution
+     */
+    @Test
+    public void testSearchWithinDateRangeUnsupportedIndex() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        WvAccessControls wvAccessControls = WvAccessControls.create(
+                WorldviewClientTestUtil.mockOwnerMemberships(defaultOwnerId, defaultAppName, null),
+                false,
+                Sets.newHashSet(),
+                contextLogger
+        );
+
+        ElasticsearchClientRx elasticsearchClientRx = createElasticsearchClient(defaultAppName, defaultDataspace,
+                defaultOwnerId, wvAccessControls, null);
+
+        QueryObject queryObject = QueryObject.builder(
+                        "dnpPlayer",
+                        "Hewitt OR Somerville")
+                .addQueryStringParams(QueryStringParamKey.ALLOW_LEADING_WILDCARD, true)
+                .build();
+
+        long toDate = 1685602376000L; // Thursday, 1 June 2023 06:52:56
+        long fromDate = 1704080322000L; // Monday, 1 January 2024 03:38:42
+
+        elasticsearchClientRx.searchWithinDateRange(ESIndexTypeEnum.MUTABLE, queryObject, toDate, fromDate)
+                .test().awaitCount(1)
+                .assertFailureAndMessage(BadRequestException.class, "searchWithinDateRange API " +
+                        "is only supported for WRITE_ONCE index type.");
     }
 
     @Test

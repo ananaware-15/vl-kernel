@@ -67,6 +67,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import io.reactivex.Completable;
@@ -523,6 +524,20 @@ public class WorldviewWorkflowHelperTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(x -> StringUtils.equals("mockSubWorkflow", x.getLeft()));
+    }
+
+    @Test
+    public void testDirectoryEntryNotFoundMessageFlow() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("Directory key not found", "",
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                context, "Directory key not found", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(data -> Objects.isNull(data.getSubWorkflow()));
     }
 
     @Test

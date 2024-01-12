@@ -1486,6 +1486,7 @@ public class WorldviewWorkflowHelper {
                 .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
                 .flatMap(workflowData -> {
                     if (StringUtils.isEmpty(workflow)
+                            || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_NOT_FOUND)
                             || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_BASE_WORKFLOW)
                             || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_NONE)) {
                         return Single.just(workflowData);

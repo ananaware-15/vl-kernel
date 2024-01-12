@@ -296,8 +296,12 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
 
         void processDebugConfigChange(EngineDebugOptions debugOptions) {
             if (debugOptions.isDebugEnabled()) {
-                debugPool = createDebugPool(debugOptions);
-                debugHandlers = debugOptions.getHandlers();
+                var pool = createDebugPool(poolOptions, debugOptions);
+                pool.preparePool()
+                        .onSuccess(() -> debugPool = pool)
+                        .onSuccess(() -> debugHandlers = debugOptions.getHandlers())
+                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
+                        .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
             } else {
                 debugPool = null;
                 debugHandlers = Collections.emptyList();
@@ -334,18 +338,16 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             poolConfig.setBlockWhenExhausted(true);
             poolConfig.setLifo(false);
             poolConfig.setFairness(true);
-            poolConfig.setMinIdle(options.getMinIdle());
-            poolConfig.setMaxIdle(options.getMaxIdle());
+            poolConfig.setMinIdle(0);
+            poolConfig.setMaxIdle(0);
             poolConfig.setMaxTotal(options.getMaxTotal());
-            poolConfig.setTimeBetweenEvictionRunsMillis(options.getTimeBetweenEvictionRunsMillis());
-            poolConfig.setSoftMinEvictableIdleTimeMillis(options.getSoftMinEvictableIdleTimeMillis());
-            poolConfig.setNumTestsPerEvictionRun(options.getNumTestsPerEvictionRun());
 
             return createPool(standardPoolName(name), ContextPoolType.STANDARD, poolConfig, EngineDebugOptions.empty());
         }
 
         @SuppressWarnings("rawtypes")
-        private GenericReferencedObjectPool<PolyglotContext> createDebugPool(EngineDebugOptions debugOptions) {
+        private GenericReferencedObjectPool<PolyglotContext> createDebugPool(ObjectPoolOptions options,
+                                                                             EngineDebugOptions debugOptions) {
 
             GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
             poolConfig.setBlockWhenExhausted(true);
@@ -353,7 +355,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             poolConfig.setFairness(true);
             poolConfig.setMinIdle(0);
             poolConfig.setMaxIdle(0);
-            poolConfig.setMaxTotal(200);
+            poolConfig.setMaxTotal(options.getMaxTotal());
 
             return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
         }

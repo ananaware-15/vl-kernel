@@ -200,7 +200,11 @@ public class TLDBQueryLoader implements QueryLoader {
             Long caScopeTxSeq = entry.getValue();
 
             //  If txId in cache scope is zero, call to the DB
-            if (dbScopeTxSeq > caScopeTxSeq || caScopeTxSeq == 0) {
+            if (caScopeTxSeq == 0) {
+                logger.warn("cached scope txId can not be zero");
+                return true;
+            }
+            if (dbScopeTxSeq > caScopeTxSeq) {
                 return true;
             }
 
@@ -209,6 +213,8 @@ public class TLDBQueryLoader implements QueryLoader {
             //      where the follower node's dbScopeTxSeq can be smaller than caScopeTxSeq but it can not
             //      be very small compared to caScopeTxSeq.
             if (caScopeTxSeq - dbScopeTxSeq > MAX_ALLOWED_THRESHOLD_DIFF) {
+                logger.warn("difference between cached scope txId {} and dbScopeTxId {} is greater than threshold {}",
+                        caScopeTxSeq, dbScopeTxSeq, MAX_ALLOWED_THRESHOLD_DIFF);
                 return true;
             }
         }

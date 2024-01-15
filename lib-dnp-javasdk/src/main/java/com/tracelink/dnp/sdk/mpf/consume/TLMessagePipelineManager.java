@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -40,6 +40,7 @@ public class TLMessagePipelineManager {
     private final Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFConfigRetriever mpfConfigRetriever;
+    private final MPFSqsClient mpfSqsClient;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private TLContext tlContext;
@@ -65,6 +66,7 @@ public class TLMessagePipelineManager {
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;
+        this.mpfSqsClient = new MPFSqsClient(this);
     }
 
     public void setTLContext(TLContext tlContext) {
@@ -132,6 +134,9 @@ public class TLMessagePipelineManager {
                                             + "app {}. The pipeline manager will continue polling for data", appName);
                                     return Maybe.empty();
                                 }))
+                                .flatMapSingle(messagePipelineConfigs -> // TODO verify this doesn't fail if no pipeline
+                                        mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+                                                .toSingleDefault(messagePipelineConfigs))
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
                                         createMessagePipeline(messagePipeline, deadletterQueueTopicName))
@@ -382,6 +387,7 @@ public class TLMessagePipelineManager {
 
                             Completable updateCompletable = Observable.fromIterable(toBeUpdate)
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
+                            // TODO Update SQS queues here?
 
                             return deleteCompletable
                                     .andThen(createCompletable)

@@ -23,6 +23,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -379,6 +380,11 @@ public class TLMessagePipelineManager {
                                 }
                             }
 
+                            Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreate)
+                                    ? Completable.complete()
+                                    : mpfSqsClient.defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
+                                    .collect(Collectors.toList()));
+
                             Completable deleteCompletable = Observable.fromIterable(toBeDelete)
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
@@ -387,11 +393,11 @@ public class TLMessagePipelineManager {
 
                             Completable updateCompletable = Observable.fromIterable(toBeUpdate)
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
-                            // TODO Update SQS queues here?
 
-                            return deleteCompletable
-                                    .andThen(createCompletable)
-                                    .andThen(updateCompletable);
+                            return sqsQueueUpdateCompletable
+                                    .andThen(Completable.defer(() -> deleteCompletable
+                                            .andThen(createCompletable)
+                                            .andThen(updateCompletable)));
 
                         })
                         : Completable.complete());

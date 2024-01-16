@@ -103,7 +103,7 @@ public class WorldviewWorkflowHelper {
     public static final String REDIS_SUB_WORKFLOW_DIRECTORY_HASH = "WORKFLOW_DIRECTORY";
     public static final String REDIS_REBUILD_FLAG = "redisRebuildFlag";
     public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
-    public static final String WORKFLOW_DIRECTORY_NOT_FOUND = "Directory key not found";
+    public static final String WORKFLOW_DIRECTORY_KEY_NOT_FOUND = "Directory key not found";
     public static final String WORKFLOW_DIRECTORY_BASE_WORKFLOW = "BaseWorkflow";
     public static final String APP_OWNER_SOLUTION_ASSOCIATION = "APP_OWNER_SOLUTION_ASSOCIATION";
     public static final String ROUTE_OWNER_ID = "routeOwnerId";
@@ -1309,7 +1309,7 @@ public class WorldviewWorkflowHelper {
                     if (e instanceof KeyNotFoundException) {
                         context.log().debug("Workflow not found, skipping workflow processing for object: {}",
                                 objectType);
-                        return Single.just(WORKFLOW_DIRECTORY_NOT_FOUND);
+                        return Single.just(WORKFLOW_DIRECTORY_KEY_NOT_FOUND);
                     } else {
                         return Single.error(e);
                     }
@@ -1486,7 +1486,7 @@ public class WorldviewWorkflowHelper {
                 .flatMap(workflowBlob -> Single.just(Json.decodeValue(workflowBlob, WorkflowData.class)))
                 .flatMap(workflowData -> {
                     if (StringUtils.isEmpty(workflow)
-                            || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_NOT_FOUND)
+                            || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_KEY_NOT_FOUND)
                             || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_BASE_WORKFLOW)
                             || StringUtils.contains(workflow, WORKFLOW_DIRECTORY_NONE)) {
                         return Single.just(workflowData);

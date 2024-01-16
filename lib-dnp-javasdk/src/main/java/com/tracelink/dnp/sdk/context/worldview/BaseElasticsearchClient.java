@@ -188,6 +188,10 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected Single<ElasticsearchValidationResult> validateDoc(String doc, DocWriteRequest.OpType opType) {
         return Single.fromCallable(() -> JsonObject.fromJson(doc))
+                .map(jsonObj -> {
+                    ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(doc, contextLogger, schemaValidator);
+                    return jsonObj;
+                })
                 .flatMap(jsonObject -> getSchema(jsonObject).map(
                         schema -> {
                             try {

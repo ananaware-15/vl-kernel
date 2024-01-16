@@ -2,11 +2,17 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.common.util.DbUtils;
+import com.tracelink.wv.utils.schema.Schema;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
@@ -32,11 +38,13 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
 public class ElasticsearchUtils {
+    private static ConcurrentHashMap<String, Boolean> schemaVsSubTypeExistenceMap = new ConcurrentHashMap();
 
     /**
      * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server
@@ -199,4 +207,72 @@ public class ElasticsearchUtils {
                     .collect(Collectors.toList());
         });
     }
+
+    /**
+     * Validates the subType field against ES schema
+     * @param payload request payload
+     * @param contextLogger logger
+     * @param schemaValidator schemaValidator
+     * @return {@link Completable}
+     * @throws Exception BadRequestException
+     */
+    public static Completable validateSubtypeFieldAgainstESSchema(String payload,
+                                                                  ContextLogger contextLogger,
+                                                                  SchemaValidator schemaValidator) throws Exception {
+        contextLogger.debug("SubType checking" + Thread.currentThread().getName());
+        String requestedSubtype = extractSubType(payload);
+        String requestedSchemaId = extractSchemaId(payload);
+        Integer requestSchemaVersion = extractSchemaVersion(payload);
+        String primaryKey = DbUtils.generatePrimaryKey(requestedSchemaId, String.valueOf(requestSchemaVersion));
+        if (schemaVsSubTypeExistenceMap.containsKey(primaryKey) && schemaVsSubTypeExistenceMap.get(primaryKey)) {
+            return Completable.complete();
+        } else {
+            if (requestedSubtype != null && !requestedSubtype.isBlank()) {
+                Schema schema = schemaValidator.getSchema(requestedSchemaId, requestSchemaVersion);
+                JsonObject schemaJson = JsonObject.fromJson(schema.getSchemaContent()).get();
+                schemaJson = schemaJson.getJsonObject("properties");
+                if (schemaJson.containsKey("subType")) {
+                    contextLogger.debug("SubType exists for schema {}. Its value has been cached", primaryKey);
+                    schemaVsSubTypeExistenceMap.put(primaryKey, true);
+                    return Completable.complete();
+                } else {
+                    String errorMsg = "Error: schema doesn't support subType. Primary Key: " + primaryKey;
+                    contextLogger.error("Error: schema doesn't support subType. Primary Key: {}", primaryKey);
+                    throw new BadRequestException(errorMsg);
+                }
+            }
+            return Completable.complete();
+        }
+    }
+
+    /**
+     * extract subType value from ES payload
+     * @param payload ES payload
+     * @return subType field value
+     */
+    public static String extractSubType(String payload) {
+        JsonObject payloadJson = JsonObject.fromJson(payload).get();
+        return payloadJson.getString("subType");
+    }
+
+    /**
+     * extract schemaId value from ES payload
+     * @param payload ES payload
+     * @return schemaId field value
+     */
+    public static String extractSchemaId(String payload) {
+        JsonObject payloadJson = JsonObject.fromJson(payload).get();
+        return payloadJson.getString("schemaId");
+    }
+
+    /**
+     * extract schemaVersion value from ES payload
+     * @param payload ES payload
+     * @return schemaVersion field value
+     */
+    public static Integer extractSchemaVersion(String payload) {
+        JsonObject payloadJson = JsonObject.fromJson(payload).get();
+        return payloadJson.getInteger("schemaVersion");
+    }
+
 }

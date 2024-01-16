@@ -67,6 +67,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import io.reactivex.Completable;
@@ -77,6 +78,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_KEY_NOT_FOUND;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
@@ -523,6 +525,20 @@ public class WorldviewWorkflowHelperTest {
                 .test()
                 .assertNoErrors()
                 .assertValue(x -> StringUtils.equals("mockSubWorkflow", x.getLeft()));
+    }
+
+    @Test
+    public void testDirectoryEntryNotFoundMessageFlow() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of(WORKFLOW_DIRECTORY_KEY_NOT_FOUND, "",
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                context, "Directory key not found", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(data -> Objects.isNull(data.getSubWorkflow()));
     }
 
     @Test

@@ -51,6 +51,9 @@ public class TLDBQueryLoaderTest {
 
         //should be fresh
         CacheReadMetadata cacheReadMetadata2 = mock(CacheReadMetadata.class);
+        Pair<List<QueryScopeField>, List<QueryScopeField>> scopes = getFreshScopes();
+        when(cacheReadMetadata2.getCachedQueryScopes()).thenReturn(scopes.getLeft());
+        when(cacheReadMetadata2.getCurrentQueryScopes()).thenReturn(scopes.getRight());
         long aged27mins = (System.currentTimeMillis()/1000) - (27 * 60);
         when(cacheReadMetadata2.getCreationTime()).thenReturn(aged27mins);
         when(cacheReadMetadata2.getQueryResult()).thenReturn("{\"a\":1}");
@@ -144,6 +147,144 @@ public class TLDBQueryLoaderTest {
         QueryScopeField dbScope1 = new QueryScopeField("scope1", 10);
         QueryScopeField dbScope2 = new QueryScopeField("scope2", 11);
         return Pair.of(List.of(), List.of(dbScope1, dbScope2));
+    }
+
+    @Test
+    public void testIsFresh_BasedOnQueryScopesCurrentQueryScopesIsNull() {
+        QueryCacheConfig qcc = mock(QueryCacheConfig.class);
+        QueryWithScope queryWithScope = mock(QueryWithScope.class);
+        TLDatabaseRx db = mock(TLDatabaseRx.class);
+        ReadContext readContext = mock(ReadContext.class);
+        TLDBPagingInfoMap pagingInfoMap = mock(TLDBPagingInfoMap.class);
+
+        List<String> queryScopeStrings = new ArrayList<>();
+        ContextLogger logger = mock(ContextLogger.class);
+
+        when(queryWithScope.getPagingInfo()).thenReturn("page-token");
+
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfoMap, logger);
+
+        //create cacheReadMetadata
+        CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);
+
+        //should be fresh
+        // test cachedScopes are in pair.left, dbScopes are in pair.right
+        Pair<List<QueryScopeField>, List<QueryScopeField>> scopes = getFreshScopes();
+        when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
+        when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(null);
+
+        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000);
+        when(cacheReadMetadata.getQueryResult()).thenReturn("{\"a\":1}");
+        Single<Boolean> isFreshSingle = loader.isFresh(cacheReadMetadata);
+        isFreshSingle.test().assertNoErrors().assertValue(false);
+    }
+
+    @Test
+    public void testIsFresh_BasedOnQueryScopesCurrentQueryScopesIsEmpty() {
+        QueryCacheConfig qcc = mock(QueryCacheConfig.class);
+        QueryWithScope queryWithScope = mock(QueryWithScope.class);
+        TLDatabaseRx db = mock(TLDatabaseRx.class);
+        ReadContext readContext = mock(ReadContext.class);
+        TLDBPagingInfoMap pagingInfoMap = mock(TLDBPagingInfoMap.class);
+
+        List<String> queryScopeStrings = new ArrayList<>();
+        ContextLogger logger = mock(ContextLogger.class);
+
+        when(queryWithScope.getPagingInfo()).thenReturn("page-token");
+
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfoMap, logger);
+
+        //create cacheReadMetadata
+        CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);
+
+        //should be fresh
+        // test cachedScopes are in pair.left, dbScopes are in pair.right
+        Pair<List<QueryScopeField>, List<QueryScopeField>> scopes = getFreshScopes();
+        when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
+        when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(new ArrayList<>());
+
+        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000);
+        when(cacheReadMetadata.getQueryResult()).thenReturn("{\"a\":1}");
+        Single<Boolean> isFreshSingle = loader.isFresh(cacheReadMetadata);
+        isFreshSingle.test().assertNoErrors().assertValue(false);
+    }
+
+    @Test
+    public void testIsFresh_BasedOnQueryScopesCachedQueryScopesTxIdIsZero() {
+        QueryCacheConfig qcc = mock(QueryCacheConfig.class);
+        QueryWithScope queryWithScope = mock(QueryWithScope.class);
+        TLDatabaseRx db = mock(TLDatabaseRx.class);
+        ReadContext readContext = mock(ReadContext.class);
+        TLDBPagingInfoMap pagingInfoMap = mock(TLDBPagingInfoMap.class);
+
+        List<String> queryScopeStrings = new ArrayList<>();
+        ContextLogger logger = mock(ContextLogger.class);
+
+        when(queryWithScope.getPagingInfo()).thenReturn("page-token");
+
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfoMap, logger);
+
+        //create cacheReadMetadata
+        CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);
+
+        //should be fresh
+        // test cachedScopes are in pair.left, dbScopes are in pair.right
+        Pair<List<QueryScopeField>, List<QueryScopeField>> scopes = getScopes(0, 10);
+        when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
+        when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(new ArrayList<>());
+
+        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000);
+        when(cacheReadMetadata.getQueryResult()).thenReturn("{\"a\":1}");
+        Single<Boolean> isFreshSingle = loader.isFresh(cacheReadMetadata);
+        isFreshSingle.test().assertNoErrors().assertValue(false);
+
+        //should be stale, scopes are fresh, but page token is not
+        scopes = getScopes(0, 0);
+        when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
+        when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(scopes.getRight());
+
+        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000 - (30*60));
+        isFreshSingle = loader.isFresh(cacheReadMetadata);
+        isFreshSingle.test().assertNoErrors().assertValue(false);
+    }
+
+    @Test
+    public void testIsFresh_BasedOnQueryScopesCachedQueryScopesTxIdIsGreaterThanThreshold() {
+        QueryCacheConfig qcc = mock(QueryCacheConfig.class);
+        QueryWithScope queryWithScope = mock(QueryWithScope.class);
+        TLDatabaseRx db = mock(TLDatabaseRx.class);
+        ReadContext readContext = mock(ReadContext.class);
+        TLDBPagingInfoMap pagingInfoMap = mock(TLDBPagingInfoMap.class);
+
+        List<String> queryScopeStrings = new ArrayList<>();
+        ContextLogger logger = mock(ContextLogger.class);
+
+        when(queryWithScope.getPagingInfo()).thenReturn("page-token");
+
+        TLDBQueryLoader loader = new TLDBQueryLoader(qcc, queryWithScope, db, readContext, queryScopeStrings, pagingInfoMap, logger);
+
+        //create cacheReadMetadata
+        CacheReadMetadata cacheReadMetadata = mock(CacheReadMetadata.class);
+
+        //should be fresh
+        // test cachedScopes are in pair.left, dbScopes are in pair.right
+        Pair<List<QueryScopeField>, List<QueryScopeField>> scopes = getScopes(200000, 50000);
+        when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
+        when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(new ArrayList<>());
+
+        when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000);
+        when(cacheReadMetadata.getQueryResult()).thenReturn("{\"a\":1}");
+        Single<Boolean> isFreshSingle = loader.isFresh(cacheReadMetadata);
+        isFreshSingle.test().assertNoErrors().assertValue(false);
+    }
+
+    private Pair<List<QueryScopeField>, List<QueryScopeField>> getScopes(long cachedScopeTxId, long dbScopeTxId) {
+        QueryScopeField cachedScope1 = new QueryScopeField("scope1", cachedScopeTxId);
+        QueryScopeField cachedScope2 = new QueryScopeField("scope2", cachedScopeTxId);
+        QueryScopeField dbScope1 = new QueryScopeField("scope1", dbScopeTxId);
+        QueryScopeField dbScope2 = new QueryScopeField("scope2", dbScopeTxId);
+
+        return Pair.of(List.of(cachedScope1, cachedScope2), List.of(dbScope1, dbScope2));
     }
 
 }

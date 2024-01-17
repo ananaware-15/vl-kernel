@@ -34,6 +34,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_REQUEST_SIZE_BYTES_SUMMARY;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MPF_CUSTOM_PARTITIONER_CLASSPATH;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PARTITIONER_CLASS;
 
@@ -93,8 +95,8 @@ public class MPFKafkaProducer implements TLKafkaProducer {
         this.contextLogger = MessageUtils.createContextLogger(moduleContext, this.getClass().getName());
 
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, "kafka.request.size.bytes");
-        kafkaMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.request.latency");
+        kafkaMetricRecordSize = metricRegistry.summary(MPFKafkaConsumer.class, KAFKA_REQUEST_SIZE_BYTES_SUMMARY);
+        kafkaMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, KAFKA_REQUEST_LATENCY_TIMER);
     }
 
     /**

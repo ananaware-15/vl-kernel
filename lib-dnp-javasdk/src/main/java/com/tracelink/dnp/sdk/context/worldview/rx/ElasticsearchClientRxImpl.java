@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -908,6 +909,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
 
         return Observable.fromIterable(payload)
+                .map(jsonObj -> {
+                    ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(jsonObj, contextLogger, schemaValidator);
+                    return jsonObj;
+                })
                 .flatMapSingle(currentPayload -> validatePayloadAgainstESMapping(currentPayload, apiVersion))
                 .flatMapSingle(input -> validateDoc(input, opType))
                 .toList()

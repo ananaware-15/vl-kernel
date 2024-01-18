@@ -14,6 +14,7 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import org.elasticsearch.common.collect.List;
 import org.junit.AfterClass;
@@ -81,6 +82,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     private MPFSqsClient mpfSqsClient;
     private ContextLogger logger;
     private String mockAppId;
+    private String mockAppName;
     private String mockDlqUrl;
     private String mockDlqArn;
     private String mockQueueUrl;
@@ -130,9 +132,11 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         ModuleContext moduleContext = spy(MPFTestBaseHelper.moduleContext);
-        // Set app id as the test method name to allow distinguishing calls to static sqsClient per test method
-        mockAppId = testName.getMethodName();
+        // Set app id as a new UUID for each test to allow distinguishing calls to static sqsClient per test method
+        mockAppId = DnpUtils.uuid();
+        mockAppName = testName.getMethodName();
         when(moduleContext.getApplicationId()).thenReturn(mockAppId);
+        when(moduleContext.getAppName()).thenReturn(mockAppName);
         logger = UnitTestUtils.createUnitTestLogger(MPFSqsClientTest.class);
 
         TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
@@ -426,6 +430,14 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                     if (!doesRetentionPeriodMatchExpected(argument.attributes()
                             .get(QueueAttributeName.MESSAGE_RETENTION_PERIOD)))
                         return false;
+                    Map<String, String> expectedTags = new HashMap<>();
+                    expectedTags.put(MPFSqsClient.TAG_CLUSTER, "local");
+                    expectedTags.put(MPFSqsClient.TAG_ENVIRONMENT, "local-local");
+                    expectedTags.put(MPFSqsClient.TAG_APPNAME, mockAppName);
+                    if (!argument.tags().equals(expectedTags)) {
+                        logger.error("Actual tags {} don't match expected tags {}", argument.tags(), expectedTags);
+                        return false;
+                    }
                     return doesRedrivePolicyMatchExpected(argument.attributes().get(QueueAttributeName.REDRIVE_POLICY),
                             expectedMaxReceiveCount);
                 }));

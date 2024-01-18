@@ -8,8 +8,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -31,12 +31,13 @@ import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Mpf sqs helper class handles retrieving and storing mpf messages to and from sqs. Disabled when running locally.
+ * Class to interact with MPF SQS queues. Disabled when running locally.
  * <p>
  * Created 11Jan2024
  *
@@ -45,20 +46,18 @@ import java.util.concurrent.TimeUnit;
 public class MPFSqsClient {
     private static final ConcurrentMap<AwsClientConfiguration, SqsAsyncClient> SQS_MAP = Maps.newConcurrentMap();
 
-    private static final String MESSAGE_RETENTION_PERIOD_SEC = "1209600";
-    private static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
-    private static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
-    private static final int MPF_SQS_RETRIES_DEFAULT = 3;
-    private static final String DEFAULT_INVALID_STRING = "-1";
-    private static final int DEFAULT_INVALID_INT = -1;
+    static final String MESSAGE_RETENTION_PERIOD_SEC = "1209600";
+    static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
+    static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
+    static final int MPF_SQS_RETRIES_DEFAULT = 3;
 
-    private static final String TAG_ENVIRONMENT = "tl:dnp:environment";
-    private static final String TAG_CLUSTER = "tl:prefix";
-    private static final String TAG_APPNAME = "appName";
-    private static final String MAX_RECEIVE_COUNT_KEY = "maxReceiveCount";
-    private static final String DEAD_LETTER_TARGET_ARN_KEY = "deadLetterTargetArn";
+    static final String TAG_ENVIRONMENT = "tl:dnp:environment";
+    static final String TAG_CLUSTER = "tl:prefix";
+    static final String TAG_APPNAME = "appName";
+    static final String MAX_RECEIVE_COUNT_KEY = "maxReceiveCount";
+    static final String DEAD_LETTER_TARGET_ARN_KEY = "deadLetterTargetArn";
 
-    private static final String SQS_DLQ_NAME_SUFFIX = "-dlq";
+    static final String SQS_DLQ_NAME_SUFFIX = "-dlq";
     private static final String SQS_URL_DELIMITER = "/";
 
     private final TLMessagePipelineManager tlMessagePipelineManager;
@@ -83,7 +82,7 @@ public class MPFSqsClient {
      * Create SQS Client
      *
      * @param awsClientConfiguration AWS related configuration
-     * @return SqsClient
+     * @return SQS Client
      */
     private synchronized SqsAsyncClient createSqsClient(AwsClientConfiguration awsClientConfiguration) {
         getLogger().info("Creating SQS Client");
@@ -108,7 +107,7 @@ public class MPFSqsClient {
         String sqsDlqName = sqsQueueName + SQS_DLQ_NAME_SUFFIX;
         if (CollectionUtils.isEmpty(messagePipelineConfigs)) {
             getLogger().warn("No message pipeline is defined for {}, so no SQS queues will be defined at this time",
-                    getModuleContext().getAppName());
+                    getAppName());
             return Completable.complete();
         }
         // Only one message pipeline per app supported at this time.
@@ -138,7 +137,7 @@ public class MPFSqsClient {
         if (dlqUrl.isPresent()) {
             return Single.just(dlqUrl.get())
                     .doOnSuccess(sqsDlqUrl -> getLogger().debug(() -> "MPF SQS DLQ exists for app "
-                            + getModuleContext().getAppName()));
+                            + getAppName()));
         } else {
             CreateQueueRequest createQueueRequest = CreateQueueRequest.builder()
                     .queueName(sqsDlqName)
@@ -149,7 +148,7 @@ public class MPFSqsClient {
             return RxUtils.fromFuture(sqsClient.createQueue(createQueueRequest))
                     .map(CreateQueueResponse::queueUrl)
                     .doOnSuccess(sqsDlqUrl -> getLogger().info("Created MPF SQS DLQ for app {} with url {}",
-                            getModuleContext(), sqsDlqUrl));
+                            getAppName(), sqsDlqUrl));
         }
     }
 
@@ -208,13 +207,13 @@ public class MPFSqsClient {
                         return RxUtils.fromFuture(sqsClient.setQueueAttributes(setQueueAttributesRequest))
                                 .doOnSuccess(ign -> getLogger().info("Successfully updated attributes {} for MPF SQS"
                                                 + " queue for app {}", setQueueAttributesRequest.attributes().keySet(),
-                                        getModuleContext().getAppName()))
+                                        getAppName()))
                                 .doOnError(err -> getLogger().error("Failed to update MPF SQS queue for app "
-                                        + getModuleContext().getAppName(), err))
+                                        + getAppName(), err))
                                 .ignoreElement();
                     } else {
                         return Completable.fromAction(() -> getLogger().debug(() -> "No update needed for MPF SQS queue"
-                                + " for app " + getModuleContext().getAppName()));
+                                + " for app " + getAppName()));
                     }
                 });
     }
@@ -234,14 +233,12 @@ public class MPFSqsClient {
             Map<QueueAttributeName, String> updatedAttributes = new HashMap<>();
             String newVisibilityTimeout = calculateVisibilityTimeout(messagePipelineConfig);
             String newReceiveMessageWaitTimeSeconds = calculateReceiveMessageWaitTimeSeconds(messagePipelineConfig);
-            if (!getQueueAttributesResponse.hasAttributes() || !getQueueAttributesResponse.attributes()
-                    .getOrDefault(QueueAttributeName.VISIBILITY_TIMEOUT, DEFAULT_INVALID_STRING)
-                    .equals(newVisibilityTimeout)) {
+            if (!getQueueAttributesResponse.hasAttributes() || !Objects.equals(getQueueAttributesResponse.attributes()
+                    .get(QueueAttributeName.VISIBILITY_TIMEOUT), newVisibilityTimeout)) {
                 updatedAttributes.put(QueueAttributeName.VISIBILITY_TIMEOUT, newVisibilityTimeout);
             }
-            if (!getQueueAttributesResponse.hasAttributes() || !getQueueAttributesResponse.attributes()
-                    .getOrDefault(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS, DEFAULT_INVALID_STRING)
-                    .equals(newReceiveMessageWaitTimeSeconds)) {
+            if (!getQueueAttributesResponse.hasAttributes() || !Objects.equals(getQueueAttributesResponse.attributes()
+                    .get(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS), newReceiveMessageWaitTimeSeconds)) {
                 updatedAttributes.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS,
                         newReceiveMessageWaitTimeSeconds);
             }
@@ -258,9 +255,8 @@ public class MPFSqsClient {
             return JsonObject.fromJson(getQueueAttributesResponse.attributes().get(QueueAttributeName.REDRIVE_POLICY))
                     .toSingle()
                     .flatMap(currentRedrivePolicy -> {
-                        int newMaxReceiveCount = MPF_SQS_RETRIES_DEFAULT; // TODO use message pipeline
-                        if (currentRedrivePolicy.getInteger(MAX_RECEIVE_COUNT_KEY, DEFAULT_INVALID_INT)
-                                == newMaxReceiveCount) {
+                        if (Objects.equals(currentRedrivePolicy.getInteger(MAX_RECEIVE_COUNT_KEY),
+                                getMaxReceiveCount(messagePipelineConfig))) {
                             return Single.just(updatedAttributes);
                         } else {
                             return constructRedrivePolicy(messagePipelineConfig, dlqUrl)
@@ -300,10 +296,10 @@ public class MPFSqsClient {
                             .build();
                 })
                 .flatMapCompletable(createQueueRequest -> RxUtils.fromFuture(sqsClient.createQueue(createQueueRequest))
-                        .doOnSuccess(response -> getLogger().info("Successfully created MPF SQS queue for app {}"
-                                + " with url {}", getModuleContext().getAppName(), response.queueUrl()))
+                        .doOnSuccess(response -> getLogger().info("Successfully created MPF SQS queue for"
+                                + " app {} with url {}", getAppName(), response.queueUrl()))
                         .doOnError(err -> getLogger().error("Failed to create MPF SQS queue for app "
-                                + getModuleContext().getAppName(), err))
+                                + getAppName(), err))
                         .ignoreElement());
     }
 
@@ -314,7 +310,7 @@ public class MPFSqsClient {
      */
     private String getSqsQueueName() {
         return String.format("%s-%s-%s-mpf", EnvironmentUtils.getCluster(), EnvironmentUtils.getNamespace(),
-                getModuleContext().getApplicationId());
+                tlMessagePipelineManager.getModuleContext().getApplicationId());
     }
 
     /**
@@ -352,6 +348,19 @@ public class MPFSqsClient {
     }
 
     /**
+     * Get the max receive count from the mpfSqsRetries on the message pipeline config if available.
+     * If not available, return the default.
+     *
+     * @param messagePipelineConfig message pipeline config
+     * @return Maximum receive count based on mpfSqsRetries.
+     */
+    private Integer getMaxReceiveCount(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        return Optional.ofNullable(messagePipelineConfig.getMpfSqsConfiguration())
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
+                .orElse(MPF_SQS_RETRIES_DEFAULT);
+    }
+
+    /**
      * Encode a redrive policy for an SQS queue based on the given message pipeline config and dlq url
      *
      * @param messagePipelineConfig message pipeline config
@@ -374,10 +383,9 @@ public class MPFSqsClient {
                     }
                 })
                 .flatMap(dlqArn -> {
-                    // TODO Use message pipeline config to set maxReceiveCount
                     JsonObject redrivePolicy = new JsonObject();
                     redrivePolicy.put(DEAD_LETTER_TARGET_ARN_KEY, dlqArn);
-                    redrivePolicy.put(MAX_RECEIVE_COUNT_KEY, MPF_SQS_RETRIES_DEFAULT);
+                    redrivePolicy.put(MAX_RECEIVE_COUNT_KEY, getMaxReceiveCount(messagePipelineConfig));
                     return redrivePolicy.encode().toSingle();
                 });
     }
@@ -391,7 +399,7 @@ public class MPFSqsClient {
         Map<String, String> tags = new HashMap<>();
         tags.put(TAG_ENVIRONMENT, getEnvironmentTagValue());
         tags.put(TAG_CLUSTER, EnvironmentUtils.getCluster());
-        tags.put(TAG_APPNAME, getModuleContext().getAppName());
+        tags.put(TAG_APPNAME, getAppName());
         return tags;
     }
 
@@ -414,11 +422,11 @@ public class MPFSqsClient {
     }
 
     /**
-     * Get current module context from the pipeline manager.
+     * Get current app name from the pipeline manager's module context.
      *
-     * @return Module context
+     * @return App name
      */
-    private ModuleContext getModuleContext() {
-        return tlMessagePipelineManager.getModuleContext();
+    private String getAppName() {
+        return tlMessagePipelineManager.getModuleContext().getAppName();
     }
 }

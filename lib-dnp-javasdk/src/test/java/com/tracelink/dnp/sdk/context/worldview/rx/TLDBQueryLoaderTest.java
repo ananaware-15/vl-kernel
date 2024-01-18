@@ -99,14 +99,14 @@ public class TLDBQueryLoaderTest {
         isFreshSingle = loader.isFresh(cacheReadMetadata);
         isFreshSingle.test().assertNoErrors().assertValue(false);
 
-        //should be fresh when there's no scopes in the db yet
+        //should be stale when there's no scopes in the db yet
         scopes = getScopesWithNoDbScopes();
         when(cacheReadMetadata.getCachedQueryScopes()).thenReturn(scopes.getLeft());
         when(cacheReadMetadata.getCurrentQueryScopes()).thenReturn(scopes.getRight());
 
         when(cacheReadMetadata.getCreationTime()).thenReturn(System.currentTimeMillis()/1000);
         isFreshSingle = loader.isFresh(cacheReadMetadata);
-        isFreshSingle.test().assertNoErrors().assertValue(true);
+        isFreshSingle.test().assertNoErrors().assertValue(false);
 
         //should be stale, scopes are fresh, but page token is not
         scopes = getFreshScopes();

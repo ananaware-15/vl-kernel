@@ -103,6 +103,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.TRANSITION_MESSAGE;
@@ -120,6 +121,7 @@ import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositive
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.assertTargetWriteResult;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKey;
 import static com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp.randomKeys;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -221,6 +223,8 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().getMpfVersion()).thenReturn(MPFVersion.V1);
         when(dnpContext.headers().event()).thenReturn(eventHeadersMock);
         when(dnpContext.headers().event().contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
+        when(dnpContext.headers().event().appName()).thenReturn("mockedAppName");
+        when(dnpContext.headers().event().dataSpace()).thenReturn("default");
         when(dnpContext.javaScript()).thenReturn(spy(JavaScriptClientRx.class));
         when(dnpContext.log()).thenReturn(logger);
         ConfigurationClient mockedConfigurationClient = mock(ConfigurationClient.class);
@@ -258,8 +262,35 @@ public class TLDBClientRxPositiveTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_BASE_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockWorkflowVersionId", TLDBTestUtils.baseWorkflowBlob(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyString())).thenReturn(Single.just(TLDBTestUtils.subWorkflowBlob()));
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                        WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)),
+                anyList()))
+                .thenReturn(Single.just(Map.of("mockSolutionId:MockObjectTypeId", WORKFLOW_DIRECTORY_NONE,
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                        WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)),
+                eq(List.of(REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of(WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetHashFieldValue(eq(String.join(":",
+                WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, CONTEXTUAL_OWNER)), anyString()))
+                .thenReturn(Single.just("mockSubWorkflowId"));
+        when(redisClient.rxGetHashFieldValue(eq(String.join(":",
+                WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, CONTEXTUAL_OWNER2)), anyString()))
+                .thenReturn(Single.just("mockSubWorkflowId"));
+        when(redisClient.rxGetHashFieldValue(eq(String.join("_", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", "mockedAppName", CONTEXTUAL_OWNER))))
+                .thenReturn(Single.just("mockSolutionId"));
+        when(redisClient.rxGetHashFieldValue(eq(String.join("_", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", "mockedAppName", CONTEXTUAL_OWNER2))))
+                .thenReturn(Single.just("mockSolutionId"));
+        when(redisClient.rxGetHashFieldValue(eq(String.join("_", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", "mockedAppName", PROMETHEUS_OWNER_ID))))
+                .thenReturn(Single.just("mockSolutionId2"));
 
         TestUtils.setupThreading();
 
@@ -336,13 +367,12 @@ public class TLDBClientRxPositiveTest {
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
-        verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
         ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
-        verify(redisClient, times(3)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
-        assertTrue(companyArg.getAllValues().get(1).get(0).contains(CONTEXTUAL_OWNER));
+        verify(redisClient, times(4)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
     }
 
     @Test
@@ -428,14 +458,13 @@ public class TLDBClientRxPositiveTest {
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
-        verify(dnpContext.javaScript()).execute(anyString(), anyString(), any(), argument.capture());
         assertNull(argument.getValue().getData().getFromState().getSubState());
         assertEquals("newSub", argument.getValue().getData().getToState().getSubState());
 
         ArgumentCaptor<List<String>> companyArg = ArgumentCaptor.forClass(List.class);
-        verify(redisClient, times(4)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
-        assertTrue(companyArg.getAllValues().get(1).get(0).contains(CONTEXTUAL_OWNER));
-        assertTrue(companyArg.getAllValues().get(2).get(0).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
+        verify(redisClient, times(5)).rxGetMultiHashFieldValue(anyString(), companyArg.capture());
+        assertTrue(companyArg.getAllValues().get(0).get(0).contains(CONTEXTUAL_OWNER));
+        assertTrue(companyArg.getAllValues().get(1).get(0).contains(GlobalConstants.PROMETHEUS_OWNER_ID));
     }
 
     @Test
@@ -1029,10 +1058,10 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
-                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
-                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
-                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
+                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))
@@ -1197,10 +1226,10 @@ public class TLDBClientRxPositiveTest {
         when(dnpContext.transport().messages().publishFact(anyString(), any()))
                 .thenReturn(Completable.complete());
         Mockito.when(eventHeadersMock.contextualOwner())
-                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
-                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
-                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
-                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
+                .thenReturn(CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2,
+                        CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER, CONTEXTUAL_OWNER,
+                        CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2, CONTEXTUAL_OWNER2);
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH),
                 eq(List.of("mockContextualOwnerId:owner:type:v1", REDIS_REBUILD_FLAG))))

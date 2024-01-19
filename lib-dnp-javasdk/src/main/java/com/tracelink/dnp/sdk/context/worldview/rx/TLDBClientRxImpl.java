@@ -143,11 +143,15 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
-        return insertOne(json, writeContext, bypassWorkflow());
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST).get().increment();
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_TIME)
+                .get()
+                .record(() -> insertOne(json, writeContext, bypassWorkflow()));
     }
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
+        getContextLogger().info("akarande insertOne started: " + System.currentTimeMillis());
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -171,6 +175,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .flatMap(ctx -> dbRx.insertOne(writeJson, packContext, primaryKeyContextualOwnerIdMap));
                 })
                 .flatMap(result -> {
+                    getContextLogger().info("akarande insertOnce received response from dbRx.insertOne at "
+                            + System.currentTimeMillis());
                     WorkflowTLDBAdapter workflowTLDBAdapter = createWorkflowWorldviewAdapter();
                     workflowTLDBAdapter.setData(result.documents());
                     return JsonObject.fromJson(modifiedJson)
@@ -286,7 +292,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
-        return insertMany(jsons, writeContext, bypassWorkflow());
+
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST).get().increment();
+        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_TIME)
+                .get()
+                .record(() -> insertMany(jsons, writeContext, bypassWorkflow()));
     }
 
     @Override

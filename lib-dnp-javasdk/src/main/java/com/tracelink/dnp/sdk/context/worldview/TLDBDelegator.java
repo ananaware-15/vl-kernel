@@ -242,7 +242,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         ContextUtils.getChildWriteContext(params.getRight()))
                         .map(bwr -> {
                             defaultLogger.info("akarande insertOneWithDb response from saveMany received at: "
-                                + System.currentTimeMillis());
+                                    + System.currentTimeMillis());
                             return new WorldviewWriteResultImpl(bwr, true);
                         })
                         .map(res -> (WriteResult) res)

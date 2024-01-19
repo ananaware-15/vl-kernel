@@ -422,6 +422,24 @@ public class TLDBTestUtils {
                 + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
     }
 
+    public static String subWorkflowBlob_withFullSnippets() {
+        return "{\"subStates\":["
+                + "{\"baseStateName\":\"TestInitialState\",\"subStateName\":\"originalSub\",\"displayName\":\"displayName1\"},"
+                + "{\"baseStateName\":\"TestSecondState\",\"subStateName\":\"newSub\",\"displayName\":\"displayName2\"},"
+                + "{\"baseStateName\":\"TestInitialState2\",\"subStateName\":\"originalSub2\",\"displayName\":\"displayName2\"},"
+                + "{\"baseStateName\":\"TestSecondState2\",\"subStateName\":\"newSub2\",\"displayName\":\"displayName2\"}],"
+                + "\"customTransitions\":["
+                + "{\"fromBaseState\":\"TestInitialState\",\"toBaseState\":\"TestSecondState\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"originalSub\",\"toSubState\":\"newSub\",\"customTransitionConditions\":[{\"snippit\":\"codeSnippet\", \"arguments\":[]}],"
+                + "\"customTransitionActions\":[{\"snippit\":\"codeSnippet\", \"arguments\":[]}]},"
+                + "{\"fromBaseState\":\"TestInitialState2\",\"toBaseState\":\"TestSecondState2\","
+                + "\"displayName\":\"customDisplay\",\"transitionDescription\":\"trans\",\"transitionName\":\"NAME\","
+                + "\"fromSubState\":\"originalSub2\",\"toSubState\":\"newSub2\",\"customTransitionConditions\":[{\"snippit\":\"codeSnippet\", \"arguments\":[]}],"
+                + "\"customTransitionActions\":[{\"snippit\":\"codeSnippet\", \"arguments\":[]}]}],\"subWorkflowId\":\"subWorkflowId\","
+                + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
+    }
+
     public static String messageflowBlob() {
         return "{\"baseStates\":["
                 + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"

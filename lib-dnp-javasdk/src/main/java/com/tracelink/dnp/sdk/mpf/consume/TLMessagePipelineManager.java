@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -9,8 +9,8 @@ package com.tracelink.dnp.sdk.mpf.consume;
 import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -23,6 +23,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -40,6 +41,7 @@ public class TLMessagePipelineManager {
     private final Map<String, TLMessagePipeline> messagePipelines = new ConcurrentHashMap<>();
     private final TLMessageHandlerRegistry messageHandlerRegistry;
     private final MPFConfigRetriever mpfConfigRetriever;
+    private final MPFSqsClient mpfSqsClient;
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
     private TLContext tlContext;
@@ -65,6 +67,7 @@ public class TLMessagePipelineManager {
         this.vertx = vertx;
         this.mpfConfigRetriever = MPFConfigRetriever.getInstance();
         this.messageHandlerRegistry = messageHandlerRegistry;
+        this.mpfSqsClient = new MPFSqsClient(this);
     }
 
     public void setTLContext(TLContext tlContext) {
@@ -132,6 +135,8 @@ public class TLMessagePipelineManager {
                                             + "app {}. The pipeline manager will continue polling for data", appName);
                                     return Maybe.empty();
                                 }))
+                                .flatMap(messagePipelineConfigs -> mpfSqsClient.defineSqsQueues(messagePipelineConfigs)
+                                        .andThen(Maybe.defer(() -> Maybe.just(messagePipelineConfigs))))
                                 .flatMapObservable(Observable::fromIterable)
                                 .map(messagePipeline ->
                                         createMessagePipeline(messagePipeline, deadletterQueueTopicName))
@@ -374,6 +379,11 @@ public class TLMessagePipelineManager {
                                 }
                             }
 
+                            Completable sqsQueueUpdateCompletable = CollectionUtils.isEmpty(toBeCreate)
+                                    ? Completable.complete()
+                                    : mpfSqsClient.defineSqsQueues(toBeCreate.stream().map(TLMessagePipeline::getConfig)
+                                    .collect(Collectors.toList()));
+
                             Completable deleteCompletable = Observable.fromIterable(toBeDelete)
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
@@ -383,9 +393,10 @@ public class TLMessagePipelineManager {
                             Completable updateCompletable = Observable.fromIterable(toBeUpdate)
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
-                            return deleteCompletable
-                                    .andThen(createCompletable)
-                                    .andThen(updateCompletable);
+                            return sqsQueueUpdateCompletable
+                                    .andThen(Completable.defer(() -> deleteCompletable
+                                            .andThen(createCompletable)
+                                            .andThen(updateCompletable)));
 
                         })
                         : Completable.complete());

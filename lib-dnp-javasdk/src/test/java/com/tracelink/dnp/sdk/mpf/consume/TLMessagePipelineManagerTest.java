@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -7,8 +7,9 @@
 package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -36,8 +37,10 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -46,6 +49,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for TLMessagePipelineManager.
@@ -56,7 +60,7 @@ import static org.powermock.api.mockito.PowerMockito.verifyPrivate;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, TLMessagePipeline.class, VertxUtils.class, TLMessagePipelineManager.class,
-        MPFMessagePipelineManagerRegistry.class})
+        MPFMessagePipelineManagerRegistry.class, MPFSqsClient.class})
 public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     private static MPFContextReqsCarrier contextReqs;
@@ -67,7 +71,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private TLMessagePipeline mockPipeline;
     private TLMessagePipeline mockPipeline2;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
-    private ClassLoader classLoader;
+    private MPFSqsClient mpfSqsClient;
 
     @BeforeClass
     public static void before() {
@@ -89,8 +93,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         Vertx vertx = Vertx.vertx();
 
-        classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        ClassLoader classLoader = mock(ClassLoader.class);
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
@@ -109,6 +113,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         PowerMockito.mockStatic(MPFConfigRetriever.class);
         when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
 
+        mpfSqsClient = mock(MPFSqsClient.class);
+        doReturn(Completable.complete())
+                .when(mpfSqsClient).defineSqsQueues(anyList());
+        whenNew(MPFSqsClient.class).withAnyArguments().thenReturn(mpfSqsClient);
+
         tlMessagePipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx,
                 new TLMessageHandlerRegistry()));
         powerMockTlMessagePipelineManager = PowerMockito.spy(new TLMessagePipelineManager(moduleContext, vertx,
@@ -118,12 +127,16 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
+        when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMessagePipelineName("Pipeline-one"));
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         mockPipeline2 = mock(TLMessagePipeline.class);
         when(mockPipeline2.start()).thenReturn(Completable.complete());
         when(mockPipeline2.shutdown()).thenReturn(Completable.complete());
         when(mockPipeline2.getName()).thenReturn("Pipeline-two");
+        when(mockPipeline2.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMessagePipelineName("Pipeline-two"));
         when(mockPipeline2.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline2.pauseAllConsumers(any())).thenReturn(Completable.complete());
         PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline, mockPipeline2);
@@ -181,6 +194,22 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
         verify(tlMessagePipelineManager, times(1)).checkAndConfigChange(anyString());
+    }
+
+    @Test
+    public void startPipelineManagerSqsFailureTest() {
+        String errorMessage = "Error defining SQS queues";
+        doReturn(Completable.error(new RuntimeException(errorMessage)))
+                .when(mpfSqsClient).defineSqsQueues(anyList());
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
+                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertError(RuntimeException.class)
+                .assertErrorMessage(errorMessage);
+
+        assertFalse(tlMessagePipelineManager.hasMessagePipelines());
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
     }
 
     @Test
@@ -294,10 +323,12 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline, times(1)).start();
+        verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline.getConfig()));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline2, times(1)).start();
         verify(mockPipeline, times(1)).shutdown();
+        verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verify(mockPipeline2, times(1)).shutdown();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
@@ -311,6 +342,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(pipelineManagerRegistry.messageConsumptionEnabled()).thenReturn(false);
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
+        verify(mpfSqsClient, never()).defineSqsQueues(anyList());
     }
 
     /**
@@ -321,5 +353,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(tlMessagePipelineManager.isModuleContextStale()).thenReturn(true);
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
+        verify(mpfSqsClient, never()).defineSqsQueues(anyList());
     }
 }

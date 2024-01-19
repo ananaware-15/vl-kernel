@@ -1,0 +1,432 @@
+/*
+ * Copyright (C) 2024. TraceLink Inc.
+ * All rights reserved.
+ * www.tracelink.com
+ */
+
+package com.tracelink.dnp.sdk.mpf.consume;
+
+import com.google.common.collect.Maps;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
+import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
+import io.reactivex.Single;
+import org.apache.commons.collections4.CollectionUtils;
+import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
+import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
+import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
+import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
+import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
+import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
+import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Class to interact with MPF SQS queues. Disabled when running locally.
+ * <p>
+ * Created 11Jan2024
+ *
+ * @author jpowell
+ */
+public class MPFSqsClient {
+    private static final ConcurrentMap<AwsClientConfiguration, SqsAsyncClient> SQS_MAP = Maps.newConcurrentMap();
+
+    static final String MESSAGE_RETENTION_PERIOD_SEC = "1209600";
+    static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
+    static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
+    static final int MPF_SQS_RETRIES_DEFAULT = 3;
+
+    static final String TAG_ENVIRONMENT = "tl:dnp:environment";
+    static final String TAG_CLUSTER = "tl:prefix";
+    static final String TAG_APPNAME = "appName";
+    static final String MAX_RECEIVE_COUNT_KEY = "maxReceiveCount";
+    static final String DEAD_LETTER_TARGET_ARN_KEY = "deadLetterTargetArn";
+
+    static final String SQS_DLQ_NAME_SUFFIX = "-dlq";
+    private static final String SQS_URL_DELIMITER = "/";
+
+    private final TLMessagePipelineManager tlMessagePipelineManager;
+    private final SqsAsyncClient sqsClient;
+
+    private String sqsQueueUrl;
+
+
+    /**
+     * Constructor for MPFSqsClient.
+     *
+     * @param tlMessagePipelineManager Message pipeline manager for app using the client.
+     */
+    public MPFSqsClient(TLMessagePipelineManager tlMessagePipelineManager) {
+        this.tlMessagePipelineManager = tlMessagePipelineManager;
+        AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(
+                tlMessagePipelineManager.getContextLogger(), tlMessagePipelineManager.getModuleContext());
+        this.sqsClient = SQS_MAP.computeIfAbsent(awsClientConfiguration, this::createSqsClient);
+    }
+
+    /**
+     * Create SQS Client
+     *
+     * @param awsClientConfiguration AWS related configuration
+     * @return SQS Client
+     */
+    private synchronized SqsAsyncClient createSqsClient(AwsClientConfiguration awsClientConfiguration) {
+        getLogger().info("Creating SQS Client");
+        return SqsAsyncClient.builder()
+                .credentialsProvider(awsClientConfiguration.getCredentialsProvider())
+                .overrideConfiguration(awsClientConfiguration.getClientOverrides())
+                .region(awsClientConfiguration.getRegion())
+                .build();
+    }
+
+    /**
+     * Creates or updates the MPF SQS queue and DLQ for the app if needed.
+     *
+     * @param messagePipelineConfigs Message pipeline configurations for the app to determine SQS queue configuration.
+     * @return Completable
+     */
+    public Completable defineSqsQueues(List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelineConfigs) {
+        if (PropertiesUtils.isLocal()) {
+            return Completable.complete();
+        }
+        String sqsQueueName = getSqsQueueName();
+        String sqsDlqName = sqsQueueName + SQS_DLQ_NAME_SUFFIX;
+        if (CollectionUtils.isEmpty(messagePipelineConfigs)) {
+            getLogger().warn("No message pipeline is defined for {}, so no SQS queues will be defined at this time",
+                    getAppName());
+            return Completable.complete();
+        }
+        // Only one message pipeline per app supported at this time.
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = messagePipelineConfigs.get(0);
+        return RxUtils.fromFuture(sqsClient.listQueues())
+                .map(ListQueuesResponse::queueUrls)
+                .flatMapCompletable(queueUrls -> defineSqsDlq(queueUrls, sqsDlqName)
+                        .flatMapCompletable(dlqUrl ->
+                                defineSqsQueue(messagePipelineConfig, queueUrls, sqsQueueName, dlqUrl)));
+    }
+
+    /**
+     * Define the MPF SQS DLQ if it does not already exist.
+     *
+     * @param queueUrls  URLs of existing SQS queues
+     * @param sqsDlqName Name of DLQ to define
+     * @return Single of the defined DLQ's URL.
+     */
+    private Single<String> defineSqsDlq(List<String> queueUrls, String sqsDlqName) {
+        // If dlq exists, don't need to do anything
+        // If dlq doesn't exist, create it
+        // return dlq url
+        Optional<String> dlqUrl = queueUrls
+                .stream()
+                .filter(url -> isSqsQueueUrlForName(url, sqsDlqName))
+                .findFirst();
+        if (dlqUrl.isPresent()) {
+            return Single.just(dlqUrl.get())
+                    .doOnSuccess(sqsDlqUrl -> getLogger().debug(() -> "MPF SQS DLQ exists for app "
+                            + getAppName()));
+        } else {
+            CreateQueueRequest createQueueRequest = CreateQueueRequest.builder()
+                    .queueName(sqsDlqName)
+                    .attributes(Map.of(QueueAttributeName.MESSAGE_RETENTION_PERIOD, MESSAGE_RETENTION_PERIOD_SEC))
+                    .tags(getQueueTags())
+                    .build();
+
+            return RxUtils.fromFuture(sqsClient.createQueue(createQueueRequest))
+                    .map(CreateQueueResponse::queueUrl)
+                    .doOnSuccess(sqsDlqUrl -> getLogger().info("Created MPF SQS DLQ for app {} with url {}",
+                            getAppName(), sqsDlqUrl));
+        }
+    }
+
+    /**
+     * Define the MPF SQS queue if it does not exist. If it does exist with different values, update it.
+     *
+     * @param messagePipelineConfig Message pipeline config used to determine SQS queue config.
+     * @param queueUrls             URLs of existing SQS queues.
+     * @param sqsQueueName          Name of SQS queue to define.
+     * @param sqsDlqUrl             URL of DLQ for redrive policy.
+     * @return Completable
+     */
+    private Completable defineSqsQueue(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+                                       List<String> queueUrls, String sqsQueueName, String sqsDlqUrl) {
+        Optional<String> queueUrl = queueUrls
+                .stream()
+                .filter(url -> isSqsQueueUrlForName(url, sqsQueueName))
+                .findFirst();
+        if (queueUrl.isPresent()) {
+            sqsQueueUrl = queueUrl.get();
+            GetQueueAttributesRequest getQueueAttributesRequest = GetQueueAttributesRequest.builder()
+                    .attributeNames(QueueAttributeName.VISIBILITY_TIMEOUT,
+                            QueueAttributeName.REDRIVE_POLICY,
+                            QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS)
+                    .queueUrl(sqsQueueUrl)
+                    .build();
+            return RxUtils.fromFuture(sqsClient.getQueueAttributes(getQueueAttributesRequest))
+                    .flatMapCompletable(getQueueAttributesResponse ->
+                            updateSqsQueue(messagePipelineConfig, getQueueAttributesResponse, sqsQueueUrl, sqsDlqUrl));
+
+        } else {
+            return createSqsQueue(messagePipelineConfig, sqsQueueName, sqsDlqUrl);
+        }
+    }
+
+    /**
+     * Update the SQS queue if needed based on the current message pipeline config.
+     *
+     * @param messagePipelineConfig      Message pipeline config to determine SQS queue config.
+     * @param getQueueAttributesResponse Response describing existing attributes for SQS queue.
+     * @param queueUrl                   URL of queue to update
+     * @param dlqUrl                     URL of DLQ to use for updated queue's redrive policy
+     * @return Completable once queue is updated.
+     */
+    private Completable updateSqsQueue(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+                                       GetQueueAttributesResponse getQueueAttributesResponse,
+                                       String queueUrl, String dlqUrl) {
+        return getAttributesToUpdate(messagePipelineConfig, getQueueAttributesResponse, dlqUrl)
+                .map(updatedAttributes -> SetQueueAttributesRequest.builder()
+                .queueUrl(queueUrl)
+                .attributes(updatedAttributes)
+                .build())
+                .flatMapCompletable(setQueueAttributesRequest -> {
+                    if (setQueueAttributesRequest.hasAttributes()
+                            && !setQueueAttributesRequest.attributes().isEmpty()) {
+                        return RxUtils.fromFuture(sqsClient.setQueueAttributes(setQueueAttributesRequest))
+                                .doOnSuccess(ign -> getLogger().info("Successfully updated attributes {} for MPF SQS"
+                                                + " queue for app {}", setQueueAttributesRequest.attributes().keySet(),
+                                        getAppName()))
+                                .doOnError(err -> getLogger().error("Failed to update MPF SQS queue for app "
+                                        + getAppName(), err))
+                                .ignoreElement();
+                    } else {
+                        return Completable.fromAction(() -> getLogger().debug(() -> "No update needed for MPF SQS queue"
+                                + " for app " + getAppName()));
+                    }
+                });
+    }
+
+    /**
+     * Get the map of attributes that need to be updated for the SQS queue.
+     *
+     * @param messagePipelineConfig      Current message pipeline config to determine new SQS config
+     * @param getQueueAttributesResponse Response of existing queue attributes
+     * @param dlqUrl                     URL of DLQ to use for redrive policy
+     * @return Single of map from attribute name to update to their new value. Map is empty if no update is required.
+     */
+    private Single<Map<QueueAttributeName, String>> getAttributesToUpdate(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+            GetQueueAttributesResponse getQueueAttributesResponse, String dlqUrl) {
+        return Single.fromCallable(() -> {
+            Map<QueueAttributeName, String> updatedAttributes = new HashMap<>();
+            String newVisibilityTimeout = calculateVisibilityTimeout(messagePipelineConfig);
+            String newReceiveMessageWaitTimeSeconds = calculateReceiveMessageWaitTimeSeconds(messagePipelineConfig);
+            if (!getQueueAttributesResponse.hasAttributes() || !Objects.equals(getQueueAttributesResponse.attributes()
+                    .get(QueueAttributeName.VISIBILITY_TIMEOUT), newVisibilityTimeout)) {
+                updatedAttributes.put(QueueAttributeName.VISIBILITY_TIMEOUT, newVisibilityTimeout);
+            }
+            if (!getQueueAttributesResponse.hasAttributes() || !Objects.equals(getQueueAttributesResponse.attributes()
+                    .get(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS), newReceiveMessageWaitTimeSeconds)) {
+                updatedAttributes.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS,
+                        newReceiveMessageWaitTimeSeconds);
+            }
+            return updatedAttributes;
+        }).flatMap(updatedAttributes -> {
+            if (!getQueueAttributesResponse.hasAttributes()
+                    || !getQueueAttributesResponse.attributes().containsKey(QueueAttributeName.REDRIVE_POLICY)) {
+                return constructRedrivePolicy(messagePipelineConfig, dlqUrl)
+                        .map(redrivePolicy -> {
+                            updatedAttributes.put(QueueAttributeName.REDRIVE_POLICY, redrivePolicy);
+                            return updatedAttributes;
+                        });
+            }
+            return JsonObject.fromJson(getQueueAttributesResponse.attributes().get(QueueAttributeName.REDRIVE_POLICY))
+                    .toSingle()
+                    .flatMap(currentRedrivePolicy -> {
+                        if (Objects.equals(currentRedrivePolicy.getInteger(MAX_RECEIVE_COUNT_KEY),
+                                getMaxReceiveCount(messagePipelineConfig))) {
+                            return Single.just(updatedAttributes);
+                        } else {
+                            return constructRedrivePolicy(messagePipelineConfig, dlqUrl)
+                                    .map(redrivePolicy -> {
+                                        updatedAttributes.put(QueueAttributeName.REDRIVE_POLICY, redrivePolicy);
+                                        return updatedAttributes;
+                                    });
+                        }
+                    });
+        });
+    }
+
+    /**
+     * Create a standard SQS queue with the given name based on the given dlq and pipeline config.
+     *
+     * @param messagePipelineConfig Pipeline config to determine SQS config
+     * @param sqsQueueName          Name of queue to create
+     * @param sqsDlqUrl             DLQ URL for redrive
+     * @return Completable
+     */
+    private Completable createSqsQueue(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+                                       String sqsQueueName, String sqsDlqUrl) {
+        return constructRedrivePolicy(messagePipelineConfig, sqsDlqUrl)
+                .map(redrivePolicy -> {
+                    Map<QueueAttributeName, String> queueAttributes = new HashMap<>();
+                    queueAttributes.put(QueueAttributeName.MESSAGE_RETENTION_PERIOD, MESSAGE_RETENTION_PERIOD_SEC);
+                    queueAttributes.put(QueueAttributeName.VISIBILITY_TIMEOUT,
+                            calculateVisibilityTimeout(messagePipelineConfig));
+                    queueAttributes.put(QueueAttributeName.REDRIVE_POLICY, redrivePolicy);
+                    queueAttributes.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS,
+                            calculateReceiveMessageWaitTimeSeconds(messagePipelineConfig));
+
+                    return CreateQueueRequest.builder()
+                            .queueName(sqsQueueName)
+                            .attributes(queueAttributes)
+                            .tags(getQueueTags())
+                            .build();
+                })
+                .flatMapCompletable(createQueueRequest -> RxUtils.fromFuture(sqsClient.createQueue(createQueueRequest))
+                        .doOnSuccess(response -> getLogger().info("Successfully created MPF SQS queue for"
+                                + " app {} with url {}", getAppName(), response.queueUrl()))
+                        .doOnError(err -> getLogger().error("Failed to create MPF SQS queue for app "
+                                + getAppName(), err))
+                        .ignoreElement());
+    }
+
+    /**
+     * Get the name of the MPF SQS queue.
+     *
+     * @return Name of the MPF SQS queue
+     */
+    private String getSqsQueueName() {
+        return String.format("%s-%s-%s-mpf", EnvironmentUtils.getCluster(), EnvironmentUtils.getNamespace(),
+                tlMessagePipelineManager.getModuleContext().getApplicationId());
+    }
+
+    /**
+     * Determine if the given SQS queue url has the given name
+     *
+     * @param url  SQS queue url
+     * @param name SQS queue name
+     * @return True if the SQS queue url has the given name. False if it does not have the given name.
+     */
+    private boolean isSqsQueueUrlForName(String url, String name) {
+        return url.endsWith(SQS_URL_DELIMITER + name);
+    }
+
+    /**
+     * Calculate the visibility timeout for an SQS queue based on the given message pipeline config.
+     *
+     * @param messagePipelineConfig Message pipeline config
+     * @return String of visibility timeout in seconds.
+     */
+    private String calculateVisibilityTimeout(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        return String.valueOf(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
+                TimeUnit.MINUTES.toSeconds(messagePipelineConfig.getMaxMessageProcessingTimeInMins())));
+    }
+
+    /**
+     * Calculate the receiveMessageWaitTimeSeconds for an SQS queue based on the given message pipeline config.
+     *
+     * @param messagePipelineConfig message pipeline config
+     * @return String of receive message wait time in seconds
+     */
+    private String calculateReceiveMessageWaitTimeSeconds(
+            ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        return String.valueOf(Math.min(RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX,
+                TimeUnit.MILLISECONDS.toSeconds(messagePipelineConfig.getConsumerPollIntervalMs())));
+    }
+
+    /**
+     * Get the max receive count from the mpfSqsRetries on the message pipeline config if available.
+     * If not available, return the default.
+     *
+     * @param messagePipelineConfig message pipeline config
+     * @return Maximum receive count based on mpfSqsRetries.
+     */
+    private Integer getMaxReceiveCount(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        return Optional.ofNullable(messagePipelineConfig.getMpfSqsConfiguration())
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
+                .orElse(MPF_SQS_RETRIES_DEFAULT);
+    }
+
+    /**
+     * Encode a redrive policy for an SQS queue based on the given message pipeline config and dlq url
+     *
+     * @param messagePipelineConfig message pipeline config
+     * @param dlqUrl                URL of DLQ for redrive
+     * @return Single of JSON-encoded redrive policy.
+     */
+    private Single<String> constructRedrivePolicy(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
+                                                  String dlqUrl) {
+        GetQueueAttributesRequest getQueueAttributesRequest = GetQueueAttributesRequest.builder()
+                .queueUrl(dlqUrl)
+                .attributeNames(QueueAttributeName.QUEUE_ARN)
+                .build();
+        return RxUtils.fromFuture(sqsClient.getQueueAttributes(getQueueAttributesRequest))
+                .map(getQueueAttributesResponse -> {
+                    if (getQueueAttributesResponse.hasAttributes()
+                            && getQueueAttributesResponse.attributes().containsKey(QueueAttributeName.QUEUE_ARN)) {
+                        return getQueueAttributesResponse.attributes().get(QueueAttributeName.QUEUE_ARN);
+                    } else {
+                        throw new IllegalStateException("Unable to retrieve SQS queue ARN for " + dlqUrl);
+                    }
+                })
+                .flatMap(dlqArn -> {
+                    JsonObject redrivePolicy = new JsonObject();
+                    redrivePolicy.put(DEAD_LETTER_TARGET_ARN_KEY, dlqArn);
+                    redrivePolicy.put(MAX_RECEIVE_COUNT_KEY, getMaxReceiveCount(messagePipelineConfig));
+                    return redrivePolicy.encode().toSingle();
+                });
+    }
+
+    /**
+     * Return the tags to use with MPF SQS queues
+     *
+     * @return tags to set on MPF SQS queues
+     */
+    private Map<String, String> getQueueTags() {
+        Map<String, String> tags = new HashMap<>();
+        tags.put(TAG_ENVIRONMENT, getEnvironmentTagValue());
+        tags.put(TAG_CLUSTER, EnvironmentUtils.getCluster());
+        tags.put(TAG_APPNAME, getAppName());
+        return tags;
+    }
+
+    /**
+     * Get the value of the SQS tag of the environment for the queue.
+     *
+     * @return SQS queue environment tag value.
+     */
+    private String getEnvironmentTagValue() {
+        return String.format("%s-%s", EnvironmentUtils.getCluster(), EnvironmentUtils.getNamespace());
+    }
+
+    /**
+     * Get current context logger from the pipeline manager.
+     *
+     * @return Context logger
+     */
+    private ContextLogger getLogger() {
+        return tlMessagePipelineManager.getContextLogger();
+    }
+
+    /**
+     * Get current app name from the pipeline manager's module context.
+     *
+     * @return App name
+     */
+    private String getAppName() {
+        return tlMessagePipelineManager.getModuleContext().getAppName();
+    }
+}

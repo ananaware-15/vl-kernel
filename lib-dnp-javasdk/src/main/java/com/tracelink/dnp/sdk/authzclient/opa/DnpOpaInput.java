@@ -66,6 +66,8 @@ public class DnpOpaInput {
 
     private static final Map<String, Set<String>> PASS_FREE_MAP_FOR_BASE_APPS =
             Map.ofEntries(
+                    Map.entry("network-administration:get-solutionIds-by-appId",
+                            Set.of("authorization-manager")),
                     Map.entry("network-administration:query-applicationInstantiatesService",
                             Set.of("authorization-manager", "solution-builder")),
                     Map.entry("network-administration:query-networkNodeRelationshipProcessNetwork",

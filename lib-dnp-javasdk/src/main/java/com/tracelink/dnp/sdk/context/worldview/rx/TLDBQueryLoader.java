@@ -196,6 +196,12 @@ public class TLDBQueryLoader implements QueryLoader {
             Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
             Long caScopeTxSeq = entry.getValue();
 
+            //  If txId in db scope is zero, call to the DB
+            if (dbScopeTxSeq == 0) {
+                logger.warn("db scope scope txId can not be zero");
+                return true;
+            }
+
             //  If txId in cache scope is zero, call to the DB
             if (caScopeTxSeq == 0) {
                 logger.warn("cached scope txId can not be zero");

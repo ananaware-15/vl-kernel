@@ -230,7 +230,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<WriteResult> insertOneWithDb(
             TLDatabaseRx db,
             Triple<String, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
-        defaultLogger.info("akarande insertOneWithDb started: " + System.currentTimeMillis());
         return Single.fromCallable(() -> WriteDataWrapper
                 .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
@@ -240,11 +239,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 )
                 .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                         ContextUtils.getChildWriteContext(params.getRight()))
-                        .map(bwr -> {
-                            defaultLogger.info("akarande insertOneWithDb response from saveMany received at: "
-                                    + System.currentTimeMillis());
-                            return new WorldviewWriteResultImpl(bwr, true);
-                        })
+                        .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                         .map(res -> (WriteResult) res)
                         .map(wr -> dw.setWriteResult(wr))
                 )

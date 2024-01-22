@@ -872,7 +872,6 @@
                                 </systemPropertyVariables>
                                 <forkCount>1</forkCount>
                                 <reuseForks>false</reuseForks>
-                                <skipTests>true</skipTests>
                                 <excludes>
                                     <exclude>${exclude.service.tests}</exclude>
                                     <exclude>${exclude.resources.tests}</exclude>

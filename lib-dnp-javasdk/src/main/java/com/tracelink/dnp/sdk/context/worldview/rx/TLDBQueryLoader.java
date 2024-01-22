@@ -175,7 +175,7 @@ public class TLDBQueryLoader implements QueryLoader {
         List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
                 .orElse(List.of());
 
-        if (currentQueryScopes == null || currentQueryScopes.isEmpty()) {
+        if (currentQueryScopes.isEmpty()) {
             logger.warn("currentQueryScopes can not be empty to be fetched value from cache");
             return true;
         }

@@ -180,13 +180,6 @@ public class TLDBQueryLoader implements QueryLoader {
             return true;
         }
 
-        for (QueryScopeField queryScopeField: currentQueryScopes) {
-            logger.info("Animesh: queryScopeField: " + queryScopeField.getScopeIdentifier());
-        }
-
-        for (QueryScopeField cachedQueryScope: cachedQueryScopes) {
-            logger.info("Animesh: cachedQueryScope: " + cachedQueryScope.getScopeIdentifier());
-        }
         Map<String, Long> cachedScopeValues =
                 cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
                         QueryScopeField::getTxSeq));

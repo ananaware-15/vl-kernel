@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.solutionid.SolutionIdUtils;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -105,7 +106,6 @@ public class WorldviewWorkflowHelper {
     public static final String WORKFLOW_DIRECTORY_NONE = "NONE";
     public static final String WORKFLOW_DIRECTORY_KEY_NOT_FOUND = "Directory key not found";
     public static final String WORKFLOW_DIRECTORY_BASE_WORKFLOW = "BaseWorkflow";
-    public static final String APP_OWNER_SOLUTION_ASSOCIATION = "APP_OWNER_SOLUTION_ASSOCIATION";
     public static final String ROUTE_OWNER_ID = "routeOwnerId";
     public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
     public static final String MULTIPLE_STARTING_STATES = "Multiple possible starting states found. "
@@ -339,23 +339,23 @@ public class WorldviewWorkflowHelper {
     /**
      * Determine if there is a base or custom solution.
      *
-     * @param contextRx - dnp context
+     * @param context   - dnp context
      * @param redisClient - redis client
      * @return solution id
      */
-    protected static Single<Boolean> isCustomSolution(DnpContextRx contextRx, RedisClient redisClient) {
-        if (StringUtils.equals(contextRx.headers().event().contextualOwner(), PROMETHEUS_OWNER_ID)) {
+    protected static Single<Boolean> isCustomSolution(DnpContextRx context, RedisClient redisClient) {
+        if (StringUtils.equals(context.headers().event().contextualOwner(), PROMETHEUS_OWNER_ID)) {
             return Single.just(false);
         } else {
-            String appOwnerSolutionRedisTableName = String.join("_", contextRx.headers().event().dataSpace(),
-                    APP_OWNER_SOLUTION_ASSOCIATION);
-            String contextualOwnerKey = String.join("|", contextRx.headers().event().appName(),
-                    contextRx.headers().event().contextualOwner());
-            String prometheusKey = String.join("|", contextRx.headers().event().appName(), PROMETHEUS_OWNER_ID);
-            return redisClient.rxGetHashFieldValue(appOwnerSolutionRedisTableName, contextualOwnerKey)
-                    .flatMap(ownerSolutionId -> redisClient.rxGetHashFieldValue(appOwnerSolutionRedisTableName,
-                                    prometheusKey)
-                            .map(promSolutionId -> !StringUtils.equals(ownerSolutionId, promSolutionId)))
+            String appName = context.headers().event().appName();
+            return redisClient.init().map(SolutionIdUtils::new)
+                    .flatMap(solution -> solution.getSolutionIdFromAppNameAndOwnerId(
+                                    context.log(), appName, context.headers().event().contextualOwner(),
+                                    context.headers().event().dataSpace())
+                            .flatMap(ownerSolution -> solution.getSolutionIdFromAppNameAndOwnerId(
+                                            context.log(), appName, PROMETHEUS_OWNER_ID,
+                                            context.headers().event().dataSpace())
+                                    .map(prometheusSolution -> !StringUtils.equals(ownerSolution, prometheusSolution))))
                     .onErrorResumeNext(err -> Single.just(false));
         }
     }
@@ -390,12 +390,11 @@ public class WorldviewWorkflowHelper {
             JsonObject newObject, DnpContextRx context, CommonConditionV1 condition,
             WorkflowWorldviewAdapter wvClient, RedisClient redisClient, Timer.Sample timerMeasure,
             String objectIdentifier, Pair<String, String> subWorkflowAndVersion, WorkflowData workflowData) {
-        return Single.just(subWorkflowAndVersion)
-                .flatMapCompletable(subWorkflowIdAndVersion -> Single.just(subWorkflowIdAndVersion.getRight())
-                        .flatMapCompletable(workflowVersionId ->
-                                validateTransitionCondition(newObject, context, condition, wvClient,
-                                        redisClient, timerMeasure, subWorkflowIdAndVersion.getLeft(),
-                                        workflowVersionId, objectIdentifier, workflowData)));
+        return Single.just(subWorkflowAndVersion.getRight())
+                .flatMapCompletable(workflowVersionId ->
+                        validateTransitionCondition(
+                                newObject, context, condition, wvClient, redisClient, timerMeasure,
+                                subWorkflowAndVersion.getLeft(), workflowVersionId, objectIdentifier, workflowData));
     }
 
     /**

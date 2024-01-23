@@ -439,6 +439,15 @@ public class TLMessagePipelineManager {
     }
 
     /**
+     * Get the pipeline manager's MPF SQS client
+     *
+     * @return MPFSqsClient
+     */
+    public MPFSqsClient getMpfSqsClient() {
+        return mpfSqsClient;
+    }
+
+    /**
      * Get the pipeline manager's Vertx
      *
      * @return Vertx

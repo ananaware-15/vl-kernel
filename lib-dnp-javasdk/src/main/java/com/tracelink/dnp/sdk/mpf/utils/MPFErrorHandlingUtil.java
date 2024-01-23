@@ -45,6 +45,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.reactivestreams.Publisher;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import javax.annotation.Nonnull;
 import java.time.Instant;
@@ -161,6 +162,16 @@ public class MPFErrorHandlingUtil {
         return exceptionFound;
     }
 
+    /**
+     * Returns true if the throwable is a throttling S3Exception
+     *
+     * @param exception Exception to check if it is for s3 throttling.
+     * @return True if exception is a S3 throttling exception. False, otherwise.
+     */
+    public static boolean isS3ThrottlingException(Throwable exception) {
+        return exception instanceof S3Exception && ((S3Exception) exception).isThrottlingException();
+    }
+
     public static boolean isErrorMessageType(String messageType, String appName) {
         return messageType != null && messageType.equals(getErrorMessageTypeFQN(appName));
     }
@@ -235,6 +246,9 @@ public class MPFErrorHandlingUtil {
                                                                   ModuleContext moduleContext,
                                                                   boolean disableTranslate, Throwable err,
                                                                   MPFS3Helper mpfS3Helper) {
+        if (isS3ThrottlingException(err)) {
+            return Single.error(err);
+        }
         return Single.fromCallable(() -> {
             messageV2.getContextLogger().info("Handling error from message with key: {}",
                     messageV2.getMessage().getS3MessageKey(), err);

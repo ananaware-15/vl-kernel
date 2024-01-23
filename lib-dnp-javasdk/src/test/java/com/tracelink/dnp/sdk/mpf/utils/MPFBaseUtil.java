@@ -47,9 +47,11 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -432,6 +434,15 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
         headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return headersInternalRequestHeaderV2;
+    }
+
+    public static Throwable getMockS3ThrottlingException() {
+        return S3Exception.builder()
+                .statusCode(503)
+                .awsErrorDetails(AwsErrorDetails.builder()
+                        .errorCode("SlowDown")
+                        .build())
+                .build();
     }
 
     public static Message createMockV2Message(ContextLogger contextLogger) {

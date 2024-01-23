@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -17,6 +17,7 @@ import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -79,8 +80,9 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
+    private final Counter s3ThrottlingExceptionCounter;
 
-    private MPFBatchMetricRegistry mpfMetricRegistry;
+    private final MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Private constructor for creating MPF Controller.
@@ -97,6 +99,7 @@ public class MPFController {
         this.config = config;
 
         buildControllerMetrics();
+        this.s3ThrottlingExceptionCounter = new MetricRegistry().counter("message.s3.throttling.errors");
     }
 
     /**
@@ -112,6 +115,7 @@ public class MPFController {
             skipCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
         }
+
     }
 
     private ContextLogger getLogger() {
@@ -167,6 +171,9 @@ public class MPFController {
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                         .onErrorResumeNext(err -> {
+                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                return Single.error(err);
+                            }
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
@@ -175,6 +182,13 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
+            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                s3ThrottlingExceptionCounter.increment();
+                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key"
+                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
+                        err);
+                return pipelineManager.getMpfSqsClient().putMessageInMpfSqsQueue(consumerRecord);
+            }
             getLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
             return Single.just(true);
@@ -310,9 +324,13 @@ public class MPFController {
                             .getTimer("message.process.consumer.record.failure"));
                     mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
                             .record(time, TimeUnit.NANOSECONDS);
+                    // TODO TL-21932 Remove offsetTrack check when adding SQS backoff support for batch processing
+                    if (offsetTracker == null && MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                        return Observable.error(err);
+                    }
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
-                .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))
+                .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));
@@ -380,7 +398,6 @@ public class MPFController {
      *
      * @param messageAdapter message adapter
      * @param messageFlowServicesArray string of message services array for message flows
-     * @return message adapter to continue rx java processing
      */
     private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
         String messageService = messageAdapter.getMessageService();

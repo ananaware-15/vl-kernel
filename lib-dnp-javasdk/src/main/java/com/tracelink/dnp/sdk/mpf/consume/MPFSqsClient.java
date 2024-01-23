@@ -15,10 +15,13 @@ import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
@@ -26,6 +29,7 @@ import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
+import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
 import java.util.HashMap;
@@ -35,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 /**
  * Class to interact with MPF SQS queues. Disabled when running locally.
@@ -50,6 +55,11 @@ public class MPFSqsClient {
     static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
     static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
     static final int MPF_SQS_RETRIES_DEFAULT = 3;
+    static final int MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT = 10;
+    static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
+    static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
+    private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
+    private static final int INITIAL_RECEIVE_COUNT = 0;
 
     static final String TAG_ENVIRONMENT = "tl:dnp:environment";
     static final String TAG_CLUSTER = "tl:prefix";
@@ -91,6 +101,34 @@ public class MPFSqsClient {
                 .overrideConfiguration(awsClientConfiguration.getClientOverrides())
                 .region(awsClientConfiguration.getRegion())
                 .build();
+    }
+
+    /**
+     * Publish the given record to SQS if not present, otherwise update its visibility timeout.
+     *
+     * @param kafkaConsumerRecord Record to publish to/update in SQS
+     * @return Single of true if the message is new to the MPF SQS queue. False if just updating the visibility timeout
+     */
+    public Single<Boolean> putMessageInMpfSqsQueue(KafkaConsumerRecord<String, String> kafkaConsumerRecord) {
+        if (PropertiesUtils.isLocal()) {
+            return Single.just(true);
+        }
+        if (StringUtils.isBlank(sqsQueueUrl)) {
+            return Single.error(new IllegalStateException("MPF SQS queue must be defined for app "
+                    + getAppName() + " to consume messages"));
+        }
+        // TODO TL-21565 Update visibility timeout if message exists (based on record headers) in SQS
+        return Json.encode(new MPFSqsMessage(kafkaConsumerRecord)).toSingle()
+                .flatMap(messageBody -> {
+                    SendMessageRequest sendMessageRequest = SendMessageRequest.builder()
+                            .queueUrl(sqsQueueUrl)
+                            .delaySeconds(calculateSqsDelaySeconds(INITIAL_RECEIVE_COUNT))
+                            .messageBody(messageBody)
+                            .build();
+                    return RxUtils.fromFuture(sqsClient.sendMessage(sendMessageRequest));
+                })
+                .map(response -> true)
+                .doOnError(err -> getLogger().error("Failed to publish message to SQS", err));
     }
 
     /**
@@ -300,6 +338,10 @@ public class MPFSqsClient {
                                 + " app {} with url {}", getAppName(), response.queueUrl()))
                         .doOnError(err -> getLogger().error("Failed to create MPF SQS queue for app "
                                 + getAppName(), err))
+                        .map(createQueueResponse -> {
+                            sqsQueueUrl = createQueueResponse.queueUrl();
+                            return createQueueResponse;
+                        })
                         .ignoreElement());
     }
 
@@ -322,6 +364,43 @@ public class MPFSqsClient {
      */
     private boolean isSqsQueueUrlForName(String url, String name) {
         return url.endsWith(SQS_URL_DELIMITER + name);
+    }
+
+    /**
+     * Get the message pipeline config to use for SQS configuration from the pipeline manager.
+     *
+     * @return Message pipeline config to use for configuring SQS queues and messages
+     */
+    private ActionFetchAppMessageInfoMessagePipelineTypeDef getMessagePipelineConfig() {
+        List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelineConfigs = tlMessagePipelineManager
+                .getMessagePipelines()
+                .stream()
+                .map(TLMessagePipeline::getConfig)
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(messagePipelineConfigs)) {
+            getLogger().warn("No message pipeline is defined for {}, so default SQS configs will be used");
+            return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                    .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                            .withMpfSqsRetries(MPF_SQS_RETRIES_DEFAULT)
+                            .withMpfSqsInitialDelayInSeconds(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT)
+                            .withMpfSqsPollIntervalInMs(MPF_SQS_POLL_INTERVAL_MS_DEFAULT)
+                            .withMpfSqsResumeAfterEmptyPolls(MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT));
+        } else {
+            // Only one message pipeline per app supported at this time.
+            return messagePipelineConfigs.get(0);
+        }
+    }
+
+    /**
+     * Calculate the sqsDelaySeconds for a message based on the pipeline config and receive count.
+     *
+     * @param approximateReceiveCount Number of times the message has been received
+     * @return sqs delay seconds
+     */
+    private int calculateSqsDelaySeconds(int approximateReceiveCount) {
+        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsInitialDelayInSeconds)
+                .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT) * (MPF_SQS_DELAY_MULTIPLIER ^ approximateReceiveCount);
     }
 
     /**

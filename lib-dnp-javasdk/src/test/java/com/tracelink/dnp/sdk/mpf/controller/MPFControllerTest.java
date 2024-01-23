@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2022. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -52,6 +52,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
+import com.tracelink.dnp.sdk.mpf.consume.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineTest;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -130,6 +131,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockMessageFlowM
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJsonStringWithAdditionalFields;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -180,6 +182,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static MessageAdapterV2Impl adapterErrorV2;
     private static OffsetTracker offsetTracker;
     private static TLMessagePipelineManager pipelineManager;
+    private MPFSqsClient mpfSqsClient;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -415,8 +418,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         handlerRegistry.getMessageFlowHandlers().addMessageFlowHandler(messageFlowDecider);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
 
-        pipelineManager = new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry);
+        mpfSqsClient = mock(MPFSqsClient.class);
+        when(mpfSqsClient.putMessageInMpfSqsQueue(any(KafkaConsumerRecord.class))).thenReturn(Single.just(true));
+
+        pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
+        when(pipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
+
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
         DnpMessageProcessorV2Builder messageProcessorV2Builder =
                 (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
@@ -528,7 +536,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         when(adapterV2.uploadMessagesToS3(anyList())).thenReturn(Single.just(s3Resp));
     }
 
-    private void mockErrorAdapterV2(Vertx vertx) throws Exception {
+    private void mockErrorAdapterV2() throws Exception {
         MessageAdapterV2Impl adapterV2Object = (MessageAdapterV2Impl) MessageAdapterV2Impl
                 .createAdapter(createMockErrorMessage(contextLogger), pipelineManager)
                 .blockingGet();
@@ -562,6 +570,42 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+        verify(mpfSqsClient, never()).putMessageInMpfSqsQueue(any());
+    }
+
+    @Test
+    public void processConsumerRecordProcessMessageS3ThrottlingException() {
+        doReturn(Single.error(getMockS3ThrottlingException()))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        spiedController.processConsumerRecord(record, adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+        verify(mpfSqsClient).putMessageInMpfSqsQueue(record);
+    }
+
+    @Test
+    public void processConsumerRecordRetrievePayloadS3ThrottlingException() {
+        when(adapterV2.retrievePayload()).thenReturn(Completable.error(getMockS3ThrottlingException()));
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        spiedController.processConsumerRecord(record, adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+        verify(mpfSqsClient).putMessageInMpfSqsQueue(record);
     }
 
     @Test
@@ -616,6 +660,47 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2).uploadMessagesToS3(anyList());
         verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+        verify(mpfSqsClient, never()).putMessageInMpfSqsQueue(any());
+    }
+
+
+    @Test
+    public void processConsumerRecordBatchProcessingProcessMessageS3ThrottlingException() {
+        doReturn(Single.error(getMockS3ThrottlingException()))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        spiedController.processConsumerRecordWithBatchProcessing(record, adapterV2, offsetTracker)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
+        verify(adapterV2, times(3)).getMessage();
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+        verify(mpfSqsClient, never()).putMessageInMpfSqsQueue(any());
+    }
+
+    @Test
+    public void processConsumerRecordBatchProcessingRetrievePayloadS3ThrottlingException() {
+        when(adapterV2.retrievePayload()).thenReturn(Completable.error(getMockS3ThrottlingException()));
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordV2();
+        spiedController.processConsumerRecordWithBatchProcessing(record, adapterV2, offsetTracker)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
+        verify(adapterV2, times(2)).getMessage();
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+        verify(mpfSqsClient, never()).putMessageInMpfSqsQueue(any());
     }
 
     @Test
@@ -676,7 +761,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processErrorMessageSuccess_v2() {
         try {
-            mockErrorAdapterV2(Vertx.vertx());
+            mockErrorAdapterV2();
         } catch (Exception e) {
             Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
         }
@@ -730,7 +815,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Test
     public void processConsumerRecord_SkipMessage_MissingS3MessageFile() {
         try {
-            mockErrorAdapterV2(Vertx.vertx());
+            mockErrorAdapterV2();
         } catch (Exception e) {
             Assert.fail("Failed to mock error adapter. Error: " + e.getMessage());
         }

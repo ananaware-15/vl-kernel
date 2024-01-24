@@ -641,7 +641,6 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample) {
         long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum).get());
-        getContextLogger().info("akarande:Time" + time);
-        tldbMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.MILLISECONDS);
+        tldbMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
     }
 }

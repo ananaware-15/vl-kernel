@@ -314,11 +314,6 @@ public class ElasticsearchIndexUtils {
                     elasticsearchEndpoint,
                     shouldPushISMPolicyAndUltrawarmEnabled);
 
-            createIndicesWithComponents(restHighLevelClient,
-                    ESIndexTypeEnum.MAT,
-                    elasticsearchEndpoint,
-                    shouldPushISMPolicyAndUltrawarmEnabled);
-
             // create mutable index
             createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, elasticsearchEndpoint,
                     shouldPushISMPolicyAndUltrawarmEnabled);
@@ -571,7 +566,7 @@ public class ElasticsearchIndexUtils {
 
     /**
      * Adds policy to existing indexes
-     * @param indexType indexType - write_once/mat/mutable
+     * @param indexType indexType - write_once/mutable
      * @param componentType file name which contains polic_id
      * @param componentUrl url to add policy to index
      */

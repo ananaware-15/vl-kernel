@@ -34,6 +34,7 @@ public class TLDBQueryLoader implements QueryLoader {
     //since tldb page tokens expire in 30 mins, and we don't want to return a cached page token that is no longer
     //valid, we expire the cache entry if it has a page token "a little less" than 30 mins old.
     static final long MAX_CACHE_PAGE_AGE = 28 * 60; //28 mins * 60 secs
+    private static final long MAX_ALLOWED_THRESHOLD_DIFF = 100000L;
     private ReadResult readResult;
     private QueryCacheConfig queryCacheConfig;
     private QueryWithScope queryWithScope;
@@ -174,6 +175,11 @@ public class TLDBQueryLoader implements QueryLoader {
         List<QueryScopeField> currentQueryScopes = Try.ofNullable(readMetadata.getCurrentQueryScopes())
                 .orElse(List.of());
 
+        if (currentQueryScopes.isEmpty()) {
+            logger.warn("currentQueryScopes can not be empty to be fetched value from cache");
+            return true;
+        }
+
         Map<String, Long> cachedScopeValues =
                 cachedQueryScopes.stream().collect(Collectors.toMap(QueryScopeField::getScopeIdentifier,
                         QueryScopeField::getTxSeq));
@@ -190,7 +196,28 @@ public class TLDBQueryLoader implements QueryLoader {
             Long dbScopeTxSeq = dbScopeValues.getOrDefault(entry.getKey(), 0L);
             Long caScopeTxSeq = entry.getValue();
 
+            //  If txId in db scope is zero, call to the DB
+            if (dbScopeTxSeq == 0) {
+                logger.warn("db scope scope txId can not be zero");
+                return true;
+            }
+
+            //  If txId in cache scope is zero, call to the DB
+            if (caScopeTxSeq == 0) {
+                logger.warn("cached scope txId can not be zero");
+                return true;
+            }
             if (dbScopeTxSeq > caScopeTxSeq) {
+                return true;
+            }
+
+            //  To check if the PVC is deleted and the value in the cache was populated
+            //      prior to the delete of PVC. MAX_ALLOWED_THRESHOLD_DIFF is defined in case of HA
+            //      where the follower node's dbScopeTxSeq can be smaller than caScopeTxSeq but it can not
+            //      be very small compared to caScopeTxSeq.
+            if (caScopeTxSeq - dbScopeTxSeq > MAX_ALLOWED_THRESHOLD_DIFF) {
+                logger.warn("difference between cached scope txId {} and dbScopeTxId {} is greater than threshold {}",
+                        caScopeTxSeq, dbScopeTxSeq, MAX_ALLOWED_THRESHOLD_DIFF);
                 return true;
             }
         }

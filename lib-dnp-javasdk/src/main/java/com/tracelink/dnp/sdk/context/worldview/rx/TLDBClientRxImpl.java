@@ -634,7 +634,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, TLDBMetricRegistry.TLDBMetricsEnum metric) {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
-                        action.doOnEvent((val, ex) -> {
+                        action.doOnSuccess(success -> {
                             recordTimerMetricData(metric, sample);
                         })).observeOn(Schedulers.io());
     }

@@ -36,9 +36,11 @@ import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.cache.TLCustomizationCache;
 import com.tracelink.wv.utils.pipeline.context.PipelineRequestContextPack;
 import com.tracelink.wv.utils.pipeline.processor.chain.WriteRequestProcessorChain;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 
@@ -50,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 
@@ -143,11 +146,10 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext) {
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST).get().increment();
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_TIME)
-                .get()
-                .record(() -> insertOne(json, writeContext, bypassWorkflow()));
-    }
+
+        return wrapInMetricsSingle(insertOne(json, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
+         }
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
@@ -290,10 +292,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     @Override
     public Single<WriteResult> insertMany(List<String> jsons, WriteContext writeContext) {
 
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST).get().increment();
-        return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_TIME)
-                .get()
-                .record(() -> insertMany(jsons, writeContext, bypassWorkflow()));
+        return wrapInMetricsSingle(insertMany(jsons, writeContext, bypassWorkflow()),
+                TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_MANY_REQUEST);
     }
 
     @Override
@@ -629,5 +629,17 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
             }
 
         };
+    }
+
+    protected <T> Single<T> wrapInMetricsSingle(Single<T> action, TLDBMetricRegistry.TLDBMetricsEnum metric) {
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        action.doOnEvent((val, ex) -> {
+                            recordTimerMetricData(metric, sample, ex);
+                        })).observeOn(Schedulers.io());
+    }
+    protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample, Throwable ex) {
+        long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum).get());
+        tldbMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
     }
 }

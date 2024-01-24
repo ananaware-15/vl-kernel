@@ -149,7 +149,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
         return wrapInMetricsSingle(insertOne(json, writeContext, bypassWorkflow()),
                 TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_INSERT_ONE_REQUEST);
-         }
+    }
 
     @Override
     public Single<WriteResult> insertOne(String json, WriteContext writeContext, boolean bypassWorkflow) {
@@ -635,10 +635,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnEvent((val, ex) -> {
-                            recordTimerMetricData(metric, sample, ex);
+                            recordTimerMetricData(metric, sample);
                         })).observeOn(Schedulers.io());
     }
-    protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample, Throwable ex) {
+
+    protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample) {
         long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum).get());
         tldbMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
     }

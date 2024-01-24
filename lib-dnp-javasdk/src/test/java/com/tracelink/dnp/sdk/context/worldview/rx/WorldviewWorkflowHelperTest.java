@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.WorkflowUtils.WorkflowState;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.cache.ContextCache;
@@ -28,6 +29,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResultEntry;
 import com.tracelink.dnp.api.context.worldview.tldb.result.Metadata;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.CommonConditionResponseV1;
 import com.tracelink.dnp.pojos.common.conditionresponsev1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
@@ -64,17 +66,21 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import static com.tracelink.dnp.adminutils.solutionid.SolutionIdPopulationConstants.APP_OWNER_SOLUTION_ASSOCIATION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.MULTIPLE_STARTING_STATES;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.RECENTLY_SENT_REBUILD;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.REDIS_REBUILD_FLAG;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_KEY_NOT_FOUND;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_ROUTING_HASH;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.WORKFLOW_DIRECTORY_NONE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -110,9 +116,12 @@ public class WorldviewWorkflowHelperTest {
     private static MessageClientRx messages;
     private static SolutionClient solution;
     private static RedisClient redisClient;
+    private static TLRedisClient tlRedisClient;
     private static InstanceCacheClient cacheClient;
     private static ContextCache cache;
-    private static WorkflowWorldviewAdapter wvClient;
+    private static String subWorkflowId;
+    private static final String CONTEXTUAL_OWNER = "mockContextualOwnerId";
+    private static final String APP_NAME = "mockApplicationName";
 
     @BeforeClass
     public static void beforeClass() {
@@ -130,7 +139,7 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Before
-    public void before() {
+    public void before() throws Exception {
         context = spy(DnpContextRx.class);
         when(context.log()).thenReturn(mock(ContextLogger.class));
         headers = mock(Headers.class);
@@ -142,6 +151,8 @@ public class WorldviewWorkflowHelperTest {
         eventHeaders = mock(EventHeaders.class);
         when(headers.event()).thenReturn(eventHeaders);
         when(eventHeaders.contextualOwner()).thenReturn(GlobalConstants.PROMETHEUS_OWNER_ID);
+        when(eventHeaders.dataSpace()).thenReturn("default");
+        when(eventHeaders.appName()).thenReturn(APP_NAME);
         worldview = mock(WorldviewClientRx.class);
         when(context.worldview()).thenReturn(worldview);
         when(worldview.tldb()).thenReturn(tldb);
@@ -152,10 +163,16 @@ public class WorldviewWorkflowHelperTest {
         when(context.solution()).thenReturn(solution);
         when(solution.id()).thenReturn("mockSolutionId");
         redisClient = mock(RedisClient.class);
+        tlRedisClient = mock(TLRedisClient.class);
+        when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
         messages = mock(MessageClientRx.class);
         when(transport.messages()).thenReturn(messages);
         cacheClient = mock(InstanceCacheClient.class);
         cache = mock(ContextCache.class);
+        subWorkflowId = "mockSubWorkflowId";
+        when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", APP_NAME, PROMETHEUS_OWNER_ID)), any()))
+                .thenReturn(Single.just("mockSolutionId2"));
 
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_WORKFLOW_VERSION"), eq(REDIS_REBUILD_FLAG)))
             .thenReturn(Single.just("false"));
@@ -180,14 +197,16 @@ public class WorldviewWorkflowHelperTest {
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
                 anyList())).thenReturn(Single.just(Map.of("mockSubWorkflowId", TLDBTestUtils.subWorkflowBlob(),
                 WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyString())).thenReturn(Single.just(TLDBTestUtils.subWorkflowBlob()));
     }
 
     @Test
     public void testValidTransition_noChanges() {
         doReturn(getMockedReadResultBaseState()).when(tldb).getOne(anyString(), any(ReadContext.class));
         WorldviewWorkflowHelper.isValidTransition(context, mockSameJsonObject(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                    redisClient, "BaseWorkflow:mockBaseWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
+                    redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -209,8 +228,8 @@ public class WorldviewWorkflowHelperTest {
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
 
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                redisClient, "BaseWorkflow:mockBaseWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
+                redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -231,8 +250,8 @@ public class WorldviewWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject2(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                redisClient, "SubWorkflow:mockSubWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
+                redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -253,8 +272,8 @@ public class WorldviewWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject2(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                redisClient, "SubWorkflow:mockSubWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
+                redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -277,8 +296,8 @@ public class WorldviewWorkflowHelperTest {
         when(javascript.execute(anyString(), anyString(), any(), any())).thenReturn(mockJavascriptResponse(true));
         when(events.sendCondition(any(TLObject.class))).thenReturn(mockConditionResponse());
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                redisClient, "SubWorkflow:mockSubWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
+                redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
                 .doOnComplete(() -> System.out.println("success: "))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
@@ -300,8 +319,8 @@ public class WorldviewWorkflowHelperTest {
         when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
                 .thenReturn(Single.just("true"));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                redisClient, "BaseWorkflow:mockBaseWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
+                redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
             .doOnComplete(() ->System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
@@ -324,9 +343,9 @@ public class WorldviewWorkflowHelperTest {
         PowerMockito.when(redisClient.rxGetHashFieldValue(eq(WORKFLOW_ROUTING_HASH + GlobalConstants.PROMETHEUS_OWNER_ID), eq(REDIS_REBUILD_FLAG)))
             .thenReturn(Single.error(new InternalServerErrorException("error")));
         WorldviewWorkflowHelper.isValidTransition(context, mockNewJsonObject1(), new CommonConditionV1(), tldb.createWorkflowWorldviewAdapter(),
-                redisClient, "BaseWorkflow:mockBaseWorkflowId", "mockWorkflowVersionId",
-                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()))
-            .doOnComplete(() ->System.out.println("success: "))
+                redisClient, subWorkflowId, "mockWorkflowVersionId",
+                WorldviewWorkflowHelper.getPrimaryKey(mockSameJsonObject()), new WorkflowData())
+            .doOnComplete(() -> System.out.println("success: "))
             .doOnError(ex -> System.out.println("error: " + ex))
             .test()
             .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
@@ -349,7 +368,7 @@ public class WorldviewWorkflowHelperTest {
         when(cache.get(RECENTLY_SENT_REBUILD)).thenReturn(true);
 
         WorldviewWorkflowHelper.workflowVersionExistsInRedis(context, redisClient, mockNewJsonObject1().toString())
-                .doOnSuccess(res -> System.out.println("success: "))
+                .doOnSuccess(res -> System.out.println("success: " + res))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertFailure(err -> err.getMessage().contains("Workflow rebuild already triggered, wait 30 seconds"));
@@ -372,7 +391,7 @@ public class WorldviewWorkflowHelperTest {
         when(cache.get(RECENTLY_SENT_REBUILD)).thenReturn(false);
 
         WorldviewWorkflowHelper.workflowVersionExistsInRedis(context, redisClient, mockNewJsonObject1().toString())
-                .doOnSuccess(res -> System.out.println("success: "))
+                .doOnSuccess(res -> System.out.println("success: " + res))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertFailure(err -> err.getMessage().contains("Workflow Processing Suspended"));
@@ -383,7 +402,7 @@ public class WorldviewWorkflowHelperTest {
     public void testPopulateStartingState_multipleStates_baseStateNotPopulated() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockJsonObject(),
                         mockBlankCondition(), mockStartingStates())
-                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(MULTIPLE_STARTING_STATES));
@@ -393,7 +412,7 @@ public class WorldviewWorkflowHelperTest {
     public void testPopulateStartingState_multipleStates_baseStatePopulated() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject3(),
                         mockBlankCondition(), mockStartingStates())
-                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertValue(x -> StringUtils.contains(x, "startingBase1"));
@@ -403,14 +422,14 @@ public class WorldviewWorkflowHelperTest {
     public void testPopulateStartingState_multipleStates_baseStatePopulated_noMatch() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject1(),
                         mockBlankCondition(), mockStartingStates())
-                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
 
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject5(),
                         mockBlankCondition(), mockStartingStates())
-                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
@@ -420,7 +439,7 @@ public class WorldviewWorkflowHelperTest {
     public void testPopulateStartingState_multipleStates_baseStateAndSubStatePopulated() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject4(),
                         mockBlankCondition(), mockStartingStates())
-                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertValue(x -> StringUtils.contains(x, "startingBase3"))
@@ -431,12 +450,123 @@ public class WorldviewWorkflowHelperTest {
     public void testPopulateStartingState_multipleStates_baseStateAndSubStatePopulated_noMatch() {
         WorldviewWorkflowHelper.populateStartingState_multipleStates(context, mockNewJsonObject2(),
                         mockBlankCondition(), mockStartingStates())
-                .doOnSuccess(x -> System.out.println("success: "))
+                .doOnSuccess(x -> System.out.println("success: " + x))
                 .doOnError(ex -> System.out.println("error: " + ex))
                 .test()
                 .assertError(err -> err.getMessage().contains(INVALID_TRANSITION));
     }
 
+    @Test
+    public void testGetSubWorkflowAndVersionAndOwner_nonWorkflowObject() {
+        WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, mockJsonObject(), redisClient, false)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(x -> null == x.getLeft());
+    }
+
+    @Test
+    public void testGetSubWorkflowAndVersionAndOwner_baseSolutionSubWorkflow() {
+        when(eventHeaders.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":" + APP_NAME + ":mockObjectType", "mockWorkflowVersionId",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                        WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)),
+                anyList()))
+                .thenReturn(Single.just(Map.of("mockSolutionId:MockObjectTypeId", WORKFLOW_DIRECTORY_NONE,
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                        WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)),
+                eq(List.of(REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of(WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", APP_NAME, CONTEXTUAL_OWNER)), any()))
+                .thenReturn(Single.just("mockSolutionId"));
+
+        WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, mockNewJsonObject6(), redisClient, false)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(x -> StringUtils.isEmpty(x.getLeft()));
+    }
+
+    @Test
+    public void testGetSubWorkflowAndVersionAndOwner_customSolutionSubWorkflow() {
+        when(eventHeaders.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
+                .thenReturn(Single.just(Map.of(CONTEXTUAL_OWNER + ":" + APP_NAME + ":mockObjectType", "mockWorkflowVersionId",
+                        WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetMultiHashFieldValue(eq(String.join(":",
+                        WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, PROMETHEUS_OWNER_ID)),
+                eq(List.of(REDIS_REBUILD_FLAG))))
+                .thenReturn(Single.just(Map.of(WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        when(redisClient.rxGetHashFieldValue(eq(String.join(":",
+                        WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DIRECTORY_HASH, CONTEXTUAL_OWNER)), anyString()))
+                .thenReturn(Single.just("mockSubWorkflow"));
+        when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
+                eq(String.join("|", APP_NAME, CONTEXTUAL_OWNER)), any()))
+                .thenReturn(Single.just("mockSolutionId"));
+
+        WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, mockNewJsonObject6(), redisClient, false)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(x -> StringUtils.equals("mockSubWorkflow", x.getLeft()));
+    }
+
+    @Test
+    public void testDirectoryEntryNotFoundMessageFlow() {
+        when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_SUB_WORKFLOW_DATA_HASH),
+                anyList())).thenReturn(Single.just(Map.of(WORKFLOW_DIRECTORY_KEY_NOT_FOUND, "",
+                WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
+        WorldviewWorkflowHelper.getWorkflowData(
+                context, "Directory key not found", "mockWorkflowVersionId", redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(data -> Objects.isNull(data.getSubWorkflow()));
+    }
+
+    @Test
+    public void isCustomSolution_proceedsWithBaseWorkflowOnError() {
+        String key = String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION);
+        String value = String.join("|", APP_NAME, CONTEXTUAL_OWNER);
+        when(tlRedisClient.rxGetHashFieldValue(eq(key), eq(value), any()))
+                .thenReturn(Single.just("mockSolutionId"));
+        when(eventHeaders.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
+
+        WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(isCustomSolution -> isCustomSolution);
+
+        when(tlRedisClient.rxGetHashFieldValue(eq(key), eq(value), any()))
+                .thenReturn(Single.just("mockSolutionId2"));
+
+        WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(isCustomSolution -> !isCustomSolution);
+
+        when(redisClient.rxGetHashFieldValue(eq(key), eq(value)))
+                .thenReturn(Single.error(new NotFoundException("")));
+
+        WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors()
+                .assertValue(isCustomSolution -> !isCustomSolution);
+    }
 
     private JsonObject mockJsonObject() {
         JsonObject jsonObject = new JsonObject();
@@ -492,6 +622,16 @@ public class WorldviewWorkflowHelperTest {
         jsonObject.put(JsonAttributes.ID, "mockId");
         jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
         jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "startingBase3");
+        return jsonObject;
+    }
+
+    private JsonObject mockNewJsonObject6() {
+        JsonObject jsonObject = new JsonObject();
+        jsonObject.put(JsonAttributes.ID, "mockId");
+        jsonObject.put(JsonAttributes.SCHEMA_ID, "mockSchemaId123");
+        jsonObject.put(JsonAttributes.WORKFLOW_BASE_STATE, "mockNewBaseState1");
+        jsonObject.put(JsonAttributes.WORKFLOW_SUB_STATE, "mockNewSubState1");
+        jsonObject.put(JsonAttributes.OBJECT_TYPE, APP_NAME + ":mockObjectType");
         return jsonObject;
     }
 

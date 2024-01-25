@@ -632,9 +632,12 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     protected <T> Single<T> wrapInMetricsSingle(Single<T> action, TLDBMetricRegistry.TLDBMetricsEnum metric) {
+        long startTime = System.currentTimeMillis();
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnSuccess(success -> {
+                            Long endTime = System.currentTimeMillis();
+                            getContextLogger().info("akarande: insertOne took: {}ms", (startTime-endTime));
                             recordRequestCount(metric);
                             recordTimerMetricData(metric, sample);
                         })).observeOn(Schedulers.io());

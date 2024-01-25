@@ -840,6 +840,16 @@ public class MPFS3Helper {
     }
 
     /**
+     * Generate a pre-signed URL for a given key.
+     *
+     * @param s3Key Key to file to generate URL for
+     * @return Pre-signed URL
+     */
+    public Single<String> generatePresignedUrl(String s3Key) {
+        return mpfs3Client.generatePresignedUrl(s3Key, contextLogger);
+    }
+
+    /**
      * Traverse an array field on the payload to generate pre-signed URLs and replace the URI values.
      * Delays errors to avoid interrupting any s3 operations.
      *

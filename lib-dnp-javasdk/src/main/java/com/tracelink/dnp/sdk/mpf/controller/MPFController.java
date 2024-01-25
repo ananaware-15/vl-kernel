@@ -291,7 +291,14 @@ public class MPFController {
                 })
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
                 .flatMapSingle(processorPair -> messageAdapter
-                        .processMessage(processorPair.getValue(), processorPair.getKey()))
+                        .processMessage(processorPair.getValue(), processorPair.getKey())
+                        .doOnError(err -> {
+                            Message message = (Message) messageAdapter.getMessage();
+                            if (Objects.isNull(message.getMessageService())) {
+                                // Set message service of failed FACT for DLQ indexing
+                                message.setMessageService(processorPair.getKey().getHandlerMessageService());
+                            }
+                        }))
                 .map(result -> {
                     Optional.ofNullable(successCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);

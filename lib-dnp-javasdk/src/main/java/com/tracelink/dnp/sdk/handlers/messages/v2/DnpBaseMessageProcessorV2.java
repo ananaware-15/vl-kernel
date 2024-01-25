@@ -145,6 +145,13 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
+    @Override
+    public String getHandlerMessageService() {
+        return Objects.nonNull(tlMessageHandler)
+                ? tlMessageHandler.messageService()
+                : jsMessageHandlerInfo.getMessageService();
+    }
+
     protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
                               String messageTypeFromMessage, TLObject payload) {
         setBusinessContextLog(logger, messageTypeFromMessage, payload);

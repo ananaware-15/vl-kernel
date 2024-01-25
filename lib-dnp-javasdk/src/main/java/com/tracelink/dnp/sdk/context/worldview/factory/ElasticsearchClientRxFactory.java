@@ -190,8 +190,6 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                         shouldPushISMPolicyAndUltrawarmEnabled);
                 ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE,
                         esEndpoint, shouldPushISMPolicyAndUltrawarmEnabled);
-                ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, esEndpoint,
-                        shouldPushISMPolicyAndUltrawarmEnabled);
             }
             ElasticsearchUtils.loadElasticsearchMapping(restHighLevelClient, vertx, dnpHeaderData.getAppName(),
                     contextLogger);

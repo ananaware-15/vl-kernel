@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.ElasticsearchMetricsEnum;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -36,11 +37,12 @@ import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
+import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
 import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
@@ -52,6 +54,7 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.index.IndexResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.client.GetAliasesResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
@@ -60,6 +63,7 @@ import org.elasticsearch.index.query.NestedQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.index.query.RangeQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.index.query.Operator;
@@ -67,6 +71,7 @@ import org.elasticsearch.index.shard.ShardId;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
 
+import java.io.IOException;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -74,9 +79,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
@@ -97,6 +106,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private org.elasticsearch.client.RestHighLevelClient restHighLevelClient;
     private final ElasticsearchClientRxFactory factory;
     private final DnpContextRx dnpContextRx;
+
+    private static final ConcurrentHashMap<String, String> INDEX_CACHE = new ConcurrentHashMap<>();
+    private static final ScheduledExecutorService SCHEDULER = Executors.newScheduledThreadPool(1);
 
     /**
      * Constructor
@@ -308,14 +320,29 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
+        return search(indexType, queryObject, 0L, 0L);
+    }
+
+    /**
+     * Performs a search operation in OpenSearch based on the specified index type, query object, and date range.
+     *
+     * @param indexType   The type of index to search.
+     * @param queryObject The query object containing search parameters.
+     * @param fromDate    The start date of the date range for the search.
+     * @param toDate      The end date of the date range for the search.
+     * @return A {@link Single} emitting the {@link SearchResponse} result of the search operation.
+     */
+    private Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
+                                          long fromDate,
+                                          long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(buildSearchSourceBuilder(queryObject))
+                .andThen(buildSearchSourceBuilder(indexType, queryObject, fromDate, toDate))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
-                    return buildSearchRequest(indexType, searchSourceBuilder);
+                    return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
@@ -332,42 +359,45 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             return Single.error(new BadRequestException("searchWithinDateRange API is only "
                     + "supported for WRITE_ONCE index type."));
         }
-
-        return Single.fromCallable(() -> {
-            ZonedDateTime fromDateTime = WvUtils
-                    .convertUTCTimestampToZonedDateTime(fromDocumentCreationUTCTimestampInMS);
-            ZonedDateTime toDateTime = WvUtils
-                    .convertUTCTimestampToZonedDateTime(toDocumentCreationUTCTimestampInMS);
-            //Get today's date
-            ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId());
-            if (fromDateTime.isAfter(toDateTime)) {
-                throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
-                    + "cannot be greater than toDocumentCreationUTCTimestampInMS.");
-            }
-            if (toDateTime.isAfter(today)) {
-                throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
-                    + "cannot be greater than today's date.");
-            }
-            return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
-        }).flatMap(PairOfFromToDate -> {
-            // TODO: 31/10/23 Make use of From & To date as a part TL-20023
-            return this.search(indexType, queryObject);
-        })
-        .onErrorResumeNext(error ->
-            Single.error(new BadRequestException("Search failed: " + error.getMessage())));
+        return WvUtils.validateIfDateRangeIsNotNull(fromDocumentCreationUTCTimestampInMS,
+                        toDocumentCreationUTCTimestampInMS)
+                .toSingle(() -> {
+                    ZonedDateTime fromDateTime = WvUtils
+                            .convertUTCTimestampToDateTime(fromDocumentCreationUTCTimestampInMS);
+                    ZonedDateTime toDateTime = WvUtils
+                            .convertUTCTimestampToDateTime(toDocumentCreationUTCTimestampInMS);
+                    //Get today's date
+                    ZonedDateTime today = ZonedDateTime.now(TimeZone.getTimeZone("UTC").toZoneId())
+                            .withHour(23).withMinute(59).withSecond(59).withNano(999_999_999);
+                    if (fromDateTime.isAfter(toDateTime)) {
+                        throw new BadRequestException("fromDocumentCreationUTCTimestampInMS "
+                                + "cannot be greater than toDocumentCreationUTCTimestampInMS.");
+                    }
+                    if (toDateTime.isAfter(today)) {
+                        throw new BadRequestException("toDocumentCreationUTCTimestampInMS "
+                                + "cannot be greater than today's date.");
+                    }
+                    return Pair.of(fromDocumentCreationUTCTimestampInMS, toDocumentCreationUTCTimestampInMS);
+                }).flatMap(PairOfFromToDate -> {
+                    // TODO: 31/10/23 Make use of From & To date as a part TL-20023
+                    return this.search(indexType, queryObject, fromDocumentCreationUTCTimestampInMS,
+                            toDocumentCreationUTCTimestampInMS);
+                })
+                .onErrorResumeNext(error ->
+                        Single.error(new BadRequestException("Search failed: " + error.getMessage())));
     }
 
-    /**
-     * Builds a {@link SearchSourceBuilder} object based on the specified {@link QueryObject}.
-     *
-     * @param queryObject the QueryObject containing the search parameters.
-     * @return a SearchSourceBuilder object configured with the specified search parameters.
-     * @throws Exception if an error occurs while building the SearchSourceBuilder.
-     */
-    private Single<SearchSourceBuilder> buildSearchSourceBuilder(QueryObject queryObject) {
+    private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
+                                                                 QueryObject queryObject,
+                                                                 long fromDate,
+                                                                 long toDate) {
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
+
+        // Build range query for creationDateTime standard top-level field
+        Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
+                toDate);
 
         // Build inner boolean query builder
         Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
@@ -378,10 +408,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Build acl query builder
 
         return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
-                singleTypeAheadQueryBuilder,
-                (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder) -> {
-                    return QueryBuilders.boolQuery().must(aclQueryBuilder)
-                            .must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
+                singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
+                (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
+                    BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryBuilder);
+                    // Conditionally include the date range query
+                    if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+                        boolQueryBuilder.must(dateRangeQueryBuilder);
+                    }
+                    boolQueryBuilder.must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
+                    return boolQueryBuilder;
                 }).map((boolQueryBuilder) -> {
                     var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
                             .orElse(new String[]{});
@@ -415,6 +450,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     }
                     return searchSourceBuilder;
                 });
+    }
+
+    private Single<RangeQueryBuilder> buildCreationDateTimeRangeQueryBuilder(long fromDate, long toDate) {
+        RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("creationDateTime")
+                .gte(fromDate)
+                .lte(toDate);
+        return Single.just(rangeQuery);
     }
 
     /**
@@ -561,10 +603,26 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param searchSourceBuilder The SearchSourceBuilder used to specify the search criteria.
      * @return A SearchRequest object with the specified index alias and search criteria.
      */
-    private SearchRequest buildSearchRequest(ESIndexTypeEnum indexType, SearchSourceBuilder searchSourceBuilder) {
-        return new SearchRequest()
-                .indices(getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.READ))
-                .source(searchSourceBuilder);
+    private SearchRequest buildSearchRequest(ESIndexTypeEnum indexType, SearchSourceBuilder searchSourceBuilder,
+                                             long fromDate, long toDate) {
+        SearchRequest searchRequest;
+        String alias = BaseElasticsearchClient.getIndexByType(indexType) + "_read";
+        if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+            String[] indicesToBeScanned = getIndexNameArrayBasedOnRange(fromDate, toDate, alias);
+            // Logging all index name
+            contextLogger.debug("Total no of Indexes : {}, to be scanned for searchWithinDateRange API : {}",
+                    indicesToBeScanned.length, Arrays.asList(indicesToBeScanned));
+            searchRequest = new SearchRequest(indicesToBeScanned);
+            // Set ignore_unavailable -  OpenSearch will not return an error if any of the specified indexes
+            // are not available.
+            searchRequest.indicesOptions().ignoreUnavailable();
+        } else {
+            searchRequest = new SearchRequest(getIndexAliasByTypeAndAction(indexType,
+                    ElasticsearchActionType.READ));
+        }
+        searchRequest.source(searchSourceBuilder);
+
+        return searchRequest;
     }
 
     /**
@@ -578,6 +636,66 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
                         error.getMessage(), error));
+    }
+
+    /**
+     * Generates an array of index names within fromDate-1 to toDate plus seed index (Oldest index pointed
+     * to by write_once_read alias) as well
+     *
+     * @param fromDate The start date of the range (inclusive) in milliseconds since the epoch.
+     * @param toDate   The end date of the range (inclusive) in milliseconds since the epoch.
+     * @return An array of index names within fromDate-1 to toDate.
+     */
+    private String[] getIndexNameArrayBasedOnRange(long fromDate, long toDate, String alias) {
+        // Include fromDate - 1 index
+        fromDate = fromDate - 86400000L;
+        List<String> indicesInRange = ElasticsearchIndexGenerator.generateIndices(fromDate, toDate);
+        // Include the seed index
+        getSeedIndex(alias).ifPresent(indicesInRange::add);
+        return indicesInRange.toArray(new String[0]);
+    }
+
+    /**
+     * Retrieves the seed index associated with the given alias from OpenSearch.
+     *
+     * @param aliasName The alias name for which to retrieve the seed index.
+     * @return An {@link Optional} containing the seed index if present in the cache or retrieved from OpenSearch,
+     * @throws InternalException If an error occurs while fetching the seed index from OpenSearch.
+     */
+    private Optional<String> getSeedIndex(String aliasName) {
+        // Check if the index is present in the cache
+        String cachedIndex = INDEX_CACHE.get(aliasName);
+        if (cachedIndex != null) {
+            return Optional.of(cachedIndex);
+        }
+
+        try {
+            GetAliasesRequest getReadAliasesRequest = new GetAliasesRequest(aliasName);
+            GetAliasesResponse getIndexResponse = restHighLevelClient.indices().getAlias(getReadAliasesRequest,
+                    RequestOptions.DEFAULT);
+
+            Set<String> indices = getIndexResponse.getAliases().keySet();
+            if (CollectionUtils.isEmpty(indices)) {
+                Optional.empty(); // No date-based indices found
+            }
+
+            // Find the oldest index
+            String oldestIndex = indices.stream()
+                    .min(String::compareTo)
+                    .orElse(null);
+
+            // Cache the result with a 5-minute expiration
+            INDEX_CACHE.put(aliasName, oldestIndex);
+            SCHEDULER.schedule(() -> {
+                INDEX_CACHE.remove(aliasName);
+                contextLogger.debug("Seed index cache invalidated");
+            }, 10, TimeUnit.MINUTES);
+            contextLogger.debug("Seed index fetched from OpenSearch is {}", oldestIndex);
+            return Optional.of(oldestIndex);
+        } catch (IOException e) {
+            contextLogger.error("Error while fetching seed index from OpenSearch", e);
+            throw new InternalException("Error while fetching seed index from OpenSearch", e);
+        }
     }
 
     /**

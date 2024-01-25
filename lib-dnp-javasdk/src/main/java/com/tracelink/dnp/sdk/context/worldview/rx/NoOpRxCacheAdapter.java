@@ -76,8 +76,8 @@ public class NoOpRxCacheAdapter implements TLDBClientRxCacheAdapter {
     }
 
     @Override
-    public Single<String> addPagingInfo(String pagingInfo) {
-        return Single.just(pagingInfo);
+    public Single<String> addPagingInfo(PagingInfoWrapper pagingInfo) {
+        return Single.just(pagingInfo.getRocksdbPagingInfo());
     }
 
 }

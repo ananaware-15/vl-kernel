@@ -64,6 +64,7 @@ import java.util.stream.Stream;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
@@ -160,6 +161,12 @@ public class MPFBaseUtil {
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
     public static final int CONSUMER_MAX_POLL_RECORDS = 100;
     public static final int CONSUMER_POLL_INTERVAL_MS = 5000;
+    public static final Integer BATCH_MAX_SIZE = 100;
+    public static final Integer BATCH_INTERVAL_MILLISEC = 20000;
+    public static final Integer TRACKER_PAUSE_SIZE = 50;
+    public static final Boolean BATCH_PROCESSING_ENABLED = true;
+
+
     public static final int NUMBER_OF_CONSUMERS = 2;
     public static final boolean IS_DELETED = false;
     public static final String OBJECT_TYPE_ID = "objectTypeId";
@@ -393,10 +400,14 @@ public class MPFBaseUtil {
                 .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
                 .withNumberOfConsumers(NUMBER_OF_CONSUMERS)
                 .withTopicsToPoll(topicsList)
-                .withIsDeleted(IS_DELETED)
                 .withThrottlingOptOuts(List.of(new ThrottlingOptOutTypeDefinition()
                         .withTopicName("mpf-test:default-topic")
-                        .withPartitionGroupNames(List.of("pg1", "pg2"))));
+                        .withPartitionGroupNames(List.of("pg1", "pg2"))))
+                .withIsDeleted(IS_DELETED)
+                .withIsBatchProcessingEnabled(BATCH_PROCESSING_ENABLED)
+                .withBatchMaxSize(BATCH_MAX_SIZE)
+                .withTrackerPauseSize(TRACKER_PAUSE_SIZE)
+                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC);
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {
@@ -445,7 +456,10 @@ public class MPFBaseUtil {
                 .withS3Details(s3Detail)
                 .withMessageClass(MPFMessageClass.DECIDER_REQUEST)
                 .withMessageService(DECIDER_MESSAGE_SERVICE)
-                .withMessageType(DECIDER_MESSAGE_TYPE);
+                .withMessageType(DECIDER_MESSAGE_TYPE)
+                .withPublishedToPartitionGroup(PARTITION_GROUP_NAME)
+                .withConsumedFromTopic(TOPIC)
+                .withConsumedFromPartition(2);
         return message;
     }
 
@@ -652,9 +666,10 @@ public class MPFBaseUtil {
         return RequestMessageUtils.createRequestMessage(logger, DECIDER_MESSAGE_TYPE, DECIDER_MESSAGE_SERVICE,
                         messagePayload, createMockHeadersInternalRequestHeader(), Optional.empty(), stack,
                         new MessageOptions().withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null).blockingGet()
+                                .withPartitionGroupName(PARENT_PARTITION_GROUP_NAME)), null, false).blockingGet()
                 .withContextVariables(contextVariables)
-                .withS3VersionId(VERSION_ID);
+                .withS3VersionId(VERSION_ID)
+                .withPublishedToPartitionGroup(DEFAULT_PARTITION_GROUP);
     }
 
     public static Message createMockDeciderMessage(ContextLogger logger, TLObject messagePayload,
@@ -735,7 +750,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         return RequestMessageUtils.createRequestMessage(logger, ACTIVITY_MESSAGE_TYPE, ACTIVITY_MESSAGE_SERVICE,
                 messagePayload, headers, Optional.empty(), stack,
-                new MessageOptions(), null).blockingGet();
+                new MessageOptions(), null, false).blockingGet();
     }
 
     public static Message createMockActivityMultiRegionMessage(ContextLogger logger) {
@@ -781,7 +796,7 @@ public class MPFBaseUtil {
         headers.getContext().setAuthzToken(AUTHZ_TOKEN_2);
         Message activityResponse = RequestMessageUtils.createRequestMessage(logger, ACTIVITY_RESPONSE_MESSAGE_TYPE,
                         DECIDER_MESSAGE_SERVICE, messagePayload, headers, Optional.empty(), stack, new MessageOptions(),
-                        null)
+                        null, false)
                 .blockingGet();
         activityResponse.setMessageProcessingId(messageProcessingId);
         return activityResponse;

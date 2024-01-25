@@ -17,6 +17,7 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
+import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.policy.rx.DnpPolicyClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
@@ -54,6 +55,7 @@ import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -1550,6 +1552,99 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
 
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testPutModeledObjectWithLargePayload() throws Exception {
+        String testKey = "testPutAndGetModeledData";
+
+        //To turn off the cache
+        Mockito.when(cacheAdapterMock.getGlobalCacheEnabled()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getWvCacheConfig()).thenReturn(wvCacheConfigMock);
+        Mockito.when(wvCacheConfigMock.isEnableS3DataCache()).thenReturn(false);
+        Mockito.when(cacheAdapterMock.getCacheInvalidator()).thenReturn(NoOpCacheInvalidator.newInstance(contextLogger));
+
+        // To create a large payload
+        StringBuilder address = new StringBuilder(100000 * "123 New Street".length())
+                .append("123 New Street".repeat(100000));
+
+        // Payload size is 1.4 MB. Payload larger than 512 kb is considered as large payload
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", address.toString())
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        ArgumentCaptor<String> stringCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<DatameshPipelineManagerDataMeshFactV4> dataMeshFactCaptor = ArgumentCaptor.forClass(DatameshPipelineManagerDataMeshFactV4.class);
+
+        PowerMockito.when(messageClientRxMock.publishFact(stringCaptor.capture(), dataMeshFactCaptor.capture()))
+                .thenAnswer(invocation -> {
+                    return Completable.complete();
+                });
+
+        // put the object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                    Assert.assertNotNull(response);
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                    Assert.fail();
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        // Assert on the fact data section populated in case if large payload
+        DatameshPipelineManagerDataMeshFactV4 capturedDataMeshFact = dataMeshFactCaptor.getValue();
+        var data = capturedDataMeshFact.getData();
+        Assert.assertNotNull(data);
+        Assert.assertEquals("CREATE", data.getActionName());
+        Assert.assertNotNull("Object Presigned URL can't be null in case of large payload", data.getObjectPresignedUrl());
+        Assert.assertNull("Updated object should be set as null in case of large payload", data.getUpdatedObject());
+
+        // get the object
+        final JsonObject[] out2 = {null};
+        final Throwable[] err2 = {null};
+        final Boolean[] empty2 = {false};
+        s3ClientRxUnderTest.getModeledObject(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty2[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out2[0]);          // expecting the result
+        Assert.assertNull(err2[0]);
+
+        // must contain all the metadata attributes
+        Assert.assertTrue(out2[0].containsKey("schemaId"));
+        Assert.assertTrue(out2[0].containsKey("schemaVersion"));
+        Assert.assertTrue(out2[0].containsKey("dataVersion"));
+        Assert.assertTrue(out2[0].containsKey("description"));
     }
 
     @Test

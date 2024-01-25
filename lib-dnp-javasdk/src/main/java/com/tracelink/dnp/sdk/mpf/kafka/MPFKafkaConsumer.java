@@ -7,11 +7,8 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
-import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.TLLauncher;
@@ -62,11 +59,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PROCESS_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_203_MPF_BATCH_PROCESSING;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -101,6 +107,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private static final int DEFAULT_MAX_WAIT_CYCLES = 4;
     static final int HEALTH_CHECK_FAILURE_COUNT_LIVENESS_THRESHOLD = 5;
     private final MPFBatchMetricRegistry mpfMetricRegistry;
+    private final DefaultMetricRegistry defaultMetricRegistry;
     private final ContextLogger contextLogger;
     private final Counter waitCycleCounter;
     private final Counter maxWaitCyclesExceededCounter;
@@ -137,27 +144,25 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.mpfController = mpfController;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
-        DefaultMetricRegistry metricRegistry =
-                DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
-        messageProcessingTimer = metricRegistry.timer(MPFKafkaConsumer.class, "message.process.latency");
-        kafkaOffsetMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, "kafka.offset.request.latency");
-        waitCycleCounter = metricRegistry.counter(MPFKafkaConsumer.class, "message.wait.cycle");
-        maxWaitCyclesExceededCounter = metricRegistry.counter(MPFKafkaConsumer.class,
-                "message.max.wait.cycle.exceeded");
-        messageTooBigForMemoryAllocationCounter = metricRegistry.counter(MPFKafkaConsumer.class,
-                "message.over.memory.limit");
+        defaultMetricRegistry = DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
+        messageProcessingTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
+        kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class,
+                KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
+        waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
+        maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
+        messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
-        this.healthCheckFailureCounter = metricRegistry.counter(MPFKafkaConsumer.class,
+        this.healthCheckFailureCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
     }
 
     private void initializeOffsetTracker() {
         contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
-        this.offsetTracker = new OffsetTracker(this, config.getBatchMaxSize(),
-                config.getBatchIntervalMs(), contextLogger, messagePipeline.getPipelineManager().getContextReqs(),
-                messagePipeline.getPipelineManager().getModuleContext());
+        this.offsetTracker = new OffsetTracker(this, contextLogger, messagePipeline);
     }
 
     /**
@@ -220,14 +225,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             }
 
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
-                    .setPeriodic(getMaxPollIntervalWithBuffer() / 2,
-                            (id) -> {
-                                if (isConsumerPaused.get() && !isProcessing()) {
-                                    kafkaConsumer.poll(Duration.ZERO);
-                                    contextLogger.debug(
-                                            () -> "Polling while paused to prevent consumer poll timeout expiration");
-                                }
-                            });
+                    .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) -> {
+                        contextLogger.debug(
+                                () -> "Check condition for zero polling:"
+                                        + " isBackPressurePaused: " + offsetTracker.isBackPressurePaused()
+                                        + ", isConsumerPaused: " + isConsumerPaused.get()
+                                        + ", isProcessing: " + isProcessing());
+                        if ((isConsumerPaused.get() && !isProcessing())
+                                || (offsetTracker != null && offsetTracker.isBackPressurePaused())) {
+                            kafkaConsumer.poll(Duration.ZERO);
+                            contextLogger.debug(
+                                    () -> "Polling while paused to prevent consumer poll timeout expiration");
+                        }
+                    });
 
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
@@ -393,28 +403,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = false;
-        Object tlContext = messagePipeline.getPipelineManager().getTLContext();
+        boolean isBatchProcessing = Optional.ofNullable(messagePipeline
+                .getConfig()).map(c -> c.getIsBatchProcessingEnabled()).orElse(false);
 
-        // Check if TL context is an instance of DnpContext or DnpContextRx
-        if (tlContext instanceof DnpContext) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContext) tlContext);
-            contextLogger.debug("MPF_BATCH: DnpContext isBatchProcessing value {}", isBatchProcessing);
-        } else if (tlContext instanceof DnpContextRx) {
-            isBatchProcessing = FeatureToggleClient.check(TL_203_MPF_BATCH_PROCESSING, false,
-                    (DnpContextRx) tlContext);
-            contextLogger.debug("MPF_BATCH: DnpContextRx isBatchProcessing value {}", isBatchProcessing);
-        }
-
-        // This just for 23.4 opus release. Need to be removed in 23.6 opus release.
-        String appName = messagePipeline.getPipelineManager().getModuleContext().getAppName();
-        boolean isMPFBatchEnabledForApp = StringUtils.equalsIgnoreCase("opensearch-manager", appName);
-        contextLogger.debug("MPF_BATCH: isBatchProcessing appName: {} , isMPFBatchEnabledForApp: {}",
-                appName, isMPFBatchEnabledForApp);
-
-        isBatchProcessing = isBatchProcessing && isMPFBatchEnabledForApp;
-        contextLogger.debug("MPF_BATCH: isBatchProcessing 2: {}", isBatchProcessing);
+        contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
 
         return isBatchProcessing;
     }
@@ -428,16 +420,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
+                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, false))
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
-                        .doOnEvent(throwable -> {
-                            resumePartition();
-                        }))
+                        .doOnEvent(throwable -> resumePartition()))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
@@ -455,7 +445,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
                                 "append.record"))
-                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record.value())
+                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, true))
@@ -472,18 +462,43 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Decode the String recordValue from kafka and create the MessageAdapter.
      * Does not retrieve the payload if stored in S3
      *
-     * @param recordValue String Message from kafka
+     * @param consumerRecord The consumer record pulled from kafka
      * @return Single of MessageAdapter
      */
-    private Single<MessageAdapter> decodeMessageAndCreateAdapter(String recordValue) {
+    private Single<MessageAdapter> decodeMessageAndCreateAdapter(KafkaConsumerRecord<String, String> consumerRecord) {
         return Completable.fromAction(() -> contextLogger.debug("Decoding input record: {}",
-                        MessageUtils.censorAuthZToken(recordValue)))
-                .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(recordValue, Message.class).toMaybe()
+                        MessageUtils.censorAuthZToken(consumerRecord.value())))
+                .andThen(Single.defer(() -> Json.IMPL.decodeValueRelaxed(consumerRecord.value(), Message.class)
+                        .toMaybe()
+                        .map(decodedMessage -> {
+                            incrementConsumerPartitionCounter(consumerRecord, decodedMessage);
+                            return decodedMessage.withConsumedFromPartition(consumerRecord.partition())
+                                    .withConsumedFromTopic(consumerRecord.topic());
+                        })
                         .flatMapSingle(decodedMessage -> MessageAdapterV2Impl
                                 .createAdapter(decodedMessage, messagePipeline.getPipelineManager()))))
                 .doOnError(err -> contextLogger.error("Error creating MessageAdapter. "
                         + "No version found for kafka message while decoding: "
-                        + MessageUtils.censorAuthZToken(recordValue) + ". Error: ", err));
+                        + MessageUtils.censorAuthZToken(consumerRecord.value()) + ". Error: ", err));
+    }
+
+    /**
+     * Increments the consumer counter metric for the given topic, partitionGroupName, and partition number.
+     *
+     * @param consumerRecord    Kafka Consumer Record
+     * @param message           Decoded Message
+     */
+    private void incrementConsumerPartitionCounter(KafkaConsumerRecord<String, String> consumerRecord,
+                                                   Message message) {
+        String publishedToPartitionGroup = Objects.nonNull(message.getPublishedToPartitionGroup())
+                ? message.getPublishedToPartitionGroup()
+                : "null";
+        defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_CONSUMER_PARTITION_COUNTER, List.of(
+                Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, consumerRecord.topic()),
+                Pair.of(MESSAGE_PARTITION_GROUP_NAME_TAG, publishedToPartitionGroup),
+                Pair.of(MESSAGE_PARTITION_NUMBER_TAG, String.valueOf(consumerRecord.partition()))))
+                .increment();
     }
 
     /**

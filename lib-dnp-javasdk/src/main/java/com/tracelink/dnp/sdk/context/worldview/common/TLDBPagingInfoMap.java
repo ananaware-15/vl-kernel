@@ -4,9 +4,9 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.result.ReadResult;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
+import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.common.model.misc.PagingInfoWrapper;
 import com.tracelink.wv.common.model.query.Query;
-import com.tracelink.wvcache.CacheException;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.StringUtils;
@@ -36,7 +36,7 @@ public class TLDBPagingInfoMap {
             return Single.just(query);
         }
         return cacheAdapter.getPagingInfo(query.getPagingInfo())
-                .switchIfEmpty(Single.error(new CacheException(CacheException.Code.NOT_FOUND,
+                .switchIfEmpty(Single.error(new WvReadException(WvReadException.Code.VALIDATION_ERROR,
                         String.format("query pagingInfo '%s' not found in memcached",
                                 query.getPagingInfo()))))
                 .map(pagingInfoWrapper -> {
@@ -60,7 +60,7 @@ public class TLDBPagingInfoMap {
 
         PagingInfoWrapper wrapper = new PagingInfoWrapper().withRocksdbPagingInfo(result.pagingInfo());
 
-        return cacheAdapter.addPagingInfo(Json.encode(wrapper))
+        return cacheAdapter.addPagingInfo(wrapper)
                 .map(pagingInfoKey -> {
                     logger.debug(
                             "TLDBPagingInfoMap#mapPagingInfoToKey pagingInfo set key '{}'",

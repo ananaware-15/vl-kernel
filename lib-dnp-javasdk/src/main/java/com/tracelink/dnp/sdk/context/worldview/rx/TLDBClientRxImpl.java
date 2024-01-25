@@ -637,7 +637,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                 .flatMap(sample ->
                         action.doOnSuccess(success -> {
                             Long endTime = System.currentTimeMillis();
-                            getContextLogger().info("akarande: insertOne took: {}ms", (startTime-endTime));
+                            getContextLogger().info("akarande: insertOne took: {}ms", (startTime - endTime));
                             recordRequestCount(metric);
                             recordTimerMetricData(metric, sample);
                         })).observeOn(Schedulers.io());

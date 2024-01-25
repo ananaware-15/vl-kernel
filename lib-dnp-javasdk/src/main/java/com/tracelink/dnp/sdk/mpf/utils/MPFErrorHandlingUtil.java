@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -17,11 +17,10 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
@@ -77,8 +76,6 @@ public class MPFErrorHandlingUtil {
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
-
-    public static final String TL_17660_ERROR_RETRY = "TL_17660_OutOfPodErrorRetry";
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
         return String.format("%s:%s:%s", appName, ERROR_MESSAGE_TYPE_LOGICAL_NAME, ERROR_MESSAGE_TYPE_VERSION);
@@ -257,8 +254,7 @@ public class MPFErrorHandlingUtil {
         .flatMap(messageInError -> {
             if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
                 return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (null != messageV2.getContext() && FeatureToggleClient.check(TL_17660_ERROR_RETRY,
-                    false, getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
+            } else if (!shouldFailImmediately(err, moduleContext)
                     && CollectionUtils.isEmpty(messageInError.getStack())) {
                 return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
             } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
@@ -594,9 +590,7 @@ public class MPFErrorHandlingUtil {
             messageV2.getContextLogger()
                     .debug("Message with s3MessageKey: {} has no stack. No parent to notify. Will attempt retry",
                             originalRequestMessage.getS3MessageFile());
-            return  null != messageV2.getContext()
-                    && FeatureToggleClient.check(TL_17660_ERROR_RETRY, false,
-                    getDnpContextRx(messageV2)) && !shouldFailImmediately(err, moduleContext)
+            return  !shouldFailImmediately(err, moduleContext)
                     ? handleRetryForError(messageV2, messageV2.getMessage(), err, disableTranslate, mpfS3Helper)
                     : Single.error(err);
         }
@@ -868,11 +862,5 @@ public class MPFErrorHandlingUtil {
             }
         }
         return messageError;
-    }
-
-    protected static DnpContextRx getDnpContextRx(MPFIntermediateMessageV2 mpfIntermediateMessage) {
-        return mpfIntermediateMessage.getContext() instanceof DnpContextRx
-                ? ((DnpContextRx) mpfIntermediateMessage.getContext())
-                : ((DnpContextJs) mpfIntermediateMessage.getContext()).contextRx();
     }
 }

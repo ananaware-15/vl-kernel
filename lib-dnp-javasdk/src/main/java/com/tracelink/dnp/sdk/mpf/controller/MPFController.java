@@ -304,14 +304,20 @@ public class MPFController {
                     return Single.just(map);
                 })
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
-                .flatMapSingle(processorPair -> messageAdapter
-                        .processMessage(processorPair.getValue(), processorPair.getKey()))
+                        .map(processorPair -> Pair.of(processorPair, (Throwable) null))
+                        .onErrorReturn(err -> Pair.of(null, err))
+                .flatMapSingle(processorErrorPair -> {
+                    if (Objects.nonNull(processorErrorPair.getLeft())) {
+                        Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
+                        return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey());
+                    } else {
+                        return handlePreMessageProcessingError(messageAdapter, processorErrorPair.getRight());
+                    }
+                })
                 .map(result -> {
                     Optional.ofNullable(successCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
                     return result;
-                }).onErrorResumeNext(error -> {
-                    return handlePreMessageProcessingError(messageAdapter, error).toObservable();
                 })
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
@@ -347,13 +353,11 @@ public class MPFController {
                                                                          Throwable error) {
         messageAdapter.getMessageLogger().error("Error encountered prior to message processing", error);
         Message message = (Message) messageAdapter.getMessage();
-        if (Objects.nonNull(message.getStack()) && !message.getStack().isEmpty()) {
-            MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2((Message) messageAdapter.getMessage())
-                    .withContextLogger(messageAdapter.getMessageLogger());
-            return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
-                    messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
-        }
-        return Single.error(error);
+        MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
+                .withContextLogger(messageAdapter.getMessageLogger());
+
+        return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
+                messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
     }
 
     /**

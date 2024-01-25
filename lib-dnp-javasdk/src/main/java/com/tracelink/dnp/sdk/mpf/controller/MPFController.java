@@ -184,7 +184,7 @@ public class MPFController {
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                 s3ThrottlingExceptionCounter.increment();
-                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key"
+                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
                 return pipelineManager.getMpfSqsClient().putMessageInMpfSqsQueue(consumerRecord);

@@ -635,6 +635,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         return Single.fromCallable(Timer::start)
                 .flatMap(sample ->
                         action.doOnSuccess(success -> {
+                            recordRequestCount(metric);
                             recordTimerMetricData(metric, sample);
                         })).observeOn(Schedulers.io());
     }
@@ -642,5 +643,9 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample) {
         long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum).get());
         tldbMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
+    }
+
+    protected void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
+        tldbMetricRegistry.getCounter(metricEnum).get().increment();
     }
 }

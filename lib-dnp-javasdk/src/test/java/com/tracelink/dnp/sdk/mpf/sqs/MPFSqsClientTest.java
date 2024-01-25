@@ -4,19 +4,22 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.consume;
+package com.tracelink.dnp.sdk.mpf.sqs;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import org.elasticsearch.common.collect.List;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -25,8 +28,8 @@ import org.junit.Test;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -42,19 +45,27 @@ import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
+import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
+import software.amazon.awssdk.services.sqs.model.SendMessageResponse;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesResponse;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -71,7 +82,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({SqsAsyncClient.class})
+@PrepareForTest({SqsAsyncClient.class, PropertiesUtils.class})
 public class MPFSqsClientTest extends MPFTestBaseHelper {
     public static final String DATASPACE = "dataspace";
     public static final String APP_NAME = "app-name";
@@ -79,6 +90,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     private static final String SQS_QUEUE_SUFFIX = "-mpf";
     private static final String DLQ_NAME_POST_APP_ID = SQS_QUEUE_SUFFIX + MPFSqsClient.SQS_DLQ_NAME_SUFFIX;
     private static SqsAsyncClient sqsClient;
+    private TLMessagePipelineManager pipelineManager;
     private MPFSqsClient mpfSqsClient;
     private ContextLogger logger;
     private String mockAppId;
@@ -93,6 +105,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     private static final int DEFAULT_CONSUMER_POLL_INTERVAL_MS = 5000;
     private static final String DEFAULT_RECEIVE_MESSAGE_WAIT_TIME_SECS =
             String.valueOf(TimeUnit.MILLISECONDS.toSeconds(DEFAULT_CONSUMER_POLL_INTERVAL_MS));
+    private static final int DEFAULT_INITIAL_DELAY = 10;
     private static final int DEFAULT_INVALID_INT = -1;
     private static final String DEFAULT_INVALID_STRING = "-1";
 
@@ -127,9 +140,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     public void beforeEach() throws Exception {
         init();
 
-        ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
-        PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
+        mockStatic(PropertiesUtils.class);
+        when(PropertiesUtils.isLocal()).thenReturn(false);
 
         ModuleContext moduleContext = spy(MPFTestBaseHelper.moduleContext);
         // Set app id as a new UUID for each test to allow distinguishing calls to static sqsClient per test method
@@ -139,7 +151,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         when(moduleContext.getAppName()).thenReturn(mockAppName);
         logger = UnitTestUtils.createUnitTestLogger(MPFSqsClientTest.class);
 
-        TLMessagePipelineManager pipelineManager = mock(TLMessagePipelineManager.class);
+        pipelineManager = mock(TLMessagePipelineManager.class);
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         when(pipelineManager.getContextLogger()).thenReturn(logger);
 
@@ -169,6 +181,110 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                         argument.queueUrl().equals(mockQueueUrl)));
         doReturn(CompletableFuture.completedFuture(SetQueueAttributesResponse.builder().build()))
                 .when(sqsClient).setQueueAttributes(any(SetQueueAttributesRequest.class));
+
+        doReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
+                .queueUrls(List.of(mockQueueUrl, mockDlqUrl)).build()))
+                .when(sqsClient).listQueues();
+    }
+
+    @Test
+    public void testSendMessageToSqsQueue() {
+        when(sqsClient.sendMessage(any(SendMessageRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfig();
+        int initialDelay = 37;
+        mockMessagePipelineConfig(messagePipelineConfig
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsInitialDelayInSeconds(initialDelay)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<SendMessageRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageRequest.class);
+        mpfSqsClient.putMessageInMpfSqsQueue(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset).recordAt(0))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(true);
+        verify(sqsClient, atLeastOnce()).sendMessage(sendMessageCaptor.capture());
+        List<SendMessageRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        SendMessageRequest actualSendMessage = filteredCaptor.get(0);
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(initialDelay, actualSendMessage.delaySeconds().intValue());
+        MPFSqsMessage sqsMessage = Json.decodeValue(actualSendMessage.messageBody(), MPFSqsMessage.class).get();
+        assertEquals(TOPIC, sqsMessage.getTopic());
+        assertEquals(offset, sqsMessage.getOffset());
+        assertEquals(encodedMessage, sqsMessage.getValue());
+    }
+
+    @Test
+    public void testSendMessageToSqsQueueNoSqsConfig() {
+        when(sqsClient.sendMessage(any(SendMessageRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfig()
+                .withMpfSqsConfiguration(null);
+        mockMessagePipelineConfig(messagePipelineConfig);
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<SendMessageRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageRequest.class);
+        mpfSqsClient.putMessageInMpfSqsQueue(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset).recordAt(0))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(true);
+        verify(sqsClient, atLeastOnce()).sendMessage(sendMessageCaptor.capture());
+
+        List<SendMessageRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        SendMessageRequest actualSendMessage = filteredCaptor.get(0);
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(DEFAULT_INITIAL_DELAY, actualSendMessage.delaySeconds().intValue());
+        MPFSqsMessage sqsMessage = Json.decodeValue(actualSendMessage.messageBody(), MPFSqsMessage.class).get();
+        assertEquals(TOPIC, sqsMessage.getTopic());
+        assertEquals(offset, sqsMessage.getOffset());
+        assertEquals(encodedMessage, sqsMessage.getValue());
+    }
+
+    @Test
+    public void testSendMessageToSqsQueueLocal() {
+        when(PropertiesUtils.isLocal()).thenReturn(true);
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        mpfSqsClient.putMessageInMpfSqsQueue(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, 0).recordAt(0))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(true);
+        verify(sqsClient, never())
+                .sendMessage(argThat((ArgumentMatcher<SendMessageRequest>) arg -> arg.queueUrl().equals(mockQueueUrl)));
+    }
+
+    @Test
+    public void testDefineQueueslocal() {
+        when(PropertiesUtils.isLocal()).thenReturn(true);
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
+                new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                        .withMaxMessageProcessingTimeInMins(DEFAULT_PROCESSING_TIMEOUT_MIN)
+                        .withConsumerPollIntervalMs(DEFAULT_CONSUMER_POLL_INTERVAL_MS)
+                        .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                                .withMpfSqsRetries(MPFSqsClient.MPF_SQS_RETRIES_DEFAULT));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipeline))
+                .test()
+                .assertNoErrors()
+                .assertResult();
+        verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) arg ->
+                arg.queueName().contains(mockAppId)));
+        verify(sqsClient, times(0)).setQueueAttributes(argThat((ArgumentMatcher<SetQueueAttributesRequest>) arg ->
+                arg.queueUrl().contains(mockAppId)));
     }
 
     @Test
@@ -547,5 +663,28 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         return GetQueueAttributesResponse.builder()
                 .attributes(attributes)
                 .build();
+    }
+
+    /**
+     * Return a mock default message pipeline config
+     *
+     * @return mock message pipeline config with default values.
+     */
+    private ActionFetchAppMessageInfoMessagePipelineTypeDef getDefaultMessagePipelineConfig() {
+        return new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition())
+                .withMaxMessageProcessingTimeInMins(DEFAULT_PROCESSING_TIMEOUT_MIN)
+                .withConsumerPollIntervalMs(DEFAULT_CONSUMER_POLL_INTERVAL_MS);
+    }
+
+    /**
+     * Mock getting the given message pipeline config from the pipeline manager
+     *
+     * @param messagePipelineConfig message pipeline config
+     */
+    private void mockMessagePipelineConfig(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig) {
+        TLMessagePipeline tlMessagePipeline = mock(TLMessagePipeline.class);
+        when(tlMessagePipeline.getConfig()).thenReturn(messagePipelineConfig);
+        when(pipelineManager.getMessagePipelines()).thenReturn(List.of(tlMessagePipeline));
     }
 }

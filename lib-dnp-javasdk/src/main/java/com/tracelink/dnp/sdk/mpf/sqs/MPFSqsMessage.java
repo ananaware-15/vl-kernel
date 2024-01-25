@@ -4,7 +4,7 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.consume;
+package com.tracelink.dnp.sdk.mpf.sqs;
 
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.common.record.TimestampType;
@@ -22,6 +22,11 @@ public class MPFSqsMessage {
     private long timestamp;
     private TimestampType timestampType;
     private long checksum;
+
+    /**
+     * Default constructor to allow for serialization
+     */
+    public MPFSqsMessage() {}
 
     /**
      * Constructor for MPFSqsMessage, converted from a KafkaConsumerRecord.

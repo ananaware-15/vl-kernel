@@ -4,7 +4,7 @@
  * www.tracelink.com
  */
 
-package com.tracelink.dnp.sdk.mpf.consume;
+package com.tracelink.dnp.sdk.mpf.sqs;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -12,6 +12,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
+import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.RxUtils;
@@ -400,7 +402,9 @@ public class MPFSqsClient {
     private int calculateSqsDelaySeconds(int approximateReceiveCount) {
         return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
                 .map(MpfSqsConfigurationTypeDefinition::getMpfSqsInitialDelayInSeconds)
-                .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT) * (MPF_SQS_DELAY_MULTIPLIER ^ approximateReceiveCount);
+                .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT)
+                * (int) (Math.min(Integer.MAX_VALUE,
+                Math.round(Math.pow(MPF_SQS_DELAY_MULTIPLIER, approximateReceiveCount))));
     }
 
     /**

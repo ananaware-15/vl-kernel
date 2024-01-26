@@ -59,6 +59,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MES
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
@@ -80,7 +81,7 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
-    private final Counter s3ThrottlingExceptionCounter;
+    private Counter s3ThrottlingExceptionCounter;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -99,7 +100,6 @@ public class MPFController {
         this.config = config;
 
         buildControllerMetrics();
-        this.s3ThrottlingExceptionCounter = new MetricRegistry().counter("message.s3.throttling.errors");
     }
 
     /**
@@ -115,7 +115,7 @@ public class MPFController {
             skipCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
         }
-
+        this.s3ThrottlingExceptionCounter = registry.counter(this.getClass(), MESSAGE_S3_THROTTLING_ERROR_COUNTER);
     }
 
     private ContextLogger getLogger() {

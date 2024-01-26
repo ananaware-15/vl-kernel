@@ -49,10 +49,10 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLMessageFlowRuntimeHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
-import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineTest;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -62,6 +62,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
@@ -133,6 +134,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJso
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
+import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -184,6 +187,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     private static OffsetTracker offsetTracker;
     private static TLMessagePipelineManager pipelineManager;
     private MPFSqsClient mpfSqsClient;
+    private int s3ThrottlingErrorCount;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -425,6 +429,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
         when(pipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
+        s3ThrottlingErrorCount = 0;
 
         TLErrorDeciderTest errorDeciderHandler = new TLErrorDeciderTest();
         DnpMessageProcessorV2Builder messageProcessorV2Builder =
@@ -590,6 +595,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(mpfSqsClient).putMessageInMpfSqsQueue(record);
+        incrementS3ThrottlingErrorCountAndValidateMetric();
     }
 
     @Test
@@ -607,6 +613,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(mpfSqsClient).putMessageInMpfSqsQueue(record);
+        incrementS3ThrottlingErrorCountAndValidateMetric();
     }
 
     @Test
@@ -1037,5 +1044,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordMessageFlow() {
         return getMockKafkaConsumerRecordV2(Json.encode(createMockMessageFlowMessage(contextLogger)));
+    }
+
+    private void incrementS3ThrottlingErrorCountAndValidateMetric() {
+        assertEquals(++s3ThrottlingErrorCount, (int) DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFController.class, MESSAGE_S3_THROTTLING_ERROR_COUNTER).count(), 0.0);
     }
 }

@@ -222,6 +222,40 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testSendMessageToSqsQueueMaxDelay() {
+        when(sqsClient.sendMessage(any(SendMessageRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfig();
+        int initialDelay = 3700;
+        mockMessagePipelineConfig(messagePipelineConfig
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsInitialDelayInSeconds(initialDelay)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<SendMessageRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageRequest.class);
+        mpfSqsClient.putMessageInMpfSqsQueue(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset).recordAt(0))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(true);
+        verify(sqsClient, atLeastOnce()).sendMessage(sendMessageCaptor.capture());
+        List<SendMessageRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        SendMessageRequest actualSendMessage = filteredCaptor.get(0);
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(MPFSqsClient.DELAY_SECONDS_MAX, actualSendMessage.delaySeconds().intValue());
+        MPFSqsMessage sqsMessage = Json.decodeValue(actualSendMessage.messageBody(), MPFSqsMessage.class).get();
+        assertEquals(TOPIC, sqsMessage.getTopic());
+        assertEquals(offset, sqsMessage.getOffset());
+        assertEquals(encodedMessage, sqsMessage.getValue());
+    }
+
+    @Test
     public void testSendMessageToSqsQueueNoSqsConfig() {
         when(sqsClient.sendMessage(any(SendMessageRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(SendMessageResponse.builder().build()));

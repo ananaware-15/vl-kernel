@@ -54,6 +54,7 @@ public class MPFSqsClient {
     private static final ConcurrentMap<AwsClientConfiguration, SqsAsyncClient> SQS_MAP = Maps.newConcurrentMap();
 
     static final String MESSAGE_RETENTION_PERIOD_SEC = "1209600";
+    static final int DELAY_SECONDS_MAX = 900;
     static final int VISIBILITY_TIMEOUT_SEC_MAX = 43200;
     static final int RECEIVE_MESSAGE_WAIT_TIME_SECONDS_MAX = 20;
     static final int MPF_SQS_RETRIES_DEFAULT = 3;
@@ -124,7 +125,7 @@ public class MPFSqsClient {
                 .flatMap(messageBody -> {
                     SendMessageRequest sendMessageRequest = SendMessageRequest.builder()
                             .queueUrl(sqsQueueUrl)
-                            .delaySeconds(calculateSqsDelaySeconds(INITIAL_RECEIVE_COUNT))
+                            .delaySeconds(Math.min(DELAY_SECONDS_MAX, calculateSqsDelaySeconds(INITIAL_RECEIVE_COUNT)))
                             .messageBody(messageBody)
                             .build();
                     return RxUtils.fromFuture(sqsClient.sendMessage(sendMessageRequest));

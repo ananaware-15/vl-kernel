@@ -26,6 +26,7 @@ public class MetricUtils {
     public static final String MESSAGE_SUCCESS_COUNTER = "message.success";
     public static final String MESSAGE_ERROR_COUNTER = "message.error";
     public static final String MESSAGE_SKIP_COUNTER = "message.skip";
+    public static final String MESSAGE_S3_THROTTLING_ERROR_COUNTER = "message.s3.throttling.errors";
     public static final String EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER = "execute.precommithook.failure.counter";
     public static final String MESSAGE_WAIT_CYCLE_COUNTER = "message.wait.cycle";
     public static final String MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER = "message.max.wait.cycle.exceeded";

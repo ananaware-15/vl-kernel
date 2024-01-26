@@ -15,6 +15,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
@@ -436,6 +437,15 @@ public class TLMessagePipelineManager {
      */
     public ContextLogger getContextLogger() {
         return contextLogger;
+    }
+
+    /**
+     * Get the pipeline manager's MPF SQS client
+     *
+     * @return MPFSqsClient
+     */
+    public MPFSqsClient getMpfSqsClient() {
+        return mpfSqsClient;
     }
 
     /**

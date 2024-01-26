@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBPagingInfoMap;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.query.QueryWithScope;
@@ -10,6 +11,7 @@ import com.tracelink.wvcache.rx.querycache.QueryCacheConfig;
 import com.tracelink.wvcache.rx.querycache.QueryScopeField;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -20,6 +22,12 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 public class TLDBQueryLoaderTest {
+
+    @Before
+    public void before() throws Exception {
+        //add mock metric registry to avoid npe for below tests
+        TestUtils.setupMicrometerMetrics();
+    }
 
     @Test
     public void testIsFresh_BasedOnPageToken() {

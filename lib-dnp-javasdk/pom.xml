@@ -187,7 +187,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.69.0</version>
+            <version>1.70.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -322,7 +322,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.49.0</version>
+            <version>5.52.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

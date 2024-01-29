@@ -833,10 +833,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             boolean isObjectModeled,
             String processNetworkId) {
 
-        return Single.fromCallable(
-                () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
+        final HttpClient[] httpClient = {HttpClient.newBuilder().build()};
+
+        return Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var completableFutureResponse = HttpClient.newBuilder().build()
+                    var completableFutureResponse = httpClient[0]
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
 
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
@@ -865,9 +866,11 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                             Utils.convertMetadataKeysToSnakeCase(metadata),
                             isObjectModeled, sourcePresignedUrl, destinationS3Type,
                             destinationKeyRelative,
-                            processNetworkId).toSingle();
+                            processNetworkId)
+                            .toSingle();
 
-                });
+                })
+                .doFinally(() -> httpClient[0] = null);
     }
 
     /**

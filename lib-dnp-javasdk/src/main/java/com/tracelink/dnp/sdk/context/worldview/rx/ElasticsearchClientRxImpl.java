@@ -64,6 +64,7 @@ import org.elasticsearch.index.query.NestedQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.index.query.QueryStringQueryBuilder;
+import org.elasticsearch.index.query.RangeQueryBuilder;
 import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.index.query.Operator;
@@ -339,7 +340,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(buildSearchSourceBuilder(queryObject))
+                .andThen(buildSearchSourceBuilder(indexType, queryObject, fromDate, toDate))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
@@ -387,17 +388,17 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         Single.error(new BadRequestException("Search failed: " + error.getMessage())));
     }
 
-    /**
-     * Builds a {@link SearchSourceBuilder} object based on the specified {@link QueryObject}.
-     *
-     * @param queryObject the QueryObject containing the search parameters.
-     * @return a SearchSourceBuilder object configured with the specified search parameters.
-     * @throws Exception if an error occurs while building the SearchSourceBuilder.
-     */
-    private Single<SearchSourceBuilder> buildSearchSourceBuilder(QueryObject queryObject) {
+    private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
+                                                                 QueryObject queryObject,
+                                                                 long fromDate,
+                                                                 long toDate) {
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
+
+        // Build range query for creationDateTime standard top-level field
+        Single<RangeQueryBuilder> singleDateRangeQueryBuilder = buildCreationDateTimeRangeQueryBuilder(fromDate,
+                toDate);
 
         // Build inner boolean query builder
         Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
@@ -408,10 +409,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         // Build acl query builder
 
         return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
-                singleTypeAheadQueryBuilder,
-                (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder) -> {
-                    return QueryBuilders.boolQuery().must(aclQueryBuilder)
-                            .must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
+                singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
+                (aclQueryBuilder, innerBoolQueryBuilder, typeAheadQueryBuilder, dateRangeQueryBuilder) -> {
+                    BoolQueryBuilder boolQueryBuilder = QueryBuilders.boolQuery().must(aclQueryBuilder);
+                    // Conditionally include the date range query
+                    if (indexType == ESIndexTypeEnum.WRITE_ONCE && fromDate != 0L) {
+                        boolQueryBuilder.must(dateRangeQueryBuilder);
+                    }
+                    boolQueryBuilder.must(innerBoolQueryBuilder).must(typeAheadQueryBuilder);
+                    return boolQueryBuilder;
                 }).map((boolQueryBuilder) -> {
                     var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
                             .orElse(new String[]{});
@@ -445,6 +451,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     }
                     return searchSourceBuilder;
                 });
+    }
+
+    private Single<RangeQueryBuilder> buildCreationDateTimeRangeQueryBuilder(long fromDate, long toDate) {
+        RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("creationDateTime")
+                .gte(fromDate)
+                .lte(toDate);
+        return Single.just(rangeQuery);
     }
 
     /**

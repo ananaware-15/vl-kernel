@@ -179,19 +179,22 @@ public class S3MultiPartUpload {
      * @return pair of partnumber and uploadPartResponse
      */
     protected CompletableFuture<Pair<Integer, UploadPartResponse>> putS3UploadInPart() {
+        int currentPartNumber = partNumber[0];
+        partNumber[0]++;
+
         var uploadRequest = UploadPartRequest.builder()
                 .bucket(bucketName)
                 .key(objectKey)
                 .uploadId(uploadId.get())
-                .partNumber(partNumber[0])
+                .partNumber(currentPartNumber)
                 .build();
-        int tempPartNumber = partNumber[0];
-        var uploadPartResponsePair = s3AsyncClient.uploadPart(uploadRequest,
-                AsyncRequestBody.fromBytes(modifiedDataBuffer.toByteArray()))
-                .thenApplyAsync((uploadPartResponse -> Pair
-                        .of(tempPartNumber, uploadPartResponse)));
+
+        byte[] dataBytes = modifiedDataBuffer.toByteArray();
         modifiedDataBuffer.reset();
-        partNumber[0] = partNumber[0] + 1;
+
+        var uploadPartResponsePair = s3AsyncClient.uploadPart(uploadRequest, AsyncRequestBody.fromBytes(dataBytes))
+                .thenApplyAsync(uploadPartResponse -> Pair.of(currentPartNumber, uploadPartResponse));
+
         return uploadPartResponsePair;
     }
 

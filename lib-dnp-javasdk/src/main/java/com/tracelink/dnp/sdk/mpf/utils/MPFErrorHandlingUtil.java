@@ -17,8 +17,8 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -27,7 +27,6 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
-import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -72,10 +71,10 @@ public class MPFErrorHandlingUtil {
     private static final Logger LOGGER = LoggerFactory.getLogger(TLWatcher.class);
     public static final String ERROR_MESSAGE_TYPE_LOGICAL_NAME = "ERROR-MESSAGE-TYPE";
     public static final String ERROR_MESSAGE_TYPE_VERSION = "v1";
-    public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
+    public static final String INDEX_DLQ_MESSAGE_V_1 = "mpf-dlq-manager:index-dlq-message:v1";
     private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
     private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
@@ -699,17 +698,19 @@ public class MPFErrorHandlingUtil {
      * @param messageInError Message that errored
      * @param error          Throwable error encountered
      * @param mpfs3Helper    MPF S3 helper
-     * @param moduleContext          Module Context to retrieve app config
+     * @param moduleContext  Module Context to retrieve app config
+     * @param dlqTopicName   Name of DLQ topic configured for app
      * @return Single Message
      */
     public static Single<Message> createMpfErrorMessageForDLQ(ContextLogger logger,
                                                               Message messageInError,
                                                               Throwable error,
                                                               MPFS3Helper mpfs3Helper,
-                                                              ModuleContext moduleContext) {
+                                                              ModuleContext moduleContext,
+                                                              String dlqTopicName) {
         return unwrapMessageIfOutbound(messageInError, mpfs3Helper, logger)
                 .flatMap(unwrappedMessage -> createMpfDlqErrorMessage(unwrappedMessage, error, moduleContext,
-                        mpfs3Helper, logger));
+                        mpfs3Helper, dlqTopicName, logger));
     }
 
     /**
@@ -786,53 +787,22 @@ public class MPFErrorHandlingUtil {
                         }));
     }
 
-    /**
-     * Creates the fact error message to be published to the DLQ for a failed fact message
-     *
-     * @param logger          ContextLogger
-     * @param messageInError  Message that errored
-     * @param translateClient Translate Client
-     * @param error           Throwable error encountered
-     * @return Single of a fact error Message
-     */
-    private static Single<Message> createMpfErrorFactMessage(ContextLogger logger, Message messageInError,
-                                                             Optional<TranslateClient> translateClient,
-                                                             Throwable error, ModuleContext moduleContext) {
-        MessageError messageError = getMessageError(error, false, moduleContext);
-        EnvironmentManagerMpfErrorPayloadV2 errorPayload =
-                getMPFErrorPayload(messageInError, messageError, 0);
-        errorPayload.getData().setInitiatingPayload(null);
-        return MessageUtils.getMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
-                .map(redisMessageType -> messageInError.clone()
-                        .withMessageType(MPF_FACT_ERROR_MESSAGE_TYPE)
-                        .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                        .withMessageClass(redisMessageType.getMessageClass())
-                        .withMessageError(messageError)
-                        .withMessagePublishedTime(MessageUtils.getTimeNow())
-                        .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
-                        .withPayload(MessageUtils.getPayload(logger, errorPayload, "createMpfErrorFactMessage",
-                                translateClient))
-                        .withTotalMessageSize(0L));
-    }
-
     private static Single<Message> createMpfDlqErrorMessage(Message message, Throwable error,
                                                             ModuleContext moduleContext, MPFS3Helper mpfs3Helper,
+                                                            String dlqTopicName,
                                                             ContextLogger logger) {
-        // TODO: Un-hardcode messageType
-        String messageType = "mpf-dlq-manager:index-dlq-message:v1";
-
         Single<String> preSignedUrlSingle = mpfs3Helper.generatePresignedUrl(message.getS3MessageKey());
-        Single<ActionFetchMessageTypeMessageTypeTypeDef> redisMsgTypeSingle = MessageUtils.getMessageType(messageType);
-        Single<String> dlqTopicNameSingle = MPFConfigRetriever.getInstance().getDlqTopicName(moduleContext.getAppName());
-        return Single.zip(preSignedUrlSingle, redisMsgTypeSingle, dlqTopicNameSingle,
-                (presignedUrl, redisMsgType, dlqTopicName) -> {
+        Single<ActionFetchMessageTypeMessageTypeTypeDef> redisMsgTypeSingle =
+                MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_V_1);
+        return Single.zip(preSignedUrlSingle, redisMsgTypeSingle,
+                (presignedUrl, redisMsgType) -> {
                     IndexDlqMessagePayload payload = getDlqMMessagePayload(message, presignedUrl, error, moduleContext,
                             dlqTopicName);
                     String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(),
                             "DLQ-FACT", Guid.type1());
                     return message.clone()
                             .withMessageProcessingId(messageProcessingId)
-                            .withMessageType(messageType)
+                            .withMessageType(INDEX_DLQ_MESSAGE_V_1)
                             .withPayloadSchemaName("errorPayloadSchema")
                             .withMessageClass(redisMsgType.getMessageClass())
                             .withMessagePublishedTime(MessageUtils.getTimeNow())

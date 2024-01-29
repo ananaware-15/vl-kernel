@@ -317,7 +317,7 @@ public class MPFController {
                             .getTimer("message.process.consumer.record.failure"));
                     mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
                             .record(time, TimeUnit.NANOSECONDS);
-                    return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
+                    return messageAdapter.updateAndReturnMessageForError(err, config).map(List::of).toObservable();
                 })
                 .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))

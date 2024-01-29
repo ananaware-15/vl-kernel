@@ -108,6 +108,7 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
@@ -139,6 +140,7 @@ public class MPFTestBaseHelper {
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withApplicationId(uuid())
             .withManifestId(uuid())
+            .withAppName(APP_NAME)
             .withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
     protected static RegionUtils regionUtils;
@@ -346,7 +348,7 @@ public class MPFTestBaseHelper {
     public static void initMocks(boolean useProducerMock) throws Exception {
         initRegionUtilsMock();
         mpfConfigRetriever = mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
 
         when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
@@ -422,7 +424,7 @@ public class MPFTestBaseHelper {
         when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.getMPFDeciderErrorMessageTypeFQN()))
                 .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
 
-        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE))
+        when(mpfConfigRetriever.getConfigForMessageType(MPFErrorHandlingUtil.INDEX_DLQ_MESSAGE_V_1))
                 .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
 
         when(mpfConfigRetriever.getConfigForMessageType(GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE))

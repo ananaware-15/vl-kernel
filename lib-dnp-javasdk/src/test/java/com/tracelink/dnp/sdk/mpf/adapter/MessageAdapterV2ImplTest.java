@@ -402,7 +402,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME)))
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME)))
                 .thenReturn(Maybe.just(getMockAppMessageInfo().withDeadLetterQueue(null)));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -415,7 +415,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoEMAppMessageInfo() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .empty());
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
@@ -428,7 +428,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageErrorWithEMAppMessageInfo() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
+        when(mpfConfigRetriever.getConfigForAppMessageInfo(same(ENV_MANAGER_APP_NAME))).thenReturn(Maybe
                 .error(new MPFBadRequestException("The Message config for App: environment-manager doesn't exist.")));
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()

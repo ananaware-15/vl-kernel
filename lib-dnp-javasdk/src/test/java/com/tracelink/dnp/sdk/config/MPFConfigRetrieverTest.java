@@ -5,7 +5,6 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev1.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -32,7 +31,6 @@ import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_T
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.BOOTSTRAP_SERVER_ADDRESS;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.KAFKA_INFO;
 import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.MESSAGE_SERVICE_CONFIG_TABLE;
-import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.MESSAGE_TOPIC_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.ACTIVITY_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -40,8 +38,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Matchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -176,11 +174,11 @@ public class MPFConfigRetrieverTest {
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-1");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
                 .thenReturn(Single.just(Json.encode(appMessageInfo).get()));
-        mpfConfigRetriever.getConfigForAppMesssageInfo(appMessageInfo.getApplicationName())
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1).assertNoErrors()
                 .assertValue(val -> appMessageInfo.getApplicationName().equals(val.getApplicationName()));
 
-        mpfConfigRetriever.getConfigForAppMesssageInfo(appMessageInfo.getApplicationName())
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1).assertNoErrors();
 
         verify(redisClient, times(1))
@@ -193,7 +191,7 @@ public class MPFConfigRetrieverTest {
         appMessageInfo.setApplicationName(appMessageInfo.getApplicationName() + "-3");
         when(redisClient.rxGetHashFieldValue(eq(APP_MESSAGE_INFO_TABLE), eq(appMessageInfo.getApplicationName())))
                 .thenReturn(Single.error(new Exception()));
-        mpfConfigRetriever.getConfigForAppMesssageInfo(appMessageInfo.getApplicationName())
+        mpfConfigRetriever.getConfigForAppMessageInfo(appMessageInfo.getApplicationName())
                 .test().awaitCount(1)
                 .assertEmpty();
 

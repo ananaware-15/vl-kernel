@@ -312,7 +312,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 messageLogger.info("No dead letter queue configured for pipeline {}, using {}'s dead letter queue.",
                         config.getConsumerGroupName(), ENV_MANAGER_APP_NAME);
                 deadLetterQueueName = MPFConfigRetriever.getInstance()
-                        .getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
+                        .getConfigForAppMessageInfo(ENV_MANAGER_APP_NAME)
                         .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue)
                         .switchIfEmpty(Single.defer(() -> {
                             messageLogger.warn("Unable to find app message info for environment manager");
@@ -486,9 +486,10 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error) {
-        return MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger, incomingMessage, error,
-                        mpfS3Helper, this.moduleContext)
+    public Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error, MPFKafkaConfig config) {
+        return getTopicName(config, incomingMessage, true)
+                .flatMap(dlqTopicName -> MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(messageLogger,
+                        incomingMessage, error, mpfS3Helper, this.moduleContext, dlqTopicName))
                 .map(message -> {
                     incomingMessage.setMessageType(MPFErrorHandlingUtil
                             .getErrorMessageTypeFQN(moduleContext.getAppName()));

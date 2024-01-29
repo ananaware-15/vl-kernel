@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
-import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import com.tracelink.kafka.client.util.TLSystemUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Flowable;
@@ -37,12 +36,10 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.BiFunction;
 import io.vertx.reactivex.core.Vertx;
-import org.apache.commons.lang3.StringUtils;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_TYPE_CONFIG_TABLE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.TL_13854_NEW_MPF_S3_PREFIX;
 
@@ -100,6 +97,10 @@ public class MPFConfigRetriever implements TLCache {
      */
     public void setTlContext(TLContext context) {
         this.tlContext = context;
+    }
+
+    public static void setLogger(ContextLogger logger) {
+        contextLogger = logger;
     }
 
     /**
@@ -185,7 +186,7 @@ public class MPFConfigRetriever implements TLCache {
      * @param appName             app name
      * @return app message info config
      */
-    public Maybe<ActionFetchAppMessageInfoAppMessageInfoTypeDef> getConfigForAppMesssageInfo(String appName) {
+    public Maybe<ActionFetchAppMessageInfoAppMessageInfoTypeDef> getConfigForAppMessageInfo(String appName) {
         ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                 .withExponentialDelay(
                         EnvironmentUtils.getDefaultAppConfigExceptionRetryInitialDelayMs(), 1.5)
@@ -197,8 +198,8 @@ public class MPFConfigRetriever implements TLCache {
                     String redisRetrievalException = String.format("Retrying the error occurred"
                                    + " while retrieving app config for %s : ", appName);
                     contextLogger.error(redisRetrievalException, exception);
-                })
-                .retryWhen(backoff).toMaybe()
+                }).toMaybe()
+//                .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName);
                     getAppMsgInfoFailuresCounter.increment();
@@ -207,26 +208,6 @@ public class MPFConfigRetriever implements TLCache {
                 .flatMap(appMessageInfo -> Json.decodeValue(appMessageInfo,
                                 ActionFetchAppMessageInfoAppMessageInfoTypeDef.class)
                         .toMaybe());
-    }
-
-    /**
-     * Get the configured DLQ topic name for an application.
-     * If non DLQ is configured for the app, fall back to EM's DLQ.
-     *
-     * @param appName Application Name
-     * @return Single of Kafka formatted topic name
-     */
-    public Single<String> getDlqTopicName(String appName) {
-        return getConfigForAppMesssageInfo(appName)
-                .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue)
-                .flatMap(dlqTopicName -> StringUtils.isNotEmpty(dlqTopicName)
-                        ? Maybe.just(dlqTopicName)
-                        : getConfigForAppMesssageInfo(ENV_MANAGER_APP_NAME)
-                                .map(ActionFetchAppMessageInfoAppMessageInfoTypeDef::getDeadLetterQueue))
-                .switchIfEmpty(Single.error(new KeyNotFoundException(APP_MESSAGE_INFO_TABLE, ENV_MANAGER_APP_NAME)))
-                .doOnSuccess(dlqTopicName -> contextLogger.info("Getting dead letter queue name '{}' for failed "
-                        + "message", dlqTopicName))
-                .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic);
     }
 
     /**

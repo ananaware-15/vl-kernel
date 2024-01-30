@@ -210,7 +210,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 .assertErrorMessage(errorMessage);
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
-        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMessageInfo(anyString());
     }
 
     @Test

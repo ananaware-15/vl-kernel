@@ -17,7 +17,6 @@ import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -304,19 +303,13 @@ public class MPFController {
                     return Single.just(map);
                 })
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
-                        .map(processorPair -> Pair.of(processorPair, (Throwable) null))
-                        .onErrorReturn(err -> Pair.of(null, err))
+                .map(processorPair -> Pair.of(processorPair, (Throwable) null))
+                .onErrorReturn(err -> Pair.of(null, err))
                 .flatMapSingle(processorErrorPair -> {
                     if (Objects.nonNull(processorErrorPair.getLeft())) {
                         Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
                         return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
-                                .doOnError(err -> {
-                                    Message message = (Message) messageAdapter.getMessage();
-                                    if (Objects.isNull(message.getMessageService())) {
-                                        // Set message service of failed FACT for DLQ indexing
-                                        message.setMessageService(processorPair.getKey().getMessageService());
-                                    }
-                        });
+                                .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair));
                     } else {
                         return handlePreMessageProcessingError(messageAdapter, processorErrorPair.getRight());
                     }
@@ -335,7 +328,7 @@ public class MPFController {
                             err).increment(1);
                     long time = sample.stop(mpfMetricRegistry
                             .getTimer("message.process.consumer.record.failure"));
-                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
+                    mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure", err)
                             .record(time, TimeUnit.NANOSECONDS);
                     // TODO TL-21932 Remove offsetTrack check when adding SQS backoff support for batch processing
                     if (offsetTracker == null && MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
@@ -347,6 +340,20 @@ public class MPFController {
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));
+    }
+
+    /**
+     * Set the message service on the message in error if it is not present. This is needed for DLQ indexing.
+     *
+     * @param messageAdapter MessageAdapter
+     * @param processorPair  Map.Entry of TLMessageProcessor left to MPFPayloadBase right
+     */
+    private static void setMessageServiceIfNeeded(MessageAdapter messageAdapter,
+                                                  Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair) {
+        Message message = (Message) messageAdapter.getMessage();
+        if (Objects.isNull(message.getMessageService())) {
+            message.setMessageService(processorPair.getKey().getMessageService());
+        }
     }
 
     /**

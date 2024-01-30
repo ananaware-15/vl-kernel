@@ -72,6 +72,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MOCK_MSG_FILE_PRE_SIGNED_URL;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID_2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
@@ -1208,6 +1209,18 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 eq(VERSION_ID), any(ContextLogger.class));
     }
 
+    @Test
+    public void testGeneratePresignedUrl() {
+        when(mpfs3Client.generatePresignedUrl(eq(MOCK_MSG_FILE_URI), any(ContextLogger.class)))
+                .thenReturn(Single.just(MOCK_MSG_FILE_PRE_SIGNED_URL));
+
+        spiedMpfs3Helper.generatePresignedUrl(MOCK_MSG_FILE_URI)
+                .test()
+                .assertValue(MOCK_MSG_FILE_PRE_SIGNED_URL);
+
+        verify(mpfs3Client).generatePresignedUrl(eq(MOCK_MSG_FILE_URI), any(ContextLogger.class));
+    }
+
     /**************
      * Helper methods
      */
@@ -1414,5 +1427,9 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static final String MOCK_MPF_TRANSFER_PRESIGNED_URL_URI = "mpf-system/6b/dataspace=default/ownerid=00000000-0000-0000-"
             + "0000-000000000000/mpf-test%3Asimple-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-"
             + "data-testPresignedUrl";
+
+    private static final String MOCK_MSG_FILE_URI = "s3://devkubvir-plattest03-dnp-static/mpf-system/00/dataspace=defa"
+            + "ult/ownerid=00000000-0000-0000-0000-000000000000/mpf-test-js:simple-js-notification-messageType:v1-FACT-"
+            + "000a3d4f-9a56-11ee-a5f1-4d1df02c0452";
 }
 

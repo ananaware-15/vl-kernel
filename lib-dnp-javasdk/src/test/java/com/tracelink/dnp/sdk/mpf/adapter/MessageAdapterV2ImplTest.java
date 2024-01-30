@@ -13,6 +13,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLDeciderMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
@@ -73,6 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONTEXTUAL_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.FACT_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.LICENSE_PLATE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MPF_DELIMITER;
@@ -105,6 +107,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
+import static org.powermock.api.mockito.PowerMockito.verifyStatic;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
@@ -120,7 +123,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFS3Helper.class, MessageAdapterV2Impl.class, ClassLoader.class, TLAuthzTokenFactory.class,
         PrefixLookupManager.class, VaultKeyLoader.class, KafkaOutboundMessageWrapper.class, MessageUtils.class,
-        Utils.class})
+        Utils.class, MPFErrorHandlingUtil.class})
 public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
     private static final String PREFIX = "prefix";
@@ -648,6 +651,30 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(messageAdapter -> messageAdapter.getDefaultMessageHandlerOwner()
                         .equals(CONTEXTUAL_OWNER_ID));
+    }
+
+    @Test
+    public void testUpdateAndReturnMessageForError() {
+        Message message = MPFBaseUtil.createMockV2Message(contextLogger);
+        mockStatic(MPFErrorHandlingUtil.class);
+        when(MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE)))
+                .thenReturn(Single.just(message));
+
+        spiedMessageAdapter
+                .updateAndReturnMessageForError(new RetryableException(EXPECTED_ERROR_MESSAGE), new MPFKafkaConfig())
+                .doOnSuccess(x -> {
+                    assertEquals(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()),
+                            ((Message) spiedMessageAdapter.getMessage()).getMessageType());
+                })
+                .doOnError(err -> contextLogger.error("Error", err))
+                .test()
+                .assertNoErrors();
+
+        verifyStatic(MPFErrorHandlingUtil.class);
+        MPFErrorHandlingUtil.createMpfErrorMessageForDLQ(any(ContextLogger.class), any(Message.class),
+                any(RetryableException.class), any(MPFS3Helper.class), any(ModuleContext.class), eq(DEAD_LETTER_QUEUE));
+
     }
 
     /*************************

@@ -99,10 +99,6 @@ public class MPFConfigRetriever implements TLCache {
         this.tlContext = context;
     }
 
-    public static void setLogger(ContextLogger logger) {
-        contextLogger = logger;
-    }
-
     /**
      * Check the FeatureToggleClient to determine whether to use the new s3 prefix format or not.
      *
@@ -198,8 +194,8 @@ public class MPFConfigRetriever implements TLCache {
                     String redisRetrievalException = String.format("Retrying the error occurred"
                                    + " while retrieving app config for %s : ", appName);
                     contextLogger.error(redisRetrievalException, exception);
-                }).toMaybe()
-//                .retryWhen(backoff).toMaybe()
+                })
+                .retryWhen(backoff).toMaybe()
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Unable to retrieve appMessageInfo for app: {}", appName);
                     getAppMsgInfoFailuresCounter.increment();

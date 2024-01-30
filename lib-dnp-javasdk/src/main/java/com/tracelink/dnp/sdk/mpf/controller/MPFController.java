@@ -296,7 +296,7 @@ public class MPFController {
                             Message message = (Message) messageAdapter.getMessage();
                             if (Objects.isNull(message.getMessageService())) {
                                 // Set message service of failed FACT for DLQ indexing
-                                message.setMessageService(processorPair.getKey().getHandlerMessageService());
+                                message.setMessageService(processorPair.getKey().getMessageService());
                             }
                         }))
                 .map(result -> {

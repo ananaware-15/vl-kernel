@@ -110,5 +110,5 @@ public interface TLMessageProcessor {
      *
      * @return Message Service
      */
-    String getHandlerMessageService();
+    String getMessageService();
 }

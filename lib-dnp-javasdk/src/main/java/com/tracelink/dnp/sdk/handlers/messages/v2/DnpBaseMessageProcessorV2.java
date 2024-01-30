@@ -145,12 +145,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    @Override
-    public String getHandlerMessageService() {
-        return Objects.nonNull(tlMessageHandler)
-                ? tlMessageHandler.messageService()
-                : jsMessageHandlerInfo.getMessageService();
-    }
+//    @Override
+//    public String getHandlerMessageService() {
+//        return Objects.nonNull(tlMessageHandler)
+//                ? tlMessageHandler.messageService()
+//                : jsMessageHandlerInfo.getMessageService();
+//    }
 
     protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
                               String messageTypeFromMessage, TLObject payload) {
@@ -658,6 +658,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return String.format("%s:%s", messageService, messageType);
     }
 
+    @Override
     public String getMessageService() {
         return messageService;
     }

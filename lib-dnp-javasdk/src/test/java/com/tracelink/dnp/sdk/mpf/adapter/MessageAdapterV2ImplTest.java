@@ -322,7 +322,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(Map.of(outgoingMessage.getS3MessageKey(), outgoingMessage));
 
         verify(mpfs3HelperImpl, never()).getAndDecodeS3File(anyString(), anyString(), any(ContextLogger.class));
-        verify(mpfs3HelperImpl, never()).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfs3HelperImpl).saveMPFMessageToS3(any(Message.class), anyString());
     }
 
     @Test
@@ -371,8 +371,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         String appDLQName = "app-name:dead-letter-queue";
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(appDLQName);
-        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null)).get();
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
                 .assertNoErrors()
@@ -387,8 +386,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     public void testErrorKafkaMessageNoAppDLQ() {
         incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
         MPFKafkaConfig config = new MPFKafkaConfig().withDeadletterQueueTopicName(null);
-        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()
-                .withStack(null).withS3Details(null).withRetrialConfiguration(null).withS3MessageFile(null)).get();
+        String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, config)
                 .test()
                 .assertNoErrors()

@@ -51,6 +51,7 @@ import org.reactivestreams.Publisher;
 import javax.annotation.Nonnull;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -710,7 +711,8 @@ public class MPFErrorHandlingUtil {
                                                               String dlqTopicName) {
         return unwrapMessageIfOutbound(messageInError, mpfs3Helper, logger)
                 .flatMap(unwrappedMessage -> createMpfDlqErrorMessage(unwrappedMessage, error, moduleContext,
-                        mpfs3Helper, dlqTopicName, logger));
+                        mpfs3Helper, dlqTopicName, logger)
+                        .map(dlqMessage -> updateRegionsForDLQErrorResponse(unwrappedMessage, dlqMessage)));
     }
 
     /**
@@ -801,14 +803,17 @@ public class MPFErrorHandlingUtil {
                     String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(),
                             "DLQ-FACT", Guid.type1());
                     return message.clone()
+                            .withS3MessageFile(messageProcessingId)
                             .withMessageProcessingId(messageProcessingId)
                             .withMessageType(INDEX_DLQ_MESSAGE_V_1)
+                            .withMessageService(null)
                             .withPayloadSchemaName("errorPayloadSchema")
                             .withMessageClass(redisMsgType.getMessageClass())
                             .withMessagePublishedTime(MessageUtils.getTimeNow())
                             .withPartitionGroupConfiguration(new PartitionGroupConfiguration())
                             .withPayload(MessageUtils.getPayload(logger, payload, "createMpfDlqErrorPayload",
                                     Optional.empty()))
+                            .withStack(Collections.emptyList())
                             .withTotalMessageSize(0L); // Why is this needed?
                 })
                 .map(MessageKeyUtils::populateS3MessageKeyForSelf);

@@ -22,9 +22,9 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ThrottlingOptOutTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
@@ -47,9 +47,11 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -154,7 +156,8 @@ public class MPFBaseUtil {
     public static final boolean IS_MOCK = true;
     public static final String DEAD_LETTER_QUEUE = "deadLetterQueue";
     public static final String PROVIDER = "provider";
-    public static final String APPLICATION_TYPE = "applicationType";
+    public static final ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType APPLICATION_TYPE =
+            ActionFetchAppMessageInfoAppMessageInfoTypeDef.ApplicationType.USER_APPLICATION;
     public static final String TOPIC = "topic";
     public static final String OUTBOUND_TOPIC = "forwarding:outbound-topic";
     public static final String MESSAGE_PIPELINE_NAME = "messagePipelineName";
@@ -431,6 +434,15 @@ public class MPFBaseUtil {
         headersInternalRequestHeaderV2.setIsMock(IS_MOCK);
         headersInternalRequestHeaderV2.setContextualOwner(CONTEXTUAL_OWNER_ID);
         return headersInternalRequestHeaderV2;
+    }
+
+    public static Throwable getMockS3ThrottlingException() {
+        return S3Exception.builder()
+                .statusCode(503)
+                .awsErrorDetails(AwsErrorDetails.builder()
+                        .errorCode("SlowDown")
+                        .build())
+                .build();
     }
 
     public static Message createMockV2Message(ContextLogger contextLogger) {

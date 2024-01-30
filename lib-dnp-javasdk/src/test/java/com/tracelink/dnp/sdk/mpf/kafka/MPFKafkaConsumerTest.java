@@ -24,7 +24,7 @@ import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.TLLauncher;
@@ -142,7 +142,7 @@ import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Matchers.anyList;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
@@ -260,7 +260,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -1328,7 +1328,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void incrementConsumerPartitionCounter() throws Exception {
+    public void incrementConsumerPartitionCounter() {
         Counter counter = mock(Counter.class);
         DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);
@@ -1357,7 +1357,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void incrementConsumerPartitionCounterNullPartitionGroup() throws Exception {
+    public void incrementConsumerPartitionCounterNullPartitionGroup() {
         Counter counter = mock(Counter.class);
         DefaultMetricRegistry metricRegistry = mock(DefaultMetricRegistry.class);
         when(metricRegistry.counter(any(Class.class), anyString(), anyList())).thenReturn(counter);

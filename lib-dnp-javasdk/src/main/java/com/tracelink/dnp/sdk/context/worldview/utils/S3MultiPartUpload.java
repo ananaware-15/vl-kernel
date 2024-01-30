@@ -187,7 +187,7 @@ public class S3MultiPartUpload {
                 .build();
         int tempPartNumber = partNumber[0];
         var uploadPartResponsePair = s3AsyncClient.uploadPart(uploadRequest,
-                        AsyncRequestBody.fromBytes(modifiedDataBuffer.toByteArray()))
+                AsyncRequestBody.fromBytes(modifiedDataBuffer.toByteArray()))
                 .thenApplyAsync((uploadPartResponse -> Pair
                         .of(tempPartNumber, uploadPartResponse)));
         modifiedDataBuffer.reset();

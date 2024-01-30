@@ -599,13 +599,13 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 getBucketByType(s3TypeEnum),
                 generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
                 destinationKeyRelative, processNetworkId)
-                .flatMapMaybe(booleanPutObjectResponsePair -> {
+                .flatMapMaybe(isModeledAndPutObjectResponsePair -> {
                     // If not modeled object then go for unmodeled object logic
-                    if (!booleanPutObjectResponsePair.getLeft()) {
+                    if (!isModeledAndPutObjectResponsePair.getLeft()) {
                         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
                                 inputStream, metadata);
                     }
-                    return Maybe.just(booleanPutObjectResponsePair.getRight());
+                    return Maybe.just(isModeledAndPutObjectResponsePair.getRight());
                 });
     }
 
@@ -641,8 +641,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 .onErrorResumeNext((error) -> {
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
-//                    return copyPresignedUrlObjectInternal(sourcePresignedUrl,
-//                            destinationS3Type, destinationKeyRelative, false, processNetworkId);
                     return Single.just(Pair.of(false, null));
 
                 });

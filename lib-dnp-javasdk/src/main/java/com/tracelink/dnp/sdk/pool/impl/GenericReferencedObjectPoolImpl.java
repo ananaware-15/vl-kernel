@@ -50,6 +50,9 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
         addCounter("returnedCount", builder.getModuleContext(), GenericObjectPool::getReturnedCount);
         addCounter("createdCount", builder.getModuleContext(), GenericObjectPool::getCreatedCount);
         addCounter("destroyedCount", builder.getModuleContext(), GenericObjectPool::getDestroyedCount);
+        addGauge("meanActiveTimeMs", builder.getModuleContext(), GenericObjectPool::getMeanActiveTimeMillis);
+        addGauge("meanBorrowWaitTimeMs", builder.getModuleContext(), GenericObjectPool::getMeanBorrowWaitTimeMillis);
+        addGauge("maxBorrowWaitTimeMs", builder.getModuleContext(), GenericObjectPool::getMaxBorrowWaitTimeMillis);
 
         logAlert(contextLogger, String.format("CREATED OBJECT POOL <%s> : %s : %s : %s",
                 builder.getType().getSimpleName(),

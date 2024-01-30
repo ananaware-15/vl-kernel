@@ -124,7 +124,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     Map<String, String> tags = Map.of(
                             "source", source.getName(),
                             "language", entity.getLanguage().name(),
-                            "name", entity.getName(),
+                            "entityName", entity.getName(),
                             "functionName", functionName);
                     Timer timer = metricRegistry.timer("polyglot.coordinator.execute", tags);
                     sample.stop(timer);

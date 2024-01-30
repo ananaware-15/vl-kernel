@@ -583,26 +583,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Maybe of PutObjectResponse
      */
     private Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
-                                                                            String keyRelative,
-                                                                            InputStream inputStream,
-                                                                            Map<String, String> metadata,
-                                                                            boolean isModeledObject,
-                                                                            String sourcePresignedUrl,
-                                                                            S3TypeEnum destinationS3Type,
-                                                                            String destinationKeyRelative,
-                                                                            String processNetworkId) {
+                                                                    String keyRelative,
+                                                                    InputStream inputStream,
+                                                                    Map<String, String> metadata,
+                                                                    boolean isModeledObject,
+                                                                    String sourcePresignedUrl,
+                                                                    S3TypeEnum destinationS3Type,
+                                                                    String destinationKeyRelative,
+                                                                    String processNetworkId) {
         if (enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.remove(keyRelative);
         }
 
-        if (isModeledObject) {
-            return uploadModeledObjectAsInputStreamInternal(inputStream,
-                    getBucketByType(s3TypeEnum),
-                    generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
-                    destinationKeyRelative, processNetworkId).toMaybe();
-        }
-        return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                inputStream, metadata);
+        return uploadModeledObjectAsInputStreamInternal(inputStream,
+                getBucketByType(s3TypeEnum),
+                generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
+                destinationKeyRelative, processNetworkId)
+                .flatMapMaybe(booleanPutObjectResponsePair -> {
+                    // If not modeled object then go for unmodeled object logic
+                    if (!booleanPutObjectResponsePair.getLeft()) {
+                        return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                                inputStream, metadata);
+                    }
+                    return Maybe.just(booleanPutObjectResponsePair.getRight());
+                });
     }
 
     /**
@@ -617,7 +621,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param processNetworkId processNetworkId as param
      * @return PutObjectResponse after inserting object in S3
      */
-    private Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
+    private Single<Pair<Boolean, PutObjectResponse>> uploadModeledObjectAsInputStreamInternal(
             InputStream inputStream,
             String bucketName,
             String objectKey,
@@ -625,7 +629,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             S3TypeEnum destinationS3Type,
             String destinationKeyRelative,
             String processNetworkId) {
-        return new S3MultiPartUploadWithJsonParser(bucketName,objectKey,
+        return new S3MultiPartUploadWithJsonParser(bucketName, objectKey,
                 new HashMap<>(),
                 s3AsyncClient,
                 inputStream,
@@ -633,12 +637,14 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 processNetworkId,
                 ownerId)
                 .execute()
-                .toSingle()
+                .map((putObjectResponse) -> Pair.of(true, putObjectResponse)).toSingle()
                 .onErrorResumeNext((error) -> {
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
-                    return copyPresignedUrlObjectInternal(sourcePresignedUrl,
-                            destinationS3Type, destinationKeyRelative, false, processNetworkId);
+//                    return copyPresignedUrlObjectInternal(sourcePresignedUrl,
+//                            destinationS3Type, destinationKeyRelative, false, processNetworkId);
+                    return Single.just(Pair.of(false, null));
+
                 });
     }
 

@@ -94,13 +94,15 @@ public class ElasticsearchUtils {
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
                                                                 String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger,
-                                                                Single<TLRedisClient> rcl) {
-        return ElasticsearchMappingCache.getStoredFieldSet(appName, baseSchemaId,
-                subTypeName, solutionId, contextLogger, rcl);
+                                                                Single<TLRedisClient> rcl,
+                                                                ESIndexTypeEnum indexType) {
+        return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+                subTypeName, solutionId, contextLogger, rcl, indexType)
+                .map(localCacheEntry-> localCacheEntry.getStoredFieldsSet());
     }
 
 
-    private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
+    public static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {

@@ -7,9 +7,11 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
@@ -17,9 +19,9 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,7 +52,7 @@ public class ElasticsearchMappingCache {
     public static final ElasticsearchMappingCache INSTANCE = new ElasticsearchMappingCache();
 
     //Key for this map is calculated by getLocalCacheKey method.
-    private final Map<String, Pair<String, Set<String>>> esMappingAndStoredFieldsMap;
+    private final Map<String, ElasticSearchCacheEntry> esMappingAndStoredFieldsMap;
 
     /**
      * Private constructor to ensure the singleton pattern for the ElasticsearchMappingCache.
@@ -58,6 +60,32 @@ public class ElasticsearchMappingCache {
      */
     private ElasticsearchMappingCache() {
         this.esMappingAndStoredFieldsMap = new ConcurrentHashMap<>();
+    }
+
+    public class ElasticSearchCacheEntry {
+        private String esMapping;
+        private Set<String> storedFieldsSet;
+
+        public String getEsMapping() {
+            return esMapping;
+        }
+
+        public Set<String> getStoredFieldsSet() {
+            return storedFieldsSet;
+        }
+
+        private ElasticSearchCacheEntry(String esMapping, Set<String> storedFieldsSet) {
+            this.esMapping = esMapping;
+            this.storedFieldsSet = storedFieldsSet;
+        }
+
+        /***
+         * This acts as the default cache entry.
+         */
+        private ElasticSearchCacheEntry() {
+            this.esMapping = new String();
+            this.storedFieldsSet = Set.of();
+        }
     }
 
     /**
@@ -71,36 +99,15 @@ public class ElasticsearchMappingCache {
      * @param redisClient   Redis Client to query subtype mappings from SMDM Customization Table
      * @return Single that emits a set of stored fields for the given schemaId and appName
      */
-    public static Maybe<Set<String>> getStoredFieldSet(String appName, String baseSchemaId,
+    public static Maybe<ElasticSearchCacheEntry> getElasticsearchMappingCacheEntry(String appName, String baseSchemaId,
                                                        String subTypeName, String solutionId,
                                                        ContextLogger contextLogger,
-                                                       Single<TLRedisClient> redisClient) {
-        String cacheKey = getLocalCacheKey(baseSchemaId, subTypeName);
-        return INSTANCE.getBaseAndSubTypeCacheValue(appName, baseSchemaId,
-                        subTypeName, solutionId, contextLogger, redisClient)
-                .map(schemaVsStoredFieldsMap -> schemaVsStoredFieldsMap
-                        .getOrDefault(cacheKey, Pair.of(new String(), Set.of())).getRight())
-                .toMaybe()
-                .defaultIfEmpty(returnBaseStoredFieldIfRedisLookupWasEmpty(baseSchemaId, subTypeName));
+                                                       Single<TLRedisClient> redisClient,
+                                                       ESIndexTypeEnum indexType) {
+        return INSTANCE.getBaseOrSubTypeCacheEntry(appName, baseSchemaId,
+                        subTypeName, solutionId, contextLogger, redisClient, indexType);
     }
 
-    /***
-     * Typically if subTypeName is null or a non-empty string, we fall back to redis.
-     * But if redis returns no results - probably because subtype wasnt defined for this base schema,
-     * We fallback to the base type stored field set or worst case -> empty set.
-     * @param baseSchemaId Base Schema Id.
-     * @param subTypeName Sub Type Name.
-     * @return StoredFieldSet for base schema id stored in cache.
-     */
-    private static Set<String> returnBaseStoredFieldIfRedisLookupWasEmpty(String baseSchemaId,
-                                                                          String subTypeName) {
-        if (subTypeName == null) {
-            return INSTANCE
-                    .esMappingAndStoredFieldsMap
-                    .getOrDefault(baseSchemaId, Pair.of(new String(), Set.of())).getRight();
-        }
-        return Collections.emptySet();
-    }
 
 
     /**
@@ -114,28 +121,25 @@ public class ElasticsearchMappingCache {
      * @param rcl           Redis Client to query subtype mappings from SMDM Customization Table.
      * @return Returns cached base and subtype mappings
      */
-    public Single<Map<String, Pair<String, Set<String>>>> getBaseAndSubTypeCacheValue(String appName,
-                                                                                      String baseSchemaId,
-                                                                                      String subTypeName,
-                                                                                      String solutionId,
-                                                                                      ContextLogger contextLogger,
-                                                                                      Single<TLRedisClient> rcl) {
+    public Maybe<ElasticSearchCacheEntry> getBaseOrSubTypeCacheEntry(String appName,
+                                                                     String baseSchemaId,
+                                                                     String subTypeName,
+                                                                     String solutionId,
+                                                                     ContextLogger contextLogger,
+                                                                     Single<TLRedisClient> rcl,
+                                                                     ESIndexTypeEnum indexType) {
         //1. Create the cache key to be used to query local cache
-        String cacheKey = getLocalCacheKey(baseSchemaId, subTypeName);
+        String cacheKey = getLocalCacheKey(baseSchemaId, subTypeName, solutionId);
 
 
         if (isABaseTypeRequest(subTypeName, solutionId)) {
             //2. If the request is for baseType, we first check local cache then fall back to the source
             // If the item doesnt exist in local cache.
             contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {}", cacheKey);
-            contextLogger.debug("OS_SUBTYPE: Localcache currently has keys: {}", esMappingAndStoredFieldsMap.keySet());
 
             if (!esMappingAndStoredFieldsMap.isEmpty()
                     && esMappingAndStoredFieldsMap.containsKey(cacheKey)) {
-                contextLogger.debug("OS_SUBTYPE: Found key: {} in local cache with mapping: {} and storedFields: {} ",
-                        cacheKey, esMappingAndStoredFieldsMap.get(cacheKey).getLeft(),
-                        esMappingAndStoredFieldsMap.get(cacheKey).getRight());
-                return Single.just(esMappingAndStoredFieldsMap);
+                return Maybe.just(finallyReturnCacheEntry(cacheKey, contextLogger));
             }
             contextLogger.debug("OS_SUBTYPE: Mapping/StoredFieldSet not found in local cache, querying backend "
                     + "with baseSchemaId: {}, subTypeName: {}, solutionId: {}", baseSchemaId, subTypeName, solutionId);
@@ -149,64 +153,92 @@ public class ElasticsearchMappingCache {
                             && !esMappingAndStoredFieldsMap.containsKey(pair.getLeft()))
                     .doOnNext(pair -> esMappingAndStoredFieldsMap.put(pair.getLeft(), pair.getRight()))
                     .ignoreElements()
-                    .andThen(Single.just(esMappingAndStoredFieldsMap));
+                    .andThen(Maybe.just(finallyReturnCacheEntry(cacheKey, contextLogger)));
         } else {
             //3. In case of subtype, we first fetch from redis.
             //Then compare with the local cache and update it if delta.
             return SubTypeUtils.getSubTypeMappingFromRedisWithSubTypeName(
                             baseSchemaId, subTypeName, solutionId, contextLogger, rcl)
                     .onErrorResumeNext(err -> {
-                        contextLogger.error("OS_SUBTYPE: Experienced An Exception when querying redis for "
-                                + "subTypeName {} and baseSchemaId {}", subTypeName, baseSchemaId, err);
+                        contextLogger.error(String.format("OS_SUBTYPE: Experienced an exception when querying redis for "
+                                + "solutionId: %s, baseSchemaId: %s, subTypeName: %s", solutionId, subTypeName, baseSchemaId), err);
                         if (err instanceof KeyNotFoundException) {
                             //Either the solution/baseSchemaId/subTypename does not exist in redis
                             //Probably means the user might have deleted it.
                             //We consider redis as the source of truth and evict our local cache.
                             evictCacheEntry(cacheKey, contextLogger);
-                            return Maybe.empty();
-                        } else {
-                            //If multiple subtypes are found in redis for null subTypeName,
-                            // we pass the exception downstream.
-                            return Maybe.error(err);
                         }
+                        //For KeyNotFoundException or for invalidSubTypeName or if redis is unavaiable
+                        //or for any errors found while fetching data from redis,
+                        //we pass the exception downstream.
+                        return Maybe.error(err);
                     })
                     .map(esMappingFromRedis -> {
                         contextLogger.debug("OS_SUBTYPE: ES Mapping fetched from Redis is: {}", esMappingFromRedis);
 
-                        Pair<String, Set<String>> localCacheEntry =
-                                esMappingAndStoredFieldsMap.getOrDefault(cacheKey, Pair.of(new String(), Set.of()));
-                        return Pair.of(esMappingFromRedis, localCacheEntry.getLeft());
-                        //Send this Pair ahead to perform delta calculation
-                    })
-                    .map(pair -> {
-                        if (isDeltaDetected(pair.getLeft(), pair.getRight())) {
+                        ElasticSearchCacheEntry localCacheEntry =
+                                esMappingAndStoredFieldsMap.getOrDefault(cacheKey, new ElasticSearchCacheEntry());
+
+                        return Pair.of(esMappingFromRedis, localCacheEntry.esMapping);
+                    }).map(pair -> {
+                        String esMappingFromRedis = pair.getLeft();
+                        String esMappingFromLocalCache = pair.getRight();
+                        if (isDeltaDetected(esMappingFromRedis, esMappingFromLocalCache)) {
                             contextLogger.debug("OS_SUBTYPE: Delta detected between the redis and local cache entry");
-                            Pair<String, Pair<String, Set<String>>> newRedisEntry = this.parseESMapping(pair.getLeft());
-                            contextLogger.debug("OS_SUBTYPE: Updating/Adding local cache key {} with value: {}",
-                                    cacheKey, newRedisEntry.getRight());
-                            esMappingAndStoredFieldsMap.put(cacheKey, newRedisEntry.getRight());
+                            Pair<String, ElasticSearchCacheEntry> newCacheEntry = this.parseESMapping(esMappingFromRedis);
+
+                            esMappingAndStoredFieldsMap.put(cacheKey, newCacheEntry.getRight());
+                            contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to Opensearch for key {} and with mapping {}",
+                                    cacheKey, newCacheEntry.getRight());
+
+
+                            if (indexType == null) {
+                                Maybe.error(new BadRequestException("IndexType should be specified in the request"));
+                            }
+
+                            ElasticsearchUtils.makeMappingRequest(indexType, newCacheEntry.getRight().esMapping, null, contextLogger);
+
                         } else {
                             contextLogger.debug("OS_SUBTYPE: No Delta Detected for subTypeName: {}",
                                     subTypeName);
                         }
-                        contextLogger.debug("OS_SUBTYPE: Returning cache instance with keys: {}",
-                                esMappingAndStoredFieldsMap.keySet());
-                        return esMappingAndStoredFieldsMap;
-                    })
-                    .switchIfEmpty(Maybe.just(esMappingAndStoredFieldsMap))
-                    .toSingle();
-        }
 
+                        return finallyReturnCacheEntry(cacheKey, contextLogger);
+                    });
+        }
+    }
+
+
+    private String combineBaseAndAllSubtypeMappings(List<String> esMappings) {
+    }
+
+    private JsonObject getJsonObjectFromString(String esMapping) {
+      return null;
+    }
+
+    private String removeBaseMappingFromSubtypeMapping(String baseMapping, String subTypeMapping) {
+        return null; //returns subtypemapping.
     }
 
     /***
+     * This is an internal method - meant to finally return a value from cache or return default if cache doesnt have it
+     * @param cacheKey cacheKey to fetch from cache instance.
+     * @param contextLogger to log the keyset before returning the value.
+     * @return returns the value of the key from the cache instance.
+     */
+    private ElasticSearchCacheEntry finallyReturnCacheEntry(String cacheKey, ContextLogger contextLogger) {
+        return this.esMappingAndStoredFieldsMap.getOrDefault(cacheKey, new ElasticSearchCacheEntry());
+    }
+
+
+    /***
      * Checks if there is any difference between the mapping stored in redis vs the mapping in local cache.
-     * @param redisMapping The mapping we fetched from redis.
-     * @param localCacheMapping The mapping we fetched from local cache.
+     * @param esMappingFromRedis The mapping we fetched from redis.
+     * @param esMappingFromLocalCache The mapping we fetched from local cache.
      * @return True if there is delta, False if there is no delta.
      */
-    private static Boolean isDeltaDetected(String redisMapping, String localCacheMapping) {
-        return !redisMapping.equals(localCacheMapping);
+    private static Boolean isDeltaDetected(String esMappingFromRedis, String esMappingFromLocalCache) {
+        return !esMappingFromRedis.equals(esMappingFromLocalCache);
     }
 
     /***
@@ -230,8 +262,10 @@ public class ElasticsearchMappingCache {
      * @return Returns true if we need to depend on base type mappings.
      */
     public static Boolean isABaseTypeRequest(String subTypeName, String solutionId) {
-        if ((subTypeName != null && subTypeName.equals(EMPTY_STRING))
-                || (subTypeName == null && StringUtils.isEmpty(solutionId))) {
+        if ((subTypeName == null) ||
+                (subTypeName != null &&
+                        (subTypeName.equals(EMPTY_STRING) ||
+                                StringUtils.isEmpty(solutionId)))) {
             return true;
         }
         return false;
@@ -244,12 +278,9 @@ public class ElasticsearchMappingCache {
      * @param subTypeName  Subtype sent in the request
      * @return Returns the key used to cache the mapping locally
      */
-    private static String getLocalCacheKey(String baseSchemaId, String subTypeName) {
-        if (subTypeName == null) {
-            //this key stores the subtype mapping.
-            return baseSchemaId + ":" + SubTypeUtils.NULL_STRING;
-        } else if (subTypeName.equals(EMPTY_STRING)) {
-            //this key stores the base mapping.
+    private static String getLocalCacheKey(String baseSchemaId, String subTypeName, String solutionId) {
+        if (isABaseTypeRequest(subTypeName, solutionId)) {
+            //this key stores the basetype mapping.
             return baseSchemaId;
         } else {
             //this key stores the subtype mapping.
@@ -263,7 +294,7 @@ public class ElasticsearchMappingCache {
      * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
      * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
      */
-    private Pair<String, Pair<String, Set<String>>> parseESMapping(String esMapping) {
+    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping) {
         try {
             ObjectMapper mapper = Json.IMPL.getMapper();
             JsonNode root = mapper.readTree(esMapping);
@@ -283,7 +314,7 @@ public class ElasticsearchMappingCache {
                     processNestedField(fieldName, fieldProps, storedFields);
                 }
             }
-            return Pair.of(schemaName, Pair.of(esMapping, storedFields));
+            return Pair.of(schemaName, new ElasticSearchCacheEntry(esMapping, storedFields));
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Error while parsing the ES Mapping",e);
         }
@@ -313,3 +344,5 @@ public class ElasticsearchMappingCache {
     }
 
 }
+
+

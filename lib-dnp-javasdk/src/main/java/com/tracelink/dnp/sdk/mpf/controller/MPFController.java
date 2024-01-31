@@ -309,7 +309,7 @@ public class MPFController {
                     if (Objects.nonNull(processorErrorPair.getLeft())) {
                         Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
                         return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey())
-                                .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair));
+                                .doOnError(err -> setMessageServiceIfNeeded(messageAdapter, processorPair.getKey()));
                     } else {
                         return handlePreMessageProcessingError(messageAdapter, processorErrorPair.getRight());
                     }
@@ -345,14 +345,13 @@ public class MPFController {
     /**
      * Set the message service on the message in error if it is not present. This is needed for DLQ indexing.
      *
-     * @param messageAdapter MessageAdapter
-     * @param processorPair  Map.Entry of TLMessageProcessor left to MPFPayloadBase right
+     * @param messageAdapter    MessageAdapter
+     * @param processor         TLMessageProcessor
      */
-    private static void setMessageServiceIfNeeded(MessageAdapter messageAdapter,
-                                                  Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair) {
+    private void setMessageServiceIfNeeded(MessageAdapter messageAdapter, TLMessageProcessor processor) {
         Message message = (Message) messageAdapter.getMessage();
         if (Objects.isNull(message.getMessageService())) {
-            message.setMessageService(processorPair.getKey().getMessageService());
+            message.setMessageService(processor.getMessageService());
         }
     }
 

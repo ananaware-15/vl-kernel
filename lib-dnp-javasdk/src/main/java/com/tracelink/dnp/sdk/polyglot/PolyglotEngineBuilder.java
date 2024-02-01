@@ -66,15 +66,6 @@ public class PolyglotEngineBuilder {
         return this;
     }
 
-    public ModuleContext getModuleContext() {
-        return moduleContext;
-    }
-
-    public PolyglotEngineBuilder withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
-        return this;
-    }
-
     public MetricRegistry getMetricRegistry() {
         return metricRegistry;
     }

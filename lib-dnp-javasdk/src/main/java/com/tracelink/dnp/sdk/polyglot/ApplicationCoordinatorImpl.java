@@ -378,7 +378,6 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                         .withLanguage(language)
                         .withLogger(logger)
                         .withFileSystem(fileSystem)
-                        .withModuleContext(moduleContext)
                         .withMetricRegistry(metricRegistry)
                         .withVertx(vertx)
                         .build();

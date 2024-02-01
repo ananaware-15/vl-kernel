@@ -68,7 +68,8 @@ public class ContextPoolHelper {
         poolConfig.setMaxTotal(1000);
 
         ModuleContext moduleContext = ModuleContext.builder().build();
-        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
 
         var fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY);
         PolyglotEngine engine = PolyglotEngine.builder()
@@ -76,7 +77,7 @@ public class ContextPoolHelper {
                 .withFileSystem(fileSystem)
                 .withLanguage(Language.JavaScript)
                 .withLogger(logger)
-                .withModuleContext(moduleContext)
+                .withMetricRegistry(metricRegistry)
                 .withVertx(vertx)
                 .build();
 

@@ -46,7 +46,6 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                 .withLogger(logger)
                 .withVertx(vertx)
                 .withMetricRegistry(metricRegistry)
-                .withModuleContext(moduleContext)
                 .withAllowAccess(Collections.singletonList(HostExport.class))
                 .withDebugOptions(new EngineDebugOptions())
                 .build();

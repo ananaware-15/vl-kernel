@@ -50,6 +50,7 @@ import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
@@ -480,8 +481,9 @@ public class MPFTestBaseHelper {
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(mock(Vertx.class))
-                .withModuleContext(moduleContext)
                 .withMessenger(new VerticleMessenger(VERTX, moduleContext))
+                .withMetricRegistry(new MetricRegistry(moduleContext))
+                .withModuleContext(moduleContext)
                 .withFileSystem(mock(CachedFileSystem.class))
                 .withLogger(UnitTestUtils.createUnitTestLogger(MPFTestBaseHelper.class))
                 .build()

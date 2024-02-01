@@ -80,7 +80,7 @@ public class PolyglotTestBase {
                 .withLanguage(Language.JavaScript)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
-                .withModuleContext(moduleContext)
+                .withMetricRegistry(metricRegistry)
                 .withVertx(vertx)
                 .withAllowAccess(Collections.singletonList(HostExport.class))
                 .build();
@@ -105,7 +105,7 @@ public class PolyglotTestBase {
     protected PolyglotExecutor createExecutor() {
         return PolyglotExecutor.builder()
                 .withLanguage(Language.JavaScript)
-                .withModuleContext(moduleContext)
+                .withMetricRegistry(metricRegistry)
                 .build();
     }
 

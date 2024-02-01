@@ -1,11 +1,9 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.micrometer.core.instrument.Timer;
@@ -29,8 +27,8 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
     protected final MetricRegistry metricRegistry;
     private final PolyglotConfig polyglotConfig;
 
-    protected AbstractPolyglotExecutor(Language language, ModuleContext moduleContext) {
-        this.metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
+    protected AbstractPolyglotExecutor(Language language, PolyglotExecutorBuilder builder) {
+        this.metricRegistry = builder.getMetricRegistry();
         this.polyglotConfig = PolyglotConfig.builder().withLanguage(language).build();
     }
 

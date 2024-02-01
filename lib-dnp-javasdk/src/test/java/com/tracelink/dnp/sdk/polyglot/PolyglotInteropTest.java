@@ -40,15 +40,13 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
         String json = ResourceUtils.loadResource("/data/tldb/response/dataModel.json", getClass());
 
-        ModuleContext mc = ModuleContext.builder().withDeployedAt(rootDirectory.toString()).build();
-        ModuleCollection.addItems(mc, metricRegistry);
-
         PolyglotEngine engine = PolyglotEngine.builder()
                 .withLanguage(language)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
                 .withVertx(vertx)
-                .withModuleContext(mc)
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
                 .withAllowAccess(Collections.singletonList(HostExport.class))
                 .withDebugOptions(new EngineDebugOptions())
                 .build();

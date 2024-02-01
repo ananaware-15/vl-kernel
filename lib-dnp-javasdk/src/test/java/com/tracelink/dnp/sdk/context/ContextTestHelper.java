@@ -256,8 +256,9 @@ public class ContextTestHelper {
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
-                .withModuleContext(moduleContext)
                 .withMessenger(verticleMessenger)
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(contextLogger)
                 .build()

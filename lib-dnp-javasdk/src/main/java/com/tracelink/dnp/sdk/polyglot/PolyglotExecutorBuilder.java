@@ -1,7 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptExecutor;
 
 import java.util.Map;
@@ -17,7 +17,7 @@ public class PolyglotExecutorBuilder {
     }
 
     private Language language;
-    private ModuleContext moduleContext;
+    private MetricRegistry metricRegistry;
 
     public Language getLanguage() {
         return language;
@@ -28,12 +28,12 @@ public class PolyglotExecutorBuilder {
         return this;
     }
 
-    public ModuleContext getModuleContext() {
-        return moduleContext;
+    public MetricRegistry getMetricRegistry() {
+        return metricRegistry;
     }
 
-    public PolyglotExecutorBuilder withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
+    public PolyglotExecutorBuilder withMetricRegistry(MetricRegistry metricRegistry) {
+        this.metricRegistry = metricRegistry;
         return this;
     }
 

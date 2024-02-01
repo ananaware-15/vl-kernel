@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
@@ -153,8 +154,9 @@ public class JsVertxTestBase extends JsTestBase {
 
         ApplicationCoordinator applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(parentVerticle.getRxVertx())
-                .withModuleContext(moduleContext)
                 .withMessenger(parentVerticle.getMessenger())
+                .withMetricRegistry(new MetricRegistry(moduleContext))
+                .withModuleContext(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(contextLogger)
                 .build()

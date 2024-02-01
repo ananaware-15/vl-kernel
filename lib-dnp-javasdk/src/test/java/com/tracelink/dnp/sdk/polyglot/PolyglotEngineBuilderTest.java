@@ -46,7 +46,7 @@ public class PolyglotEngineBuilderTest extends PolyglotTestBase {
                 .withVertx(vertx)
                 .withLogger(logger)
                 .withFileSystem(fileSystem)
-                .withModuleContext(moduleContext)
+                .withMetricRegistry(metricRegistry)
                 .withDebugOptions(debugOptions)
                 .withAllowAccess(allowAccess);
 

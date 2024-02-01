@@ -76,8 +76,9 @@ public class ApplicationCoordinatorImplTest extends PolyglotTestBase {
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
-                .withModuleContext(moduleContext)
                 .withMessenger(verticleMessenger)
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
                 .build()

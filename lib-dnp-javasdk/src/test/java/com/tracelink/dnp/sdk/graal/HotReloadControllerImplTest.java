@@ -141,6 +141,7 @@ public class HotReloadControllerImplTest {
                 .withFileSystem(new RestrictedFileSystem(logger, Path.of(TARGET_DIRECTORY)))
                 .withLogger(logger)
                 .withMessenger(messenger)
+                .withMetricRegistry(metricRegistry)
                 .withModuleContext(moduleContext)
                 .withVertx(VertxHelper.getVertx())
                 .build()

@@ -58,8 +58,9 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
         applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(vertx)
-                .withModuleContext(moduleContext)
                 .withMessenger(new VerticleMessenger(vertx, moduleContext))
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(contextLogger)
                 .build()

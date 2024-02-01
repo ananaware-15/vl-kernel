@@ -4,6 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.js.rx.JavaScriptSnippetEntity;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
@@ -108,8 +109,9 @@ public class DebugControllerImplTest {
         CachedFileSystem fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY);
         ApplicationCoordinator applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(VertxHelper.getVertx())
-                .withModuleContext(moduleContext)
                 .withMessenger(messenger)
+                .withMetricRegistry(new MetricRegistry(moduleContext))
+                .withModuleContext(moduleContext)
                 .withFileSystem(fileSystem)
                 .withLogger(logger)
                 .build()

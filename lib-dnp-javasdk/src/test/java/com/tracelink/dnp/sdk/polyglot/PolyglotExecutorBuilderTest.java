@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -22,11 +21,6 @@ public class PolyglotExecutorBuilderTest {
                 .build();
 
         metricRegistry = new MetricRegistry(moduleContext);
-    }
-
-    @After
-    public void afterEach() {
-        metricRegistry.close();
     }
 
     @Test

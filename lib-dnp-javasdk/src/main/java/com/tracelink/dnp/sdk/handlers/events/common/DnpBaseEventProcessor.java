@@ -93,7 +93,7 @@ public abstract class DnpBaseEventProcessor<T extends TLObject, V extends TLObje
     private static final String METRIC_EVENT_HEADERS_PREFIX = "event.rx.extractHeaders.";
     private static final String METRIC_EVENT_BUILD_CTX_PREFIX = "event.rx.buildContext.";
     private static final String METRIC_EVENT_HANDLE_PREFIX = "event.rx.handle.";
-    private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.response.";
+    private static final String METRIC_EVENT_RESPONSE_PREFIX = "event.rx.buildResponse.";
 
     protected final Vertx vertx;
     protected TypeReferenceWrapper<T> requestClass;

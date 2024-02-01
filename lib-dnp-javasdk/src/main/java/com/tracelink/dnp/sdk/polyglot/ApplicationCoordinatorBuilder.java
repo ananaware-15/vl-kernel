@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.reactivex.core.Vertx;
@@ -15,6 +16,7 @@ public class ApplicationCoordinatorBuilder {
 
     private Vertx vertx;
     private ModuleContext moduleContext;
+    private MetricRegistry metricRegistry;
     private VerticleMessenger messenger;
     private CachedFileSystem fileSystem;
     private ContextLogger logger;
@@ -35,6 +37,15 @@ public class ApplicationCoordinatorBuilder {
 
     public ApplicationCoordinatorBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
+        return this;
+    }
+
+    public MetricRegistry getMetricRegistry() {
+        return metricRegistry;
+    }
+
+    public ApplicationCoordinatorBuilder withMetricRegistry(MetricRegistry metricRegistry) {
+        this.metricRegistry = metricRegistry;
         return this;
     }
 

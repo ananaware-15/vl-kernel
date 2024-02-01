@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotEngine;
 import io.vertx.reactivex.core.Vertx;
 
@@ -27,6 +28,7 @@ public class PolyglotEngineBuilder {
     private ContextLogger logger;
     private CachedFileSystem cachedFileSystem;
     private ModuleContext moduleContext;
+    private MetricRegistry metricRegistry;
     private EngineDebugOptions debugOptions;
     private List<Class<? extends Annotation>> allowAccess;
 
@@ -72,6 +74,15 @@ public class PolyglotEngineBuilder {
 
     public PolyglotEngineBuilder withModuleContext(ModuleContext moduleContext) {
         this.moduleContext = moduleContext;
+        return this;
+    }
+
+    public MetricRegistry getMetricRegistry() {
+        return metricRegistry;
+    }
+
+    public PolyglotEngineBuilder withMetricRegistry(MetricRegistry metricRegistry) {
+        this.metricRegistry = metricRegistry;
         return this;
     }
 

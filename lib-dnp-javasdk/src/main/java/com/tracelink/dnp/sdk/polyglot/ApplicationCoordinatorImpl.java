@@ -15,7 +15,6 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
@@ -54,7 +53,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         this.messenger = builder.getMessenger();
         this.fileSystem = builder.getFileSystem();
         this.logger = builder.getLogger();
-        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
+        this.metricRegistry = builder.getMetricRegistry();
 
         Arrays.stream(Language.values())
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
@@ -207,6 +206,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         private final Language language;
         private final Vertx vertx;
         private final ModuleContext moduleContext;
+        private final MetricRegistry metricRegistry;
         private final VerticleMessenger messenger;
         private final CachedFileSystem fileSystem;
         private final ContextLogger logger;
@@ -223,13 +223,14 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             this.language = language;
             this.vertx = builder.getVertx();
             this.moduleContext = builder.getModuleContext();
+            this.metricRegistry = builder.getMetricRegistry();
             this.messenger = builder.getMessenger();
             this.fileSystem = builder.getFileSystem();
             this.logger = builder.getLogger();
             this.allowAccess = builder.getAllowAccess();
             this.executor = PolyglotExecutor.builder()
                     .withLanguage(language)
-                    .withModuleContext(builder.getModuleContext())
+                    .withMetricRegistry(builder.getMetricRegistry())
                     .build();
             this.name = String.join("_",
                     moduleContext.getModuleName(),
@@ -349,6 +350,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                         .withLogger(logger)
                         .withFileSystem(fileSystem)
                         .withModuleContext(moduleContext)
+                        .withMetricRegistry(metricRegistry)
                         .withVertx(vertx)
                         .build();
             });

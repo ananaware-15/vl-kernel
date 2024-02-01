@@ -4,7 +4,6 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
@@ -68,7 +67,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
         this.vertx = builder.getVertx();
         this.logger = builder.getLogger();
         this.fileSystem = builder.getFileSystem();
-        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
+        this.metricRegistry = builder.getMetricRegistry();
 
         // Build Graal Engine
         final var logHandler = new TlLogHandler(logger);

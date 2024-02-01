@@ -22,7 +22,7 @@ import java.util.concurrent.CompletableFuture;
 public class JavaScriptExecutor extends AbstractPolyglotExecutor implements PolyglotExecutor {
 
     public JavaScriptExecutor(PolyglotExecutorBuilder builder) {
-        super(Language.JavaScript, builder.getModuleContext());
+        super(Language.JavaScript, builder);
     }
 
     @Override

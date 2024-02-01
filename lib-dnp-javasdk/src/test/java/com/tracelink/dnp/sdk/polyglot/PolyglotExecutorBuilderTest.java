@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -13,29 +12,28 @@ import static org.junit.Assert.assertThat;
 
 public class PolyglotExecutorBuilderTest {
 
-    private ModuleContext moduleContext;
+    private MetricRegistry metricRegistry;
 
     @Before
     public void beforeEach() {
-        this.moduleContext = ModuleContext.builder()
+        ModuleContext moduleContext = ModuleContext.builder()
                 .withAppName(getClass().getName())
                 .withModuleName(getClass().getSimpleName())
                 .build();
 
-        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
-        ModuleCollection.addItems(moduleContext, metricRegistry);
+        metricRegistry = new MetricRegistry(moduleContext);
     }
 
     @After
     public void afterEach() {
-        ModuleCollection.removeAll(moduleContext);
+        metricRegistry.close();
     }
 
     @Test
     public void testBuild() {
         PolyglotExecutor executor = PolyglotExecutor.builder()
                 .withLanguage(Language.JavaScript)
-                .withModuleContext(moduleContext)
+                .withMetricRegistry(metricRegistry)
                 .build();
         assertThat(executor, is(notNullValue()));
     }

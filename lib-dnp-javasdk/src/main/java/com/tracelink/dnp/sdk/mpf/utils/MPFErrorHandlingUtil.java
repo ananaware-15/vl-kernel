@@ -26,6 +26,8 @@ import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.ErrorArguments;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
+import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.DlqMessage;
+import com.tracelink.dnp.pojos.mpfdlqmanager.indexdlqmessagetypedefv1.MpfDlqManagerIndexDlqMessageTypeDefV1;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -797,6 +799,17 @@ public class MPFErrorHandlingUtil {
                         }));
     }
 
+    /**
+     * Create the index DLQ message that will be published to the appropriate DLQ.
+     *
+     * @param message           Message in error
+     * @param error             Encountered Error
+     * @param moduleContext     ModuleContext
+     * @param mpfs3Helper       MPF S3 Helper
+     * @param dlqTopicName      Name of DLQ topic
+     * @param logger            Context Logger
+     * @return  Single Message
+     */
     private static Single<Message> createMpfDlqErrorMessage(Message message, Throwable error,
                                                             ModuleContext moduleContext, MPFS3Helper mpfs3Helper,
                                                             String dlqTopicName,
@@ -806,8 +819,8 @@ public class MPFErrorHandlingUtil {
                 MessageUtils.getMessageType(INDEX_DLQ_MESSAGE_V_1);
         return Single.zip(preSignedUrlSingle, redisMsgTypeSingle,
                 (presignedUrl, redisMsgType) -> {
-                    IndexDlqMessagePayload payload = getDlqMMessagePayload(message, presignedUrl, error, moduleContext,
-                            dlqTopicName);
+                    MpfDlqManagerIndexDlqMessageTypeDefV1 payload =
+                            getDlqMMessagePayload(message, presignedUrl, error, moduleContext, dlqTopicName);
                     String messageProcessingId = String.format("%s-%s-%s", message.getMessageType(),
                             "DLQ-FACT", Guid.type1());
                     return message.clone()
@@ -827,27 +840,40 @@ public class MPFErrorHandlingUtil {
                 .map(MessageKeyUtils::populateS3MessageKeyForSelf);
     }
 
-    //TODO: replace with actual payload
-    private static IndexDlqMessagePayload getDlqMMessagePayload(Message message, String msgFilePresignedUrl,
-                                                                Throwable error, ModuleContext moduleContext,
-                                                                String dlqTopicName) {
-        return new IndexDlqMessagePayload().withMessageFilePresignedUrl(msgFilePresignedUrl)
-                .withFailedAtApp(moduleContext.getAppName())
-                .withFailedAtTime(MessageUtils.getTimeNow())
-                .withExceptionClass(error.getClass().getCanonicalName())
-                .withErrorMessage(error.getMessage())
-                .withDlqTopicName(dlqTopicName)
-                .withMessageType(message.getMessageType())
-                .withMessageService(StringUtils.isNotBlank(message.getMessageService())
-                        ? message.getMessageService()
-                        : "unknown")
-                .withMessageClass(message.getMessageClass().toString())
-                .withMessageProcessingId(message.getMessageProcessingId())
-                .withMpfS3MessageKey(message.getS3MessageKey())
+    /**
+     * Get the payload object for the index DLQ message.
+     *
+     * @param message               Message in error
+     * @param msgFilePresignedUrl   Pre-signed URL to the message file
+     * @param error                 Encountered error
+     * @param moduleContext         ModuleContext
+     * @param dlqTopicName          Name of DLQ
+     * @return  populated MpfDlqManagerIndexDlqMessageTypeDefV1
+     */
+    private static MpfDlqManagerIndexDlqMessageTypeDefV1 getDlqMMessagePayload(Message message,
+                                                                               String msgFilePresignedUrl,
+                                                                               Throwable error,
+                                                                               ModuleContext moduleContext,
+                                                                               String dlqTopicName) {
+        return new MpfDlqManagerIndexDlqMessageTypeDefV1().withData(new com.tracelink.dnp.pojos.mpfdlqmanager
+                        .indexdlqmessagetypedefv1.Data().withMessageFilePreSignedUrl(msgFilePresignedUrl)
+                        .withDlqMessage(new DlqMessage().withMessageFailedAtApplication(moduleContext.getAppName())
+                                .withMessageFailedAtTimestamp(MessageUtils.getTimeNow())
+                                .withExceptionClass(error.getClass().getCanonicalName())
+                                .withErrorMessage(error.getMessage())
+                                .withDlqTopicName(dlqTopicName)
+                                .withMessageType(message.getMessageType())
+                                .withMessageService(StringUtils.isNotBlank(message.getMessageService())
+                                        ? message.getMessageService()
+                                        : "unknown")
+                                .withMessageClass(DlqMessage.MessageClass
+                                        .fromValue(message.getMessageClass().toString()))
+                                .withMessageProcessingIdentifier(message.getMessageProcessingId())
+                                .withMpfS3MessageKey(message.getS3MessageKey())
+                                .withPublishingApplication(message.getContext().getHeaders().getContext().getAppName())
+                                .withMessagePublishedTimestamp(message.getMessagePublishedTime())))
                 .withOwnerId(message.getContext().getPublishingOwnerId())
-                .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner())
-                .withPublishingApp(message.getContext().getHeaders().getContext().getAppName())
-                .withMessagePublishedTime(message.getMessagePublishedTime());
+                .withContextualOwnerId(message.getContext().getHeaders().getContextualOwner());
     }
 
     /**

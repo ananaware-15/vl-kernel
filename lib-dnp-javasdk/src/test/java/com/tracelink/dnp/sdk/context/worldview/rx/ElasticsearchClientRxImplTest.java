@@ -68,6 +68,7 @@ import com.tracelink.wv.utils.util.json.JsonAttributes;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
 import org.apache.http.auth.AuthScope;
@@ -223,8 +224,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
 
         // Create elasticsearch indices
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, true, null, shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  "http://localhost:9200", shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, "http://localhost:9200", shouldPushISMPolicyAndUltrawarmEnabled);
+        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, false, "http://localhost:9200/", shouldPushISMPolicyAndUltrawarmEnabled);
 
         String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);
@@ -3215,6 +3217,269 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         mockCustomizationFromRedis(elasticsearchClientRx, schemaValidator);
 
         return elasticsearchClientRx;
+    }
+
+    @Test
+    public void testIndexCityDataCorrectSubTypeInExistingDocAndUpdateRequest() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        int num_to_index = 1;
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<String, String> actualData = new HashMap<>();
+        actualData.put("id","1");
+        actualData.put("city","Andover");
+        actualData.put("state","MA");
+        actualData.put("zip","01810");
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("createdByUserId","58006754-97ef-48b0-bfed-9a4ce5dc26ce");
+        data.put("schemaVersion",1);
+        data.put("dataVersion",1);
+        data.put("appName","ESClientAppRx-Tester");
+        data.put("ownerId","00000000-0000-0000-0000-000000000000");
+        data.put("objectType","dnpCity");
+        data.put("dataspace","default");
+        data.put("currentBaseState","trueState");
+        data.put("schemaId","dnpCity");
+        data.put("lastUpdatedByUserId","6c0bfec1-7c7a-4b1b-8943-d1632a6f7166");
+        data.put("contextualOwnerId","00000000-0000-0000-0000-000000000000");
+        data.put("tiebreakerId","00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpCity_1234");
+        data.put("id","12345");
+        data.put("lastUpdatedDateTime","1706770265982");
+        data.put("dnpCity",actualData);
+        data.put("currentSubState","trueSubState");
+        data.put("creationDateTime","1706769324410");
+
+        Pair<String, Map<String, Object>> pair = new ImmutablePair<>("mutable", data);
+        Map<String, Pair<String, Map<String, Object>>> map = new HashMap<>();
+        map.put("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpCity_12345", pair);
+        PowerMockito.doReturn(map).when(defaultElasticsearchClientRx, "getInternal", any(), any(), any());
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
+        BulkResponse bulkResponse = response.blockingGet();
+
+        Assert.assertNotNull(bulkResponse);
+        assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length, num_to_index);
+    }
+
+    @Test
+    public void testIndexCityDataSubTypePresentInExistingDocAndNotInPayload() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<String, String> actualData = new HashMap<>();
+        actualData.put("id","1");
+        actualData.put("city","Andover");
+        actualData.put("state","MA");
+        actualData.put("zip","01810");
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("createdByUserId","58006754-97ef-48b0-bfed-9a4ce5dc26ce");
+        data.put("schemaVersion",1);
+        data.put("dataVersion",1);
+        data.put("appName","ESClientAppRx-Tester");
+        data.put("ownerId","00000000-0000-0000-0000-000000000000");
+        data.put("objectType","dnpCity");
+        data.put("dataspace","default");
+        data.put("currentBaseState","trueState");
+        data.put("schemaId","dnpCity");
+        data.put("lastUpdatedByUserId","6c0bfec1-7c7a-4b1b-8943-d1632a6f7166");
+        data.put("subType","someSubtype");
+        data.put("contextualOwnerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11");
+        data.put("tiebreakerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp:tlqeESJSDnpUser_Test799");
+        data.put("id","12345");
+        data.put("lastUpdatedDateTime","1706770265982");
+        data.put("dnpCity",actualData);
+        data.put("currentSubState","trueSubState");
+        data.put("creationDateTime","1706769324410");
+
+        Pair<String, Map<String, Object>> pair = new ImmutablePair<>("mutable", data);
+        Map<String, Pair<String, Map<String, Object>>> map = new HashMap<>();
+        map.put("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpCity_12345", pair);
+        PowerMockito.doReturn(map).when(defaultElasticsearchClientRx, "getInternal", any(), any(), any());
+
+        Try<BulkResponse> indexAction = Try.of(() -> defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs)
+                .blockingGet());
+
+        assertException(indexAction, InternalException.class, "Invalid subtype: " + userData.get("subType") + " must be same as previous. For doc Id: " + userData.get("id"));
+    }
+
+    @Test
+    public void testIndexCityDataInvalidSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCityWithSubType.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<String, String> actualData = new HashMap<>();
+        actualData.put("id","1");
+        actualData.put("city","Andover");
+        actualData.put("state","MA");
+        actualData.put("zip","01810");
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("createdByUserId","58006754-97ef-48b0-bfed-9a4ce5dc26ce");
+        data.put("schemaVersion",1);
+        data.put("dataVersion",1);
+        data.put("appName","ESClientAppRx-Tester");
+        data.put("ownerId","00000000-0000-0000-0000-000000000000");
+        data.put("objectType","dnpCity");
+        data.put("dataspace","default");
+        data.put("currentBaseState","trueState");
+        data.put("schemaId","dnpCity");
+        data.put("lastUpdatedByUserId","6c0bfec1-7c7a-4b1b-8943-d1632a6f7166");
+        data.put("subType","validSubtype");
+        data.put("contextualOwnerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11");
+        data.put("tiebreakerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp:tlqeESJSDnpUser_Test799");
+        data.put("id","12345");
+        data.put("lastUpdatedDateTime","1706770265982");
+        data.put("dnpCity",actualData);
+        data.put("currentSubState","trueSubState");
+        data.put("creationDateTime","1706769324410");
+
+        Pair<String, Map<String, Object>> pair = new ImmutablePair<>("mutable", data);
+        Map<String, Pair<String, Map<String, Object>>> map = new HashMap<>();
+        map.put("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpCity_12345", pair);
+        PowerMockito.doReturn(map).when(defaultElasticsearchClientRx, "getInternal", any(), any(), any());
+
+        Try<BulkResponse> indexAction = Try.of(() -> defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs)
+                .blockingGet());
+
+        assertException(indexAction, InternalException.class, "Invalid subtype: " + userData.get("subType") + " must be same as previous. For doc Id: " + userData.get("id"));
+    }
+
+    @Test
+    public void testIndexCityDataNoSubTypeInPayloadAndNoSubTypeInExistingDoc() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCity.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<String, String> actualData = new HashMap<>();
+        actualData.put("id","1");
+        actualData.put("city","Andover");
+        actualData.put("state","MA");
+        actualData.put("zip","01810");
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("createdByUserId","58006754-97ef-48b0-bfed-9a4ce5dc26ce");
+        data.put("schemaVersion",1);
+        data.put("dataVersion",1);
+        data.put("appName","ESClientAppRx-Tester");
+        data.put("ownerId","00000000-0000-0000-0000-000000000000");
+        data.put("objectType","dnpCity");
+        data.put("dataspace","default");
+        data.put("currentBaseState","trueState");
+        data.put("schemaId","dnpCity");
+        data.put("lastUpdatedByUserId","6c0bfec1-7c7a-4b1b-8943-d1632a6f7166");
+        data.put("contextualOwnerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11");
+        data.put("tiebreakerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp:tlqeESJSDnpUser_Test799");
+        data.put("id","12345");
+        data.put("lastUpdatedDateTime","1706770265982");
+        data.put("dnpCity",actualData);
+        data.put("currentSubState","trueSubState");
+        data.put("creationDateTime","1706769324410");
+
+        Pair<String, Map<String, Object>> pair = new ImmutablePair<>("mutable", data);
+        Map<String, Pair<String, Map<String, Object>>> map = new HashMap<>();
+        map.put("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpCity_12345", pair);
+        PowerMockito.doReturn(map).when(defaultElasticsearchClientRx, "getInternal", any(), any(), any());
+
+        Single<BulkResponse> response = defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs);
+        BulkResponse bulkResponse = response.blockingGet();
+
+        Assert.assertNotNull(bulkResponse);
+        assertFalse(bulkResponse.hasFailures());
+        Assert.assertEquals(bulkResponse.getItems().length, 1);
+    }
+
+    @Test
+    public void testIndexCityDataWithSubTypeAsEmptySpaces() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.INDEX);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.INDEX);
+
+        String userDataStr = ResourceUtils.loadResource("/elasticsearch/data/dnpCityWithEmptySpacesAsSubType.data.json");
+        JsonNode userData = Json.decodeValue(userDataStr, JsonNode.class).get();
+
+        //add it to our list of documents to be validated
+        List<String> docs = new ArrayList<>();
+        docs.add(userData.toString());
+
+        Map<String, String> actualData = new HashMap<>();
+        actualData.put("id","1");
+        actualData.put("city","Andover");
+        actualData.put("state","MA");
+        actualData.put("zip","01810");
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("createdByUserId","58006754-97ef-48b0-bfed-9a4ce5dc26ce");
+        data.put("schemaVersion",1);
+        data.put("dataVersion",1);
+        data.put("appName","ESClientAppRx-Tester");
+        data.put("ownerId","00000000-0000-0000-0000-000000000000");
+        data.put("objectType","dnpCity");
+        data.put("dataspace","default");
+        data.put("currentBaseState","trueState");
+        data.put("schemaId","dnpCity");
+        data.put("subType","someSubType");
+        data.put("lastUpdatedByUserId","6c0bfec1-7c7a-4b1b-8943-d1632a6f7166");
+        data.put("contextualOwnerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11");
+        data.put("tiebreakerId","27c47d4d-23bc-4afe-aad5-ee5fa4bd7f11_tlqe-jswvtestapp_default_tlqe-jswvtestapp:tlqeESJSDnpUser_Test799");
+        data.put("id","12345");
+        data.put("lastUpdatedDateTime","1706770265982");
+        data.put("dnpCity",actualData);
+        data.put("currentSubState","trueSubState");
+        data.put("creationDateTime","1706769324410");
+
+        Pair<String, Map<String, Object>> pair = new ImmutablePair<>("mutable", data);
+        Map<String, Pair<String, Map<String, Object>>> map = new HashMap<>();
+        map.put("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_dnpCity_12345", pair);
+        PowerMockito.doReturn(map).when(defaultElasticsearchClientRx, "getInternal", any(), any(), any());
+
+        Try<BulkResponse> indexAction = Try.of(() -> defaultElasticsearchClientRx.index(ESIndexTypeEnum.MUTABLE, docs)
+                .blockingGet());
+
+        assertException(indexAction, InternalException.class, "Invalid subtype: " + userData.get("subType") + " must be same as previous. For doc Id: " + userData.get("id"));
     }
 
     enum ActionType {

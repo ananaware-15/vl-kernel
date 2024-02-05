@@ -25,11 +25,11 @@ public class TLKafkaListClusterSetRedis {
                 .withLogger(logger);
 
         TLRedisClientRegistry.getProvider().getClient(redisClientConfig)
-                .doOnSuccess(tlRedisClient -> {
+                .flatMap(tlRedisClient -> {
                     vertx.setPeriodic(KAFKA_LIST_CLUSTER_POLLING_TIME,
                             ar -> periodicPollAwsListKafkaCluster(logger, tlRedisClient)
                                     .subscribe());
-                    periodicPollAwsListKafkaCluster(logger, tlRedisClient).subscribe();
+                    return periodicPollAwsListKafkaCluster(logger, tlRedisClient);
                 })
                 .doOnError(err -> logger.error("Failed to initialize Redis Client"))
                 .subscribe();

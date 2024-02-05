@@ -58,5 +58,6 @@ public class TLKafkaListClusterSetRedisTest {
 
         Mockito.verify(vertx).setPeriodic(anyLong(), any());
         Mockito.verify(awsKafkaUtil, Mockito.atLeastOnce()).refreshBootstrapServerAddresses();
+        Mockito.verify(client, Mockito.atLeastOnce()).rxSetHashWithKeyValue(anyString(), anyString(), anyString(), any(ContextLogger.class));
     }
 }

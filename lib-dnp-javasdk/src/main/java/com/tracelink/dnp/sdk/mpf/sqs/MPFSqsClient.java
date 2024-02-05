@@ -29,11 +29,12 @@ import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
-import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
+import software.amazon.awssdk.services.sqs.model.ListQueuesRequest;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -63,6 +65,8 @@ public class MPFSqsClient {
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
     private static final int INITIAL_RECEIVE_COUNT = 0;
+
+    private static final int LIST_QUEUES_MAX_RESULTS = 1000;
 
     static final String TAG_ENVIRONMENT = "tl:dnp:environment";
     static final String TAG_CLUSTER = "tl:prefix";
@@ -153,11 +157,30 @@ public class MPFSqsClient {
         }
         // Only one message pipeline per app supported at this time.
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = messagePipelineConfigs.get(0);
-        return RxUtils.fromFuture(sqsClient.listQueues())
-                .map(ListQueuesResponse::queueUrls)
+        return getQueueUrls()
                 .flatMapCompletable(queueUrls -> defineSqsDlq(queueUrls, sqsDlqName)
                         .flatMapCompletable(dlqUrl ->
                                 defineSqsQueue(messagePipelineConfig, queueUrls, sqsQueueName, dlqUrl)));
+    }
+
+    /**
+     * Get urls of SQS queues
+     *
+     * @return Single list of urls of SQS queues
+     */
+    private Single<List<String>> getQueueUrls() {
+        AtomicReference<String> nextToken = new AtomicReference<>(null);
+        return Single.fromCallable(() -> ListQueuesRequest.builder()
+                        .nextToken(nextToken.get())
+                        .maxResults(LIST_QUEUES_MAX_RESULTS)
+                        .queueNamePrefix(getSqsQueueNamePrefix())
+                        .build())
+                .flatMap(listQueuesRequest -> RxUtils.fromFuture(sqsClient.listQueues(listQueuesRequest)))
+                .map(response -> {
+                    nextToken.set(response.nextToken());
+                    return response.queueUrls();
+                }).repeatUntil(() -> StringUtils.isEmpty(nextToken.get()))
+                .collectInto(new ArrayList<>(), List::addAll);
     }
 
     /**
@@ -354,8 +377,17 @@ public class MPFSqsClient {
      * @return Name of the MPF SQS queue
      */
     private String getSqsQueueName() {
-        return String.format("%s-%s-%s-mpf", EnvironmentUtils.getCluster(), EnvironmentUtils.getNamespace(),
+        return String.format("%s%s-mpf", getSqsQueueNamePrefix(),
                 tlMessagePipelineManager.getModuleContext().getApplicationId());
+    }
+
+    /**
+     * Get the prefix of the name of the MPF SQS queue.
+     *
+     * @return Cluster and environment prefix of MPF SQS queue name
+     */
+    private static String getSqsQueueNamePrefix() {
+        return String.format("%s-%s-", EnvironmentUtils.getCluster(), EnvironmentUtils.getNamespace());
     }
 
     /**

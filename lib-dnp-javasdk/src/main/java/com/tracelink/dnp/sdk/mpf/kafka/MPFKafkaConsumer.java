@@ -24,6 +24,7 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
@@ -39,11 +40,13 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -456,6 +459,28 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     return handleOffsetCommitError(th);
                 });
 
+    }
+
+    /**
+     * Processes messages polled from sqs
+     *
+     * @param sqsMessage    message details to send
+     * @return  Completable
+     */
+    @Override
+    public Completable processSqsMessage(MPFSqsMessage sqsMessage) {
+        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                new KafkaConsumerRecordImpl<>(new ConsumerRecord<>(
+                        sqsMessage.getTopic(), sqsMessage.getPartition(),
+                        sqsMessage.getOffset(), sqsMessage.getKey(),
+                        sqsMessage.getValue())));
+
+        return decodeMessageAndCreateAdapter(record)
+                .map(adapter -> Pair.of(record, adapter))
+                .flatMap(pairs -> processPoll(List.of(pairs), false))
+                .flatMapCompletable(this::consumerCommit)
+                .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
+                        record));
     }
 
     /**

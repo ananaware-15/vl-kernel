@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
@@ -63,4 +64,12 @@ public interface TLKafkaConsumer {
      * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
      */
     Single<Boolean> isMessageConsumptionPaused();
+
+    /**
+     * Processes messages polled from sqs
+     *
+     * @param sqsMessage    message details to send
+     * @return  Completable
+     */
+    Completable processSqsMessage(MPFSqsMessage sqsMessage);
 }

@@ -160,6 +160,11 @@ public class TLMessagePipelineManager {
                                                             contextLogger.error("Fail to check and apply "
                                                                     + "config"))
                                                     .subscribe());
+                                    vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
+                                            receiveSqsMessages()
+                                                    .doOnError(err ->
+                                                            contextLogger.error("Fail to receive sqs messages "))
+                                                    .subscribe());
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
                                 });
@@ -167,6 +172,11 @@ public class TLMessagePipelineManager {
                         return Completable.complete();
                     }
                 });
+    }
+
+    private Completable receiveSqsMessages() {
+        return Completable.mergeDelayError(messagePipelines.values().stream()
+                .map(pipeline -> pipeline.pollSqs(mpfSqsClient)).collect(Collectors.toList()));
     }
 
     /**

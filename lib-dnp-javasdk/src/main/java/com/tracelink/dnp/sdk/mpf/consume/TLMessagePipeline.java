@@ -15,7 +15,10 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
@@ -149,6 +152,23 @@ public class TLMessagePipeline {
         }
         return startHealthCheckTimer()
                 .andThen(startPolls());
+    }
+
+    /**
+     * Polls sqs for every consumer in the pipeline then processes received messages.
+     *
+     * @param sqsClient client to connect to sqsQueue
+     * @return Completable
+     */
+    public Completable pollSqs(MPFSqsClient sqsClient) {
+        return Completable.mergeDelayError(mpfKafkaConsumers.stream()
+                .map(consumer -> sqsClient.receiveMessagesInMpfSqsQueue()
+                        .flatMapCompletable(response -> Completable.mergeDelayError(response.messages().stream()
+                                .map(message -> consumer.processSqsMessage(
+                                        Json.decodeValue(message.body(), MPFSqsMessage.class)
+                                                .orElseThrow(err -> new IllegalStateException(err.getMessage()))))
+                                .collect(Collectors.toList()))))
+                .collect(Collectors.toList()));
     }
 
     /**

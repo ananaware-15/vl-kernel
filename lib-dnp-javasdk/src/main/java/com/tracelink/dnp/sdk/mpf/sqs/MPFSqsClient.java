@@ -31,6 +31,8 @@ import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
+import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
+import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
@@ -132,6 +134,27 @@ public class MPFSqsClient {
                 })
                 .map(response -> true)
                 .doOnError(err -> getLogger().error("Failed to publish message to SQS", err));
+    }
+
+    /**
+     * Receive messages from the sqs queue.
+     *
+     * @return Single of the receive response.
+     */
+    public Single<ReceiveMessageResponse> receiveMessagesInMpfSqsQueue() {
+        if (StringUtils.isBlank(sqsQueueUrl)) {
+            return Single.error(new IllegalStateException("MPF SQS queue must be defined for app "
+                    + getAppName() + " to poll messages"));
+        }
+        ActionFetchAppMessageInfoMessagePipelineTypeDef pipelineConfig = getMessagePipelineConfig();
+        Integer maxNumberMessages = pipelineConfig.getConsumerMaxPollRecords() > 10 ? 10
+                : pipelineConfig.getConsumerMaxPollRecords();
+        ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
+                .queueUrl(sqsQueueUrl)
+                .maxNumberOfMessages(maxNumberMessages)
+                .build();
+        return RxUtils.fromFuture(sqsClient.receiveMessage(receiveMessageRequest))
+                .doOnError(err -> getLogger().error("Failed to receive messages from SQS", err));
     }
 
     /**

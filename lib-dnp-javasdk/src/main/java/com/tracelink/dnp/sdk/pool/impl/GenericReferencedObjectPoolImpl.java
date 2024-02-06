@@ -106,14 +106,17 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
 
     @Override
     public Map<String, Object> getStats() {
-        return Map.of(
-                "numActive", objectPool.getNumActive(),
-                "numIdle", objectPool.getNumIdle(),
-                "numWaiters", objectPool.getNumWaiters(),
-                "borrowedCount", objectPool.getBorrowedCount(),
-                "returnedCount", objectPool.getReturnedCount(),
-                "createdCount", objectPool.getCreatedCount(),
-                "destroyedCount", objectPool.getDestroyedCount()
+        return Map.ofEntries(
+                Pair.of("numActive", objectPool.getNumActive()),
+                Pair.of("numIdle", objectPool.getNumIdle()),
+                Pair.of("numWaiters", objectPool.getNumWaiters()),
+                Pair.of("borrowedCount", objectPool.getBorrowedCount()),
+                Pair.of("returnedCount", objectPool.getReturnedCount()),
+                Pair.of("createdCount", objectPool.getCreatedCount()),
+                Pair.of("destroyedCount", objectPool.getDestroyedCount()),
+                Pair.of("meanActiveTimeMs", objectPool.getMeanActiveTimeMillis()),
+                Pair.of("meanBorrowWaitTimeMs", objectPool.getMeanBorrowWaitTimeMillis()),
+                Pair.of("maxBorrowWaitTimeMs", objectPool.getMaxBorrowWaitTimeMillis())
         );
     }
 

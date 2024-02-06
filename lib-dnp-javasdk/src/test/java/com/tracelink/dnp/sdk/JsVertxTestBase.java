@@ -204,8 +204,10 @@ public class JsVertxTestBase extends JsTestBase {
                 .flatMapCompletable(results ->
                         jsVerticleDelegate.loadSchemasToCacheRepo(moduleContext, Lists.newArrayList())
                                 .andThen(jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results)))
+                .doOnError(ex -> contextLogger.error("TLAppScanner performScan failed", ex))
                 .test()
-                .awaitDone(25, TimeUnit.SECONDS);
+                .awaitDone(25, TimeUnit.SECONDS)
+                .assertNoErrors();
 
         PrefixLookupManager prefixLookupManager = PowerMockito.mock(PrefixLookupManager.class);
         PowerMockito.when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
@@ -227,7 +229,11 @@ public class JsVertxTestBase extends JsTestBase {
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
         EventClient eventClient = EventClientImplTest.createClient(contextBuilder);
-        parentVerticle.onStartup().test().awaitCount(1).assertNoErrors();
+        parentVerticle.onStartup()
+                .doOnError(ex -> contextLogger.error("TLApplicationVerticle startup failed", ex))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
         return eventClient;
     }
 

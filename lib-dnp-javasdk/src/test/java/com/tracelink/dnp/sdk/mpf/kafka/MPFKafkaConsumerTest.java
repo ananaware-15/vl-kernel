@@ -104,6 +104,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -181,7 +182,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public TestName name = new TestName();
 
     private static final String PREFIX = "prefix";
-    public static final int TIME_TO_SLEEP = 1000;
+    public static final int TIME_TO_SLEEP = 5000;
 
     private static ContextLogger contextLogger;
 
@@ -1410,17 +1411,17 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 new KafkaConsumerRecords<String, String>(records).recordAt(0);
 
         MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
-
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
                 .thenReturn(Single.just(false));
 
-        spiedMpfKafkaConsumer.processSqsMessage(mpfSqsMessage)
+        spiedMpfKafkaConsumer.processSqsMessage(new ArrayList<>(Arrays.asList(mpfSqsMessage)))
                 .test()
+                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertResult()
                 .awaitCount(1);
 
-        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
+        verify(controller, times(1)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();

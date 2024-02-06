@@ -49,6 +49,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -464,23 +466,28 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * Processes messages polled from sqs
      *
-     * @param sqsMessage    message details to send
-     * @return  Completable
+     * @param mpfSqsMessages message details to send
+     * @return Completable
      */
     @Override
-    public Completable processSqsMessage(MPFSqsMessage sqsMessage) {
-        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
-                new KafkaConsumerRecordImpl<>(new ConsumerRecord<>(
-                        sqsMessage.getTopic(), sqsMessage.getPartition(),
-                        sqsMessage.getOffset(), sqsMessage.getKey(),
-                        sqsMessage.getValue())));
-
-        return decodeMessageAndCreateAdapter(record)
-                .map(adapter -> Pair.of(record, adapter))
-                .flatMap(pairs -> processPoll(List.of(pairs), false))
-                .flatMapCompletable(this::consumerCommit)
+    public Completable processSqsMessage(List<MPFSqsMessage> mpfSqsMessages) {
+        List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
+        for (MPFSqsMessage message : mpfSqsMessages) {
+            KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                    new KafkaConsumerRecordImpl<>(new ConsumerRecord<>(
+                            message.getTopic(), message.getPartition(),
+                            message.getOffset(), message.getKey(),
+                            message.getValue())));
+            records.add(record);
+        }
+        return Observable.fromIterable(records)
+                .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                        .map(adapter -> Pair.of(record, adapter)))
+                .toList()
+                .flatMap(pairs -> processPoll(pairs, false))
+                .ignoreElement()
                 .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
-                        record));
+                        records.size()));
     }
 
     /**

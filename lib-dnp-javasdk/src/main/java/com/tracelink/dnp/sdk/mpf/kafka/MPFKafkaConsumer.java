@@ -354,7 +354,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             shuttingDown = true;
         }).andThen(Completable.defer(() -> {
             if (isPodShuttingDown() || !isProcessing()) {
-                stop().subscribe();
+                return stop();
             }
             return Completable.complete();
         }));
@@ -362,6 +362,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * Stops polling and closes the consumer.
+     *
+     * @return Completable
      */
     private Completable stop() {
         if (isConsumerClosed.compareAndSet(false, true)) {

@@ -194,7 +194,9 @@ public class TLMessagePipeline {
         if (messages.isEmpty()) {
             return pipelineManager.resumeKafkaPollingIfNeeded();
         } else {
-            return consumer.processSqsMessage(messages);
+            return consumer.processSqsMessage(messages)
+                    // TODO delete sqs messages returned from above
+                    .ignoreElement();
         }
     }
 

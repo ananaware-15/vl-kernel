@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 
 import java.util.List;
 
@@ -73,5 +74,5 @@ public interface TLKafkaConsumer {
      * @param mpfSqsMessages message details to send
      * @return Completable
      */
-    Completable processSqsMessage(List<MPFSqsMessage> mpfSqsMessages);
+    Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(List<MPFSqsMessage> mpfSqsMessages);
 }

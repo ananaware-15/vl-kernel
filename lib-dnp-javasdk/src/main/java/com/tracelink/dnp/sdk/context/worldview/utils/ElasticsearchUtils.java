@@ -3,13 +3,11 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
@@ -89,18 +87,32 @@ public class ElasticsearchUtils {
      * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
      * @param rcl Redis Client to query SMDM Customization Table
+     * @param indexType The index type for which this ES request is being processed.
+     * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
                                                                 String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger,
-                                                                Single<TLRedisClient> rcl) {
-        return ElasticsearchMappingCache.getStoredFieldSet(appName, baseSchemaId,
-                subTypeName, solutionId, contextLogger, rcl);
+                                                                Single<TLRedisClient> rcl,
+                                                                ESIndexTypeEnum indexType,
+                                                                RestHighLevelClient restHighLevelClient) {
+        return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+                subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
+                .map(localCacheEntry -> localCacheEntry.getStoredFieldsSet());
     }
 
 
-    private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
+    /***
+     * This method will push the mapping to the specified indextype in opensearch. Then check if template exists
+     * for that particular index and updates the mapping in the template too.
+     * @param type Index to which the mapping should be pushed.
+     * @param mapping The ES Mapping to be pushed.
+     * @param restHighLevelClient The ES Client used to push the mapping.
+     * @param contextLogger Logger.
+     * @return Response.
+     */
+    public static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
@@ -152,7 +164,7 @@ public class ElasticsearchUtils {
             return response;
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
+            throw new ElasticsearchInitializationException(ex.getMessage(), ex);
         });
     }
 

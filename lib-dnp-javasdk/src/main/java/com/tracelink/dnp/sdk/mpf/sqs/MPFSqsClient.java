@@ -17,9 +17,11 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.RxUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
@@ -37,7 +39,8 @@ import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
-import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
+import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequest;
+import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
 import java.nio.charset.StandardCharsets;
@@ -121,28 +124,34 @@ public class MPFSqsClient {
     /**
      * Publish the given record to SQS if not present, otherwise update its visibility timeout.
      *
-     * @param kafkaConsumerRecord Record to publish to/update in SQS
+     * @param kafkaConsumerRecords Record to publish to/update in SQS
      * @return Single of true if the message is new to the MPF SQS queue. False if just updating the visibility timeout
      */
-    public Single<Boolean> putMessageInMpfSqsQueue(KafkaConsumerRecord<String, String> kafkaConsumerRecord) {
+    public Completable putMessageInMpfSqsQueue(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
         if (PropertiesUtils.isLocal()) {
-            return Single.just(true);
+            return Completable.complete();
         }
         if (StringUtils.isBlank(sqsQueueUrl)) {
-            return Single.error(new IllegalStateException("MPF SQS queue must be defined for app "
+            return Completable.error(new IllegalStateException("MPF SQS queue must be defined for app "
                     + getAppName() + " to consume messages"));
         }
-        return Json.encode(new MPFSqsMessage(kafkaConsumerRecord)).toSingle()
-                .flatMap(messageBody -> {
-                    SendMessageRequest sendMessageRequest = SendMessageRequest.builder()
+        return Observable.fromIterable(kafkaConsumerRecords)
+                .map(MPFSqsMessage::new)
+                .map(Json::encode)
+                .flatMapSingle(Try::toSingle)
+                .map(messageBody -> SendMessageBatchRequestEntry.builder()
+                        .delaySeconds(calculateSqsDelaySeconds(INITIAL_RECEIVE_COUNT))
+                        .messageBody(messageBody)
+                        .build())
+                .toList()
+                .flatMapCompletable(sendMessageBatchRequestEntries -> {
+                    SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
                             .queueUrl(sqsQueueUrl)
-                            .delaySeconds(Math.min(DELAY_SECONDS_MAX, calculateSqsDelaySeconds(INITIAL_RECEIVE_COUNT)))
-                            .messageBody(messageBody)
+                            .entries(sendMessageBatchRequestEntries)
                             .build();
-                    return RxUtils.fromFuture(sqsClient.sendMessage(sendMessageRequest));
+                    return RxUtils.completableFromFuture(sqsClient.sendMessageBatch(sendMessageBatchRequest));
                 })
-                .map(response -> true)
-                .doOnError(err -> getLogger().error("Failed to publish message to SQS", err));
+                .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
     }
 
 

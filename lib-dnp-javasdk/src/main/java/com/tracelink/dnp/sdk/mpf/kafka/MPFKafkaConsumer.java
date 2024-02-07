@@ -427,6 +427,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, false))
+                        .flatMap(pairs -> sendMessagesToSqs(pairs)
+                                .andThen(Single.defer(() -> Single.just(pairs))))
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
@@ -459,6 +461,23 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     return handleOffsetCommitError(th);
                 });
 
+    }
+
+    /**
+     * Send messages that failed to process to SQS for backoff and retry.
+     *
+     * @param processedRecords List of message consumer records
+     * @return Completable
+     */
+    private Completable sendMessagesToSqs(List<KafkaConsumerRecord<String, String>> processedRecords) {
+        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedRecords
+                .stream().filter(record -> record.headers().stream().anyMatch(header ->
+                        header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
+            return Completable.complete();
+        }
+        return messagePipeline.getPipelineManager().getMpfSqsClient().putMessageInMpfSqsQueue(messagesToSendToSqs);
     }
 
     /**

@@ -24,6 +24,7 @@ import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -410,7 +411,10 @@ public class MPFBaseUtil {
                 .withIsBatchProcessingEnabled(BATCH_PROCESSING_ENABLED)
                 .withBatchMaxSize(BATCH_MAX_SIZE)
                 .withTrackerPauseSize(TRACKER_PAUSE_SIZE)
-                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC);
+                .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsPollIntervalInMs(5000L)
+                        .withMpfSqsResumeAfterEmptyPolls(3));
     }
 
     public static HeadersInternalRequestHeaderV2 createMockHeadersInternalRequestHeaderV2() {

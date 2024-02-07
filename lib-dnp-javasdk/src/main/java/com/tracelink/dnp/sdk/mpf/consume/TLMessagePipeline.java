@@ -162,14 +162,24 @@ public class TLMessagePipeline {
      */
     public Completable pollSqs(MPFSqsClient sqsClient) {
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
-                    .map(consumer -> sqsClient.receiveMessagesInMpfSqsQueue()
-                            .flatMapCompletable(response -> Completable.defer(() -> {
-                                List<MPFSqsMessage> messages = response.messages().stream()
-                                        .map(message -> Json.decodeValue(message.body(), MPFSqsMessage.class)
-                                                .orElseThrow(err -> new IllegalStateException(err.getMessage())))
-                                        .collect(Collectors.toList());
-                                return consumer.processSqsMessage(messages);
-                            })))
+                    .map(consumer -> {
+                        Integer maxNumberMessages = config.getConsumerMaxPollRecords() > 10 ? 10
+                                : config.getConsumerMaxPollRecords();
+                        return sqsClient.receiveMessagesInMpfSqsQueue(maxNumberMessages)
+                                .flatMapCompletable(response -> Completable.defer(() -> {
+                                    List<MPFSqsMessage> messages = response.messages().stream()
+                                            .map(message -> Json.decodeValue(message.body(), MPFSqsMessage.class)
+                                                    .orElseThrow(err -> new IllegalStateException(err.getMessage())))
+                                            .collect(Collectors.toList());
+                                    return consumer.processSqsMessage(messages)
+                                            .doOnComplete(() -> {
+                                                long delay = messages.size() == maxNumberMessages ? 0
+                                                        : config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
+                                                pipelineManager.getVertx().setTimer(delay,
+                                                        newTimerId -> pipelineManager.receiveSqsMessages().subscribe());
+                                            });
+                                }));
+                    })
                     .collect(Collectors.toList()));
     }
 

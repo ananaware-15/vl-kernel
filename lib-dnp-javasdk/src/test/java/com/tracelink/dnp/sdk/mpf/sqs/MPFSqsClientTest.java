@@ -346,7 +346,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         ArgumentCaptor<ReceiveMessageRequest> receiveMessageCaptor = ArgumentCaptor.forClass(ReceiveMessageRequest.class);
-        mpfSqsClient.receiveMessagesInMpfSqsQueue()
+        mpfSqsClient.receiveMessagesInMpfSqsQueue(1)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -385,7 +385,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         when(sqsClient.receiveMessage(any(ReceiveMessageRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(responseBuilder.build()));
 
-        mpfSqsClient.receiveMessagesInMpfSqsQueue()
+        mpfSqsClient.receiveMessagesInMpfSqsQueue(1)
                 .test()
                 .awaitCount(1)
                 .assertError(IllegalStateException.class);
@@ -423,7 +423,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         ArgumentCaptor<ReceiveMessageRequest> receiveMessageCaptor = ArgumentCaptor.forClass(ReceiveMessageRequest.class);
-        mpfSqsClient.receiveMessagesInMpfSqsQueue()
+        mpfSqsClient.receiveMessagesInMpfSqsQueue(1)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

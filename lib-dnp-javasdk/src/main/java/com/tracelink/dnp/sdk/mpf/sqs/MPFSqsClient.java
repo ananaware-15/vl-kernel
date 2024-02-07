@@ -139,16 +139,14 @@ public class MPFSqsClient {
     /**
      * Receive messages from the sqs queue.
      *
+     * @param maxNumberMessages max messages to poll for.
      * @return Single of the receive response.
      */
-    public Single<ReceiveMessageResponse> receiveMessagesInMpfSqsQueue() {
+    public Single<ReceiveMessageResponse> receiveMessagesInMpfSqsQueue(Integer maxNumberMessages) {
         if (StringUtils.isBlank(sqsQueueUrl)) {
             return Single.error(new IllegalStateException("MPF SQS queue must be defined for app "
                     + getAppName() + " to poll messages"));
         }
-        ActionFetchAppMessageInfoMessagePipelineTypeDef pipelineConfig = getMessagePipelineConfig();
-        Integer maxNumberMessages = pipelineConfig.getConsumerMaxPollRecords() > 10 ? 10
-                : pipelineConfig.getConsumerMaxPollRecords();
         ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
                 .queueUrl(sqsQueueUrl)
                 .maxNumberOfMessages(maxNumberMessages)

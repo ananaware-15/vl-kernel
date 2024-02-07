@@ -36,7 +36,6 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
@@ -406,8 +405,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = Optional.ofNullable(messagePipeline
-                .getConfig()).map(c -> c.getIsBatchProcessingEnabled()).orElse(false);
+        boolean isBatchProcessing = config.isBatchProcessing();
 
         contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
 
@@ -426,7 +424,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
-                        .flatMap(pairs -> processPoll(pairs, false))
+                        .flatMap(this::processPoll)
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
@@ -451,7 +449,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
-                        .flatMap(pairs -> processPoll(pairs, true))
+                        .flatMap(this::processPoll)
                         .ignoreElement())
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
@@ -471,10 +469,17 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         return Observable.fromIterable(mpfSqsMessages)
+                .concatMapSingle(record -> {
+                    if (config.isBatchProcessing()) {
+                        return wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record");
+                    } else {
+                        return Single.just(record);
+                    }
+                })
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
-                .flatMap(pairs -> processPoll(pairs, false));
+                .flatMap(this::processPoll);
     }
 
     /**
@@ -524,14 +529,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Process a polled batch of records. Will attempt to throttle messages based on memory consumption if needed.
      *
      * @param pairs             List of KafkaConsumerRecords and their corresponding MessageAdapters
-     * @param isBatchProcess    Indicate whether batchProcessing will be used
      * @return  Single list of processed KafkaConsumerRecords
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
-            processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
-        return Completable.fromAction(() -> {
-            contextLogger.debug("processPoll() called with " + pairs.size() + " records");
-        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)));
+            processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
+        return Completable.fromAction(() ->
+                contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
+                .andThen(Single.defer(() -> processRecords(pairs, 0)));
     }
 
     /**
@@ -539,13 +543,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * records are processed or the maxWaitCycles limit is reached
      *
      * @param pairs          List of KafkaConsumerRecords and their corresponding MessageAdapters
-     * @param isBatchProcess Indicates whether batchProcessing will be used
      * @param waitCycle      The wait cycle we are on (the depth of current recursion)
      * @return Single list of processed records
      */
     private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
-            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
-            int waitCycle) {
+            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, int waitCycle) {
         return Single.fromCallable(() -> {
             contextLogger.debug("processRecords() called with {} messages to process and waitCycle {}", pairs.size(),
                     waitCycle);
@@ -553,15 +555,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         })
         .flatMap(lists -> {
             if (CollectionUtils.isNotEmpty(lists.get(true))) {
-                return processRecords(isBatchProcess, lists)
+                return processRecords(lists)
                         .flatMap(records ->
-                            processRemainingRecords(pairs, isBatchProcess, waitCycle, lists)
+                            processRemainingRecords(waitCycle, lists)
                                     .flatMapCompletable(processedRecords -> Completable.fromCallable(
                                             () -> records.addAll(processedRecords)))
                                     .toSingleDefault(records)
                         );
             } else {
-                return processRemainingRecords(pairs, isBatchProcess, waitCycle, lists);
+                return processRemainingRecords(waitCycle, lists);
             }
         });
     }
@@ -569,18 +571,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * Process a list of records that have been determined to be under the memory allocation limit.
      *
-     * @param isBatchProcess    boolean indicating whether this is batch processing
      * @param lists             Map containing list of records that there is room to process (true) and records there
      *                          is not room to process (false)
      * @return Single List of processed records
      *         and whether an error was encountered during message processing
      */
     private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
-            boolean isBatchProcess, Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>,
-            MessageAdapter>>> lists) {
+            Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         return Observable.fromIterable(lists.get(true))
                 .flatMapSingle(pair ->
-                        wrapMetricInSingle(isBatchProcess
+                        wrapMetricInSingle(config.isBatchProcessing()
                                         ? wrapInMetricsSingle(mpfController
                                         .processConsumerRecordWithBatchProcessing(pair.getLeft(),
                                         pair.getRight(), offsetTracker),"message.process.consumer.record")
@@ -605,15 +605,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Attempt to process the remaining records that were not processed because it was determined there was not enough
      * memory.
      *
-     * @param pairs             List of pairs containing KafkaConsumerRecords and their corresponding messageAdapters
-     * @param isBatchProcess    Indicate if this is a batch process
      * @param waitCycle         Wait cycle of current iteration
      * @param lists             Map containing list of records that there is room to process (true) and records there
      * @return Single list of processed records
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
-            processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
-                            boolean isBatchProcess, int waitCycle, Map<Boolean,
+            processRemainingRecords(int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
             int maxWaitCycles = getMaxWaitCycles();
@@ -626,7 +623,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         Collections.emptyMap()));
             } else {
                 waitCycleCounter.increment();
-                return processRecords(lists.get(false), isBatchProcess, waitCycle + 1);
+                return processRecords(lists.get(false), waitCycle + 1);
             }
         } else {
             return Single.just(List.of());
@@ -1055,11 +1052,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 if (numPartitionsLeftToSeek.decrementAndGet() <= 0) {
                     resumeKafkaConsumer();
                 }
-                AsyncResult<Void> voidAsyncResult = voidAsyncResponse;
-                if (voidAsyncResult.failed() && Objects.nonNull(voidAsyncResult.cause())) {
+                if (voidAsyncResponse.failed() && Objects.nonNull(voidAsyncResponse.cause())) {
                     contextLogger.warn("Failed to seek to beginning for partition " + partition
                             + ". Messages sent while message consumption was paused might not be consumed after "
-                            + "resuming message consumption.", voidAsyncResult.cause());
+                            + "resuming message consumption.", voidAsyncResponse.cause());
                 }
             });
         } catch (Exception exception) {

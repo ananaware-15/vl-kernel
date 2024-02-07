@@ -128,7 +128,8 @@ public class TLMessagePipeline {
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
                 .withConsumerGroupName(this.name)
                 .withTopicsToPoll(kafkaTopics)
-                .withDeadletterQueueTopicName(deadletterQueueTopicName);
+                .withDeadletterQueueTopicName(deadletterQueueTopicName)
+                .withBatchProcessing(config.getIsBatchProcessingEnabled());
     }
 
     private ContextLogger getLogger() {
@@ -176,7 +177,7 @@ public class TLMessagePipeline {
     public Completable pollSqs(MPFSqsClient sqsClient) {
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                     .map(consumer -> {
-                        Integer maxNumberMessages = config.getConsumerMaxPollRecords() > 10 ? 10
+                        int maxNumberMessages = config.getConsumerMaxPollRecords() > 10 ? 10
                                 : config.getConsumerMaxPollRecords();
                         return sqsClient.receiveMessagesInMpfSqsQueue(maxNumberMessages)
                                 .flatMapCompletable(response -> Completable.defer(() -> {

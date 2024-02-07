@@ -171,7 +171,7 @@ public class TLMessagePipeline {
                                             .map(message -> Json.decodeValue(message.body(), MPFSqsMessage.class)
                                                     .orElseThrow(err -> new IllegalStateException(err.getMessage())))
                                             .collect(Collectors.toList());
-                                    return consumer.processSqsMessage(messages)
+                                    return processSqsMessagesIfNeeded(messages, consumer)
                                             .doOnComplete(() -> {
                                                 long delay = messages.size() == maxNumberMessages ? 0
                                                         : config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
@@ -181,6 +181,21 @@ public class TLMessagePipeline {
                                 }));
                     })
                     .collect(Collectors.toList()));
+    }
+
+    /**
+     * Either send the batch of messages for processing, or alert the pipeline manager of an empty poll response;
+     *
+     * @param messages  List of messages pulled from SQS.
+     * @param consumer  Kafka Consumer
+     * @return  Completable
+     */
+    private Completable processSqsMessagesIfNeeded(List<MPFSqsMessage> messages, TLKafkaConsumer consumer) {
+        if (messages.isEmpty()) {
+            return pipelineManager.resumeKafkaPollingIfNeeded();
+        } else {
+            return consumer.processSqsMessage(messages);
+        }
     }
 
     /**
@@ -411,6 +426,7 @@ public class TLMessagePipeline {
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        START
+        START,
+        SQS_POLL
     }
 }

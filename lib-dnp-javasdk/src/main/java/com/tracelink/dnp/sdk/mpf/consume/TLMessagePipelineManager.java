@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +55,7 @@ public class TLMessagePipelineManager {
     private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
+    private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -500,5 +502,35 @@ public class TLMessagePipelineManager {
      */
     public void setContextReqs(MPFContextReqsCarrier contextReqs) {
         this.contextReqs = contextReqs;
+    }
+
+    /**
+     * Increment the consecutiveEmptyPollResponses counter and determine if kafka polling should be resumed. If it
+     * should, it will clear the SQS_POLL pauseType on all pipelines to resume consuming from kafka.
+     *
+     * @return Completable
+     */
+    public Completable resumeKafkaPollingIfNeeded() {
+        return Single.fromCallable(() -> {
+            int consecutiveEmptyPolls = consecutiveEmptyPollResponses.addAndGet(1);
+            contextLogger.info("Received empty poll response. This is consecutive empty poll number {}",
+                    consecutiveEmptyPolls);
+            // TODO TL-17661 need to account for multiple pipelines
+            int configuredResumeAfterEmptyPolls = messagePipelines.values().stream().findFirst()
+                    .get().getConfig().getMpfSqsConfiguration().getMpfSqsResumeAfterEmptyPolls();
+            return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
+        }).flatMapCompletable(maxEmptyPollsExceeded -> {
+            if (maxEmptyPollsExceeded) {
+                contextLogger.info("Max empty poll responses exceeded. Resuming message consumption");
+                return Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                        .collect(Collectors.toList()))
+                        .doOnComplete(() -> {
+                            consecutiveEmptyPollResponses.set(0);
+                            contextLogger.info("Kafka polling resumed for all consumers");
+                        });
+            }
+            return Completable.complete();
+        });
     }
 }

@@ -128,7 +128,7 @@ public class ElasticsearchMappingCache {
                                                                      Single<TLRedisClient> rcl,
                                                                      ESIndexTypeEnum indexType,
                                                                      RestHighLevelClient restHighLevelClient) {
-        return getBaseTypeCacheEntry(appName, baseSchemaId, contextLogger)
+        return getBaseTypeCacheEntry(appName, baseSchemaId, indexType, contextLogger)
                 .flatMap(baseTypeCacheEntry -> {
                     if (isABaseTypeRequest(subTypeName)) {
                         return Maybe.just(baseTypeCacheEntry);
@@ -153,7 +153,7 @@ public class ElasticsearchMappingCache {
             return Maybe.error(new BadRequestException("SolutionId is required to process subType requests"));
         }
         //1. Create the cache key to be used to query local cache
-        String subTypeCacheKey = getSubTypeCacheKey(baseSchemaId, subTypeName);
+        String subTypeCacheKey = getSubTypeCacheKey(indexType, baseSchemaId, subTypeName);
 
         return SubTypeUtils.getSubTypeMappingFromRedisWithSubTypeName(
                         baseSchemaId, subTypeName, solutionId, contextLogger, rcl)
@@ -205,13 +205,17 @@ public class ElasticsearchMappingCache {
     }
 
 
-    private Maybe<ElasticSearchCacheEntry> getBaseTypeCacheEntry(String appName, String baseSchemaId, ContextLogger contextLogger) {
+    private Maybe<ElasticSearchCacheEntry> getBaseTypeCacheEntry(String appName, String baseSchemaId,
+                                                                 ESIndexTypeEnum indexType,
+                                                                 ContextLogger contextLogger) {
+        String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId);
         contextLogger.debug("OS_SUBTYPE: Querying local cache for key: {} where cache keyset is: {} "
-                , baseSchemaId, this.esMappingAndStoredFieldsMap.keySet());
+                , baseTypeCacheKey, this.esMappingAndStoredFieldsMap.keySet());
 
         if (!esMappingAndStoredFieldsMap.isEmpty()
-                && esMappingAndStoredFieldsMap.containsKey(baseSchemaId)) {
-            return Maybe.just(esMappingAndStoredFieldsMap.getOrDefault(baseSchemaId, new ElasticSearchCacheEntry()));
+                && esMappingAndStoredFieldsMap.containsKey(baseTypeCacheKey)) {
+            return Maybe.just(esMappingAndStoredFieldsMap.getOrDefault(baseTypeCacheKey,
+                    new ElasticSearchCacheEntry()));
         }
 
         //3. Now that it doesnt exist in local cache, fall back and
@@ -225,17 +229,17 @@ public class ElasticsearchMappingCache {
                         && !esMappingAndStoredFieldsMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> {
                     ElasticSearchCacheEntry baseEntry = pair.getRight();
-                    contextLogger.info("Adding base type {} to elasticsearchmappingcache" +
+                    contextLogger.info("Adding base type {} to ElasticSearchMappingCache" +
                                     " with stored field set: {} and mapping: {}",
                             pair.getLeft(), baseEntry.getStoredFieldsSet(), baseEntry.getEsMapping());
                     esMappingAndStoredFieldsMap
-                            .put(pair.getLeft(), baseEntry);
+                            .put(getBaseTypeCacheKey(indexType, pair.getLeft()), baseEntry);
                 })
                 .ignoreElements()
                 .andThen(Maybe.fromCallable(() -> {
                     contextLogger.debug("Finally querying local cache now with key: {} when cache keyset is: {}",
-                            baseSchemaId, this.esMappingAndStoredFieldsMap.keySet());
-                    return esMappingAndStoredFieldsMap.getOrDefault(baseSchemaId, new ElasticSearchCacheEntry());
+                            baseTypeCacheKey, this.esMappingAndStoredFieldsMap.keySet());
+                    return esMappingAndStoredFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry());
                 }));
     }
 
@@ -276,8 +280,17 @@ public class ElasticsearchMappingCache {
     }
 
 
+    private String getBaseTypeCacheKey(ESIndexTypeEnum indexType, String baseSchemaId) {
+        return indexType.toString() + ":" + baseSchemaId;
+    }
+
+    private String getSubTypeCacheKey(ESIndexTypeEnum indexType, String baseSchemaId, String subTypeName) {
+        return indexType.toString() + ":" + baseSchemaId + ":" + subTypeName;
+    }
+
+
     /***
-     * This is an internal method - meant to finally return a value from cache or return default if cache doesnt have it
+     * This is an internal method - meant to finally return a value from cache or return error if cache doesnt have it
      * @param subTypeKey cacheKey to fetch from cache instance.
      * @param contextLogger to log the keyset before returning the value.
      * @return returns the value of the key from the cache instance.
@@ -288,7 +301,7 @@ public class ElasticsearchMappingCache {
         if (this.esMappingAndStoredFieldsMap.containsKey(subTypeKey)) {
             ElasticSearchCacheEntry foundEntry = this.esMappingAndStoredFieldsMap.get(subTypeKey);
             contextLogger.debug("Entry found in cache for subTypeKey: {} with storedFieldSet: {} and mapping: {}"
-                    ,subTypeKey, foundEntry.getStoredFieldsSet(), foundEntry.getEsMapping());
+                    , subTypeKey, foundEntry.getStoredFieldsSet(), foundEntry.getEsMapping());
             return Maybe.just(foundEntry);
         }
         return Maybe.error(new BadRequestException("Please check the subType passed in the request"));
@@ -313,7 +326,7 @@ public class ElasticsearchMappingCache {
      */
     private static void evictCacheEntryOnError(String cacheKey, ContextLogger contextLogger) {
         contextLogger.warn("OS_SUBTYPE: Attempting to evict the cacheKey {}"
-                + " from local cache with keyset: {} ", cacheKey,
+                        + " from local cache with keyset: {} ", cacheKey,
                 INSTANCE.esMappingAndStoredFieldsMap.keySet());
 
         INSTANCE.esMappingAndStoredFieldsMap.remove(cacheKey);
@@ -333,17 +346,6 @@ public class ElasticsearchMappingCache {
             return true;
         }
         return false;
-    }
-
-    /**
-     * Defines the key for local cache
-     *
-     * @param baseSchemaId schemaId sent in the request
-     * @param subTypeName  Subtype sent in the request
-     * @return Returns the key used to cache the mapping locally
-     */
-    private static String getSubTypeCacheKey(String baseSchemaId, String subTypeName) {
-        return baseSchemaId + ":" + subTypeName;
     }
 
     /**

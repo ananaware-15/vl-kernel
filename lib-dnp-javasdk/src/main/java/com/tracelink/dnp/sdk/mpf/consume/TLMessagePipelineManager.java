@@ -144,10 +144,13 @@ public class TLMessagePipelineManager {
                                 .flatMapCompletable(pipeline -> {
                                     if (MPFMessagePipelineManagerRegistry.getInstance()
                                                     .messageConsumptionEnabled()) {
-                                        return startAndStoreMessagePipeline(pipeline).doOnError(err -> {
-                                            started.set(false);
-                                            contextLogger.error("Fail to start message pipeline", err);
-                                        });
+                                        return startAndStoreMessagePipeline(pipeline)
+                                                .doOnError(err -> {
+                                                    started.set(false);
+                                                    contextLogger.error("Fail to start message pipeline", err);
+                                                }).doOnComplete(() -> vertx.setTimer(pipeline.getConfig()
+                                                                .getMpfSqsConfiguration().getMpfSqsPollIntervalInMs(),
+                                                        timerId -> receiveSqsMessages().subscribe()));
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
                                         return Completable.complete();
@@ -160,11 +163,6 @@ public class TLMessagePipelineManager {
                                                             contextLogger.error("Fail to check and apply "
                                                                     + "config"))
                                                     .subscribe());
-                                    vertx.setPeriodic(CONFIG_CHECK_INTERVAL, timerId ->
-                                            receiveSqsMessages()
-                                                    .doOnError(err ->
-                                                            contextLogger.error("Fail to receive sqs messages "))
-                                                    .subscribe());
                                     contextLogger.info("Successfully started message pipeline manager for "
                                             + "app {}", appName);
                                 });
@@ -174,9 +172,18 @@ public class TLMessagePipelineManager {
                 });
     }
 
-    private Completable receiveSqsMessages() {
+
+    /**
+     * Polls sqs for messages to process
+     *
+     * @return Completable
+     */
+    public Completable receiveSqsMessages() {
         return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pollSqs(mpfSqsClient)).collect(Collectors.toList()));
+                .map(pipeline -> pipeline.pollSqs(mpfSqsClient))
+                        .collect(Collectors.toList()))
+                .doOnError(err ->
+                        contextLogger.error("Fail to receive sqs messages "));
     }
 
     /**

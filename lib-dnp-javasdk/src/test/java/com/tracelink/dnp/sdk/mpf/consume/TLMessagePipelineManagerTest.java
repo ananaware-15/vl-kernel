@@ -10,6 +10,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -127,9 +128,12 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs(any(MPFSqsClient.class))).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
-                .withMessagePipelineName("Pipeline-one"));
+                .withMessagePipelineName("Pipeline-one").withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsPollIntervalInMs(5000L)
+                        .withMpfSqsResumeAfterEmptyPolls(3)));
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         mockPipeline2 = mock(TLMessagePipeline.class);
@@ -211,6 +215,21 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
+    }
+
+    @Test
+    public void startPipelineReceiveSqsMessagesTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
+                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
+        verify(tlMessagePipelineManager, times(1)).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        verify(tlMessagePipelineManager, times(1)).receiveSqsMessages();
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
     }
 
     @Test

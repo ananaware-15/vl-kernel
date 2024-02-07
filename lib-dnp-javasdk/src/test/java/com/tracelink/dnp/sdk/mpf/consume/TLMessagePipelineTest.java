@@ -323,7 +323,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
         Message sqsMessage = Message.builder().body(Json.encode(mpfSqsMessage).get()).build();
         ReceiveMessageResponse.Builder responseBuilder = ReceiveMessageResponse.builder().messages(sqsMessage);
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue()).thenReturn(Single.just(responseBuilder.build()));
+        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(responseBuilder.build()));
     }
 
     @After
@@ -558,7 +558,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
 
-        verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue();
+        verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();

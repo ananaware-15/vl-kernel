@@ -101,6 +101,7 @@ import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
@@ -281,7 +282,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
-        when(mpfKafkaConsumer.processSqsMessage(any(MPFSqsMessage.class))).thenReturn(Completable.complete());
+        when(mpfKafkaConsumer.processSqsMessage(anyList())).thenReturn(Completable.complete());
 
         mockStatic(CircuitBreakerProxy.class);
         when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString())).thenReturn(mpfKafkaConsumer);
@@ -558,7 +559,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue();
-        verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(any(MPFSqsMessage.class));
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }

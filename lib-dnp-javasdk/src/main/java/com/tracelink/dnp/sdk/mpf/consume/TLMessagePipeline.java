@@ -162,13 +162,15 @@ public class TLMessagePipeline {
      */
     public Completable pollSqs(MPFSqsClient sqsClient) {
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
-                .map(consumer -> sqsClient.receiveMessagesInMpfSqsQueue()
-                        .flatMapCompletable(response -> Completable.mergeDelayError(response.messages().stream()
-                                .map(message -> consumer.processSqsMessage(
-                                        Json.decodeValue(message.body(), MPFSqsMessage.class)
-                                                .orElseThrow(err -> new IllegalStateException(err.getMessage()))))
-                                .collect(Collectors.toList()))))
-                .collect(Collectors.toList()));
+                    .map(consumer -> sqsClient.receiveMessagesInMpfSqsQueue()
+                            .flatMapCompletable(response -> Completable.defer(() -> {
+                                List<MPFSqsMessage> messages = response.messages().stream()
+                                        .map(message -> Json.decodeValue(message.body(), MPFSqsMessage.class)
+                                                .orElseThrow(err -> new IllegalStateException(err.getMessage())))
+                                        .collect(Collectors.toList());
+                                return consumer.processSqsMessage(messages);
+                            })))
+                    .collect(Collectors.toList()));
     }
 
     /**

@@ -4,6 +4,8 @@ import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import java.util.List;
+
 public interface TLKafkaConsumer {
 
     /**
@@ -68,8 +70,8 @@ public interface TLKafkaConsumer {
     /**
      * Processes messages polled from sqs
      *
-     * @param sqsMessage    message details to send
-     * @return  Completable
+     * @param mpfSqsMessages message details to send
+     * @return Completable
      */
-    Completable processSqsMessage(MPFSqsMessage sqsMessage);
+    Completable processSqsMessage(List<MPFSqsMessage> mpfSqsMessages);
 }

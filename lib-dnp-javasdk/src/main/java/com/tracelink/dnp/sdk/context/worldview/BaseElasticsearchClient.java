@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
@@ -34,7 +33,6 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.commons.lang3.tuple.Triple;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.get.MultiGetRequest;
@@ -967,7 +965,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return a Single that emits the validated JSON payload as a string.
      * @throws BadRequestException if the payload could not be translated to JSON.
      */
-    protected Single<String> validatePayloadAgainstESMapping(String payload, ESIndexTypeEnum indexType) {
+    protected Single<String> validatePayloadAgainstESMapping(String payload,
+                                                             ESIndexTypeEnum indexType,
+                                                             RestHighLevelClient restHighLevelClient) {
         // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
         contextLogger.debug("OS_SUBTYPE: About to load schema in cache and "
                 + "apply strip off logic irrespective of apiversion");
@@ -979,7 +979,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
                                 application, baseSchemaIdAndSubTypeName.getLeft(),
                                 baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
-                                contextLogger, this.redisClient.init(), indexType)
+                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
                 .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),

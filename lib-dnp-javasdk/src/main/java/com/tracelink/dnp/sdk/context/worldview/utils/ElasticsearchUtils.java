@@ -87,6 +87,8 @@ public class ElasticsearchUtils {
      * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
      * @param rcl Redis Client to query SMDM Customization Table
+     * @param indexType The index type for which this ES request is being processed.
+     * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
     public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
@@ -97,10 +99,19 @@ public class ElasticsearchUtils {
                                                                 RestHighLevelClient restHighLevelClient) {
         return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
-                .map(localCacheEntry-> localCacheEntry.getStoredFieldsSet());
+                .map(localCacheEntry -> localCacheEntry.getStoredFieldsSet());
     }
 
 
+    /***
+     * This method will push the mapping to the specified indextype in opensearch. Then check if template exists
+     * for that particular index and updates the mapping in the template too.
+     * @param type Index to which the mapping should be pushed.
+     * @param mapping The ES Mapping to be pushed.
+     * @param restHighLevelClient The ES Client used to push the mapping.
+     * @param contextLogger Logger.
+     * @return Response.
+     */
     public static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,

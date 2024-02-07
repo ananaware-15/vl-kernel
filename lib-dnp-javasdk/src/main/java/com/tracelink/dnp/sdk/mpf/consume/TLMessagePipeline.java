@@ -22,8 +22,13 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -56,6 +61,8 @@ public class TLMessagePipeline {
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
+    public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
+    public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
 
     /**
      * The constructor for TLMessagePipeline
@@ -167,11 +174,27 @@ public class TLMessagePipeline {
                                 : config.getConsumerMaxPollRecords();
                         return sqsClient.receiveMessagesInMpfSqsQueue(maxNumberMessages)
                                 .flatMapCompletable(response -> Completable.defer(() -> {
-                                    List<MPFSqsMessage> messages = response.messages().stream()
-                                            .map(message -> Json.decodeValue(message.body(), MPFSqsMessage.class)
-                                                    .orElseThrow(err -> new IllegalStateException(err.getMessage())))
+                                    List<Pair<MPFSqsMessage, String>> messages = response.messages().stream()
+                                            .map(message -> Pair.of(Json.decodeValue(message.body(),
+                                                            MPFSqsMessage.class).orElseThrow(err ->
+                                                    new IllegalStateException(err.getMessage())),
+                                                    message.receiptHandle()))
                                             .collect(Collectors.toList());
-                                    return processSqsMessagesIfNeeded(messages, consumer)
+                                    List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
+                                    for (Pair<MPFSqsMessage, String> message : messages) {
+                                        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
+                                                message.getLeft().getTopic(), message.getLeft().getPartition(),
+                                                message.getLeft().getOffset(), message.getLeft().getKey(),
+                                                message.getLeft().getValue());
+                                        consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
+                                                message.getRight().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(QUEUE_URL_HEADER,
+                                                sqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
+                                        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                                                new KafkaConsumerRecordImpl<>(consumerRecord));
+                                        records.add(record);
+                                    }
+                                    return processSqsMessagesIfNeeded(records, consumer)
                                             .doOnComplete(() -> {
                                                 long delay = messages.size() == maxNumberMessages ? 0
                                                         : config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
@@ -186,15 +209,16 @@ public class TLMessagePipeline {
     /**
      * Either send the batch of messages for processing, or alert the pipeline manager of an empty poll response;
      *
-     * @param messages  List of messages pulled from SQS.
+     * @param records  List of kafka records pulled from SQS
      * @param consumer  Kafka Consumer
      * @return  Completable
      */
-    private Completable processSqsMessagesIfNeeded(List<MPFSqsMessage> messages, TLKafkaConsumer consumer) {
-        if (messages.isEmpty()) {
+    private Completable processSqsMessagesIfNeeded(List<KafkaConsumerRecord<String, String>> records,
+                                                   TLKafkaConsumer consumer) {
+        if (records.isEmpty()) {
             return pipelineManager.resumeKafkaPollingIfNeeded();
         } else {
-            return consumer.processSqsMessage(messages)
+            return consumer.processSqsMessage(records)
                     // TODO delete sqs messages returned from above
                     .ignoreElement();
         }

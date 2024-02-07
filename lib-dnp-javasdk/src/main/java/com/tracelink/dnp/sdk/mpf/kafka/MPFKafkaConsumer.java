@@ -48,6 +48,7 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -470,17 +471,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     @Override
-    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(List<MPFSqsMessage> mpfSqsMessages) {
-        List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
-        for (MPFSqsMessage message : mpfSqsMessages) {
-            KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
-                    new KafkaConsumerRecordImpl<>(new ConsumerRecord<>(
-                            message.getTopic(), message.getPartition(),
-                            message.getOffset(), message.getKey(),
-                            message.getValue())));
-            records.add(record);
-        }
-        return Observable.fromIterable(records)
+    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
+            List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        return Observable.fromIterable(mpfSqsMessages)
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
@@ -597,8 +590,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single List of processed records
      *         and whether an error was encountered during message processing
      */
-    private Single<List<Pair<KafkaConsumerRecord<String, String>, Boolean>>> processRecords(boolean isBatchProcess, Map<Boolean,
-            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+    private Single<List<Pair<KafkaConsumerRecord<String, String>, Boolean>>> processRecords(
+            boolean isBatchProcess, Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>,
+            MessageAdapter>>> lists) {
         return Observable.fromIterable(lists.get(true))
                 .flatMapSingle(pair ->
                         wrapMetricInSingle(isBatchProcess

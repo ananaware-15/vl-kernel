@@ -182,6 +182,15 @@ public class MPFSqsClient {
     }
 
     /**
+     * Getter for sqs queue url
+     *
+     * @return string of queue url
+     */
+    public String getSqsQueueUrl() {
+        return sqsQueueUrl;
+    }
+
+    /**
      * Define the MPF SQS DLQ if it does not already exist.
      *
      * @param queueUrls  URLs of existing SQS queues

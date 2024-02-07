@@ -1414,7 +1414,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
                 .thenReturn(Single.just(false));
 
-        spiedMpfKafkaConsumer.processSqsMessage(new ArrayList<>(Arrays.asList(mpfSqsMessage)))
+        spiedMpfKafkaConsumer.processSqsMessage(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))
                 .test()
                 .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertResult()

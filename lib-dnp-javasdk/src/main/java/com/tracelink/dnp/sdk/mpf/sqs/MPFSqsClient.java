@@ -27,6 +27,8 @@ import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequest;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
@@ -36,6 +38,7 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +47,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 
 /**
  * Class to interact with MPF SQS queues. Disabled when running locally.
@@ -188,6 +194,41 @@ public class MPFSqsClient {
      */
     public String getSqsQueueUrl() {
         return sqsQueueUrl;
+    }
+
+    /**
+     * Delete a batch of messages from SQS.
+     *
+     * @param recordsToDelete List of KafkaConsumerRecords to delete.
+     * @return Completable
+     */
+    public Completable deleteSqsMessages(List<KafkaConsumerRecord<String, String>> recordsToDelete) {
+        if (recordsToDelete.isEmpty()) {
+            getLogger().warn("No messages to delete from SQS");
+            return Completable.complete();
+        }
+        List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()
+                .map(record -> {
+                    DeleteMessageBatchRequestEntry.Builder builder = DeleteMessageBatchRequestEntry.builder();
+                    record.getDelegate().record().headers()
+                            .forEach(header -> {
+                                switch (header.key()) {
+                                    case RECEIPT_HANDLE_HEADER:
+                                        builder.receiptHandle(new String(header.value(), StandardCharsets.UTF_8));
+                                        break;
+                                    case MESSAGE_ID_HEADER:
+                                        builder.id(new String(header.value(), StandardCharsets.UTF_8));
+                                        break;
+                                    default:
+                                        break;
+                                }
+                            });
+                    return builder.build();
+                }).collect(Collectors.toList());
+        DeleteMessageBatchRequest request = DeleteMessageBatchRequest.builder().entries(entries)
+                .queueUrl(getSqsQueueUrl()).build();
+        return RxUtils.fromFuture(sqsClient.deleteMessageBatch(request)).ignoreElement()
+                .doOnError(err -> getLogger().error("Error deleting messages from SQS", err));
     }
 
     /**

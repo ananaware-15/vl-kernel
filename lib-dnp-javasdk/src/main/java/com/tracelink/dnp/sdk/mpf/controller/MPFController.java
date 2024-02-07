@@ -188,12 +188,7 @@ public class MPFController {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
-                // Change visibility timeout of message if it has a receiptHandle (message already exists in sqs).
-                if (consumerRecord.getDelegate().record().headers().lastHeader(RECEIPT_HANDLE_HEADER) != null) {
-                    return pipelineManager.getMpfSqsClient().changeMessageVisibility(consumerRecord);
-                }
-                // Put message in sqs if it does not already exist there.
-                return pipelineManager.getMpfSqsClient().putMessageInMpfSqsQueue(consumerRecord);
+                return Single.error(err);
             }
             getLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);

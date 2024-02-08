@@ -224,7 +224,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void startPipelineReceiveSqsMessagesTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
-                .delay(TLMessagePipelineManager.CONFIG_CHECK_INTERVAL, TimeUnit.MILLISECONDS)
+                .delay(10000, TimeUnit.MILLISECONDS)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

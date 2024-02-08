@@ -56,6 +56,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
@@ -187,6 +188,11 @@ public class MPFController {
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
+                // Change visibility timeout of message if it has a receiptHandle (message already exists in sqs).
+                if (consumerRecord.getDelegate().record().headers().lastHeader(RECEIPT_HANDLE_HEADER) != null) {
+                    return pipelineManager.getMpfSqsClient().changeMessageVisibility(consumerRecord);
+                }
+                // Put message in sqs if it does not already exist there.
                 return pipelineManager.getMpfSqsClient().putMessageInMpfSqsQueue(consumerRecord);
             }
             getLogger().error("Error occurred while processing message before reaching Adapter. "

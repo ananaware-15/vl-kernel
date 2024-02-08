@@ -30,17 +30,21 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.NUMBER_OF_CONSUMERS;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -374,5 +378,26 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
         verify(mpfSqsClient, never()).defineSqsQueues(anyList());
+    }
+
+    @Test
+    public void resumeKafkaPollingIfNeededTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
+        verify(mockPipeline).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
     }
 }

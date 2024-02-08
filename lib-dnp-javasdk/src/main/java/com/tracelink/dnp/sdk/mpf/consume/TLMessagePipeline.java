@@ -22,8 +22,14 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import software.amazon.awssdk.services.sqs.model.Message;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -56,6 +62,13 @@ public class TLMessagePipeline {
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
+    public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
+    public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
+    public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
+    public static final String MESSAGE_ID_HEADER = "MESSAGE_ID_HEADER";
+    public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
+    public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
+    public static final String APPROX_RECEIVE_COUNT = "ApproximateReceiveCount";
 
     /**
      * The constructor for TLMessagePipeline
@@ -167,11 +180,35 @@ public class TLMessagePipeline {
                                 : config.getConsumerMaxPollRecords();
                         return sqsClient.receiveMessagesInMpfSqsQueue(maxNumberMessages)
                                 .flatMapCompletable(response -> Completable.defer(() -> {
-                                    List<MPFSqsMessage> messages = response.messages().stream()
-                                            .map(message -> Json.decodeValue(message.body(), MPFSqsMessage.class)
-                                                    .orElseThrow(err -> new IllegalStateException(err.getMessage())))
+                                    List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
+                                            .map(message -> Pair.of(Json.decodeValue(message.body(),
+                                                            MPFSqsMessage.class).orElseThrow(err ->
+                                                    new IllegalStateException(err.getMessage())),
+                                                    message))
                                             .collect(Collectors.toList());
-                                    return consumer.processSqsMessage(messages)
+                                    List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
+                                    for (Pair<MPFSqsMessage, Message> message : messages) {
+                                        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
+                                                message.getLeft().getTopic(), message.getLeft().getPartition(),
+                                                message.getLeft().getOffset(), message.getLeft().getKey(),
+                                                message.getLeft().getValue());
+                                        consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
+                                                message.getRight().receiptHandle().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(QUEUE_URL_HEADER,
+                                                sqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(INITIAL_DELAY_HEADER,
+                                                config.getMpfSqsConfiguration().getMpfSqsInitialDelayInSeconds()
+                                                        .toString().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
+                                                message.getRight().messageAttributes().get(APPROX_RECEIVE_COUNT)
+                                                        .stringValue().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight().messageId()
+                                                .getBytes(StandardCharsets.UTF_8));
+                                        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                                                new KafkaConsumerRecordImpl<>(consumerRecord));
+                                        records.add(record);
+                                    }
+                                    return processSqsMessagesIfNeeded(records, consumer)
                                             .doOnComplete(() -> {
                                                 long delay = messages.size() == maxNumberMessages ? 0
                                                         : config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
@@ -181,6 +218,32 @@ public class TLMessagePipeline {
                                 }));
                     })
                     .collect(Collectors.toList()));
+    }
+
+    /**
+     * Either send the batch of messages for processing, or alert the pipeline manager of an empty poll response;
+     *
+     * @param records  List of kafka records pulled from SQS
+     * @param consumer  Kafka Consumer
+     * @return  Completable
+     */
+    private Completable processSqsMessagesIfNeeded(List<KafkaConsumerRecord<String, String>> records,
+                                                   TLKafkaConsumer consumer) {
+        if (records.isEmpty()) {
+            return pipelineManager.resumeKafkaPollingIfNeeded();
+        } else {
+            return consumer.processSqsMessage(records)
+                    .map(processedRecords -> processedRecords.stream().collect(Collectors
+                            .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                    .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
+                    .flatMapCompletable(map -> {
+                        Completable messagesToDelete = pipelineManager.getMpfSqsClient()
+                                .deleteSqsMessages(map.get(false));
+                        // TODO update visibility
+                        Completable messagesToUpdate = Completable.complete();
+                        return messagesToDelete.mergeWith(messagesToUpdate);
+                    });
+        }
     }
 
     /**
@@ -411,6 +474,7 @@ public class TLMessagePipeline {
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        START
+        START,
+        SQS_POLL
     }
 }

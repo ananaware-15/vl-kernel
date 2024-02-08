@@ -47,6 +47,8 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.SqsAsyncClientBuilder;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityRequest;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityResponse;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
@@ -346,7 +348,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         ArgumentCaptor<ReceiveMessageRequest> receiveMessageCaptor = ArgumentCaptor.forClass(ReceiveMessageRequest.class);
-        mpfSqsClient.receiveMessagesInMpfSqsQueue(1)
+        mpfSqsClient.receiveMessagesInMpfSqsQueue(5)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -423,7 +425,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         ArgumentCaptor<ReceiveMessageRequest> receiveMessageCaptor = ArgumentCaptor.forClass(ReceiveMessageRequest.class);
-        mpfSqsClient.receiveMessagesInMpfSqsQueue(1)
+        mpfSqsClient.receiveMessagesInMpfSqsQueue(10)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -435,6 +437,38 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         ReceiveMessageRequest actualReceiveMessage = filteredCaptor.get(0);
         assertEquals(1, filteredCaptor.size());
         assertEquals(10, actualReceiveMessage.maxNumberOfMessages().intValue());
+    }
+
+    @Test
+    public void testChangeMessageVisibility() {
+        when(sqsClient.changeMessageVisibility(any(ChangeMessageVisibilityRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ChangeMessageVisibilityResponse.builder().build()));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getDefaultMessagePipelineConfig();
+        int initialDelay = 37;
+        mockMessagePipelineConfig(messagePipelineConfig
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsInitialDelayInSeconds(initialDelay)));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipelineConfig))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        long offset = 5;
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<ChangeMessageVisibilityRequest> changeMessageCaptor = ArgumentCaptor.forClass(ChangeMessageVisibilityRequest.class);
+        mpfSqsClient.changeMessageVisibility(MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, offset).recordAt(0))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult(true);
+        verify(sqsClient, atLeastOnce()).changeMessageVisibility(changeMessageCaptor.capture());
+        List<ChangeMessageVisibilityRequest> filteredCaptor = changeMessageCaptor.getAllValues().stream()
+                .filter(changeMessageRequest -> changeMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        ChangeMessageVisibilityRequest actualChangeMessage = filteredCaptor.get(0);
+        assertEquals(1, filteredCaptor.size());
+        // timeout = InitialDelay * 2^ReceiveCount = 2 * (2^5) = 64
+        assertEquals(64, actualChangeMessage.visibilityTimeout().intValue());
+
     }
 
     @Test

@@ -25,8 +25,11 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequest;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
@@ -36,6 +39,7 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +48,11 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 
 /**
  * Class to interact with MPF SQS queues. Disabled when running locally.
@@ -122,7 +131,6 @@ public class MPFSqsClient {
             return Single.error(new IllegalStateException("MPF SQS queue must be defined for app "
                     + getAppName() + " to consume messages"));
         }
-        // TODO TL-21565 Update visibility timeout if message exists (based on record headers) in SQS
         return Json.encode(new MPFSqsMessage(kafkaConsumerRecord)).toSingle()
                 .flatMap(messageBody -> {
                     SendMessageRequest sendMessageRequest = SendMessageRequest.builder()
@@ -134,6 +142,29 @@ public class MPFSqsClient {
                 })
                 .map(response -> true)
                 .doOnError(err -> getLogger().error("Failed to publish message to SQS", err));
+    }
+
+
+    /**
+     * Change visibility timeout of message if it has a receiptHandle (message already exists in sqs).
+     *
+     * @param kafkaConsumerRecord   record to update visibility timeout of.
+     * @return true if successful
+     */
+    public Single<Boolean> changeMessageVisibility(KafkaConsumerRecord<String, String> kafkaConsumerRecord) {
+        long initialDelay = Long.valueOf(new String(kafkaConsumerRecord.getDelegate().record().headers()
+                .lastHeader(INITIAL_DELAY_HEADER).value()));
+        long receiveCount = Long.valueOf(new String(kafkaConsumerRecord.getDelegate().record().headers()
+                .lastHeader(RECEIVE_COUNT_HEADER).value()));
+        int delay = (int)(initialDelay * Math.pow(2, receiveCount));
+        ChangeMessageVisibilityRequest changeRequest = ChangeMessageVisibilityRequest.builder()
+                .queueUrl(sqsQueueUrl)
+                .receiptHandle(new String(kafkaConsumerRecord.getDelegate().record().headers()
+                        .lastHeader(RECEIPT_HANDLE_HEADER).value()))
+                .visibilityTimeout(delay)
+                .build();
+        return RxUtils.fromFuture(sqsClient.changeMessageVisibility(changeRequest)).map(response -> true)
+                .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err));
     }
 
     /**
@@ -179,6 +210,50 @@ public class MPFSqsClient {
                 .flatMapCompletable(queueUrls -> defineSqsDlq(queueUrls, sqsDlqName)
                         .flatMapCompletable(dlqUrl ->
                                 defineSqsQueue(messagePipelineConfig, queueUrls, sqsQueueName, dlqUrl)));
+    }
+
+    /**
+     * Getter for sqs queue url
+     *
+     * @return string of queue url
+     */
+    public String getSqsQueueUrl() {
+        return sqsQueueUrl;
+    }
+
+    /**
+     * Delete a batch of messages from SQS.
+     *
+     * @param recordsToDelete List of KafkaConsumerRecords to delete.
+     * @return Completable
+     */
+    public Completable deleteSqsMessages(List<KafkaConsumerRecord<String, String>> recordsToDelete) {
+        if (recordsToDelete.isEmpty()) {
+            getLogger().warn("No messages to delete from SQS");
+            return Completable.complete();
+        }
+        List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()
+                .map(record -> {
+                    DeleteMessageBatchRequestEntry.Builder builder = DeleteMessageBatchRequestEntry.builder();
+                    record.getDelegate().record().headers()
+                            .forEach(header -> {
+                                switch (header.key()) {
+                                    case RECEIPT_HANDLE_HEADER:
+                                        builder.receiptHandle(new String(header.value(), StandardCharsets.UTF_8));
+                                        break;
+                                    case MESSAGE_ID_HEADER:
+                                        builder.id(new String(header.value(), StandardCharsets.UTF_8));
+                                        break;
+                                    default:
+                                        break;
+                                }
+                            });
+                    return builder.build();
+                }).collect(Collectors.toList());
+        DeleteMessageBatchRequest request = DeleteMessageBatchRequest.builder().entries(entries)
+                .queueUrl(getSqsQueueUrl()).build();
+        return RxUtils.fromFuture(sqsClient.deleteMessageBatch(request)).ignoreElement()
+                .doOnError(err -> getLogger().error("Error deleting messages from SQS", err));
     }
 
     /**

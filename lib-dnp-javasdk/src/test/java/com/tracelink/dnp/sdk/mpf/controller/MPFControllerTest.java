@@ -101,6 +101,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -111,6 +112,10 @@ import java.util.Optional;
 import java.util.Set;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
@@ -425,6 +430,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
         mpfSqsClient = mock(MPFSqsClient.class);
         when(mpfSqsClient.putMessageInMpfSqsQueue(any(KafkaConsumerRecord.class))).thenReturn(Single.just(true));
+        when(mpfSqsClient.changeMessageVisibility(any(KafkaConsumerRecord.class))).thenReturn(Single.just(true));
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
@@ -595,6 +601,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
         verify(mpfSqsClient).putMessageInMpfSqsQueue(record);
+        incrementS3ThrottlingErrorCountAndValidateMetric();
+    }
+
+    @Test
+    public void processConsumerRecordProcessMessageAnotherS3ThrottlingException() {
+        doReturn(Single.error(getMockS3ThrottlingException()))
+                .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordWithSqsHeadersV2(Json.encode(createMockV2Message(contextLogger)), 5).recordAt(0);
+        spiedController.processConsumerRecord(record, adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+        verify(mpfSqsClient).changeMessageVisibility(record);
         incrementS3ThrottlingErrorCountAndValidateMetric();
     }
 
@@ -1016,6 +1041,25 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, KEY,
                 messageString);
+        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
+        consumerRecordList.add(consumerRecord);
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
+        consumerRecordsMap.put(topicPartition, consumerRecordList);
+        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
+        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
+                new KafkaConsumerRecordsImpl<>(consumerRecords);
+        return new KafkaConsumerRecords<>(records);
+    }
+
+    public static KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordWithSqsHeadersV2(String messageString,
+                                                                                    long offset) {
+        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, KEY,
+                messageString);
+        consumerRecord.headers().add(RECEIPT_HANDLE_HEADER, "receiptHandle".getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(INITIAL_DELAY_HEADER, "2".getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(RECEIVE_COUNT_HEADER, "5".getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();

@@ -25,8 +25,9 @@ import io.reactivex.schedulers.Schedulers;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
-import org.apache.commons.lang3.tuple.Triple;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import software.amazon.awssdk.services.sqs.model.Message;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -65,6 +66,9 @@ public class TLMessagePipeline {
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
     public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
     public static final String MESSAGE_ID_HEADER = "MESSAGE_ID_HEADER";
+    public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
+    public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
+    public static final String APPROX_RECEIVE_COUNT = "ApproximateReceiveCount";
 
     /**
      * The constructor for TLMessagePipeline
@@ -176,23 +180,29 @@ public class TLMessagePipeline {
                                 : config.getConsumerMaxPollRecords();
                         return sqsClient.receiveMessagesInMpfSqsQueue(maxNumberMessages)
                                 .flatMapCompletable(response -> Completable.defer(() -> {
-                                    List<Triple<MPFSqsMessage, String, String>> messages = response.messages().stream()
-                                            .map(message -> Triple.of(Json.decodeValue(message.body(),
+                                    List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
+                                            .map(message -> Pair.of(Json.decodeValue(message.body(),
                                                             MPFSqsMessage.class).orElseThrow(err ->
                                                     new IllegalStateException(err.getMessage())),
-                                                    message.receiptHandle(), message.messageId()))
+                                                    message))
                                             .collect(Collectors.toList());
                                     List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
-                                    for (Triple<MPFSqsMessage, String, String> message : messages) {
+                                    for (Pair<MPFSqsMessage, Message> message : messages) {
                                         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
                                                 message.getLeft().getTopic(), message.getLeft().getPartition(),
                                                 message.getLeft().getOffset(), message.getLeft().getKey(),
                                                 message.getLeft().getValue());
                                         consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
-                                                message.getMiddle().getBytes(StandardCharsets.UTF_8));
+                                                message.getRight().receiptHandle().getBytes(StandardCharsets.UTF_8));
                                         consumerRecord.headers().add(QUEUE_URL_HEADER,
                                                 sqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
-                                        consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight()
+                                        consumerRecord.headers().add(INITIAL_DELAY_HEADER,
+                                                config.getMpfSqsConfiguration().getMpfSqsInitialDelayInSeconds()
+                                                        .toString().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
+                                                message.getRight().messageAttributes().get(APPROX_RECEIVE_COUNT)
+                                                        .stringValue().getBytes(StandardCharsets.UTF_8));
+                                        consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight().messageId()
                                                 .getBytes(StandardCharsets.UTF_8));
                                         KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
                                                 new KafkaConsumerRecordImpl<>(consumerRecord));

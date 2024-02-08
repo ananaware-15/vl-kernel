@@ -136,7 +136,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName("Pipeline-one").withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
-                        .withMpfSqsPollIntervalInMs(5000L)
+                        .withMpfSqsPollIntervalInMs(1000L)
                         .withMpfSqsResumeAfterEmptyPolls(3)));
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());

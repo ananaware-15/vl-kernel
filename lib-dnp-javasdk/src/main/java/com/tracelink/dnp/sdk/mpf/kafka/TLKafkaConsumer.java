@@ -4,6 +4,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import java.util.List;
+import java.util.Map;
 
 public interface TLKafkaConsumer {
 
@@ -72,7 +73,7 @@ public interface TLKafkaConsumer {
      * @param mpfSqsMessages message details to send
      * @return Completable
      */
-    Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
+    Single<Map<Boolean, List<KafkaConsumerRecord<String, String>>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages);
 
 }

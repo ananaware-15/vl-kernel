@@ -233,9 +233,6 @@ public class TLMessagePipeline {
             return pipelineManager.resumeKafkaPollingIfNeeded();
         } else {
             return consumer.processSqsMessage(records)
-                    .map(processedRecords -> processedRecords.stream().collect(Collectors
-                            .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                    .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
                     .flatMapCompletable(map -> {
                         Completable messagesToDelete = pipelineManager.getMpfSqsClient()
                                 .deleteSqsMessages(map.get(false));

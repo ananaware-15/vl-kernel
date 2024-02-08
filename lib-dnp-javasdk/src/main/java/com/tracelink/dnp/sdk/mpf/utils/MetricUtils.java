@@ -31,6 +31,8 @@ public class MetricUtils {
     public static final String MESSAGE_WAIT_CYCLE_COUNTER = "message.wait.cycle";
     public static final String MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER = "message.max.wait.cycle.exceeded";
     public static final String MESSAGE_OVER_MEMORY_LIMIT_COUNTER = "message.over.memory.limit";
+    public static final String SQS_MESSAGE_SUCCESS_COUNTER = "sqs.message.success";
+    public static final String SQS_MESSAGE_ERROR_COUNTER = "sqs.message.error";
 
     // Timers
     public static final String MESSAGE_HANDLER_EXECUTION_TIME_TIMER = "message.handler.execution.time";

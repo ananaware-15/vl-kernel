@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
+import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
@@ -45,6 +46,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -135,6 +137,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTI
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -1395,47 +1399,59 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void processSqsMessageSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        long offset = 11;
-        String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
-        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        long timestamp = MessageUtils.getTimeNow();
-        TimestampType timestampType = TimestampType.CREATE_TIME;
-        long checksum = -1;
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, timestamp,
-                timestampType, checksum, KEY.length(), encodedMessage.length(), KEY, encodedMessage);
-        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
-        consumerRecordsMap.put(topicPartition, List.of(consumerRecord));
-        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
-                new KafkaConsumerRecordsImpl<>(consumerRecords);
-        KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
-                new KafkaConsumerRecords<String, String>(records).recordAt(0);
-
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
-                .thenReturn(Single.just(false));
+                .thenReturn(Single.just(false))
+                .thenReturn(Single.just(true));
 
-        spiedMpfKafkaConsumer.processSqsMessage(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))
+        spiedMpfKafkaConsumer.processSqsMessage(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
                 .doOnError(err -> System.out.println("Error"))
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
-                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
-                .assertNoErrors()
-                .assertValue(processedRecords -> processedRecords.stream()
-                        .noneMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
+                .awaitCount(2, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertValue(processedRecords -> processedRecords.get(true).isEmpty());
 
-
-        verify(controller, times(1)).processConsumerRecord(any(), any());
+        verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
+
+        assertEquals(2, DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER).count(), 0.0);
+        assertEquals(0, DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }
 
     @Test
     public void processSqsMessageS3ErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+                .thenReturn(Single.error(S3Exception.builder().build()))
+                .thenReturn(Single.error(new MPFException("Error")));
+
+        spiedMpfKafkaConsumer.processSqsMessage(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
+                .doOnError(err -> System.out.println("Error"))
+                .doOnSuccess(x -> System.out.println(Json.encode(x)))
+                .test()
+                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.get(true).size() == 2);
+
+        verify(controller, times(2)).processConsumerRecord(any(), any());
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+
+        assertEquals(0, DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER).count(), 0.0);
+        assertEquals(2, DefaultMetricRegistry.instance(moduleContext)
+                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
+    }
+
+
+    private KafkaConsumerRecord<String, String> createMockKafkaConsumerRecord() {
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
@@ -1449,28 +1465,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
         io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
                 new KafkaConsumerRecordsImpl<>(consumerRecords);
-        KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
-                new KafkaConsumerRecords<String, String>(records).recordAt(0);
-
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
-                .thenReturn(Single.error(S3Exception.builder().build()));
-
-        spiedMpfKafkaConsumer.processSqsMessage(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))
-                .doOnError(err -> System.out.println("Error"))
-                .doOnSuccess(x -> System.out.println(Json.encode(x)))
-                .test()
-                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
-                .assertNoErrors()
-                .assertValue(processedRecords -> processedRecords.stream()
-                        .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
-
-
-        verify(controller, times(1)).processConsumerRecord(any(), any());
-        verify(kafkaConsumer, never()).toObservable();
-        verify(kafkaConsumer, never()).resume();
-        verify(kafkaConsumer, never()).pause();
-        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        return new KafkaConsumerRecords<String, String>(records).recordAt(0);
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig) {

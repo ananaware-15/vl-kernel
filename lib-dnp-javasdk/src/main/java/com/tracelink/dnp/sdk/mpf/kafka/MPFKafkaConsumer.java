@@ -47,6 +47,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -71,6 +72,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PROCESS_LATENC
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -116,6 +119,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
+    private final Counter sqsMessageSuccessCounter;
+    private final Counter sqsMessageErrorCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
 
     /**
@@ -156,6 +161,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
         messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
+        sqsMessageSuccessCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                SQS_MESSAGE_SUCCESS_COUNTER);
+        sqsMessageErrorCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
+                SQS_MESSAGE_ERROR_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
@@ -468,13 +477,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     @Override
-    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
+    public Single<Map<Boolean, List<KafkaConsumerRecord<String, String>>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         return Observable.fromIterable(mpfSqsMessages)
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
-                .flatMap(pairs -> processPoll(pairs, false));
+                .flatMap(pairs -> processPoll(pairs, false))
+                .map(processedRecords -> processedRecords.stream().collect(Collectors
+                        .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
+                .map(map -> {
+                    sqsMessageSuccessCounter.increment(map.get(false).size());
+                    sqsMessageErrorCounter.increment(map.get(true).size());
+                    return map;
+                });
     }
 
     /**

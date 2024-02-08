@@ -39,6 +39,7 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
+import org.mockito.Mockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -737,10 +738,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testDeleteSqsMessagesEmptyList() {
+        Mockito.reset(sqsClient);
         List<KafkaConsumerRecord<String, String>> records = Collections.emptyList();
-
-        when(sqsClient.deleteMessageBatch(any(DeleteMessageBatchRequest.class)))
-                .thenReturn(CompletableFuture.completedFuture(DeleteMessageBatchResponse.builder().build()));
 
         mpfSqsClient.deleteSqsMessages(records).test().assertNoErrors();
 

@@ -183,9 +183,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
-        router.get("/alive").handler(this::getAlive);
-
+        router.get("/start").handler(this::getStart);
         router.get("/ready").handler(this::getReady);
+        router.get("/alive").handler(this::getAlive);
 
         router.get("/reset-cache").handler(this::resetWVcache);
 
@@ -245,6 +245,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             return Completable.complete();
         }
+    }
+
+    private void getStart(RoutingContext routingContext) {
+        routingContext.response().setStatusCode(200).end("");
     }
 
     private void getReady(RoutingContext routingContext) {

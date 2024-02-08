@@ -87,7 +87,6 @@ public class ElasticsearchUtilsTest {
         Pair<Boolean, Boolean> shouldPushISMPolicyAndUltrawarmEnabled = Pair.of(true, false);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE, null, shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, null, shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, null, shouldPushISMPolicyAndUltrawarmEnabled);
 
         ModuleContext moduleContext = Mockito.mock(ModuleContext.class);
         contextLogger = Utils.createStartUpLogger(ElasticsearchClientRxImpl.class, moduleContext);

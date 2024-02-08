@@ -729,8 +729,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     public static String getIndexByType(ESIndexTypeEnum indexType) {
         switch (indexType) {
-            case MAT:
-                return "mat";
             case WRITE_ONCE:
                 return "write_once";
             case MUTABLE:

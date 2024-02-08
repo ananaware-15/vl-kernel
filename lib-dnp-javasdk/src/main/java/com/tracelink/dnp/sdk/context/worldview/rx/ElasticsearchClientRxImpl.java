@@ -908,7 +908,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
 
         return Observable.fromIterable(payload)
-                .flatMapSingle(currentPayload -> validatePayloadAgainstESMapping(currentPayload, apiVersion))
+                .flatMapSingle(currentPayload ->
+                        validatePayloadAgainstESMapping(currentPayload, indexType, this.restHighLevelClient))
                 .flatMapSingle(input -> validateDoc(input, opType))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
-import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
@@ -207,8 +206,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                         && schema.getDataNode().get(PROPERTIES_NODE)
                                         .get(PARTNER_NETWORK_NODE_ID) == null) ? null :
                                         Optional.ofNullable(((Map<String, Object>) docMap
-                                                .get(docMap.get(SCHEMA_ID).toString()))
-                                                .get(PARTNER_NETWORK_NODE_ID))
+                                                        .get(docMap.get(SCHEMA_ID).toString()))
+                                                        .get(PARTNER_NETWORK_NODE_ID))
                                                 .map(Object::toString).orElse(null);
 
                                 return new ElasticsearchValidationResult(doc,
@@ -746,12 +745,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected Map<String, String> validateKeysAndAccessControl(RestHighLevelClient restHighLevelClient,
                                                                ESIndexTypeEnum indexType,
-                                                               List<String> keys) 
+                                                               List<String> keys)
             throws BadRequestException, IOException {
 
         var keyValidationResult = getKeyValidationResult(keys);
         var keyValidationFailures = keyValidationResult.getOrDefault(Boolean.FALSE, Collections.emptyList());
-        var keyValidationSuccesses  = keyValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
+        var keyValidationSuccesses = keyValidationResult.getOrDefault(Boolean.TRUE, Collections.emptyList());
 
         var docIds = keyValidationSuccesses.stream()
                 .map(s -> s.getResult().get().getMap())
@@ -960,27 +959,27 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     }
 
     /**
-     * Validates a JSON payload against an Elasticsearch (ES) mapping.
+     * Validates a JSON payload against an Elasticsearch (ES) mapping for subtype/base mapping.
      *
      * @param payload    the JSON payload to be validated.
-     * @param apiVersion the ES API version.
      * @return a Single that emits the validated JSON payload as a string.
      * @throws BadRequestException if the payload could not be translated to JSON.
      */
-    protected Single<String> validatePayloadAgainstESMapping(String payload, ESApiVersionEnum apiVersion) {
-        // Version V1 is to maintain the backward compatibility
-        // Skip the strip off logic
-        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
-
-        if (apiVersion == ESApiVersionEnum.V1) {
-            return Single.just(payload);
-        }
-
-        // Version V2 : Strip off the field whose index and store set as false in ES mapping
-        return Single.fromCallable(() -> JsonObject.fromJson(payload).get()
-                        .getString(SCHEMA_ID))
+    protected Single<String> validatePayloadAgainstESMapping(String payload,
+                                                             ESIndexTypeEnum indexType,
+                                                             RestHighLevelClient restHighLevelClient) {
+        // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
+        contextLogger.debug("OS_SUBTYPE: About to load schema in cache and "
+                + "apply strip off logic irrespective of apiversion");
+        return Single.fromCallable(() -> {
+            JsonObject payloadJson = JsonObject.fromJson(payload).get();
+            return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
+        })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap(schemaId -> ElasticsearchUtils.getESMappingStoredFieldSet(schemaId, application, contextLogger)
+                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
+                                application, baseSchemaIdAndSubTypeName.getLeft(),
+                                baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
+                                contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
                 .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),

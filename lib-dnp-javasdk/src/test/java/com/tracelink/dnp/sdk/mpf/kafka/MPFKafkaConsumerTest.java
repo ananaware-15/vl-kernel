@@ -207,6 +207,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private Clock clock;
     private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
     private static final long HEALTH_CHECK_TIMER_ID = 1L;
+    private static int sqsMessageSuccessCount = 0;
+    private static int sqsMessageErrorCount = 0;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
@@ -1410,15 +1412,16 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(2, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertValue(processedRecords -> processedRecords.get(true).isEmpty());
 
+        sqsMessageSuccessCount += 2;
         verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
 
-        assertEquals(2, DefaultMetricRegistry.instance(moduleContext)
+        assertEquals(sqsMessageSuccessCount, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER).count(), 0.0);
-        assertEquals(0, DefaultMetricRegistry.instance(moduleContext)
+        assertEquals(sqsMessageErrorCount, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }
 
@@ -1434,22 +1437,21 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .doOnError(err -> System.out.println("Error"))
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
-                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .awaitCount(2, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertNoErrors()
                 .assertValue(processedRecords -> processedRecords.get(true).size() == 2);
-
+        sqsMessageErrorCount += 2;
         verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
 
-        assertEquals(0, DefaultMetricRegistry.instance(moduleContext)
+        assertEquals(sqsMessageSuccessCount, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER).count(), 0.0);
-        assertEquals(2, DefaultMetricRegistry.instance(moduleContext)
+        assertEquals(sqsMessageErrorCount, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }
-
 
     private KafkaConsumerRecord<String, String> createMockKafkaConsumerRecord() {
         long offset = 11;

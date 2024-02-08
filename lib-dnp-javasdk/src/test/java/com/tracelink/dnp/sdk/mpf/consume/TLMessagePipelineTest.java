@@ -99,6 +99,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockMessagePipeline;
 import static junit.framework.TestCase.assertEquals;
 import static junit.framework.TestCase.assertTrue;
@@ -306,6 +307,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE));
         spiedMessagePipeline.clearDeploymentPause();
         mpfSqsClient = mock(MPFSqsClient.class);
+        Whitebox.setInternalState(pipelineManager, "mpfSqsClient", mpfSqsClient);
 
         long offset = 11;
         String encodedMessage = Json.encode(createMockDeciderMessage(contextLogger)).get();
@@ -561,12 +563,19 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void pollSqsTest() throws InterruptedException {
+        List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
+                = getMockKafkaConsumerRecords(contextLogger);
         spiedMessagePipeline.start().subscribe();
+        when(mpfKafkaConsumer.processSqsMessage(anyList()))
+                .thenReturn(Single.just(records));
+        when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
+
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
+        verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
@@ -585,6 +594,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
+        verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
         verify(pipelineManager, times(numberOfConsumers)).resumeKafkaPollingIfNeeded();
         verify(mpfKafkaConsumer, never()).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();

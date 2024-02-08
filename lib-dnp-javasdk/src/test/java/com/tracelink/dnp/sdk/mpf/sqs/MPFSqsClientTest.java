@@ -27,6 +27,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.record.TimestampType;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -51,6 +52,8 @@ import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityRequest;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityResponse;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequest;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
@@ -63,6 +66,7 @@ import software.amazon.awssdk.services.sqs.model.SendMessageResponse;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesResponse;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,10 +74,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -702,6 +709,42 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         expectedUpdates.put(QueueAttributeName.RECEIVE_MESSAGE_WAIT_TIME_SECONDS, DEFAULT_RECEIVE_MESSAGE_WAIT_TIME_SECS);
         expectedUpdates.put(QueueAttributeName.REDRIVE_POLICY, String.valueOf(MPFSqsClient.MPF_SQS_RETRIES_DEFAULT));
         verifyQueueUpdate(expectedUpdates);
+    }
+
+    @Test
+    public void testDeleteSqsMessagesSuccess() {
+        String receiptHandle = "ReceiptHandle";
+        String messageId = "MessageID";
+        List<KafkaConsumerRecord<String, String>> records = getMockKafkaConsumerRecords(logger).stream()
+                .map(record -> {
+                    Headers headers = record.getDelegate().record().headers();
+                    headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
+                    headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                    return record;
+                }).collect(Collectors.toList());
+
+        ArgumentCaptor<DeleteMessageBatchRequest> deleteBatchCaptor =
+                ArgumentCaptor.forClass(DeleteMessageBatchRequest.class);
+        when(sqsClient.deleteMessageBatch(deleteBatchCaptor.capture()))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageBatchResponse.builder().build()));
+
+        mpfSqsClient.deleteSqsMessages(records).test().assertNoErrors();
+
+        DeleteMessageBatchRequest capturedRequest = deleteBatchCaptor.getValue();
+        assertEquals(receiptHandle, capturedRequest.entries().get(0).receiptHandle());
+        assertEquals(messageId, capturedRequest.entries().get(0).id());
+    }
+
+    @Test
+    public void testDeleteSqsMessagesEmptyList() {
+        List<KafkaConsumerRecord<String, String>> records = Collections.emptyList();
+
+        when(sqsClient.deleteMessageBatch(any(DeleteMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageBatchResponse.builder().build()));
+
+        mpfSqsClient.deleteSqsMessages(records).test().assertNoErrors();
+
+        verify(sqsClient, never()).deleteMessageBatch(any(DeleteMessageBatchRequest.class));
     }
 
     /**

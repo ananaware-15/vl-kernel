@@ -474,7 +474,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Processes messages polled from sqs
      *
      * @param mpfSqsMessages message details to send
-     * @return Completable
+     * @return Single Map of kafka consumer records by whether the error was encountered during processing
      */
     @Override
     public Single<Map<Boolean, List<KafkaConsumerRecord<String, String>>>> processSqsMessage(

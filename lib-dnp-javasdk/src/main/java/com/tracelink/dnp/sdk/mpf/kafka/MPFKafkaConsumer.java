@@ -425,9 +425,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(this::processPoll)
-                        .flatMap(pairs -> sendMessagesToSqs(pairs)
-                                .andThen(Single.defer(() -> Single.just(pairs))))
-                        .map(pairs -> pairs.stream().map(Pair::getLeft).collect(Collectors.toList()))
+                        .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
+                                .andThen(Single.defer(() -> Single.just(processedRecords))))
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
@@ -463,19 +462,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
-     * Send messages that failed to process to SQS for backoff and retry.
+     * Send messages that failed to process due to s3 throttling to SQS for backoff and retry.
      *
-     * @param messageFailurePairs List of pairs of message consumer records and whether they failed (true) or not
+     * @param processedMessages List of message consumer records that were processed
      * @return Completable
      */
     private Completable sendMessagesToSqs(
-            List<Pair<KafkaConsumerRecord<String, String>, Boolean>> messageFailurePairs) {
-        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = messageFailurePairs
-                .stream().filter(Pair::getRight).map(Pair::getLeft).collect(Collectors.toList());
+            List<KafkaConsumerRecord<String, String>> processedMessages) {
+        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedMessages.stream()
+                .filter(record -> record.headers().stream()
+                        .anyMatch(header -> header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                .collect(Collectors.toList());
         if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
             return Completable.complete();
         }
-        return messagePipeline.getPipelineManager().getMpfSqsClient().putMessageInMpfSqsQueue(messagesToSendToSqs);
+        return messagePipeline.getPipelineManager().getMpfSqsClient().sendMessageBatchToSqs(messagesToSendToSqs);
     }
 
     /**

@@ -240,8 +240,8 @@ public class TLMessagePipeline {
                     .flatMapCompletable(map -> {
                         Completable messagesToDelete = pipelineManager.getMpfSqsClient()
                                 .deleteSqsMessages(map.get(false));
-                        // TODO update visibility
-                        Completable messagesToUpdate = Completable.complete();
+                        Completable messagesToUpdate = pipelineManager.getMpfSqsClient()
+                                .changeMessageVisibilityBatch(map.get(true));
                         return messagesToDelete.mergeWith(messagesToUpdate);
                     });
         }

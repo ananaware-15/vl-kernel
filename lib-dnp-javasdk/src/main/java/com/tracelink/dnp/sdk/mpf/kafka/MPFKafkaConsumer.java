@@ -490,14 +490,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
                 .map(map -> {
                     for (KafkaConsumerRecord<String, String> record : map.get(false)) {
-                        defaultMetricRegistry.counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER,
-                                List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
-                                        Arrays.toString(record.getDelegate().record().headers()
-                                                .lastHeader(SQS_MESSAGE_RETRY_COUNT_TAG).value())))).increment();
+                        incrementSqsMessageSuccessCounter(record);
                     }
                     sqsMessageErrorCounter.increment(map.get(true).size());
                     return map;
                 });
+    }
+
+    protected void incrementSqsMessageSuccessCounter(KafkaConsumerRecord<String, String> record) {
+        defaultMetricRegistry.counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER,
+                Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                        new String(record.getDelegate().record().headers()
+                                .lastHeader(SQS_MESSAGE_RETRY_COUNT_TAG).value()))
+        ).increment();
     }
 
     /**

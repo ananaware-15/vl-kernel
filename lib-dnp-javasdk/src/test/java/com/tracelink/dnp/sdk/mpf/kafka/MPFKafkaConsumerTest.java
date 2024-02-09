@@ -139,6 +139,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROU
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.junit.Assert.assertEquals;
@@ -208,7 +209,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private Clock clock;
     private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
     private static final long HEALTH_CHECK_TIMER_ID = 1L;
-    private static int sqsMessageSuccessCount = 0;
     private static int sqsMessageErrorCount = 0;
 
     @Captor
@@ -1414,15 +1414,14 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(2, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertValue(processedRecords -> processedRecords.get(true).isEmpty());
 
-        sqsMessageSuccessCount += 2;
         verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
 
-        assertEquals(sqsMessageSuccessCount, DefaultMetricRegistry.instance(moduleContext)
-                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER).count(), 0.0);
+        verify(spiedMpfKafkaConsumer, times(2))
+                .incrementSqsMessageSuccessCounter(any(KafkaConsumerRecord.class));
         assertEquals(sqsMessageErrorCount, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }
@@ -1449,8 +1448,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
 
-        assertEquals(sqsMessageSuccessCount, DefaultMetricRegistry.instance(moduleContext)
-                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER).count(), 0.0);
+        verify(spiedMpfKafkaConsumer, times(0))
+                .incrementSqsMessageSuccessCounter(any(KafkaConsumerRecord.class));
         assertEquals(sqsMessageErrorCount, DefaultMetricRegistry.instance(moduleContext)
                 .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }

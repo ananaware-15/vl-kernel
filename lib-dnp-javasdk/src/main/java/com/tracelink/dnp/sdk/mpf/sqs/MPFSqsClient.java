@@ -127,7 +127,7 @@ public class MPFSqsClient {
      * @return Single of true if the message is new to the MPF SQS queue. False if just updating the visibility timeout
      */
     public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
-        if (PropertiesUtils.isLocal()) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
             return Completable.complete();
         }
         if (StringUtils.isBlank(sqsQueueUrl)) {
@@ -160,6 +160,13 @@ public class MPFSqsClient {
      * @return Completable
      */
     public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
+            return Completable.complete();
+        }
+        if (StringUtils.isBlank(sqsQueueUrl)) {
+            return Completable.error(new IllegalStateException("MPF SQS queue must be defined for app "
+                    + getAppName() + " to consume messages"));
+        }
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(record -> {
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()

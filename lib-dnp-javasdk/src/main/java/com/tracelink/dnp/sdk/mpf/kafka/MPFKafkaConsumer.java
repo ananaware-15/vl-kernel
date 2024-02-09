@@ -392,7 +392,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return observable disposable
      */
     private Completable poll() {
-        System.out.println("poll() called");
         if (isBatchProcessing()) {
             initializeOffsetTracker();
             // In case of MPF Batch processing Polling and Processing are done simultaneously.

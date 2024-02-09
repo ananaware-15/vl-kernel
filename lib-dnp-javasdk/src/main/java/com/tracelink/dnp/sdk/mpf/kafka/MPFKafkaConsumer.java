@@ -283,8 +283,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             }
             return Completable.complete();
         })).subscribe())
-        .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-        .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"));
+        .doOnError(err -> contextLogger.error("Failed to initialize MPFKafkaConsumer", err))
+        .doOnComplete(() -> contextLogger.info("Successfully initialized MPFKafkaConsumer"));
     }
 
     /**
@@ -370,8 +370,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (isConsumerClosed.compareAndSet(false, true)) {
             messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             return kafkaConsumer.rxClose()
-                    .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                    .doOnError(err -> contextLogger.info("Consumer failed to close", err));
+                    .doOnComplete(() -> contextLogger.info("MPFKafkaConsumer closed successfully"))
+                    .doOnError(err -> contextLogger.error("MPFKafkaConsumer failed to close", err));
         }
         return Completable.complete();
     }

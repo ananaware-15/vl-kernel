@@ -275,13 +275,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private Completable initAndPoll() {
-        return init().doOnComplete(() -> poll().subscribe(() -> {
+        return init().doOnComplete(() -> poll().andThen(Completable.defer(() -> {
             contextLogger.info("MPF consumer polling has completed. The consumer is {}"
-                            + "shutting down", shuttingDown ? "" : "not ");
+                    + "shutting down", shuttingDown ? "" : "not ");
             if (shuttingDown) {
-                stop().subscribe();
+                return stop();
             }
-        }))
+            return Completable.complete();
+        })).subscribe())
         .doOnError(err -> contextLogger.error("Fail to init consumer", err))
         .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"));
     }
@@ -391,6 +392,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return observable disposable
      */
     private Completable poll() {
+        System.out.println("poll() called");
         if (isBatchProcessing()) {
             initializeOffsetTracker();
             // In case of MPF Batch processing Polling and Processing are done simultaneously.

@@ -275,14 +275,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private Completable initAndPoll() {
-        return init().doOnComplete(() -> poll().andThen(Completable.defer(() -> {
+        return init().doOnComplete(() -> poll().subscribe(() -> {
             contextLogger.info("MPF consumer polling has completed. The consumer is {}"
                     + "shutting down", shuttingDown ? "" : "not ");
             if (shuttingDown) {
-                return stop();
+                stop().subscribe();
             }
-            return Completable.complete();
-        })).subscribe())
+        }))
         .doOnError(err -> contextLogger.error("Failed to initialize MPFKafkaConsumer", err))
         .doOnComplete(() -> contextLogger.info("Successfully initialized MPFKafkaConsumer"));
     }

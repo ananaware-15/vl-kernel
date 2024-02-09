@@ -48,6 +48,8 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -1031,5 +1033,20 @@ public class MPFBaseUtil {
 
     public static String decodeOutboundPresignedS3MessageFile(String encodedOutboundPayload) {
         return decodeOutboundPayload(encodedOutboundPayload).getData().getPresignedS3MessageFile();
+    }
+
+    public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecords(ContextLogger logger) {
+        HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
+        MessageContext messageContext = new MessageContext().withHeaders(headers);
+        String key = io.vertx.core.json.Json.encode(new PartitionGroupConfiguration());
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,
+                io.vertx.core.json.Json.encode(createMockDeciderMessage(logger).withContext(messageContext)
+                        .withTotalMessageSize(500L)));
+        io.vertx.kafka.client.consumer.KafkaConsumerRecord<String, String> kafkaConsumerRecordImpl =
+                new io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl<>(consumerRecord);
+
+        KafkaConsumerRecord<String, String> kafkaConsumerRecord = new KafkaConsumerRecord<>(kafkaConsumerRecordImpl);
+
+        return List.of(kafkaConsumerRecord);
     }
 }

@@ -543,7 +543,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param pairs             List of KafkaConsumerRecords and their corresponding MessageAdapters
      * @param isBatchProcess    Indicate whether batchProcessing will be used
      * @return  Single list of processed KafkaConsumerRecords
-     *          and whether an error was encountered during message processing
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
@@ -560,7 +559,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param isBatchProcess Indicates whether batchProcessing will be used
      * @param waitCycle      The wait cycle we are on (the depth of current recursion)
      * @return Single list of processed records
-     *         and whether an error was encountered during message processing
      */
     private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,

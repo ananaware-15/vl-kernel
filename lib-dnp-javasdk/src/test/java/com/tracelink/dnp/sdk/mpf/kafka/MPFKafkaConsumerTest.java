@@ -102,6 +102,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -119,6 +120,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.APPROX_RECEIVE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
@@ -1411,7 +1413,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .doOnError(err -> System.out.println("Error"))
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
-                .awaitCount(2, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .awaitCount(2, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS), 1000)
                 .assertValue(processedRecords -> processedRecords.get(true).isEmpty());
 
         verify(controller, times(2)).processConsumerRecord(any(), any());
@@ -1463,6 +1465,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         long checksum = -1;
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, timestamp,
                 timestampType, checksum, KEY.length(), encodedMessage.length(), KEY, encodedMessage);
+        consumerRecord.headers().add(APPROX_RECEIVE_COUNT, "1".getBytes(StandardCharsets.UTF_8));
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
         consumerRecordsMap.put(topicPartition, List.of(consumerRecord));
         ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);

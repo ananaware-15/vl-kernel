@@ -61,6 +61,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.APPROX_RECEIVE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -501,7 +502,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         defaultMetricRegistry.counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER,
                 Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
                         new String(record.getDelegate().record().headers()
-                                .lastHeader(SQS_MESSAGE_RETRY_COUNT_TAG).value()))
+                                .lastHeader(APPROX_RECEIVE_COUNT).value()))
         ).increment();
     }
 
@@ -616,9 +617,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messageProcessingTimer)
                                 .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
-                                    pair.getLeft().getDelegate().record().headers().add(SQS_MESSAGE_RETRY_COUNT_TAG,
-                                            String.valueOf(message.getCurrentRetryCount())
-                                                    .getBytes(StandardCharsets.UTF_8));
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })

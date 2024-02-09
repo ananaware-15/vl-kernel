@@ -612,7 +612,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
                                     pair.getLeft().getDelegate().record().headers().add(SQS_MESSAGE_RETRY_COUNT_TAG,
-                                            String.valueOf(message.getCurrentRetryCount()).getBytes(StandardCharsets.UTF_8));
+                                            String.valueOf(message.getCurrentRetryCount())
+                                                    .getBytes(StandardCharsets.UTF_8));
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })

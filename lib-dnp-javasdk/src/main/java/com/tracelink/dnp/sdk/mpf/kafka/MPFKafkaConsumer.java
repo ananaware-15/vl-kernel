@@ -427,8 +427,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, false))
-                        .flatMap(pairs -> sendMessagesToSqs(pairs)
-                                .andThen(Single.defer(() -> Single.just(pairs))))
+                        .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
+                                .andThen(Single.defer(() -> Single.just(processedRecords))))
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
@@ -464,7 +464,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
-     * Send messages that failed to process to SQS for backoff and retry.
+     * Send messages that failed to process due to s3 throttling to SQS for backoff and retry.
      *
      * @param processedRecords List of message consumer records
      * @return Completable
@@ -477,7 +477,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
             return Completable.complete();
         }
-        return messagePipeline.getPipelineManager().getMpfSqsClient().putMessageInMpfSqsQueue(messagesToSendToSqs);
+        return messagePipeline.getPipelineManager().getMpfSqsClient().sendMessageBatchToSqs(messagesToSendToSqs);
     }
 
     /**

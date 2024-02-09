@@ -608,7 +608,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecord(record, adapterV2)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertError(S3Exception.class);
 
         verify(adapterV2).retrievePayload();
         verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));

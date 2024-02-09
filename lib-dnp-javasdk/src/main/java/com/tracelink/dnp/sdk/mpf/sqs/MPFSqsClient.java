@@ -27,7 +27,8 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
-import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityRequest;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequest;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequest;
@@ -53,9 +54,9 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 
 /**
@@ -77,7 +78,6 @@ public class MPFSqsClient {
     static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
-    private static final int INITIAL_RECEIVE_COUNT = 0;
 
     static final String TAG_ENVIRONMENT = "tl:dnp:environment";
     static final String TAG_CLUSTER = "tl:prefix";
@@ -127,7 +127,7 @@ public class MPFSqsClient {
      * @param kafkaConsumerRecords Record to publish to/update in SQS
      * @return Single of true if the message is new to the MPF SQS queue. False if just updating the visibility timeout
      */
-    public Completable putMessageInMpfSqsQueue(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
+    public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
         if (PropertiesUtils.isLocal()) {
             return Completable.complete();
         }
@@ -140,7 +140,7 @@ public class MPFSqsClient {
                 .map(Json::encode)
                 .flatMapSingle(Try::toSingle)
                 .map(messageBody -> SendMessageBatchRequestEntry.builder()
-                        .delaySeconds(calculateSqsDelaySeconds(INITIAL_RECEIVE_COUNT))
+                        .delaySeconds(Math.min(DELAY_SECONDS_MAX, calculateInitialSqsDelaySeconds()))
                         .messageBody(messageBody)
                         .build())
                 .toList()
@@ -154,28 +154,35 @@ public class MPFSqsClient {
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
     }
 
-
     /**
-     * Change visibility timeout of message if it has a receiptHandle (message already exists in sqs).
+     * Change visibility timeout of a batch of messages if it has a receiptHandle (message already exists in sqs).
      *
-     * @param kafkaConsumerRecord   record to update visibility timeout of.
-     * @return true if successful
+     * @param kafkaConsumerRecords records to update visibility timeout of.
+     * @return Completable
      */
-    public Single<Boolean> changeMessageVisibility(KafkaConsumerRecord<String, String> kafkaConsumerRecord) {
-        long initialDelay = Long.valueOf(new String(kafkaConsumerRecord.getDelegate().record().headers()
-                .lastHeader(INITIAL_DELAY_HEADER).value()));
-        long receiveCount = Long.valueOf(new String(kafkaConsumerRecord.getDelegate().record().headers()
-                .lastHeader(RECEIVE_COUNT_HEADER).value()));
-        int delay = (int)(initialDelay * Math.pow(2, receiveCount));
-        ChangeMessageVisibilityRequest changeRequest = ChangeMessageVisibilityRequest.builder()
-                .queueUrl(sqsQueueUrl)
-                .receiptHandle(new String(kafkaConsumerRecord.getDelegate().record().headers()
-                        .lastHeader(RECEIPT_HANDLE_HEADER).value()))
-                .visibilityTimeout(delay)
-                .build();
-        getLogger().debug("SQS Message already exists, changing message visibility with delay " + delay);
-        return RxUtils.fromFuture(sqsClient.changeMessageVisibility(changeRequest)).map(response -> true)
-                .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err));
+    public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
+        return Observable.fromIterable(kafkaConsumerRecords)
+                .map(record -> {
+                    int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()
+                            .lastHeader(INITIAL_DELAY_HEADER).value()));
+                    int receiveCount = Integer.parseInt(new String(record.getDelegate().record().headers()
+                            .lastHeader(RECEIVE_COUNT_HEADER).value()));
+                    return ChangeMessageVisibilityBatchRequestEntry.builder()
+                            .receiptHandle(new String(record.getDelegate().record().headers()
+                                    .lastHeader(RECEIPT_HANDLE_HEADER).value()))
+                            .visibilityTimeout(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
+                                    calculateSqsDelaySeconds(receiveCount, initialDelay)))
+                            .build();
+                })
+                .toList()
+                .map(changeVisibilityEntries -> ChangeMessageVisibilityBatchRequest.builder()
+                        .queueUrl(sqsQueueUrl)
+                        .entries(changeVisibilityEntries)
+                        .build())
+                .flatMap(changeVisibilityRequest ->
+                        RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
+                .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err))
+                .ignoreElement();
     }
 
     /**
@@ -507,16 +514,24 @@ public class MPFSqsClient {
     }
 
     /**
+     * Calculate the initial sqsDelaySeconds for a message based on the pipeline config.
+     *
+     * @return sqs delay seconds
+     */
+    private int calculateInitialSqsDelaySeconds() {
+        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsInitialDelayInSeconds)
+                .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT);
+    }
+
+    /**
      * Calculate the sqsDelaySeconds for a message based on the pipeline config and receive count.
      *
      * @param approximateReceiveCount Number of times the message has been received
      * @return sqs delay seconds
      */
-    private int calculateSqsDelaySeconds(int approximateReceiveCount) {
-        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
-                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsInitialDelayInSeconds)
-                .orElse(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT)
-                * (int) (Math.min(Integer.MAX_VALUE,
+    private int calculateSqsDelaySeconds(int approximateReceiveCount, int initialDelaySeconds) {
+        return initialDelaySeconds * (int) (Math.min(Integer.MAX_VALUE,
                 Math.round(Math.pow(MPF_SQS_DELAY_MULTIPLIER, approximateReceiveCount))));
     }
 

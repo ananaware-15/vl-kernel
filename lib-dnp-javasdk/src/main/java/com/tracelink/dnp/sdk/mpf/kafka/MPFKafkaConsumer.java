@@ -476,7 +476,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
             return Completable.complete();
         }
-        return messagePipeline.getPipelineManager().getMpfSqsClient().sendMessageBatchToSqs(messagesToSendToSqs);
+        return messagePipeline.getPipelineManager().getMpfSqsClient().sendMessageBatchToSqs(messagesToSendToSqs)
+                .andThen(Completable.defer(() -> postProcessFailedMessages(messagesToSendToSqs)));
+    }
+
+    /**
+     * Post process the messages that failed with s3 throttling error and were sent to SQS.
+     * Post processing only used for consumers with batch processing enabled.
+     *
+     * @param failedMessages List of messages that failed with s3 throttling exception and were sent to SQS
+     * @return Completable once batch post processing has completed for each message
+     */
+    private Completable postProcessFailedMessages(List<KafkaConsumerRecord<String, String>> failedMessages) {
+        if (!config.isBatchProcessing()) {
+            return Completable.complete();
+        }
+        return Observable.fromIterable(failedMessages)
+                .flatMapCompletable(record -> offsetTracker.setHandlers(record, Map.of())
+                        .flatMapCompletable(procAndPayload ->
+                                mpfController.wrapInMetricsCompletable(offsetTracker
+                                                .postMessageProcessing(record, true),
+                                        "message.post.process")));
     }
 
     /**

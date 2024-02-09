@@ -17,7 +17,6 @@ import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -56,7 +55,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
@@ -166,8 +164,7 @@ public class MPFController {
                                 messageAdapter.getS3ObjectId()));
             } else {
                 return messageAdapter.retrievePayload()
-                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
-                        null)
+                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, null)
                         .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
@@ -246,12 +243,14 @@ public class MPFController {
                                         messageAdapter.getS3ObjectId()));
             } else {
                 return messageAdapter.retrievePayload()
-                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
-                        offsetTracker)
+                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
                         .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                         .onErrorResumeNext(err -> {
+                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                return Single.error(err);
+                            }
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
@@ -262,6 +261,13 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
+            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                s3ThrottlingExceptionCounter.increment();
+                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
+                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
+                        err);
+                return Single.error(err);
+            }
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
@@ -331,8 +337,7 @@ public class MPFController {
                             .getTimer("message.process.consumer.record.failure"));
                     mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
                             .record(time, TimeUnit.NANOSECONDS);
-                    // TODO TL-21932 Remove offsetTrack check when adding SQS backoff support for batch processing
-                    if (offsetTracker == null && MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
                         return Observable.error(err);
                     }
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();

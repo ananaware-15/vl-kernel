@@ -237,6 +237,22 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void startPipelineNoSqsConfigTest() {
+        when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                .withMessagePipelineName("Pipeline-one"));
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName())
+                .delay(10000, TimeUnit.MILLISECONDS)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
+        verify(tlMessagePipelineManager, times(1)).start(any(MPFContextReqsCarrier.class),
+                anyString());
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+    }
+
+    @Test
     public void pauseResumeForStartupTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
@@ -378,6 +394,13 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verifyPrivate(powerMockTlMessagePipelineManager, never()).invoke("getMessagePipelineConfigs", any());
         verify(mpfSqsClient, never()).defineSqsQueues(anyList());
+    }
+
+    @Test
+    public void pauseForSqsProcessingTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));;
     }
 
     @Test

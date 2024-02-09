@@ -232,17 +232,19 @@ public class TLMessagePipeline {
         if (records.isEmpty()) {
             return pipelineManager.resumeKafkaPollingIfNeeded();
         } else {
-            return consumer.processSqsMessage(records)
-                    .map(processedRecords -> processedRecords.stream().collect(Collectors
-                            .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                    .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
+            return pipelineManager.pausePipelinesForSqsProcessing()
+                    .andThen(consumer.processSqsMessage(records)
+                            .map(processedRecords -> processedRecords.stream().collect(Collectors
+                                    .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers()
+                                                    .toArray()).anyMatch(header ->
+                                            S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
                     .flatMapCompletable(map -> {
                         Completable messagesToDelete = pipelineManager.getMpfSqsClient()
                                 .deleteSqsMessages(map.get(false));
                         // TODO update visibility
                         Completable messagesToUpdate = Completable.complete();
                         return messagesToDelete.mergeWith(messagesToUpdate);
-                    });
+                    }));
         }
     }
 

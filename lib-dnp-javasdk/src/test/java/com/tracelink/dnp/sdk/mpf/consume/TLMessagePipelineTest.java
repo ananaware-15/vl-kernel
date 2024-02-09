@@ -577,6 +577,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
+        verify(pipelineManager, times(numberOfConsumers)).pausePipelinesForSqsProcessing();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
@@ -596,6 +597,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
         verify(pipelineManager, times(numberOfConsumers)).resumeKafkaPollingIfNeeded();
+        verify(pipelineManager, never()).pausePipelinesForSqsProcessing();
         verify(mpfKafkaConsumer, never()).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();

@@ -73,6 +73,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
@@ -488,7 +489,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
                                 .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
                 .map(map -> {
-                    sqsMessageSuccessCounter.increment(map.get(false).size());
+                    for (KafkaConsumerRecord<String, String> record : map.get(false)) {
+                        defaultMetricRegistry.counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER,
+                                List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                                        Arrays.toString(record.getDelegate().record().headers()
+                                                .lastHeader(SQS_MESSAGE_RETRY_COUNT_TAG).value())))).increment();
+                    }
                     sqsMessageErrorCounter.increment(map.get(true).size());
                     return map;
                 });
@@ -605,6 +611,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messageProcessingTimer)
                                 .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
+                                    pair.getLeft().getDelegate().record().headers().add(SQS_MESSAGE_RETRY_COUNT_TAG,
+                                            String.valueOf(message.getCurrentRetryCount()).getBytes(StandardCharsets.UTF_8));
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })

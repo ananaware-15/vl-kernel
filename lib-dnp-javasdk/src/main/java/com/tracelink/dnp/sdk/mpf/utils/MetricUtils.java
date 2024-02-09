@@ -33,6 +33,7 @@ public class MetricUtils {
     public static final String MESSAGE_OVER_MEMORY_LIMIT_COUNTER = "message.over.memory.limit";
     public static final String SQS_MESSAGE_SUCCESS_COUNTER = "sqs.message.success";
     public static final String SQS_MESSAGE_ERROR_COUNTER = "sqs.message.error";
+    public static final String SQS_MESSAGE_RETRY_COUNT_TAG = "sqs.message.retry.count";
 
     // Timers
     public static final String MESSAGE_HANDLER_EXECUTION_TIME_TIMER = "message.handler.execution.time";

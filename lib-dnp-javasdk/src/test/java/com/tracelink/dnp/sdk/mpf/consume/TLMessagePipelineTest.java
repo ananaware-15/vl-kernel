@@ -567,7 +567,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 = getMockKafkaConsumerRecords(contextLogger);
         spiedMessagePipeline.start().subscribe();
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
-                .thenReturn(Single.just(records));
+                .thenReturn(Single.just(Map.of(false, records)));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());

@@ -164,6 +164,7 @@ public class MPFSqsClient {
                         .lastHeader(RECEIPT_HANDLE_HEADER).value()))
                 .visibilityTimeout(delay)
                 .build();
+        getLogger().debug("SQS Message already exists, changing message visibility with delay " + delay);
         return RxUtils.fromFuture(sqsClient.changeMessageVisibility(changeRequest)).map(response -> true)
                 .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err));
     }

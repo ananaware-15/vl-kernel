@@ -29,6 +29,7 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -71,7 +72,6 @@ public class TLMessagePipeline {
     public static final String MESSAGE_ID_HEADER = "MESSAGE_ID_HEADER";
     public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
     public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
-    public static final String APPROX_RECEIVE_COUNT = "ApproximateReceiveCount";
 
     /**
      * The constructor for TLMessagePipeline
@@ -209,8 +209,9 @@ public class TLMessagePipeline {
                                                 sqsConfig.getMpfSqsInitialDelayInSeconds()
                                                         .toString().getBytes(StandardCharsets.UTF_8));
                                         consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
-                                                message.getRight().messageAttributes().get(APPROX_RECEIVE_COUNT)
-                                                        .stringValue().getBytes(StandardCharsets.UTF_8));
+                                                message.getRight().attributes()
+                                                        .get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
+                                                        .getBytes(StandardCharsets.UTF_8));
                                         consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight().messageId()
                                                 .getBytes(StandardCharsets.UTF_8));
                                         KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(

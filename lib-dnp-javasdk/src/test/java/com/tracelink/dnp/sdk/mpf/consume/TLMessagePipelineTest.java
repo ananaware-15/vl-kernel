@@ -78,7 +78,7 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.services.sqs.model.Message;
-import software.amazon.awssdk.services.sqs.model.MessageAttributeValue;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 
 import java.util.HashMap;
@@ -86,7 +86,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.APPROX_RECEIVE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
@@ -326,11 +325,10 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 new KafkaConsumerRecords<String, String>(records).recordAt(0);
 
         MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
-        Map<String, MessageAttributeValue> attributes = new HashMap<>();
-        MessageAttributeValue messageAttr = MessageAttributeValue.builder().stringValue("5").build();
-        attributes.put(APPROX_RECEIVE_COUNT, messageAttr);
+        Map<MessageSystemAttributeName, String> attributes = new HashMap<>();
+        attributes.put(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "5");
         Message sqsMessage = Message.builder().body(Json.encode(mpfSqsMessage).get())
-                .receiptHandle("receiptHandle").messageId("messageId").messageAttributes(attributes).build();
+                .receiptHandle("receiptHandle").messageId("messageId").attributes(attributes).build();
         ReceiveMessageResponse.Builder responseBuilder = ReceiveMessageResponse.builder().messages(sqsMessage);
         when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(responseBuilder.build()));
         when(mpfSqsClient.getSqsQueueUrl()).thenReturn("sqsQueueUrl");

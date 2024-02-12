@@ -583,6 +583,30 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void pollSqsNonSqsConfigTest() throws InterruptedException {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline().withMpfSqsConfiguration(null);
+        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE));
+        spiedMessagePipeline.clearDeploymentPause();
+        List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
+                = getMockKafkaConsumerRecords(contextLogger);
+        spiedMessagePipeline.start().subscribe();
+        when(mpfKafkaConsumer.processSqsMessage(anyList()))
+                .thenReturn(Single.just(records));
+        when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
+
+        spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
+
+        verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
+        verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
+        verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
+        verify(pipelineManager, times(numberOfConsumers)).pausePipelinesForSqsProcessing();
+        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
+    }
+
+    @Test
     public void pollSqsEmptyResponseTest() throws InterruptedException {
         ReceiveMessageResponse.Builder responseBuilder = ReceiveMessageResponse.builder();
         when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(responseBuilder.build()));

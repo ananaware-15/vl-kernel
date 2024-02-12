@@ -470,6 +470,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        contextLogger.debug("Processing SQS messages");
         return Observable.fromIterable(mpfSqsMessages)
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))

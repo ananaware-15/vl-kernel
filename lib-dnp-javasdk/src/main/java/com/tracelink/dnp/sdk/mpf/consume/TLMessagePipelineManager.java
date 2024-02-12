@@ -162,11 +162,16 @@ public class TLMessagePipelineManager {
                                                     started.set(false);
                                                     contextLogger.error("Fail to start message pipeline", err);
                                                 })
-                                                .doOnComplete(() -> vertx.setTimer(null == pipeline.getConfig()
-                                                        .getMpfSqsConfiguration() ? DEFAULT_MPF_SQS_CONFIGURATION
-                                                        .getMpfSqsPollIntervalInMs() : pipeline.getConfig()
-                                                        .getMpfSqsConfiguration().getMpfSqsPollIntervalInMs(),
-                                                        timerId -> receiveSqsMessages().subscribe()));
+                                                .doOnComplete(() -> {
+                                                    contextLogger.debug("Creating SQS receive message poll");
+                                                    vertx.setTimer(null == pipeline.getConfig()
+                                                                    .getMpfSqsConfiguration()
+                                                                    ? DEFAULT_MPF_SQS_CONFIGURATION
+                                                                    .getMpfSqsPollIntervalInMs()
+                                                                    : pipeline.getConfig().getMpfSqsConfiguration()
+                                                                    .getMpfSqsPollIntervalInMs(),
+                                                            timerId -> receiveSqsMessages().subscribe());
+                                                });
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
                                         return Completable.complete();

@@ -178,6 +178,7 @@ public class MPFSqsClient {
             return Single.error(new IllegalStateException("MPF SQS queue must be defined for app "
                     + getAppName() + " to poll messages"));
         }
+        getLogger().debug("Sending receiveMessage to SQS");
         ReceiveMessageRequest receiveMessageRequest = ReceiveMessageRequest.builder()
                 .queueUrl(sqsQueueUrl)
                 .maxNumberOfMessages(maxNumberMessages)

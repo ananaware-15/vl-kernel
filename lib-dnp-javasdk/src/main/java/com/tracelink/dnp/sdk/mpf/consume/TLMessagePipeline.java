@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -39,6 +40,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
 
 /**
  * The class for message pipeline
@@ -176,10 +179,16 @@ public class TLMessagePipeline {
     public Completable pollSqs(MPFSqsClient sqsClient) {
         return Completable.mergeDelayError(mpfKafkaConsumers.stream()
                     .map(consumer -> {
+                        MpfSqsConfigurationTypeDefinition sqsConfig =
+                                null == config.getMpfSqsConfiguration()
+                                        ? DEFAULT_MPF_SQS_CONFIGURATION
+                                        : config.getMpfSqsConfiguration();
                         Integer maxNumberMessages = config.getConsumerMaxPollRecords() > 10 ? 10
                                 : config.getConsumerMaxPollRecords();
                         return sqsClient.receiveMessagesInMpfSqsQueue(maxNumberMessages)
                                 .flatMapCompletable(response -> Completable.defer(() -> {
+                                    getLogger().debug("Received response from SQS receiveMessage response "
+                                            + response.toString());
                                     List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
                                             .map(message -> Pair.of(Json.decodeValue(message.body(),
                                                             MPFSqsMessage.class).orElseThrow(err ->
@@ -197,7 +206,7 @@ public class TLMessagePipeline {
                                         consumerRecord.headers().add(QUEUE_URL_HEADER,
                                                 sqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
                                         consumerRecord.headers().add(INITIAL_DELAY_HEADER,
-                                                config.getMpfSqsConfiguration().getMpfSqsInitialDelayInSeconds()
+                                                sqsConfig.getMpfSqsInitialDelayInSeconds()
                                                         .toString().getBytes(StandardCharsets.UTF_8));
                                         consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
                                                 message.getRight().messageAttributes().get(APPROX_RECEIVE_COUNT)
@@ -211,7 +220,9 @@ public class TLMessagePipeline {
                                     return processSqsMessagesIfNeeded(records, consumer)
                                             .doOnComplete(() -> {
                                                 long delay = messages.size() == maxNumberMessages ? 0
-                                                        : config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
+                                                        : sqsConfig.getMpfSqsPollIntervalInMs();
+                                                getLogger().debug("Starting new SQS receiveMessage timer with delay "
+                                                        + delay);
                                                 pipelineManager.getVertx().setTimer(delay,
                                                         newTimerId -> pipelineManager.receiveSqsMessages().subscribe());
                                             });

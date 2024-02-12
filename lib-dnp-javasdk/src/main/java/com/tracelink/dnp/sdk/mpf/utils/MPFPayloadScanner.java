@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.google.common.cache.Cache;
 import com.google.common.cache.RemovalCause;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.ActionAttributeAuditInfoTypeDef;
 import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreeresponsev3.MetadataManagerGetModelObjectTreeResponseV3;
@@ -17,11 +18,15 @@ import com.tracelink.dnp.sdk.cache.TLCache;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
+import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.core.shareddata.SharedData;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -34,6 +39,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
+
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 
 /**
  * Class to scan MPF message payloads for presignedUrl fields and cache the path to any such field found
@@ -59,11 +66,13 @@ public class MPFPayloadScanner implements TLCache {
     private final Timer loadCacheItemTimer;
     private final SharedData sharedData;
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
-    private static final String APP_NAME = "metadata-manager";
+    private static final String MDM_APP_NAME = "metadata-manager";
     private static final String SMDM_APP_NAME = "secondary-metadata-manager";
-    private static final String GET_MODEL_OBJECT_TREE_EVENT = APP_NAME + ":get-model-object-tree:v3";
+    private static final String GET_MODEL_OBJECT_TREE_EVENT = MDM_APP_NAME + ":get-model-object-tree:v3";
     private static final String LOCK_PREFIX = "mpf-url-cache-";
+    public static final String SMDM_REDIS_HASH_NAME = "SMDM_GET_MODEL_OBJECT_TREE";
     private static final long LOCK_TIMEOUT_MS = 10000;
+    private final RedisClient redisClient;
 
     /**
      * Get mpf paylaod scanner instance.
@@ -108,7 +117,9 @@ public class MPFPayloadScanner implements TLCache {
                         recreateCache(newCacheSizeLimit);
                     }
                 }));
-        this.sharedData = VertxUtils.getInstance().getVertx().orElseThrow().sharedData();
+        Vertx vertx = VertxUtils.getInstance().getVertx().orElseThrow();
+        this.sharedData = vertx.sharedData();
+        this.redisClient = RedisClientHolder.getInstance(vertx);
         MetricRegistry metricRegistry = new MetricRegistry();
         cacheRemovalSizeCounter = metricRegistry.counter("presignedurl.cache.removals",
                 Pair.of("removal.cause", RemovalCause.SIZE.name()));
@@ -164,7 +175,7 @@ public class MPFPayloadScanner implements TLCache {
         return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .doFinally(() -> sample.stop(scanPresignedUrlsTimer))
                     .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
         });
     }
@@ -210,30 +221,49 @@ public class MPFPayloadScanner implements TLCache {
      * @return Single list of payload fields
      */
     private Single<List<String>> getObjectAndPopulateCache(EventClientHolder eventClient, String payloadSchemaName) {
-        return sharedData.rxGetLocalLockWithTimeout(LOCK_PREFIX + payloadSchemaName, LOCK_TIMEOUT_MS)
-                .flatMap(lock -> {
-                    List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
-                    if (Objects.nonNull(retrievedFields)) {
-                        lock.release();
-                        return Single.just(retrievedFields);
-                    }
-                    Timer.Sample sample = Timer.start();
-                    return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName))
-                            .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
-                            .doOnEvent((val, err) -> {
+        return getObjectFromRedis(payloadSchemaName)
+                .switchIfEmpty(sharedData.rxGetLocalLockWithTimeout(LOCK_PREFIX + payloadSchemaName, LOCK_TIMEOUT_MS)
+                        .flatMap(lock -> {
+                            List<String> retrievedFields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
+                            if (Objects.nonNull(retrievedFields)) {
                                 lock.release();
-                                sample.stop(loadCacheItemTimer);
-                            });
-                });
+                                return Single.just(retrievedFields);
+                            }
+                            Timer.Sample sample = Timer.start();
+                            return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName))
+                                    .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
+                                    .doFinally(() -> {
+                                        lock.release();
+                                        sample.stop(loadCacheItemTimer);
+                                    });
+                        }));
     }
 
     /**
-     * Get app name to send get-model-object-tree event based on the environment.
+     * Attempt to get the model's object tree from redis and populate the cache with the results if found.
      *
-     * @return MDM app name if olympus env, else SMDM app name
+     * @param payloadSchemaName Schema to get model for
+     * @return Maybe List of payload fields
      */
-    private static String getAppName() {
-        return EnvironmentUtils.getNamespace().startsWith("olym") ? APP_NAME : SMDM_APP_NAME;
+    private Maybe<List<String>> getObjectFromRedis(String payloadSchemaName) {
+        return Single.fromCallable(() -> {
+            String[] split = payloadSchemaName.split(COLON_DELIMITER);
+            return String.join(COLON_DELIMITER, split[0], split[1]);
+        })
+        .flatMap(formattedSchemaName -> redisClient.rxGetHashFieldValue(SMDM_REDIS_HASH_NAME, formattedSchemaName))
+        .flatMap(entry -> Json.decodeValue(entry, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle())
+        .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
+        .toMaybe()
+        .onErrorResumeNext(err -> {
+            if (err instanceof KeyNotFoundException) {
+                contextLogger.debug(() -> "Entry for payload schema name " + payloadSchemaName
+                        + " not found in redis");
+            } else {
+                contextLogger.error("Error retrieving redis entry and populating cache for payload schema "
+                        + "name {}", payloadSchemaName, err);
+            }
+            return Maybe.empty();
+        });
     }
 
     /**
@@ -265,10 +295,10 @@ public class MPFPayloadScanner implements TLCache {
                         return Single.error(new IllegalArgumentException("EventClientHolder does not contain an "
                                 + "instantiated event client"));
                     } else if (eventClient.rxClientExists()) {
-                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+                        return eventClient.getEventClientRx().get().send(GET_MODEL_OBJECT_TREE_EVENT, SMDM_APP_NAME,
                                 request, MetadataManagerGetModelObjectTreeResponseV3.class);
                     } else {
-                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, getAppName(),
+                        return eventClient.getEventClient().get().send(GET_MODEL_OBJECT_TREE_EVENT, SMDM_APP_NAME,
                                 request, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle();
                     }
                 });

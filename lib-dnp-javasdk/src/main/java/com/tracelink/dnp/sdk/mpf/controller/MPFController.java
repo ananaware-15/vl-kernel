@@ -80,7 +80,6 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> successCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
-    private Counter s3ThrottlingExceptionCounter;
 
     private final MPFBatchMetricRegistry mpfMetricRegistry;
 
@@ -114,7 +113,6 @@ public class MPFController {
             skipCounters.put(messageClass, registry.counter(this.getClass(), MESSAGE_SKIP_COUNTER,
                     Pair.of(MESSAGE_CLASS_TAG, messageClass.name())));
         }
-        this.s3ThrottlingExceptionCounter = registry.counter(this.getClass(), MESSAGE_S3_THROTTLING_ERROR_COUNTER);
     }
 
     private ContextLogger getLogger() {
@@ -181,7 +179,6 @@ public class MPFController {
         }))
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                s3ThrottlingExceptionCounter.increment();
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);
@@ -262,7 +259,6 @@ public class MPFController {
         }))
         .onErrorResumeNext(err -> {
             if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
-                s3ThrottlingExceptionCounter.increment();
                 messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
                                 + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
                         err);

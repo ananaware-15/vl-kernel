@@ -409,7 +409,7 @@ public class OffsetTracker {
                 })
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
-        ).flatMapCompletable(consumerRecords -> kafkaConsumer.consumerCommit(consumerRecords)
+        ).flatMapCompletable(consumerRecords -> commitRecords(consumerRecords)
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}, tracker size {}, batch size {}",
                         consumerRecords.size(),
@@ -463,6 +463,7 @@ public class OffsetTracker {
      * @return Completable once messages are sent to/updated in SQS.
      */
     private Completable publishFailedPreCommitHookBatchToSqs(List<KafkaConsumerRecord<String, String>> failedBatch) {
+        kafkaConsumer.s3ThrottlingExceptionCounter.increment(failedBatch.size());
         Map<Boolean, List<KafkaConsumerRecord<String, String>>> isSqsRetryMessageMap =
                 failedBatch.stream().collect(Collectors.partitioningBy(record -> record.headers().stream()
                         .anyMatch(header -> header.key().equals(TLMessagePipeline.RECEIPT_HANDLE_HEADER))));
@@ -470,6 +471,35 @@ public class OffsetTracker {
                 .sendMessageBatchToSqs(isSqsRetryMessageMap.get(false))
                 .andThen(Completable.defer(() -> tlMessagePipeline.getPipelineManager()
                         .getMpfSqsClient().changeMessageVisibilityBatch(isSqsRetryMessageMap.get(true))));
+    }
+
+    /**
+     * Commit records to Kafka or delete them from SQS based on their origin as indicated by headers.
+     *
+     * @param consumerRecords Records to delete or commit
+     * @return Completable
+     */
+    private Completable commitRecords(List<KafkaConsumerRecord<String, String>> consumerRecords) {
+        return Single.fromCallable(() -> consumerRecords
+                .stream().collect(Collectors.partitioningBy(record -> record.headers().stream()
+                        .anyMatch(header -> header.key().equals(TLMessagePipeline.RECEIPT_HANDLE_HEADER)))))
+                .flatMap(isSqsRecordMap -> {
+                    List<KafkaConsumerRecord<String, String>> sqsRecords = isSqsRecordMap.get(true);
+                    if (sqsRecords.isEmpty()) {
+                        return Single.just(isSqsRecordMap.get(false));
+                    }
+                    return tlMessagePipeline.getPipelineManager().getMpfSqsClient().deleteSqsMessages(sqsRecords)
+                            .doOnComplete(() -> contextLogger.info("Successfully processed and deleted {} records"
+                                    + " from SQS", sqsRecords.size()))
+                            .andThen(Single.defer(() -> Single.fromCallable(() -> isSqsRecordMap.get(false))));
+                }).flatMapCompletable(kafkaRecords -> {
+                    if (kafkaRecords.isEmpty()) {
+                        return Completable.complete();
+                    }
+                    return kafkaConsumer.consumerCommit(kafkaRecords)
+                            .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records"
+                                    + " to Kafka", kafkaRecords.size()));
+                });
     }
 
     /**

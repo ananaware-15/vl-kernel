@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2022. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -132,11 +132,9 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     private ModuleContext moduleContext;
     private ContextLogger contextLogger;
-    private TLMessageHandlerRegistry handlerRegistry;
     private MPFKafkaConsumer mpfKafkaConsumer;
     private int numberOfConsumers;
     private TLMessagePipeline spiedMessagePipeline;
-    private MPFContextReqsCarrier contextReqs;
     private CircuitBreakerTransitionMonitor healthCheckMonitor;
     private TLMessagePipelineManager pipelineManager;
     private MPFSqsClient mpfSqsClient;
@@ -265,7 +263,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 new DeciderTestProcessorV2(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
 
-        handlerRegistry = new TLMessageHandlerRegistry();
+        TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor1);
         handlerRegistry.getDeciderHandlers().addDeciderHandler(dnpBaseDeciderProcessor2);
         handlerRegistry.getDeciderHandlers().addDeciderMessageService(DECIDER_MESSAGE_SERVICE, DECIDER_MESSAGE_TYPE);
@@ -277,7 +275,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 anyString(), any())).thenReturn(
                 Single.just(Pair.of("ownerId", PREFIX)));
 
-        contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
+        MPFContextReqsCarrier contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
                 mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
 
         mpfKafkaConsumer = mock(MPFKafkaConsumer.class);
@@ -576,6 +574,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
+        verify(mpfSqsClient, times(numberOfConsumers)).changeMessageVisibilityBatch(anyList());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
@@ -595,6 +594,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
+        verify(mpfSqsClient, never()).changeMessageVisibilityBatch(anyList());
         verify(pipelineManager, times(numberOfConsumers)).resumeKafkaPollingIfNeeded();
         verify(mpfKafkaConsumer, never()).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();

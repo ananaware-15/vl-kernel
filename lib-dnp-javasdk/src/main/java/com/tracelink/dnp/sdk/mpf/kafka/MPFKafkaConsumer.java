@@ -67,6 +67,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LI
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PROCESS_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
@@ -115,6 +116,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
+    final Counter s3ThrottlingExceptionCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
 
     /**
@@ -160,6 +162,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.numConsecutiveHealthCheckFailures = 0;
         this.healthCheckFailureCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
+        this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(), MESSAGE_S3_THROTTLING_ERROR_COUNTER);
+        initializeOffsetTracker();
     }
 
     private void initializeOffsetTracker() {
@@ -395,7 +399,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable poll() {
         if (isBatchProcessing()) {
-            initializeOffsetTracker();
             // In case of MPF Batch processing Polling and Processing are done simultaneously.
             isProcessing.incrementAndGet();
             return pollWithBatchProcessing();
@@ -503,23 +506,47 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Processes messages polled from sqs
      *
      * @param mpfSqsMessages message details to send
-     * @return Completable
+     * @return Single list of processed records that can be updated in/deleted from SQS.
      */
     @Override
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        if (config.isBatchProcessing()) {
+            return batchProcessSqsMessage(mpfSqsMessages);
+        }
         return Observable.fromIterable(mpfSqsMessages)
-                .concatMapSingle(record -> {
-                    if (config.isBatchProcessing()) {
-                        return wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record");
-                    } else {
-                        return Single.just(record);
-                    }
-                })
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
                 .flatMap(this::processPoll);
+    }
+
+    /**
+     * Batch processes messages polled from SQS
+     *
+     * @param mpfSqsMessages message records to process from SQS.
+     * @return Single list of processed records that failed with a s3 throttling exception.
+     */
+    private Single<List<KafkaConsumerRecord<String, String>>> batchProcessSqsMessage(
+            List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        return Observable.fromIterable(mpfSqsMessages)
+                .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
+                .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                        .map(adapter -> Pair.of(record, adapter)))
+                .toList()
+                .flatMap(this::processPoll)
+                .flatMap(records -> Single.fromCallable(() -> records.stream()
+                                // successful records will be deleted in batch after preCommitHook
+                                .filter(record -> record.headers().stream().anyMatch(header ->
+                                        header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                                .collect(Collectors.toList()))
+                        .flatMap(failedRecords -> postProcessFailedMessages(failedRecords)
+                                .andThen(Single.defer(() -> Single.just(failedRecords)))))
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error encountered while processing messages from SQS", err);
+                    return postProcessFailedMessages(mpfSqsMessages)
+                            .andThen(Single.defer(() -> Single.error(err)));
+                });
     }
 
     /**
@@ -634,6 +661,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .subscribeOn(Schedulers.io())
                                 .map(hasProcessed -> pair.getLeft())
                                 .onErrorReturn(throwable -> {
+                                    s3ThrottlingExceptionCounter.increment();
                                     pair.getLeft().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                                             TRUE.toString().getBytes(StandardCharsets.UTF_8));
                                     return pair.getLeft();
@@ -839,6 +867,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable handleOffsetCommitError(Throwable throwable) {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
         return closeKafkaConsumer()
+                .doOnComplete(() -> {
+                    if (config.isBatchProcessing()) {
+                        initializeOffsetTracker();
+                    }
+                })
                 .andThen(Completable.defer(this::recreateKafkaConsumer));
     }
 

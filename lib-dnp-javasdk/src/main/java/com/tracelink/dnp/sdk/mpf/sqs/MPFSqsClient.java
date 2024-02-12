@@ -246,7 +246,10 @@ public class MPFSqsClient {
                                         builder.receiptHandle(new String(header.value(), StandardCharsets.UTF_8));
                                         break;
                                     case MESSAGE_ID_HEADER:
-                                        builder.id(new String(header.value(), StandardCharsets.UTF_8));
+                                        String messageId = new String(header.value(), StandardCharsets.UTF_8);
+                                        getLogger().debug("Preparing to delete SQS message with messageId "
+                                                + messageId);
+                                        builder.id(messageId);
                                         break;
                                     default:
                                         break;

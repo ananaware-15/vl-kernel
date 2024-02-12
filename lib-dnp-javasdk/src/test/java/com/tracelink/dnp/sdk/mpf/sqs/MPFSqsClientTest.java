@@ -59,6 +59,7 @@ import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
 import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import software.amazon.awssdk.services.sqs.model.QueueAttributeName;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
@@ -368,6 +369,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         ReceiveMessageRequest actualReceiveMessage = filteredCaptor.get(0);
         assertEquals(1, filteredCaptor.size());
         assertEquals(5, actualReceiveMessage.maxNumberOfMessages().intValue());
+        assertEquals(mockQueueUrl, actualReceiveMessage.queueUrl());
+        assertEquals(List.of(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT.toString()), actualReceiveMessage.attributeNamesAsStrings());
     }
 
     @Test

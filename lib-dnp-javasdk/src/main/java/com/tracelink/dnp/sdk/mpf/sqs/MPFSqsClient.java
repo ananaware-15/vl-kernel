@@ -78,6 +78,7 @@ public class MPFSqsClient {
     static final long MPF_SQS_POLL_INTERVAL_MS_DEFAULT = 10000L;
     static final int MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT = 5;
     private static final int MPF_SQS_DELAY_MULTIPLIER = 2;
+    private static final int MAX_SQS_BATCH_REQUEST_SIZE = 10;
 
     static final String TAG_ENVIRONMENT = "tl:dnp:environment";
     static final String TAG_CLUSTER = "tl:prefix";
@@ -143,7 +144,7 @@ public class MPFSqsClient {
                         .delaySeconds(Math.min(DELAY_SECONDS_MAX, calculateInitialSqsDelaySeconds()))
                         .messageBody(messageBody)
                         .build())
-                .toList()
+                .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
                 .flatMapCompletable(sendMessageBatchRequestEntries -> {
                     SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
                             .queueUrl(sqsQueueUrl)
@@ -173,16 +174,14 @@ public class MPFSqsClient {
                             .visibilityTimeout(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
                                     calculateSqsDelaySeconds(receiveCount, initialDelay)))
                             .build();
-                })
-                .toList()
+                }).buffer(MAX_SQS_BATCH_REQUEST_SIZE)
                 .map(changeVisibilityEntries -> ChangeMessageVisibilityBatchRequest.builder()
                         .queueUrl(sqsQueueUrl)
                         .entries(changeVisibilityEntries)
                         .build())
-                .flatMap(changeVisibilityRequest ->
-                        RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
-                .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err))
-                .ignoreElement();
+                .flatMapCompletable(changeVisibilityRequest ->
+                        RxUtils.completableFromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
+                .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err));
     }
 
     /**
@@ -273,9 +272,12 @@ public class MPFSqsClient {
                             });
                     return builder.build();
                 }).collect(Collectors.toList());
-        DeleteMessageBatchRequest request = DeleteMessageBatchRequest.builder().entries(entries)
-                .queueUrl(getSqsQueueUrl()).build();
-        return RxUtils.fromFuture(sqsClient.deleteMessageBatch(request)).ignoreElement()
+        return Observable.fromIterable(entries)
+                .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
+                .map(batchRequestEntries -> DeleteMessageBatchRequest.builder().entries(batchRequestEntries)
+                        .queueUrl(getSqsQueueUrl()).build())
+                .flatMapCompletable(batchRequest ->
+                        RxUtils.completableFromFuture(sqsClient.deleteMessageBatch(batchRequest)))
                 .doOnError(err -> getLogger().error("Error deleting messages from SQS", err));
     }
 

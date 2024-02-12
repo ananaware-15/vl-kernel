@@ -247,8 +247,8 @@ public class MPFPayloadScanner implements TLCache {
      */
     private Maybe<List<String>> getObjectFromRedis(String payloadSchemaName) {
         return Single.fromCallable(() -> {
-            String[] split = payloadSchemaName.split(COLON_DELIMITER);
-            return String.join(COLON_DELIMITER, split[0], split[1]);
+            int end = payloadSchemaName.lastIndexOf(COLON_DELIMITER);
+            return payloadSchemaName.substring(0, end);
         })
         .flatMap(formattedSchemaName -> redisClient.rxGetHashFieldValue(SMDM_REDIS_HASH_NAME, formattedSchemaName))
         .flatMap(entry -> Json.decodeValue(entry, MetadataManagerGetModelObjectTreeResponseV3.class).toSingle())

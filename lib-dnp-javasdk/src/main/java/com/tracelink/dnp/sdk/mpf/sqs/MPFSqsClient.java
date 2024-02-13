@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.RxUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -23,16 +24,22 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.exceptions.CompositeException;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
+import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequest;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequestEntry;
+import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchResponse;
 import software.amazon.awssdk.services.sqs.model.CreateQueueRequest;
 import software.amazon.awssdk.services.sqs.model.CreateQueueResponse;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequest;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequestEntry;
+import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
@@ -42,6 +49,7 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequest;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequestEntry;
+import software.amazon.awssdk.services.sqs.model.SendMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 
 import java.nio.charset.StandardCharsets;
@@ -143,16 +151,60 @@ public class MPFSqsClient {
                 .map(messageBody -> SendMessageBatchRequestEntry.builder()
                         .delaySeconds(Math.min(DELAY_SECONDS_MAX, calculateInitialSqsDelaySeconds()))
                         .messageBody(messageBody)
+                        .id(DnpUtils.uuid())
                         .build())
                 .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
-                .flatMapCompletable(sendMessageBatchRequestEntries -> {
+                .flatMapSingle(sendMessageBatchRequestEntries -> {
                     SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
                             .queueUrl(sqsQueueUrl)
                             .entries(sendMessageBatchRequestEntries)
                             .build();
-                    return RxUtils.completableFromFuture(sqsClient.sendMessageBatch(sendMessageBatchRequest));
+                    return RxUtils.fromFuture(sqsClient.sendMessageBatch(sendMessageBatchRequest));
+                }).toList()
+                .flatMapCompletable(responses -> {
+                    List<BatchResultErrorEntry> failures = responses.stream()
+                            .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
+                            .map(SendMessageBatchResponse::failed)
+                            .flatMap(List::stream)
+                            .collect(Collectors.toList());
+                    if (failures.isEmpty()) {
+                        return Completable.fromAction(() -> getLogger().info("Successfully sent {} messages to SQS",
+                                kafkaConsumerRecords.size()));
+                    }
+                    getLogger().error("Failed to send " + failures.size() + " of " + kafkaConsumerRecords.size()
+                            + " messages to SQS. Errors: " + failures);
+                    return Completable.error(convertErrorEntriesToThrowable(failures));
                 })
                 .doOnError(err -> getLogger().error("Failed to publish messages to SQS", err));
+    }
+
+    /**
+     * Convert a set of batch result error entries to a throwable.
+     *
+     * @param errorEntries Error entries to convert
+     * @return S3Exception if one entry or CompositeException of S3Exceptions if multiple error entries.
+     */
+    private Throwable convertErrorEntriesToThrowable(List<BatchResultErrorEntry> errorEntries) {
+        if (errorEntries.size() == 1) {
+            return convertErrorEntryToThrowable(errorEntries.get(0));
+        }
+        return new CompositeException(errorEntries.stream().map(this::convertErrorEntryToThrowable)
+                .collect(Collectors.toList()));
+    }
+
+    /**
+     * Convert a batch result error entry to an S3 exception.
+     *
+     * @param errorEntry Error entry to convert
+     * @return S3Exception
+     */
+    private Throwable convertErrorEntryToThrowable(BatchResultErrorEntry errorEntry) {
+        return S3Exception.builder()
+                .awsErrorDetails(AwsErrorDetails.builder()
+                        .errorCode(errorEntry.code())
+                        .errorMessage(errorEntry.message())
+                        .build())
+                .build();
     }
 
     /**
@@ -173,15 +225,33 @@ public class MPFSqsClient {
                                     .lastHeader(RECEIPT_HANDLE_HEADER).value()))
                             .visibilityTimeout(Math.min(VISIBILITY_TIMEOUT_SEC_MAX,
                                     calculateSqsDelaySeconds(receiveCount, initialDelay)))
+                            .id(new String(record.getDelegate().record().headers()
+                                    .lastHeader(MESSAGE_ID_HEADER).value()))
                             .build();
                 }).buffer(MAX_SQS_BATCH_REQUEST_SIZE)
                 .map(changeVisibilityEntries -> ChangeMessageVisibilityBatchRequest.builder()
                         .queueUrl(sqsQueueUrl)
                         .entries(changeVisibilityEntries)
                         .build())
-                .flatMapCompletable(changeVisibilityRequest ->
-                        RxUtils.completableFromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
-                .doOnError(err -> getLogger().error("Failed to update message visibility in SQS", err));
+                .flatMapSingle(changeVisibilityRequest ->
+                        RxUtils.fromFuture(sqsClient.changeMessageVisibilityBatch(changeVisibilityRequest)))
+                .toList()
+                .doOnSuccess(responses -> {
+                    List<BatchResultErrorEntry> failures = responses.stream()
+                            .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
+                            .map(ChangeMessageVisibilityBatchResponse::failed)
+                            .flatMap(List::stream)
+                            .collect(Collectors.toList());
+                    if (failures.isEmpty()) {
+                        getLogger().debug(() -> "Successfully updated visibility timeout for "
+                                + kafkaConsumerRecords.size() + " messages in SQS");
+                    }
+                    getLogger().warn("Failed to update visibility timeout for {} of {}"
+                            + " messages in SQS. Errors: {}", failures.size(), kafkaConsumerRecords.size(), failures);
+                })
+                .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))
+                .ignoreElement()
+                .onErrorComplete();
     }
 
     /**
@@ -276,9 +346,25 @@ public class MPFSqsClient {
                 .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
                 .map(batchRequestEntries -> DeleteMessageBatchRequest.builder().entries(batchRequestEntries)
                         .queueUrl(getSqsQueueUrl()).build())
-                .flatMapCompletable(batchRequest ->
-                        RxUtils.completableFromFuture(sqsClient.deleteMessageBatch(batchRequest)))
-                .doOnError(err -> getLogger().error("Error deleting messages from SQS", err));
+                .flatMapSingle(batchRequest ->
+                        RxUtils.fromFuture(sqsClient.deleteMessageBatch(batchRequest)))
+                .toList()
+                .doOnSuccess(responses -> {
+                    List<BatchResultErrorEntry> failures = responses.stream()
+                            .filter(resp -> resp.hasFailed() && !resp.failed().isEmpty())
+                            .map(DeleteMessageBatchResponse::failed)
+                            .flatMap(List::stream)
+                            .collect(Collectors.toList());
+                    if (failures.isEmpty()) {
+                        getLogger().debug(() -> "Successfully deleted "
+                                + recordsToDelete.size() + " messages from SQS");
+                    }
+                    getLogger().warn("Failed to delete {} of {} messages from SQS. Errors: {}",
+                            failures.size(), recordsToDelete.size(), failures);
+                })
+                .ignoreElement()
+                .doOnError(err -> getLogger().error("Error deleting messages from SQS", err))
+                .onErrorComplete();
     }
 
     /**

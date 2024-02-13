@@ -467,12 +467,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     /**
      * Send messages that failed to process due to s3 throttling to SQS for backoff and retry.
      *
-     * @param processedMessages List of message consumer records that were processed
+     * @param processedRecords List of message consumer records that were processed
      * @return Completable
      */
     private Completable sendMessagesToSqs(
-            List<KafkaConsumerRecord<String, String>> processedMessages) {
-        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedMessages.stream()
+            List<KafkaConsumerRecord<String, String>> processedRecords) {
+        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedRecords.stream()
                 .filter(record -> record.headers().stream()
                         .anyMatch(header -> header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
                 .collect(Collectors.toList());
@@ -529,6 +529,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>> batchProcessSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        contextLogger.debug("Processing SQS messages");
         return Observable.fromIterable(mpfSqsMessages)
                 .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)

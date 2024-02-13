@@ -175,7 +175,8 @@ public class MPFPayloadScanner implements TLCache {
         return Single.fromCallable(() -> Timer.start()).flatMap(sample -> {
             List<String> fields = presignedUrlFieldCache.getIfPresent(payloadSchemaName);
             return getPreSignedUrlFields(eventClient, payloadSchemaName, fields)
-                    .doFinally(() -> sample.stop(scanPresignedUrlsTimer))
+                    .doOnEvent((val, err) -> sample.stop(scanPresignedUrlsTimer))
+                    .doOnDispose(() -> sample.stop(scanPresignedUrlsTimer))
                     .onErrorResumeNext(err -> handleGetFieldsError(err, payloadSchemaName));
         });
     }

@@ -214,7 +214,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         init();
 
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = VERTX;
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;

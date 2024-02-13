@@ -372,7 +372,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         init();
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = VERTX;
 
         offsetTracker = mock(OffsetTracker.class);
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
@@ -1045,6 +1045,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         consumerRecord.headers().add(INITIAL_DELAY_HEADER, String.valueOf(initialDelay).getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(RECEIVE_COUNT_HEADER, String.valueOf(receiveCount).getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(MESSAGE_ID_HEADER, "messageId".getBytes());
         return new KafkaConsumerRecord<>(new KafkaConsumerRecordImpl<>(consumerRecord));
     }
 

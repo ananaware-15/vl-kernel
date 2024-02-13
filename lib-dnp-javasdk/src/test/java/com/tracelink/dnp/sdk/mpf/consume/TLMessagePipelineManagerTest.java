@@ -44,7 +44,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -97,7 +97,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
 
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = VERTX;
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
@@ -400,7 +400,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void pauseForSqsProcessingTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
-        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));;
+        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
     }
 
     @Test

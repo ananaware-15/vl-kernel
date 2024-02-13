@@ -214,6 +214,9 @@ public class MPFSqsClient {
      * @return Completable
      */
     public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
+            return Completable.complete();
+        }
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(record -> {
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()

@@ -162,7 +162,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.numConsecutiveHealthCheckFailures = 0;
         this.healthCheckFailureCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
-        this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(), MESSAGE_S3_THROTTLING_ERROR_COUNTER);
+        this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(),
+                MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         initializeOffsetTracker();
     }
 

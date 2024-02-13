@@ -233,10 +233,9 @@ public class MPFPayloadScanner implements TLCache {
                             Timer.Sample sample = Timer.start();
                             return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName))
                                     .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
-                                    .doFinally(() -> {
-                                        lock.release();
-                                        sample.stop(loadCacheItemTimer);
-                                    });
+                                    .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer))
+                                    .doOnDispose(() -> sample.stop(loadCacheItemTimer))
+                                    .doFinally(lock::release);
                         }));
     }
 
@@ -261,7 +260,7 @@ public class MPFPayloadScanner implements TLCache {
                         + " not found in redis");
             } else {
                 contextLogger.error("Error retrieving redis entry and populating cache for payload schema "
-                        + "name {}", payloadSchemaName, err);
+                        + "name " + payloadSchemaName, err);
             }
             return Maybe.empty();
         });

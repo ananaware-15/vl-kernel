@@ -1395,10 +1395,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(counter).increment();
     }
 
-    // todo
-    // S3 error update
-    // S3 error batch update
-
     @Test
     public void sendSqsMessageSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -1547,7 +1543,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void batchProcessSqsMessageSuccessTest() {
         assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
 
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+        when(controller.processConsumerRecordWithBatchProcessing(any(), any(MessageAdapter.class),
+                any(OffsetTracker.class)))
                 .thenReturn(Single.just(false));
 
         spiedBatchMpfKafkaConsumer.processSqsMessage(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
@@ -1557,53 +1554,46 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertNoErrors()
                 .assertValue(processedRecords -> processedRecords.size() == 0);
 
-        verify(controller, times(2)).processConsumerRecord(any(), any());
+        verify(controller, times(2)).processConsumerRecordWithBatchProcessing(any(),
+                any(MessageAdapter.class), any(OffsetTracker.class));
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
         verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(offsetTracker, times(2)).appendRecord(any());
+        // Success post-processing done in controller
+        verify(offsetTracker, times(0)).postMessageProcessing(any(), eq(true));
     }
 
     @Test
     public void batchProcessSqsMessageS3ErrorTest() {
-        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
 
-        long offset = 11;
-        String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
-        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        long timestamp = MessageUtils.getTimeNow();
-        TimestampType timestampType = TimestampType.CREATE_TIME;
-        long checksum = -1;
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, timestamp,
-                timestampType, checksum, KEY.length(), encodedMessage.length(), KEY, encodedMessage);
-        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
-        consumerRecordsMap.put(topicPartition, List.of(consumerRecord));
-        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
-                new KafkaConsumerRecordsImpl<>(consumerRecords);
-        KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
-                new KafkaConsumerRecords<String, String>(records).recordAt(0);
-
-        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+        when(controller.processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class)))
                 .thenReturn(Single.error(S3Exception.builder().build()));
 
-        spiedMpfKafkaConsumer.processSqsMessage(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))
-                .doOnError(err -> System.out.println("Error"))
-                .doOnSuccess(x -> System.out.println(Json.encode(x)))
+        spiedBatchMpfKafkaConsumer.processSqsMessage(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
+                getMockKafkaConsumerRecordWithSqsHeadersV2()))
                 .test()
                 .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertNoErrors()
                 .assertValue(processedRecords -> processedRecords.stream()
                         .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
+                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))))
+                .assertValue(processedRecords -> processedRecords.size() == 2);
 
 
-        verify(controller, times(1)).processConsumerRecord(any(), any());
+        verify(controller, times(2)).processConsumerRecordWithBatchProcessing(any(),
+                any(MessageAdapter.class), any(OffsetTracker.class));
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(offsetTracker, times(2)).appendRecord(any());
+        verify(offsetTracker, times(2)).postMessageProcessing(any(), eq(true));
     }
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig) {

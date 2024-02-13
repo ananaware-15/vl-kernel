@@ -114,6 +114,7 @@ import java.util.Set;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
@@ -1051,6 +1052,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         consumerRecord.headers().add(INITIAL_DELAY_HEADER, "2".getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(RECEIVE_COUNT_HEADER, "5".getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(MESSAGE_ID_HEADER, "messageId".getBytes(StandardCharsets.UTF_8));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
         consumerRecordList.add(consumerRecord);
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();

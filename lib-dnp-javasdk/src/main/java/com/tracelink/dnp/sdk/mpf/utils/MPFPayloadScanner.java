@@ -233,9 +233,14 @@ public class MPFPayloadScanner implements TLCache {
                             Timer.Sample sample = Timer.start();
                             return sendGetModelObjectTreeEvent(eventClient, getRequestPayload(payloadSchemaName))
                                     .map(response -> populateCache(payloadSchemaName, response.getAttributes()))
-                                    .doOnEvent((val, err) -> sample.stop(loadCacheItemTimer))
-                                    .doOnDispose(() -> sample.stop(loadCacheItemTimer))
-                                    .doFinally(lock::release);
+                                    .doOnEvent((val, err) -> {
+                                        lock.release();
+                                        sample.stop(loadCacheItemTimer);
+                                    })
+                                    .doOnDispose(() -> {
+                                        lock.release();
+                                        sample.stop(loadCacheItemTimer);
+                                    });
                         }));
     }
 

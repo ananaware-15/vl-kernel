@@ -22,6 +22,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Observable;
+import io.reactivex.exceptions.CompositeException;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
@@ -50,6 +51,7 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.SqsAsyncClientBuilder;
+import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequest;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchResponse;
@@ -70,6 +72,7 @@ import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesResponse;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -251,6 +254,51 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testSendMessageToSqsQueuePartialError() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder()
+                        .failed(BatchResultErrorEntry.builder().build()).build()));
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<SendMessageBatchRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageBatchRequest.class);
+        mpfSqsClient.sendMessageBatchToSqs(List.of(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, 0L).recordAt(0)))
+                .test()
+                .awaitCount(1)
+                .assertError(SqsException.class);
+        verify(sqsClient, atLeastOnce()).sendMessageBatch(sendMessageCaptor.capture());
+        List<SendMessageBatchRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(1, filteredCaptor.get(0).entries().size());
+    }
+
+    @Test
+    public void testSendMessageToSqsQueueError() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(SqsException.builder().build()));
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        ArgumentCaptor<SendMessageBatchRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageBatchRequest.class);
+        mpfSqsClient.sendMessageBatchToSqs(List.of(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, 0L).recordAt(0)))
+                .test()
+                .awaitCount(1)
+                .assertError(SqsException.class);
+        verify(sqsClient, atLeastOnce()).sendMessageBatch(sendMessageCaptor.capture());
+        List<SendMessageBatchRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        assertEquals(1, filteredCaptor.size());
+        assertEquals(1, filteredCaptor.get(0).entries().size());
+    }
+
+    @Test
     public void testSendManyMessagesToSqsQueue() {
         when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder().build()));
@@ -272,6 +320,44 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertResult();
+
+        verify(sqsClient, atLeastOnce()).sendMessageBatch(sendMessageCaptor.capture());
+        List<SendMessageBatchRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
+                .filter(sendMessageRequest -> sendMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        SendMessageBatchRequestEntry actualSendMessage = filteredCaptor.get(3).entries().get(3);
+        assertEquals(4, filteredCaptor.size());
+        assertEquals(10, filteredCaptor.get(0).entries().size());
+        assertEquals(10, filteredCaptor.get(1).entries().size());
+        assertEquals(10, filteredCaptor.get(2).entries().size());
+        assertEquals(4, filteredCaptor.get(3).entries().size());
+        MPFSqsMessage sqsMessage = Json.decodeValue(actualSendMessage.messageBody(), MPFSqsMessage.class).get();
+        assertEquals(offset.get(), sqsMessage.getOffset());
+    }
+
+    @Test
+    public void testSendManyMessagesToSqsQueuePartialError() {
+        when(sqsClient.sendMessageBatch(any(SendMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(SendMessageBatchResponse.builder()
+                        .failed(List.of(BatchResultErrorEntry.builder().build(), BatchResultErrorEntry.builder().build())).build()));
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+        ArgumentCaptor<SendMessageBatchRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageBatchRequest.class);
+        int numMessages = 34;
+        AtomicInteger offset = new AtomicInteger(0);
+        Json.encode(createMockDeciderMessage(logger))
+                .toSingle()
+                .map(encodedMessage -> MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset.addAndGet(1)).recordAt(0))
+                .toObservable()
+                .repeat(numMessages)
+                .toList()
+                .flatMapCompletable(messages -> mpfSqsClient.sendMessageBatchToSqs(messages))
+                .test()
+                .awaitCount(1)
+                .assertError(CompositeException.class)
+                .assertError(err -> ((CompositeException) err).getExceptions().size() == 8); // 2 failures per page, 4 pages
 
         verify(sqsClient, atLeastOnce()).sendMessageBatch(sendMessageCaptor.capture());
         List<SendMessageBatchRequest> filteredCaptor = sendMessageCaptor.getAllValues().stream()
@@ -556,6 +642,42 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(10, filteredCaptor.get(0).entries().size());
         assertEquals(10, filteredCaptor.get(1).entries().size());
         assertEquals(7, filteredCaptor.get(2).entries().size());
+    }
+
+    @Test
+    public void testChangeMessageVisibilityErrorIgnored() {
+        when(sqsClient.changeMessageVisibilityBatch(any(ChangeMessageVisibilityBatchRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(SqsException.builder().build()));
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        ArgumentCaptor<ChangeMessageVisibilityBatchRequest> changeMessageCaptor = ArgumentCaptor.forClass(ChangeMessageVisibilityBatchRequest.class);
+
+        String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
+        List<KafkaConsumerRecord<String, String>> records =
+                List.of(MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, 0L).recordAt(0));
+        mpfSqsClient.changeMessageVisibilityBatch(records)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+
+        when(sqsClient.changeMessageVisibilityBatch(any(ChangeMessageVisibilityBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ChangeMessageVisibilityBatchResponse.builder()
+                        .failed(BatchResultErrorEntry.builder().build()).build()));
+        mpfSqsClient.changeMessageVisibilityBatch(records)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertResult();
+
+        verify(sqsClient, atLeastOnce()).changeMessageVisibilityBatch(changeMessageCaptor.capture());
+        List<ChangeMessageVisibilityBatchRequest> filteredCaptor = changeMessageCaptor.getAllValues().stream()
+                .filter(changeMessageRequest -> changeMessageRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        assertEquals(2, filteredCaptor.size());
     }
 
     @Test
@@ -857,6 +979,42 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         mpfSqsClient.deleteSqsMessages(records).test().assertNoErrors();
 
         verify(sqsClient, never()).deleteMessageBatch(any(DeleteMessageBatchRequest.class));
+    }
+
+    @Test
+    public void testDeleteSqsMessagesError() {
+        String receiptHandle = "ReceiptHandle";
+        String messageId = "MessageID";
+        List<KafkaConsumerRecord<String, String>> records = getMockKafkaConsumerRecords(logger).stream()
+                .peek(record -> {
+                    Headers headers = record.getDelegate().record().headers();
+                    headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
+                    headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                }).collect(Collectors.toList());
+
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        ArgumentCaptor<DeleteMessageBatchRequest> deleteBatchCaptor =
+                ArgumentCaptor.forClass(DeleteMessageBatchRequest.class);
+        when(sqsClient.deleteMessageBatch(any(DeleteMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(SqsException.builder().build()));
+
+        mpfSqsClient.deleteSqsMessages(records).test().assertNoErrors();
+
+        when(sqsClient.deleteMessageBatch(any(DeleteMessageBatchRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageBatchResponse.builder()
+                        .failed(BatchResultErrorEntry.builder().build()).build()));
+
+        mpfSqsClient.deleteSqsMessages(records).test().assertNoErrors();
+
+        verify(sqsClient, atLeastOnce()).deleteMessageBatch(deleteBatchCaptor.capture());
+        List<DeleteMessageBatchRequest> filteredCaptor = deleteBatchCaptor.getAllValues().stream()
+                .filter(deleteRequest -> deleteRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        assertEquals(2, filteredCaptor.size());
     }
 
     /**

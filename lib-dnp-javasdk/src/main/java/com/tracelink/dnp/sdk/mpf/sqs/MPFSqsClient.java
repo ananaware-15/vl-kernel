@@ -29,7 +29,6 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
-import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
 import software.amazon.awssdk.services.sqs.model.ChangeMessageVisibilityBatchRequest;
@@ -51,6 +50,7 @@ import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequest;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchRequestEntry;
 import software.amazon.awssdk.services.sqs.model.SendMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
+import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -182,7 +182,7 @@ public class MPFSqsClient {
      * Convert a set of batch result error entries to a throwable.
      *
      * @param errorEntries Error entries to convert
-     * @return S3Exception if one entry or CompositeException of S3Exceptions if multiple error entries.
+     * @return SqsException if one entry or CompositeException of SqsExceptions if multiple error entries.
      */
     private Throwable convertErrorEntriesToThrowable(List<BatchResultErrorEntry> errorEntries) {
         if (errorEntries.size() == 1) {
@@ -193,13 +193,13 @@ public class MPFSqsClient {
     }
 
     /**
-     * Convert a batch result error entry to an S3 exception.
+     * Convert a batch result error entry to an SQS exception.
      *
      * @param errorEntry Error entry to convert
-     * @return S3Exception
+     * @return SqsException
      */
     private Throwable convertErrorEntryToThrowable(BatchResultErrorEntry errorEntry) {
-        return S3Exception.builder()
+        return SqsException.builder()
                 .awsErrorDetails(AwsErrorDetails.builder()
                         .errorCode(errorEntry.code())
                         .errorMessage(errorEntry.message())

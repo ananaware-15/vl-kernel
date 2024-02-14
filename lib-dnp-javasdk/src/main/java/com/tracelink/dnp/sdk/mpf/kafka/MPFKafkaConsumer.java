@@ -116,7 +116,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
-    final Counter s3ThrottlingExceptionCounter;
+    private final Counter s3ThrottlingExceptionCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
 
     /**
@@ -595,6 +595,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Increment a counter for how many s3 throttling exceptions have been encountered.
+     */
+    protected void incrementS3ThrottlingExceptionCounter() {
+        s3ThrottlingExceptionCounter.increment();
+    }
+
+    /**
      * Process a polled batch of records. Will attempt to throttle messages based on memory consumption if needed.
      *
      * @param pairs             List of KafkaConsumerRecords and their corresponding MessageAdapters
@@ -663,7 +670,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .subscribeOn(Schedulers.io())
                                 .map(hasProcessed -> pair.getLeft())
                                 .onErrorReturn(throwable -> {
-                                    s3ThrottlingExceptionCounter.increment();
+                                    incrementS3ThrottlingExceptionCounter();
                                     pair.getLeft().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
                                             TRUE.toString().getBytes(StandardCharsets.UTF_8));
                                     return pair.getLeft();

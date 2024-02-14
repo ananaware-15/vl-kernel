@@ -161,16 +161,6 @@ public class TLMessagePipelineManager {
                                                 .doOnError(err -> {
                                                     started.set(false);
                                                     contextLogger.error("Fail to start message pipeline", err);
-                                                })
-                                                .doOnComplete(() -> {
-                                                    contextLogger.debug("Creating SQS receive message poll");
-                                                    vertx.setTimer(null == pipeline.getConfig()
-                                                                    .getMpfSqsConfiguration()
-                                                                    ? DEFAULT_MPF_SQS_CONFIGURATION
-                                                                    .getMpfSqsPollIntervalInMs()
-                                                                    : pipeline.getConfig().getMpfSqsConfiguration()
-                                                                    .getMpfSqsPollIntervalInMs(),
-                                                            timerId -> receiveSqsMessages().subscribe());
                                                 });
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
@@ -191,20 +181,6 @@ public class TLMessagePipelineManager {
                         return Completable.complete();
                     }
                 });
-    }
-
-
-    /**
-     * Polls sqs for messages to process
-     *
-     * @return Completable
-     */
-    public Completable receiveSqsMessages() {
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pollSqs(mpfSqsClient))
-                        .collect(Collectors.toList()))
-                .doOnError(err ->
-                        contextLogger.error("Fail to receive sqs messages "));
     }
 
     /**
@@ -253,7 +229,7 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
-        return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName);
+        return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 
     /**

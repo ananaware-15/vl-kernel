@@ -303,35 +303,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         pipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         pipelineManager.setContextReqs(contextReqs);
-        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE));
-        spiedMessagePipeline.clearDeploymentPause();
+
+        ReceiveMessageResponse response = getMockEmptyReceiveMessageResponse();
         mpfSqsClient = mock(MPFSqsClient.class);
-        Whitebox.setInternalState(pipelineManager, "mpfSqsClient", mpfSqsClient);
-
-        long offset = 11;
-        String encodedMessage = Json.encode(createMockDeciderMessage(contextLogger)).get();
-        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
-        long timestamp = MessageUtils.getTimeNow();
-        TimestampType timestampType = TimestampType.CREATE_TIME;
-        long checksum = -1;
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, timestamp,
-                timestampType, checksum, KEY.length(), encodedMessage.length(), KEY, encodedMessage);
-        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
-        consumerRecordsMap.put(topicPartition, List.of(consumerRecord));
-        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
-                new KafkaConsumerRecordsImpl<>(consumerRecords);
-        KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
-                new KafkaConsumerRecords<String, String>(records).recordAt(0);
-
-        MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
-        Map<MessageSystemAttributeName, String> attributes = new HashMap<>();
-        attributes.put(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "5");
-        Message sqsMessage = Message.builder().body(Json.encode(mpfSqsMessage).get())
-                .receiptHandle("receiptHandle").messageId("messageId").attributes(attributes).build();
-        ReceiveMessageResponse.Builder responseBuilder = ReceiveMessageResponse.builder().messages(sqsMessage);
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(responseBuilder.build()));
+        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(response));
         when(mpfSqsClient.getSqsQueueUrl()).thenReturn("sqsQueueUrl");
+        Whitebox.setInternalState(pipelineManager, "mpfSqsClient", mpfSqsClient);
+        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient));
+        spiedMessagePipeline.clearDeploymentPause();
     }
 
     @After
@@ -476,7 +455,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
     @Test
     public void pipelineStartsWithDeploymentPause() {
-        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, getMockMessagePipeline(), DEAD_LETTER_QUEUE));
+        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, getMockMessagePipeline(), DEAD_LETTER_QUEUE, mpfSqsClient));
 
         spiedMessagePipeline.start().subscribe();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
@@ -560,22 +539,51 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void pollSqsTest() throws InterruptedException {
+    public void startAndPollNoSqsMessageExistsTest() throws InterruptedException {
         List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
                 = getMockKafkaConsumerRecords(contextLogger);
-        spiedMessagePipeline.start().subscribe();
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
                 .thenReturn(Single.just(records));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
+        when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
+        ReceiveMessageResponse emptyResponse = getMockEmptyReceiveMessageResponse();
+        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any()))
+                .thenReturn(Single.just(emptyResponse));
+        spiedMessagePipeline.start().test().awaitCount(1).assertNoErrors();
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
+        verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
+        verify(mpfSqsClient, never()).deleteSqsMessages(any());
+        verify(mpfSqsClient, never()).changeMessageVisibilityBatch(any());
+        verify(mpfKafkaConsumer, never()).processSqsMessage(anyList());
+        verify(pipelineManager).pausePipelinesForSqsProcessing();
+        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
+    }
+
+    @Test
+    public void startAndPollSqsMessageExistsTest() throws InterruptedException {
+        List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
+                = getMockKafkaConsumerRecords(contextLogger);
+        when(mpfKafkaConsumer.processSqsMessage(anyList()))
+                .thenReturn(Single.just(records));
+        when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
+        when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
+        ReceiveMessageResponse response = getMockReceiveMessageResponse();
+        ReceiveMessageResponse emptyResponse = getMockEmptyReceiveMessageResponse();
+        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any()))
+                .thenReturn(Single.just(response))
+                .thenReturn(Single.just(emptyResponse));
+        spiedMessagePipeline.start().test().awaitCount(1).assertNoErrors();
+
+        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
-        verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
-        verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessage(anyList());
-        verify(pipelineManager, times(numberOfConsumers)).pausePipelinesForSqsProcessing();
+        verify(mpfSqsClient).deleteSqsMessages(any());
+        verify(mpfSqsClient).changeMessageVisibilityBatch(any());
+        verify(mpfKafkaConsumer).processSqsMessage(anyList());
+        verify(pipelineManager).pausePipelinesForSqsProcessing();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
@@ -583,7 +591,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @Test
     public void pollSqsNonSqsConfigTest() throws InterruptedException {
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline().withMpfSqsConfiguration(null);
-        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE));
+        spiedMessagePipeline = spy(new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient));
         spiedMessagePipeline.clearDeploymentPause();
         List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
                 = getMockKafkaConsumerRecords(contextLogger);
@@ -594,7 +602,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
+        spiedMessagePipeline.pollSqs().subscribe();
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
@@ -614,7 +622,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         Whitebox.setInternalState(pipelineManager, "messagePipelines", pipelines);
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        spiedMessagePipeline.pollSqs(mpfSqsClient).subscribe();
+        spiedMessagePipeline.pollSqs().subscribe();
 
         verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
@@ -623,6 +631,35 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, never()).processSqsMessage(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
+    }
+
+    private ReceiveMessageResponse getMockReceiveMessageResponse() {
+        long offset = 11;
+        String encodedMessage = Json.encode(createMockDeciderMessage(contextLogger)).get();
+        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
+        long timestamp = MessageUtils.getTimeNow();
+        TimestampType timestampType = TimestampType.CREATE_TIME;
+        long checksum = -1;
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, timestamp,
+                timestampType, checksum, KEY.length(), encodedMessage.length(), KEY, encodedMessage);
+        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
+        consumerRecordsMap.put(topicPartition, List.of(consumerRecord));
+        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
+        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
+                new KafkaConsumerRecordsImpl<>(consumerRecords);
+        KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
+                new KafkaConsumerRecords<String, String>(records).recordAt(0);
+        MPFSqsMessage mpfSqsMessage = new MPFSqsMessage(mockKafkaConsumerRecord);
+        Map<MessageSystemAttributeName, String> attributes = new HashMap<>();
+        attributes.put(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT, "5");
+        Message sqsMessage = Message.builder().body(Json.encode(mpfSqsMessage).get())
+                .receiptHandle("receiptHandle").messageId("messageId").attributes(attributes).build();
+        ReceiveMessageResponse.Builder responseBuilder = ReceiveMessageResponse.builder().messages(sqsMessage);
+        return responseBuilder.build();
+    }
+
+    private ReceiveMessageResponse getMockEmptyReceiveMessageResponse() {
+        return ReceiveMessageResponse.builder().build();
     }
 }
 

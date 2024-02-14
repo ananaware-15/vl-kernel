@@ -112,6 +112,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final ThreadPoolExecutor deployExecutor;
     private final Scheduler deployScheduler;
     private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
+    private final AtomicBoolean isStarted = new AtomicBoolean(false);
 
     /**
      * Construct TLKernelVerticle.
@@ -133,8 +134,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Override
     protected Completable onStartup() {
+        isStarted.set(false);
 
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "kernelLogger",
@@ -167,9 +170,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .filter(ign -> Objects.nonNull(deploymentConfig))
                 .flatMapCompletable(this::publishStartupMessage)
-                .doFinally(() -> TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT"))
                 .subscribeOn(Schedulers.io())
-                .subscribe();
+                .subscribe(this::onStartupComplete, this::onStartupError);
 
         router = Router.router(vertx);
 
@@ -221,11 +223,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Single.just(config);
     }
 
+    private void onStartupComplete() {
+        TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT");
+        isStarted.set(true);
+    }
+
+    private void onStartupError(Throwable ex) {
+        TitleBanner.logAlert(kernelLogger, "MODULE DEPLOYMENT FAILED");
+        kernelLogger.error("Error during module deployment", ex);
+    }
+
     @Override
     protected Completable onStop() {
         kernelLogger.info("shutdown of base verticle triggered");
-        // When a module is deployed locally with sdk
-        // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
+        isStarted.set(false);
+
+        // When Deployed in the cluster shutdown will get triggered in vl-kernel
         List<String> applicationIds = deploymentConfig.getAppsConfig()
                 .getApps()
                 .stream()
@@ -235,20 +248,16 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .collect(Collectors.toList());
 
         if (applicationIds.isEmpty()) {
-            kernelLogger.info("Empty Application List! Time to shutdown node hazelcast connection");
-            // https://github.com/vert-x3/vertx-hazelcast/issues/38
             return vertx.rxClose()
-                    .doOnComplete(() -> {
-                        kernelLogger.info("Vertx instance has been closed");
-                        kernelLogger.info("ThreadHelper has been terminated");
-                    });
+                    .doOnComplete(() -> kernelLogger.info("Vertx instance has been closed"));
         } else {
             return Completable.complete();
         }
     }
 
     private void getStart(RoutingContext routingContext) {
-        routingContext.response().setStatusCode(200).end("");
+        int code = isStarted.get() ? 200 : 503;
+        routingContext.response().setStatusCode(code).end("");
     }
 
     private void getReady(RoutingContext routingContext) {

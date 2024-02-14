@@ -60,6 +60,7 @@ import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchRequest;
 import software.amazon.awssdk.services.sqs.model.DeleteMessageBatchResponse;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.GetQueueAttributesResponse;
+import software.amazon.awssdk.services.sqs.model.ListQueuesRequest;
 import software.amazon.awssdk.services.sqs.model.ListQueuesResponse;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
@@ -212,7 +213,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
         doReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                 .queueUrls(List.of(mockQueueUrl, mockDlqUrl)).build()))
-                .when(sqsClient).listQueues();
+                .when(sqsClient).listQueues(any(ListQueuesRequest.class));
     }
 
     @Test
@@ -735,7 +736,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testDefineQueuesNoExisting() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder().build()));
 
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
@@ -756,7 +757,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testDefineQueuesMaxValues() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder().build()));
 
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
@@ -778,7 +779,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testDefineQueuesExistingDlq() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder().queueUrls(mockDlqUrl).build()));
 
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
@@ -800,7 +801,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testDefineQueuesExistingQueue() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder().queueUrls(mockQueueUrl).build()));
 
         ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
@@ -822,7 +823,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testDefineQueuesBothExisting() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                         .queueUrls(mockQueueUrl, mockDlqUrl).build()));
 
@@ -841,8 +842,35 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testDefineQueuesBothExistingPagination() {
+        String pageToken = testName.getMethodName();
+        String pageToken2 = pageToken + "-2";
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
+                        .nextToken(pageToken).build()))
+                .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
+                        .queueUrls(mockQueueUrl)
+                        .nextToken(pageToken2).build()))
+                .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
+                        .queueUrls(mockDlqUrl).build()));
+
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline =
+                new ActionFetchAppMessageInfoMessagePipelineTypeDef()
+                        .withMaxMessageProcessingTimeInMins(DEFAULT_PROCESSING_TIMEOUT_MIN)
+                        .withConsumerPollIntervalMs(DEFAULT_CONSUMER_POLL_INTERVAL_MS)
+                        .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                                .withMpfSqsRetries(MPFSqsClient.MPF_SQS_RETRIES_DEFAULT));
+        mpfSqsClient.defineSqsQueues(List.of(messagePipeline))
+                .test()
+                .assertNoErrors()
+                .assertResult();
+        verify(sqsClient, times(0)).createQueue(argThat((ArgumentMatcher<CreateQueueRequest>) argument ->
+                argument.queueName().contains(mockAppId)));
+    }
+
+    @Test
     public void testUpdateAllQueueAttributes() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                         .queueUrls(mockQueueUrl, mockDlqUrl).build()));
 
@@ -867,7 +895,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testUpdateSomeQueueAttributes() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                         .queueUrls(mockQueueUrl, mockDlqUrl).build()));
 
@@ -891,7 +919,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testUpdateQueueAttributesEmptyGetResponse() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                         .queueUrls(mockQueueUrl, mockDlqUrl).build()));
         doReturn(CompletableFuture.completedFuture(mockGetQueueAttributeResponse(DEFAULT_INVALID_STRING,
@@ -920,7 +948,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testUpdateQueueAttributesNoAttributesInGetResponse() {
-        when(sqsClient.listQueues())
+        when(sqsClient.listQueues(any(ListQueuesRequest.class)))
                 .thenReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                         .queueUrls(mockQueueUrl, mockDlqUrl).build()));
         doReturn(CompletableFuture.completedFuture(GetQueueAttributesResponse.builder().build()))

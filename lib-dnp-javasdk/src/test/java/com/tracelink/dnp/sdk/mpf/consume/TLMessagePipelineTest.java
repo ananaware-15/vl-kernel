@@ -580,7 +580,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient).deleteSqsMessages(any());
         verify(mpfSqsClient).changeMessageVisibilityBatch(any());
-        verify(mpfSqsClient, times(numberOfConsumers)).changeMessageVisibilityBatch(anyList());
+        verify(mpfSqsClient).changeMessageVisibilityBatch(anyList());
         verify(mpfKafkaConsumer).processSqsMessage(anyList());
         verify(pipelineManager).pausePipelinesForSqsProcessing();
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();

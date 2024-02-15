@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
@@ -162,7 +163,7 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 @PrepareForTest({MPFKafkaConsumer.class, ClassLoader.class, KafkaConsumer.class, JsonSchemaManager.class,
         MPFKafkaProducer.class, LivenessManager.class, TLLauncher.class, RedisClientHolder.class, Instant.class,
-        MessageUtils.class})
+        MessageUtils.class, PropertiesUtils.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Rule
@@ -235,6 +236,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler = new TestScheduler();
         RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
         numHealthCheckFailures = new AtomicInteger(0);
+        System.setProperty("local", "false");
     }
 
     @AfterClass

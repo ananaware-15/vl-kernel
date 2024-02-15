@@ -195,12 +195,14 @@ public class TLMessagePipelineManager {
         if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled()) {
             messagePipelines.values().stream().findFirst()
                     .ifPresent(messagePipeline -> messagePipeline.pollSqsOnce()
-                            .subscribe((res, err) -> {
-                                if (Objects.nonNull(res) && res.stream().allMatch(pollSize -> pollSize == 0)) {
-                                    resumeKafkaPollingIfNeeded();
+                            .flatMapCompletable(pollSizes -> {
+                                if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
+                                    return resumeKafkaPollingIfNeeded();
                                 }
-                                vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
-                            }));
+                                return Completable.complete();
+                            }).doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(),
+                                    timerId -> pollSqs()))
+                            .subscribe());
         }
     }
 

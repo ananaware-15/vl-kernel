@@ -51,15 +51,18 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import software.amazon.awssdk.services.sqs.model.SqsException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
+import static java.lang.Boolean.TRUE;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -329,7 +332,15 @@ public class OffsetTrackerTest {
         var batch1 = getMockSqsKafkaConsumerRecords(0,5); // delete
         batch1.addAll(getMockKafkaConsumerRecordsV2(5,3)); // commit
         var batch2 = getMockSqsKafkaConsumerRecords(8,4); // update
-        batch2.addAll(getMockKafkaConsumerRecordsV2(12,8)); // send and commit
+        var processFailureBatch = getMockSqsKafkaConsumerRecords(12,2); // do nothing, no preCommitHook
+        addS3ExceptionEncounteredErrorToHeaders(processFailureBatch);
+        batch2.addAll(processFailureBatch);
+
+        processFailureBatch = getMockKafkaConsumerRecordsV2(14,4); // only commit, no preCommitHook
+        addS3ExceptionEncounteredErrorToHeaders(processFailureBatch);
+        batch2.addAll(processFailureBatch);
+        batch2.addAll(getMockKafkaConsumerRecordsV2(18,2)); // send and commit
+
         when(processor3.preCommitHook(any(DnpContextRx.class), anyList()))
                 .thenReturn(Completable.error(getMockS3ThrottlingException()));
 
@@ -356,7 +367,7 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(3)).preCommitHook(any(), anyList());
-        verify(processor2, times(4)).preCommitHook(any(), anyList());
+        verify(processor2, times(2)).preCommitHook(any(), anyList());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
@@ -367,10 +378,11 @@ public class OffsetTrackerTest {
         Thread.sleep(TIME_TO_SLEEP_MS);
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
 
+        // 5 total batches (1 with 2 from batch 1), only 3 call preCommitHook
         verify(processor1, times(3)).preCommitHook(any(), anyList());
-        verify(processor2, times(5)).preCommitHook(any(), anyList());
-        // 5 total batches (1 with 2 from batch 1), 1 initial and 3 retries for each. last batch of 2 is time-based
-        verify(processor3, times(20)).preCommitHook(any(), anyList());
+        verify(processor2, times(3)).preCommitHook(any(), anyList());
+        // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
+        verify(processor3, times(12)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
 
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> updateCaptor = ArgumentCaptor.forClass(List.class);
@@ -383,10 +395,10 @@ public class OffsetTrackerTest {
         assertEquals(4, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(mpfSqsClient, atLeastOnce()).sendMessageBatchToSqs(sendCaptor.capture());
-        assertEquals(8, sendCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
+        assertEquals(2, sendCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(kafkaConsumer, atLeastOnce()).consumerCommit(anyList());
-        assertEquals(11, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
+        assertEquals(9, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
     }
 
     @Test
@@ -461,11 +473,27 @@ public class OffsetTrackerTest {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Add header for encountering S3 throttling exception during processing to given records
+     *
+     * @param recordTriples Triples with records onto which the header will be added
+     */
+    private static void addS3ExceptionEncounteredErrorToHeaders(
+            List<Triple<KafkaConsumerRecord<String, String>, String, String>> recordTriples) {
+        recordTriples.forEach(recordTriple -> recordTriple.getLeft().getDelegate().record().headers()
+                .add(S3_EXCEPTION_ENCOUNTERED_HEADER, TRUE.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,
                                      Map<TLMessageProcessor, MPFPayloadBase> messageProcessorsPayloadMap,
                                      Pair<String, String> messageProcessingIdTypePair) {
 
         offsetTracker.updateRecordWithMessageId(consumerRecord, messageProcessingIdTypePair);
+        // If s3 exception is encountered during processing, preCommitHook will be skipped for record.
+        if (consumerRecord.headers().stream().anyMatch(header -> header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER))) {
+            return offsetTracker.setHandlers(consumerRecord, Map.of())
+                    .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord, true));
+        }
         return offsetTracker.setHandlers(consumerRecord, messageProcessorsPayloadMap)
                 .flatMapCompletable(map -> offsetTracker.postMessageProcessing(consumerRecord));
     }

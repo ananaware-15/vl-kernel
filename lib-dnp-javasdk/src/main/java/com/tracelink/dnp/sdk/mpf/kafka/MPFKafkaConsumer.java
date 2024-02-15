@@ -46,6 +46,7 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -474,8 +475,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable sendMessagesToSqs(
             List<KafkaConsumerRecord<String, String>> processedRecords) {
         List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedRecords.stream()
-                .filter(record -> record.headers().stream()
-                        .anyMatch(header -> header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                .filter(record -> doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER))
                 .collect(Collectors.toList());
         if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
             return Completable.complete();
@@ -539,8 +539,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMap(this::processPoll)
                 .flatMap(records -> Single.fromCallable(() -> records.stream()
                                 // successful records will be deleted in batch after preCommitHook
-                                .filter(record -> record.headers().stream().anyMatch(header ->
-                                        header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                                .filter(record ->
+                                        doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER))
                                 .collect(Collectors.toList()))
                         .flatMap(failedRecords -> postProcessFailedMessages(failedRecords)
                                 .andThen(Single.defer(() -> Single.just(failedRecords)))))
@@ -549,6 +549,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     return postProcessFailedMessages(mpfSqsMessages)
                             .andThen(Single.defer(() -> Single.error(err)));
                 });
+    }
+
+    /**
+     * Check if the delegate of the kafka consumer record contains a header with the given key.
+     *
+     * @param record    Record to check
+     * @param headerKey Header key to look for
+     * @return True if record has a header with the given headerKey. False otherwise
+     */
+    protected static boolean doesConsumerRecordContainHeader(KafkaConsumerRecord<String, String> record,
+                                                             String headerKey) {
+        return Arrays.stream(record.getDelegate().record().headers().toArray())
+                .anyMatch(header -> header.key().equals(headerKey));
     }
 
     /**

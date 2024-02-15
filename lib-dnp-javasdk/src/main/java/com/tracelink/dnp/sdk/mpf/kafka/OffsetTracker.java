@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.EXECUTE_PRECOMMITHOOK_TIMER;
@@ -73,6 +74,8 @@ public class OffsetTracker {
     private static final int BATCH_INTERVAL_MILLISEC_DEFAULT = 20000;
     private static final int TRACKER_RESUME_SIZE = 0;
     private static final Set<String> PRE_COMMIT_HOOK_LOCK = Sets.newConcurrentHashSet();
+    private static final String PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER = "PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER";
+
     private final TLMessagePipeline tlMessagePipeline;
     private final MPFKafkaConsumer kafkaConsumer;
     private final int batchMaxSize;
@@ -419,7 +422,7 @@ public class OffsetTracker {
                                         kafkaConsumer.incrementS3ThrottlingExceptionCounter();
                                         return Completable.fromAction(() -> handlerAndRecords.getValue()
                                                 .forEach(record -> record.getDelegate().record().headers()
-                                                        .add(S3_EXCEPTION_ENCOUNTERED_HEADER, TRUE
+                                                        .add(PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER, TRUE
                                                                 .toString().getBytes(StandardCharsets.UTF_8))));
                                     }
                                     return Completable.error(err);
@@ -486,9 +489,8 @@ public class OffsetTracker {
      * @return Completable
      */
     private Completable commitRecords(List<KafkaConsumerRecord<String, String>> consumerRecords) {
-        return Single.fromCallable(() -> consumerRecords
-                        .stream().collect(Collectors.partitioningBy(record -> record.headers().stream()
-                                .anyMatch(header -> header.key().equals(RECEIPT_HANDLE_HEADER)))))
+        return Single.fromCallable(() -> consumerRecords.stream().collect(Collectors.partitioningBy(record ->
+                        doesConsumerRecordContainHeader(record, RECEIPT_HANDLE_HEADER))))
                 .flatMapCompletable(isSqsRecordMap -> commitSqsRecords(isSqsRecordMap.get(true))
                         .andThen(Completable.defer(() -> commitKafkaRecords(isSqsRecordMap.get(false)))));
     }
@@ -503,9 +505,11 @@ public class OffsetTracker {
         if (CollectionUtils.isEmpty(sqsRecords)) {
             return Completable.complete();
         }
-        return Single.fromCallable(() -> sqsRecords.stream().collect(Collectors.partitioningBy(record ->
-                        record.headers().stream().anyMatch(header ->
-                                header.key().equals(TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER)))))
+        return Single.fromCallable(() -> sqsRecords.stream()
+                // S3 throttling errors during processing handled at poll level.
+                        .filter(record -> !doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER))
+                        .collect(Collectors.partitioningBy(record ->
+                                doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))))
                 .flatMapCompletable(isFailureRecordMap -> tlMessagePipeline.getPipelineManager().getMpfSqsClient()
                         .changeMessageVisibilityBatch(isFailureRecordMap.get(true))
                         .doOnComplete(() -> logCommit("Updated %d records in SQS due to error in"
@@ -526,8 +530,8 @@ public class OffsetTracker {
         if (CollectionUtils.isEmpty(kafkaRecords)) {
             return Completable.complete();
         }
-        return Single.fromCallable(() -> kafkaRecords.stream().filter(record -> record.headers().stream()
-                                .anyMatch(header -> header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+        return Single.fromCallable(() -> kafkaRecords.stream().filter(record ->
+                        doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
                         .collect(Collectors.toList()))
                 .flatMapCompletable(failedRecords -> tlMessagePipeline.getPipelineManager().getMpfSqsClient()
                         .sendMessageBatchToSqs(failedRecords)

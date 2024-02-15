@@ -567,7 +567,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
                 = getMockKafkaConsumerRecords(contextLogger);
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
-                .thenReturn(Single.just(Map.of(false, records)));
+                .thenReturn(Single.just(Map.of(false, records, true, List.of())));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
         ReceiveMessageResponse response = getMockReceiveMessageResponse();
@@ -600,7 +600,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(any());
 
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
-                .thenReturn(Single.just(Map.of(false, records)));
+                .thenReturn(Single.just(Map.of(false, records, true, List.of())));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
         when(pipelineManager.resumeKafkaPollingIfNeeded()).thenReturn(Completable.complete());

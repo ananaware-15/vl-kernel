@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -53,6 +54,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT
 public class TLMessagePipeline {
     private final TLMessagePipelineManager pipelineManager;
     private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
+    private final MpfSqsConfigurationTypeDefinition sqsConfig;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
@@ -108,6 +110,13 @@ public class TLMessagePipeline {
                 .forEach(value -> activePauseTypes.put(value, 0));
         activePauseTypes.put(PauseType.START, 1);
         this.throttlingOptOuts = createThrottlingOptOuts(config);
+
+        if (Objects.isNull(config.getMpfSqsConfiguration())) {
+            getLogger().warn("MPF SQS Configuration is null. Using the default config");
+            sqsConfig = DEFAULT_MPF_SQS_CONFIGURATION;
+        } else {
+            sqsConfig = config.getMpfSqsConfiguration();
+        }
     }
 
     /**
@@ -173,13 +182,8 @@ public class TLMessagePipeline {
             mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController));
         }
 
-        if (Objects.isNull(config.getMpfSqsConfiguration())) {
-            getLogger().warn("MPF SQS Configuration is null. Using the default config");
-            config.setMpfSqsConfiguration(DEFAULT_MPF_SQS_CONFIGURATION);
-        }
-
         return startHealthCheckTimer()
-                .andThen(pollSqsOnce())
+                .andThen(Completable.defer(this::pollSqsOnce))
                 .andThen(Completable.defer(this::startPolls));
     }
 
@@ -211,7 +215,7 @@ public class TLMessagePipeline {
                         consumerRecord.headers().add(QUEUE_URL_HEADER,
                                 mpfSqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
                         consumerRecord.headers().add(INITIAL_DELAY_HEADER,
-                                config.getMpfSqsConfiguration().getMpfSqsInitialDelayInSeconds()
+                                sqsConfig.getMpfSqsInitialDelayInSeconds()
                                         .toString().getBytes(StandardCharsets.UTF_8));
                         consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
                                 message.getRight().attributes()
@@ -254,8 +258,8 @@ public class TLMessagePipeline {
                         return pipelineManager.resumeKafkaPollingIfNeeded()
                                 .andThen(pollSqsOnce());
                     } else {
-                        long delay = config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
-                        getLogger().info("Starting new SQS receiveMessage timer with delay " + delay);
+                        long delay = sqsConfig.getMpfSqsPollIntervalInMs();
+                        getLogger().info("Starting new SQS receiveMessage timer for pollSqs() with delay " + delay);
                         pipelineManager.getVertx().setTimer(delay, newTimerId -> pollSqsOnce().subscribe());
                         return Completable.complete();
                     }
@@ -273,8 +277,9 @@ public class TLMessagePipeline {
                     if (pollSize == getMaxNumberSqsMessages()) {
                         return pollSqs();
                     } else {
-                        long delay = config.getMpfSqsConfiguration().getMpfSqsPollIntervalInMs();
-                        getLogger().info("Starting new SQS receiveMessage timer with delay " + delay);
+                        long delay = sqsConfig.getMpfSqsPollIntervalInMs();
+                        getLogger().info("Starting new SQS receiveMessage timer for pollSqsOnce() with delay "
+                                + delay);
                         pipelineManager.getVertx().setTimer(delay, newTimerId -> pollSqsOnce().subscribe());
                         return Completable.complete();
                     }

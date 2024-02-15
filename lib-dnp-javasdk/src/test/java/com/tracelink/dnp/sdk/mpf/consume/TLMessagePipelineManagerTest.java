@@ -132,7 +132,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
-        when(mockPipeline.pollSqs(any(MPFSqsClient.class))).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs()).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName("Pipeline-one").withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
@@ -232,7 +232,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mpfConfigRetriever, atLeastOnce()).getConfigForAppMesssageInfo(anyString());
         verify(tlMessagePipelineManager, times(1)).start(any(MPFContextReqsCarrier.class),
                 anyString());
-        verify(tlMessagePipelineManager, times(1)).receiveSqsMessages();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
     }
 
@@ -429,7 +428,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
-        when(mockPipeline.pollSqs(any(MPFSqsClient.class))).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs()).thenReturn(Completable.complete());
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName("Pipeline-one"));

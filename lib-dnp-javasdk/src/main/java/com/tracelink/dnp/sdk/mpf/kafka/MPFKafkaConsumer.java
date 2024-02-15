@@ -61,7 +61,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.APPROX_RECEIVE_COUNT;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -121,7 +121,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
-    private final Counter sqsMessageSuccessCounter;
     private final Counter sqsMessageErrorCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
 
@@ -163,8 +162,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
         messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
-        sqsMessageSuccessCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
-                SQS_MESSAGE_SUCCESS_COUNTER);
         sqsMessageErrorCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 SQS_MESSAGE_ERROR_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
@@ -438,6 +435,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, false))
+                        .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
+                                .andThen(Single.defer(() -> Single.just(processedRecords))))
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
@@ -473,6 +472,23 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Send messages that failed to process due to s3 throttling to SQS for backoff and retry.
+     *
+     * @param processedRecords List of message consumer records
+     * @return Completable
+     */
+    private Completable sendMessagesToSqs(List<KafkaConsumerRecord<String, String>> processedRecords) {
+        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedRecords
+                .stream().filter(record -> record.headers().stream().anyMatch(header ->
+                        header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
+            return Completable.complete();
+        }
+        return messagePipeline.getPipelineManager().getMpfSqsClient().sendMessageBatchToSqs(messagesToSendToSqs);
+    }
+
+    /**
      * Processes messages polled from sqs
      *
      * @param mpfSqsMessages message details to send
@@ -481,6 +497,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Single<Map<Boolean, List<KafkaConsumerRecord<String, String>>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        contextLogger.debug("Processing SQS messages");
         return Observable.fromIterable(mpfSqsMessages)
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
@@ -502,7 +519,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         defaultMetricRegistry.counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER,
                 Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
                         new String(record.getDelegate().record().headers()
-                                .lastHeader(APPROX_RECEIVE_COUNT).value()))
+                                .lastHeader(RECEIVE_COUNT_HEADER).value()))
         ).increment();
     }
 

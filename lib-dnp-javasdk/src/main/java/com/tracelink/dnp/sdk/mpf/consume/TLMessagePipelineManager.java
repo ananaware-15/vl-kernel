@@ -11,6 +11,7 @@ import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -56,6 +57,16 @@ public class TLMessagePipelineManager {
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
+    public static final int DEFAULT_SQS_INITIAL_DELAY_IN_SECONDS = 10;
+    public static final int DEFAULT_SQS_RETRIES = 3;
+    public static final long DEFAULT_SQS_POLL_INTERVAL_IN_MS = 10000L;
+    public static final int DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS = 5;
+    public static final MpfSqsConfigurationTypeDefinition DEFAULT_MPF_SQS_CONFIGURATION =
+            new MpfSqsConfigurationTypeDefinition()
+            .withMpfSqsInitialDelayInSeconds(DEFAULT_SQS_INITIAL_DELAY_IN_SECONDS)
+            .withMpfSqsRetries(DEFAULT_SQS_RETRIES)
+            .withMpfSqsPollIntervalInMs(DEFAULT_SQS_POLL_INTERVAL_IN_MS)
+            .withMpfSqsResumeAfterEmptyPolls(DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS);
 
     /**
      * The constructor for TLMessagePipelineManager
@@ -150,9 +161,7 @@ public class TLMessagePipelineManager {
                                                 .doOnError(err -> {
                                                     started.set(false);
                                                     contextLogger.error("Fail to start message pipeline", err);
-                                                }).doOnComplete(() -> vertx.setTimer(pipeline.getConfig()
-                                                                .getMpfSqsConfiguration().getMpfSqsPollIntervalInMs(),
-                                                        timerId -> receiveSqsMessages().subscribe()));
+                                                });
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
                                         return Completable.complete();
@@ -172,20 +181,6 @@ public class TLMessagePipelineManager {
                         return Completable.complete();
                     }
                 });
-    }
-
-
-    /**
-     * Polls sqs for messages to process
-     *
-     * @return Completable
-     */
-    public Completable receiveSqsMessages() {
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                .map(pipeline -> pipeline.pollSqs(mpfSqsClient))
-                        .collect(Collectors.toList()))
-                .doOnError(err ->
-                        contextLogger.error("Fail to receive sqs messages "));
     }
 
     /**
@@ -234,7 +229,7 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
-        return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName);
+        return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 
     /**
@@ -505,6 +500,22 @@ public class TLMessagePipelineManager {
     }
 
     /**
+     * Pause pipelines for sqs message processing
+     *
+     * @return Completable
+     */
+    public Completable pausePipelinesForSqsProcessing() {
+        contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for sqs messing processing");
+        return Completable.mergeDelayError(messagePipelines.values().stream()
+                        .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                        .collect(Collectors.toList()))
+                .doOnComplete(() -> {
+                    consecutiveEmptyPollResponses.set(0);
+                    contextLogger.info("Kafka polling paused for all consumers");
+                });
+    }
+
+    /**
      * Increment the consecutiveEmptyPollResponses counter and determine if kafka polling should be resumed. If it
      * should, it will clear the SQS_POLL pauseType on all pipelines to resume consuming from kafka.
      *
@@ -516,8 +527,11 @@ public class TLMessagePipelineManager {
             contextLogger.info("Received empty poll response. This is consecutive empty poll number {}",
                     consecutiveEmptyPolls);
             // TODO TL-17661 need to account for multiple pipelines
-            int configuredResumeAfterEmptyPolls = messagePipelines.values().stream().findFirst()
-                    .get().getConfig().getMpfSqsConfiguration().getMpfSqsResumeAfterEmptyPolls();
+            int configuredResumeAfterEmptyPolls =
+                    null == messagePipelines.values().stream().findFirst().get().getConfig().getMpfSqsConfiguration()
+                    ? DEFAULT_MPF_SQS_CONFIGURATION.getMpfSqsResumeAfterEmptyPolls()
+                    : messagePipelines.values().stream().findFirst().get().getConfig().getMpfSqsConfiguration()
+                    .getMpfSqsResumeAfterEmptyPolls();
             return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {

@@ -480,7 +480,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
             return Completable.complete();
         }
-        return messagePipeline.getPipelineManager().getMpfSqsClient().sendMessageBatchToSqs(messagesToSendToSqs)
+        return messagePipeline.getPipelineManager().handleSqsRateLimitError(messagesToSendToSqs)
                 .andThen(Completable.defer(() -> postProcessFailedMessages(messagesToSendToSqs)));
     }
 

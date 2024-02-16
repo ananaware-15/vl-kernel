@@ -61,6 +61,7 @@ import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Route;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
+import io.vertx.reactivex.ext.web.handler.BodyHandler;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -172,6 +173,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .subscribe();
 
         router = Router.router(vertx);
+        router.route().handler(BodyHandler.create());
 
         // TODO Needs to be revisited, this is a simple health check to start
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
@@ -183,9 +185,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
-        router.get("/alive").handler(this::getAlive);
-
+        router.get("/start").handler(this::getStart);
         router.get("/ready").handler(this::getReady);
+        router.get("/alive").handler(this::getAlive);
 
         router.get("/reset-cache").handler(this::resetWVcache);
 
@@ -245,6 +247,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         } else {
             return Completable.complete();
         }
+    }
+
+    private void getStart(RoutingContext routingContext) {
+        routingContext.response().setStatusCode(200).end("");
     }
 
     private void getReady(RoutingContext routingContext) {

@@ -20,6 +20,7 @@ import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -132,7 +133,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
-        when(mockPipeline.pollSqs()).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs()).thenReturn(Single.just(Collections.emptyList()));
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName("Pipeline-one").withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
@@ -410,6 +411,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 "consecutiveEmptyPollResponses");
         assertEquals(0, emptyPollCount.get());
 
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
         tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
         verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
         assertEquals(1, emptyPollCount.get());
@@ -428,7 +430,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         mockPipeline = mock(TLMessagePipeline.class);
         when(mockPipeline.start()).thenReturn(Completable.complete());
         when(mockPipeline.shutdown()).thenReturn(Completable.complete());
-        when(mockPipeline.pollSqs()).thenReturn(Completable.complete());
+        when(mockPipeline.pollSqs()).thenReturn(Single.just(Collections.emptyList()));
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
                 .withMessagePipelineName("Pipeline-one"));
@@ -450,6 +452,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
                 "consecutiveEmptyPollResponses");
         assertEquals(0, emptyPollCount.get());
 
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
         tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
         verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
         assertEquals(1, emptyPollCount.get());

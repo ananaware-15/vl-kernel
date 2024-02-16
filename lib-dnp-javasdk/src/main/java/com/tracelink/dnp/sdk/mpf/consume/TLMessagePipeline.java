@@ -43,10 +43,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * The class for message pipeline
@@ -183,7 +183,7 @@ public class TLMessagePipeline {
         }
 
         return startHealthCheckTimer()
-                .andThen(Completable.defer(this::pollSqsOnce))
+                .andThen(Completable.defer(() -> pollSqsOnce().ignoreElement()))
                 .andThen(Completable.defer(this::startPolls));
     }
 
@@ -237,33 +237,10 @@ public class TLMessagePipeline {
      *
      * @return Completable
      */
-    public Completable pollSqs() {
+    public Single<List<Integer>> pollSqs() {
         return Observable.fromIterable(mpfKafkaConsumers)
                 .flatMapSingle(this::pollSqs)
-                .toList()
-                .flatMapCompletable(pollSizes -> {
-                    AtomicBoolean allPollsEmpty = new AtomicBoolean(true);
-                    AtomicBoolean allPollsMax = new AtomicBoolean(true);
-                    pollSizes.forEach(pollSize -> {
-                        if (pollSize > 0) {
-                            allPollsEmpty.set(false);
-                        }
-                        if (pollSize < getMaxNumberSqsMessages()) {
-                            allPollsMax.set(false);
-                        }
-                    });
-                    if (allPollsMax.get()) {
-                        return pollSqs();
-                    } else if (allPollsEmpty.get()) {
-                        return pipelineManager.resumeKafkaPollingIfNeeded()
-                                .andThen(pollSqsOnce());
-                    } else {
-                        long delay = sqsConfig.getMpfSqsPollIntervalInMs();
-                        getLogger().info("Starting new SQS receiveMessage timer for pollSqs() with delay " + delay);
-                        pipelineManager.getVertx().setTimer(delay, newTimerId -> pollSqsOnce().subscribe());
-                        return Completable.complete();
-                    }
-                });
+                .toList();
     }
 
     /**
@@ -271,22 +248,18 @@ public class TLMessagePipeline {
      *
      * @return Completable
      */
-    public Completable pollSqsOnce() {
+    public Single<List<Integer>> pollSqsOnce() {
         return pollSqs(mpfKafkaConsumers.get(0))
-                .flatMapCompletable(pollSize -> {
-                    if (pollSize == getMaxNumberSqsMessages()) {
+                .flatMap(pollSize -> {
+                    if (pollSize >= getMaxNumberSqsMessages()) {
                         return pollSqs();
                     } else {
-                        long delay = sqsConfig.getMpfSqsPollIntervalInMs();
-                        getLogger().info("Starting new SQS receiveMessage timer for pollSqsOnce() with delay "
-                                + delay);
-                        pipelineManager.getVertx().setTimer(delay, newTimerId -> pollSqsOnce().subscribe());
-                        return Completable.complete();
+                        return Single.just(List.of(pollSize));
                     }
                 });
     }
 
-    private int getMaxNumberSqsMessages() {
+    public int getMaxNumberSqsMessages() {
         return config.getConsumerMaxPollRecords() > 10 ? 10
                 : config.getConsumerMaxPollRecords();
     }
@@ -300,7 +273,7 @@ public class TLMessagePipeline {
      */
     private Completable processSqsMessagesIfNeeded(List<KafkaConsumerRecord<String, String>> records,
                                                    TLKafkaConsumer consumer) {
-        System.out.println("processSqsMessagesIfNeeded() " + records.size() + " records");
+        System.out.println("processSqsMessagesIfNeeded() " + records.size() + " records at time " + getTimeNow());
         if (records.isEmpty()) {
             return Completable.complete();
         } else {

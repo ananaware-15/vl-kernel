@@ -40,19 +40,16 @@ public abstract class Promise<T> implements PromiseExecutor {
      */
     @HostAccess.Export
     public void onPromiseCreation(Value onResolve, Value onReject) {
-        Context graalContext = Context.getCurrent();
-        String jsStack = graalContext.eval("js", "new Error().stack").asString();
+        String jsStack = Context.getCurrent().eval("js", "new Error().stack").asString();
 
-        graalContext.enter();
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
-            //Try.run(() -> Thread.sleep(20));    // Make sure the existing thread has exited
+            Try.run(() -> Thread.sleep(20));    // Make sure the existing thread has exited
             if (result != null) {
                 tryResolve(result, onResolve, onReject, jsStack);
             } else {
                 onReject.execute(exToValue(ex, jsStack));
             }
-            graalContext.leave();
         });
     }
 

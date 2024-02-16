@@ -342,6 +342,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         vertx = mock(Vertx.class);
         spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+        doReturn(Completable.complete()).when(spiedPipelineManager).handleSqsRateLimitError(anyList());
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
 
@@ -357,10 +358,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withBatchProcessing(true);
         MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller);
         spiedBatchMpfKafkaConsumer = spy(batchMpfKafkaConsumer);
-
-        mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList())).thenReturn(Completable.complete());
-        when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
 
         mockStatic(RedisClientHolder.class);
         redisClient = mock(RedisClient.class);
@@ -911,7 +908,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(), any()))
                 .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()));
 
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList()))
+        when(spiedPipelineManager.handleSqsRateLimitError(anyList()))
                 .thenReturn(Completable.error(new Exception("SQS error")))
                 .thenReturn(Completable.complete());
 
@@ -927,7 +924,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
-        verify(mpfSqsClient, times(2)).sendMessageBatchToSqs(anyList());
+        verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
     }
 
     @Test
@@ -935,7 +932,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecordWithBatchProcessing(any(), any(), any(OffsetTracker.class)))
                 .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()));
 
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList()))
+        when(spiedPipelineManager.handleSqsRateLimitError(anyList()))
                 .thenReturn(Completable.error(new Exception("SQS error")))
                 .thenReturn(Completable.complete());
 
@@ -950,7 +947,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedBatchMpfKafkaConsumer, times(2)).startPoll(true);
-        verify(mpfSqsClient, times(2)).sendMessageBatchToSqs(anyList());
+        verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
         verify(offsetTracker, times(1)).setHandlers(any(), eq(Map.of()));
         verify(offsetTracker, times(1)).postMessageProcessing(any(), eq(true));
     }
@@ -1421,7 +1418,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(0)).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
-        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(listCaptor.capture());
+        verify(spiedPipelineManager, times(1)).handleSqsRateLimitError(listCaptor.capture());
         assertEquals(1, listCaptor.getAllValues().size());
         assertEquals(2, listCaptor.getValue().size());
     }
@@ -1450,7 +1447,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         verify(kafkaConsumer, times(0)).rxClose();
         verify(spiedBatchMpfKafkaConsumer, times(1)).startPoll(true);
-        verify(mpfSqsClient, times(1)).sendMessageBatchToSqs(listCaptor.capture());
+        verify(spiedPipelineManager, times(1)).handleSqsRateLimitError(listCaptor.capture());
         assertEquals(1, listCaptor.getAllValues().size());
         assertEquals(2, listCaptor.getValue().size());
 

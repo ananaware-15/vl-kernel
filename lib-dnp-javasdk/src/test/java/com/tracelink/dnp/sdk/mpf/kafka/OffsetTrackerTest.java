@@ -84,6 +84,7 @@ import static org.powermock.api.mockito.PowerMockito.mockStatic;
 public class OffsetTrackerTest {
 
     private static ContextLogger contextLogger;
+    private TLMessagePipelineManager pipelineManager;
     private MPFKafkaConsumer kafkaConsumer;
     private OffsetTracker offsetTracker;
     private MPFSqsClient mpfSqsClient;
@@ -142,15 +143,15 @@ public class OffsetTrackerTest {
 
         deleteCaptor = ArgumentCaptor.forClass(List.class);
         mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList())).thenReturn(Completable.complete());
         when(mpfSqsClient.deleteSqsMessages(deleteCaptor.capture())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
 
-        TLMessagePipelineManager mockManager = mock(TLMessagePipelineManager.class);
-        when(messagePipeline.getPipelineManager()).thenReturn(mockManager);
+        pipelineManager = mock(TLMessagePipelineManager.class);
+        when(messagePipeline.getPipelineManager()).thenReturn(pipelineManager);
         when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);
         when(messagePipeline.getPipelineManager().getModuleContext()).thenReturn(moduleContext);
-        when(mockManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
+        when(pipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
+        when(pipelineManager.handleSqsRateLimitError(anyList())).thenReturn(Completable.complete());
 
         offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
         verify(messagePipeline, atLeastOnce()).getPipelineManager();
@@ -394,7 +395,7 @@ public class OffsetTrackerTest {
         verify(mpfSqsClient, atLeastOnce()).changeMessageVisibilityBatch(updateCaptor.capture());
         assertEquals(4, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
-        verify(mpfSqsClient, atLeastOnce()).sendMessageBatchToSqs(sendCaptor.capture());
+        verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(sendCaptor.capture());
         assertEquals(2, sendCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(kafkaConsumer, atLeastOnce()).consumerCommit(anyList());
@@ -427,7 +428,7 @@ public class OffsetTrackerTest {
         verify(processor2, times(0)).preCommitHook(any(), anyList());
         verify(processor3, times(0)).preCommitHook(any(), anyList());
 
-        when(mpfSqsClient.sendMessageBatchToSqs(anyList()))
+        when(pipelineManager.handleSqsRateLimitError(anyList()))
                 .thenReturn(Completable.error(SqsException.builder().build()));
 
         subscriber = Observable.fromIterable(batch2)
@@ -445,7 +446,7 @@ public class OffsetTrackerTest {
         verify(processor3, atLeastOnce()).preCommitHook(any(), anyList());
         assertEquals(3, offsetTracker.getBatchSizeCounter());
 
-        verify(mpfSqsClient, atLeastOnce()).sendMessageBatchToSqs(anyList());
+        verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
 
         // only first batch of three was successful to be committed, everything else should be reprocessed.
         verify(kafkaConsumer, atLeastOnce()).consumerCommit(anyList());

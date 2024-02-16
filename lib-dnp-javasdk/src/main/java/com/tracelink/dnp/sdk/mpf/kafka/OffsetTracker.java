@@ -533,8 +533,8 @@ public class OffsetTracker {
         return Single.fromCallable(() -> kafkaRecords.stream().filter(record ->
                         doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))
                         .collect(Collectors.toList()))
-                .flatMapCompletable(failedRecords -> tlMessagePipeline.getPipelineManager().getMpfSqsClient()
-                        .sendMessageBatchToSqs(failedRecords)
+                .flatMapCompletable(failedRecords -> tlMessagePipeline.getPipelineManager()
+                        .handleSqsRateLimitError(failedRecords)
                         .doOnComplete(() -> logCommit("Sent %d records to SQS for retry due "
                                 + "to error in preCommitHook", failedRecords.size())))
                 .andThen(Completable.defer(() -> kafkaConsumer.consumerCommit(kafkaRecords)

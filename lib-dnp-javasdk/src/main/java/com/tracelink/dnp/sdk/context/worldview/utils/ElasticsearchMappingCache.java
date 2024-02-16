@@ -134,8 +134,7 @@ public class ElasticsearchMappingCache {
                                                                      Single<TLRedisClient> rcl,
                                                                      ESIndexTypeEnum indexType,
                                                                      RestHighLevelClient restHighLevelClient) {
-        return getBaseTypeCacheEntry(appName, baseSchemaId, subTypeName,
-                indexType, contextLogger)
+        return getBaseTypeCacheEntry(appName, baseSchemaId, indexType, contextLogger)
                 .flatMap(baseTypeCacheEntry -> {
                     if (isABaseTypeRequest(subTypeName)) {
                         return Maybe.just(baseTypeCacheEntry);
@@ -196,25 +195,13 @@ public class ElasticsearchMappingCache {
                                 esSubTypeMappingLocalCacheOnlyCustAttr,
                                 esSubTypeMappingRedisOnlyCustAttr);
 
-
                         ElasticSearchCacheEntry newCacheEntry =
-                                this.parseESMapping(esSubTypeMappingRedisOnlyCustAttr,
-                                        subTypeName).getRight();
-
-                        //The stored field set for a subtype should contain not only the custom attributes,
-                        //but also the base type store=true fields
-                        newCacheEntry
-                                .storedFieldsSet
-                                .addAll(baseTypeCacheEntry
-                                        .getStoredFieldsSet());
+                                new ElasticSearchCacheEntry(esSubTypeMappingRedisOnlyCustAttr, Set.of());
 
                         esMappingAndStoredFieldsMap.put(subTypeCacheKey, newCacheEntry);
                         contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
                                         + " Opensearch for key {} and with mapping {} ",
                                 subTypeCacheKey, newCacheEntry.getEsMapping());
-
-                        contextLogger.debug("OS_SUBTYPE: Stored Field Set for subtype: {} is: {}",
-                                subTypeCacheKey, newCacheEntry.getStoredFieldsSet());
 
                         ElasticsearchUtils
                                 .makeMappingRequest(indexType, newCacheEntry.esMapping,
@@ -233,7 +220,6 @@ public class ElasticsearchMappingCache {
 
 
     private Maybe<ElasticSearchCacheEntry> getBaseTypeCacheEntry(String appName, String baseSchemaId,
-                                                                 String subtypeName,
                                                                  ESIndexTypeEnum indexType,
                                                                  ContextLogger contextLogger) {
         String baseTypeCacheKey = getBaseTypeCacheKey(indexType, baseSchemaId);
@@ -252,7 +238,7 @@ public class ElasticsearchMappingCache {
                 + "preparing to load elasticsearchmappingcache by querying schema cache", baseSchemaId);
         return Observable.fromIterable(SchemasRepo.getInstance(null, contextLogger)
                         .getESMappingsForApp(appName))
-                .map(esMapping -> this.parseESMapping(esMapping, subtypeName))
+                .map(this::parseESMapping)
                 .filter(pair -> StringUtils.isNotBlank(pair.getLeft())
                         && !esMappingAndStoredFieldsMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> {
@@ -383,7 +369,7 @@ public class ElasticsearchMappingCache {
      * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
      * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
      */
-    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping, String subtypeName) {
+    private Pair<String, ElasticSearchCacheEntry> parseESMapping(String esMapping) {
         try {
             ObjectMapper mapper = Json.IMPL.getMapper();
             JsonNode root = mapper.readTree(esMapping);
@@ -397,33 +383,15 @@ public class ElasticsearchMappingCache {
                 String fieldName = fieldNames.next();
                 JsonNode fieldProps = properties.get(fieldName);
                 if (fieldProps.has("store") && fieldProps.get("store").asBoolean()) {
-                    if(isABaseTypeRequest(subtypeName)){
-                        storedFields.add(fieldName);
-                    } else {
-                        String customAttrName =
-                                getOnlyTrailingCustomAttributeName(fieldName, subtypeName);
-                        storedFields.add(customAttrName);
-                    }
+                    storedFields.add(fieldName);
                 } else if (fieldProps.has("properties")) {
                     schemaName = fieldName;
-                    processNestedField(fieldName, fieldProps, storedFields, subtypeName);
+                    processNestedField(fieldName, fieldProps, storedFields);
                 }
             }
             return Pair.of(schemaName, new ElasticSearchCacheEntry(esMapping, storedFields));
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Error while parsing the ES Mapping", e);
-        }
-    }
-
-    private String getOnlyTrailingCustomAttributeName(String customAttrFromMapping, String subtypeName) {
-        if (StringUtils.isNotEmpty(customAttrFromMapping) &&
-                StringUtils.isNotEmpty(subtypeName) &&
-                customAttrFromMapping.contains(subtypeName + "_")) {
-            return customAttrFromMapping.split(subtypeName + "_")[1];
-        } else {
-            //TODO: Probably need to throw an exception from here
-            // rather than have incorrect mapping in OS.
-            return customAttrFromMapping;
         }
     }
 
@@ -434,27 +402,18 @@ public class ElasticsearchMappingCache {
      * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
      * @param storedFields     StoredFields the set to which stored fields will be added
      */
-    private void processNestedField(String parentFieldName, JsonNode parentFieldProps,
-                                    Set<String> storedFields, String subtypeName) {
+    private void processNestedField(String parentFieldName, JsonNode parentFieldProps, Set<String> storedFields) {
         JsonNode nestedProps = parentFieldProps.get("properties");
         Iterator<String> nestedFieldNames = nestedProps.fieldNames();
         while (nestedFieldNames.hasNext()) {
             String nestedFieldName = nestedFieldNames.next();
             JsonNode nestedFieldProps = nestedProps.get(nestedFieldName);
             if (nestedFieldProps.has("store") && nestedFieldProps.get("store").asBoolean()) {
-                if(isABaseTypeRequest(subtypeName)){
-                    storedFields.add(parentFieldName + "." + nestedFieldName);
-                } else {
-                    String customAttrName =
-                            getOnlyTrailingCustomAttributeName(nestedFieldName, subtypeName);
-                    storedFields.add(parentFieldName + "." + customAttrName);
-                }
+                storedFields.add(parentFieldName + "." + nestedFieldName);
             } else if (nestedFieldProps.has("type") && nestedFieldProps.get("type").asText().equals("nested")) {
-                processNestedField(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps, storedFields, subtypeName);
+                processNestedField(parentFieldName + "." + nestedFieldName, nestedFieldProps, storedFields);
             } else if (nestedFieldProps.has("properties")) {
-                processNestedField(parentFieldName + "." + nestedFieldName,
-                        nestedFieldProps, storedFields, subtypeName);
+                processNestedField(parentFieldName + "." + nestedFieldName, nestedFieldProps, storedFields);
             }
         }
     }

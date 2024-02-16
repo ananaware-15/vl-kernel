@@ -188,7 +188,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.71.0-CB-PR-150-STAGED-SNAPSHOT</version>
+            <version>1.72.0-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -880,7 +880,6 @@
                         </execution>
                     </executions>
                     <configuration>
-                        <skipTests>true</skipTests>
                         <systemPropertyVariables>
                             <jacoco-agent.destfile>${jacoco.unit.exec.file}</jacoco-agent.destfile>
                         </systemPropertyVariables>

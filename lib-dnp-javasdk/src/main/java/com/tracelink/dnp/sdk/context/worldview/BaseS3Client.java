@@ -590,7 +590,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
                                 byteArrayInputStream, metadata);
                     }
-                    byteArrayInputStream.close();
                     return Maybe.just(isModeledAndPutObjectResponsePair.getRight());
                 });
     }
@@ -846,18 +845,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Optional<String> contentLengthInStr = httpResponse.headers()
                             .firstValue("Content-Length");
                     long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-                    ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body());
-                    // set the ownerId in the metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    return putObjectAsInputStreamInternal(destinationS3Type,
-                            destinationKeyRelative,
-                            byteArrayInputStream,
-                            Utils.convertMetadataKeysToSnakeCase(metadata),
-                            isObjectModeled, sourcePresignedUrl, destinationS3Type,
-                            destinationKeyRelative,
-                            processNetworkId)
-                            .toSingle();
 
+                    try (ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body())) {
+                        // set the ownerId in the metadata
+                        Map<String, String> metadata = new HashMap<>();
+                        return putObjectAsInputStreamInternal(destinationS3Type,
+                                destinationKeyRelative,
+                                byteArrayInputStream,
+                                Utils.convertMetadataKeysToSnakeCase(metadata),
+                                isObjectModeled, sourcePresignedUrl, destinationS3Type,
+                                destinationKeyRelative,
+                                processNetworkId)
+                                .toSingle();
+                    }
                 });
     }
 

@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.utils;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -20,6 +21,7 @@ import com.tracelink.dnp.pojos.metadatamanager.getmodelobjecttreev3.MetadataMana
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
+import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -34,17 +36,21 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PAYLOAD_SCHEMA_NAME;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner.SMDM_REDIS_HASH_NAME;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Matchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -73,6 +79,7 @@ public class MPFPayloadScannerTest {
     private EventClientHolder eventClientRxHolder;
     private EventClient eventClient;
     private EventClientHolder eventClientNonRxHolder;
+    private RedisClient redisClient;
 
     @BeforeClass
     public static void before() {
@@ -107,10 +114,12 @@ public class MPFPayloadScannerTest {
         when(context.transport()).thenReturn(transportClient);
         when(transportClient.events()).thenReturn(eventClient);
         eventClientNonRxHolder = new EventClientHolder(context);
+        redisClient = mock(RedisClient.class);
 
         MPFTestBaseHelper.initMetricsMocks();
 
         MPFPayloadScanner.init(ModuleContext.builder().build());
+        Whitebox.setInternalState(MPFPayloadScanner.getInstance(), "redisClient", redisClient);
     }
 
     @Test
@@ -121,6 +130,8 @@ public class MPFPayloadScannerTest {
                 io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
+        when(redisClient.rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), anyString()))
+                .thenReturn(Single.error(KeyNotFoundException::new));
 
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, PAYLOAD_SCHEMA_NAME)
                 .test()
@@ -131,11 +142,12 @@ public class MPFPayloadScannerTest {
                 .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
                 .assertValue(val -> val.contains("topLevelPreSignedUrl"));
 
-        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+        verify(eventClientRx).send(anyString(), anyString(),
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        verify(redisClient).rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), anyString());
 
         // Run scan again to confirm value is read from cache instead of event call to SMDM
-        reset(eventClientRx);
+        reset(eventClientRx, redisClient);
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, PAYLOAD_SCHEMA_NAME)
                 .test()
                 .awaitCount(1)
@@ -145,8 +157,74 @@ public class MPFPayloadScannerTest {
                 .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
                 .assertValue(val -> val.contains("topLevelPreSignedUrl"));
 
-        verify(eventClientRx, times(0)).send(anyString(), anyString(),
+        verify(eventClientRx, never()).send(anyString(), anyString(),
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        verify(redisClient, never()).rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), anyString());
+    }
+
+    @Test
+    public void testFindPresignedUrlsRedisFallback() throws Exception {
+        Path filePath = Path.of("src/test/resources/data/mpf/getModeledObjectTree.json");
+        String jsonStr = Files.readString(filePath);
+        String payloadSchemaName = "mpf-test:redisFallbackSuccess:v1.json";
+        String[] split = payloadSchemaName.split(":");
+        String formattedName = String.join(":", split[0], split[1]);
+        System.out.println("Mock schema " + formattedName);
+        when(redisClient.rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), eq(formattedName)))
+                .thenReturn(Single.just(jsonStr));
+
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, payloadSchemaName)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClientRx, never()).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        verify(redisClient).rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), eq(formattedName));
+
+        // Run scan again to confirm value is read from cache instead of redis/event call to SMDM
+        reset(eventClientRx, redisClient);
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, payloadSchemaName)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClientRx, never()).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        verify(redisClient, never()).rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), eq(formattedName));
+    }
+
+    @Test
+    public void testFindPresignedUrlsRedisFallbackError() throws Exception {
+        Path filePath = Path.of("src/test/resources/data/mpf/getModeledObjectTree.json");
+        String jsonStr = Files.readString(filePath);
+        MetadataManagerGetModelObjectTreeResponseV3 getModelObjectTreeResponseV1 =
+                io.vertx.core.json.Json.decodeValue(jsonStr, MetadataManagerGetModelObjectTreeResponseV3.class);
+        when(redisClient.rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), anyString()))
+                .thenReturn(Single.error(new ServiceTemporaryUnavailableException("Error")));
+        when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Single.just(getModelObjectTreeResponseV1));
+
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "mpf-test:redisFallbackErrorPayload:v1.json")
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(val -> val.size() == 3)
+                .assertValue(val -> val.contains("data|deploymentConfiguration|memory|thirdLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("data|dataLevelPreSignedUrl"))
+                .assertValue(val -> val.contains("topLevelPreSignedUrl"));
+
+        verify(eventClientRx).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        verify(redisClient).rxGetHashFieldValue(eq(SMDM_REDIS_HASH_NAME), anyString());
     }
 
     @Test
@@ -178,7 +256,7 @@ public class MPFPayloadScannerTest {
     }
 
     @Test
-    public void testFindPresignedUrlsSError() {
+    public void testFindPresignedUrlsError() {
         when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
                 any(Class.class))).thenReturn(Single.error(new ServiceTemporaryUnavailableException("No handlers")));
         MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schema3")
@@ -195,6 +273,26 @@ public class MPFPayloadScannerTest {
                 .awaitCount(1)
                 .assertNoErrors()
                 .assertValue(List::isEmpty);
+        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+    }
+
+    @Test
+    public void testFindPresignedUrlsTimeout() {
+        when(eventClientRx.send(anyString(), anyString(), any(MetadataManagerGetModelObjectTreeV3.class),
+                any(Class.class))).thenReturn(Single.never());
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schemaTimeout")
+                .timeout(1, TimeUnit.SECONDS)
+                .test()
+                .awaitCount(1);
+        verify(eventClientRx, times(1)).send(anyString(), anyString(),
+                any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
+        // Run scan again to confirm lock was released and event call can be made
+        reset(eventClientRx);
+        MPFPayloadScanner.getInstance().getPreSignedUrlFields(eventClientRxHolder, "schemaTimeout")
+                .timeout(1, TimeUnit.SECONDS)
+                .test()
+                .awaitCount(1);
         verify(eventClientRx, times(1)).send(anyString(), anyString(),
                 any(MetadataManagerGetModelObjectTreeV3.class), any(Class.class));
     }

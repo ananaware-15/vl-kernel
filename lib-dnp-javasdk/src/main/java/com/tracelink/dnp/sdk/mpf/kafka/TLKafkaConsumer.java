@@ -4,7 +4,6 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import java.util.List;
-import java.util.Map;
 
 public interface TLKafkaConsumer {
 

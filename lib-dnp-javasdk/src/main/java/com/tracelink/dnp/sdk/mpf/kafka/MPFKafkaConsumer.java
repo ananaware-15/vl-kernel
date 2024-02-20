@@ -46,7 +46,6 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -59,7 +58,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
@@ -72,8 +70,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -118,7 +114,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter maxWaitCyclesExceededCounter;
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
-    private final Counter sqsMessageErrorCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
 
     /**
@@ -159,8 +154,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
         messageTooBigForMemoryAllocationCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_OVER_MEMORY_LIMIT_COUNTER);
-        sqsMessageErrorCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
-                SQS_MESSAGE_ERROR_COUNTER);
         this.healthCheckPollIntervalMs = (long) config.getMaxMessageProcessingTimeInMins() * 60 * 500;
         this.healthCheckFailureThresholdMs = healthCheckPollIntervalMs * 3;
         this.numConsecutiveHealthCheckFailures = 0;
@@ -491,7 +484,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Processes messages polled from sqs
      *
      * @param mpfSqsMessages message details to send
-     * @return Single Map of kafka consumer records by whether the error was encountered during processing
+     * @return Single list of kafka consumer records
      */
     @Override
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(

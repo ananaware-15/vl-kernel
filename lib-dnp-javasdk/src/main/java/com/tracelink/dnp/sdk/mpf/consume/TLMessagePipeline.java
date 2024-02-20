@@ -277,17 +277,16 @@ public class TLMessagePipeline {
         if (records.isEmpty()) {
             return Completable.complete();
         } else {
-            return pipelineManager.pausePipelinesForSqsProcessing()
-                    .andThen(consumer.processSqsMessage(records)
+            return consumer.processSqsMessage(records)
                             .map(processedRecords -> processedRecords.stream().collect(Collectors
                                     .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers()
-                                                    .toArray())
-                                            .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
+                                                    .toArray()).anyMatch(header ->
+                                            S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
                     .flatMapCompletable(map -> {
                         Completable messagesToDelete = mpfSqsClient.deleteSqsMessages(map.get(false));
                         Completable messagesToUpdate = mpfSqsClient.changeMessageVisibilityBatch(map.get(true));
                         return messagesToDelete.mergeWith(messagesToUpdate);
-                    }));
+                    });
         }
     }
 

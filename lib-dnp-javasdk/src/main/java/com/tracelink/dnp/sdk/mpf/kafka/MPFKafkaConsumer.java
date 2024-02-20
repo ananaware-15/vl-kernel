@@ -494,32 +494,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single Map of kafka consumer records by whether the error was encountered during processing
      */
     @Override
-    public Single<Map<Boolean, List<KafkaConsumerRecord<String, String>>>> processSqsMessage(
+    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         contextLogger.debug("Processing SQS messages");
         return Observable.fromIterable(mpfSqsMessages)
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
-                .flatMap(pairs -> processPoll(pairs, false))
-                .map(processedRecords -> processedRecords.stream().collect(Collectors
-                        .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
-                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
-                .map(map -> {
-                    for (KafkaConsumerRecord<String, String> record : map.get(false)) {
-                        incrementSqsMessageSuccessCounter(record);
-                    }
-                    sqsMessageErrorCounter.increment(map.get(true).size());
-                    return map;
-                });
-    }
-
-    protected void incrementSqsMessageSuccessCounter(KafkaConsumerRecord<String, String> record) {
-        defaultMetricRegistry.counter(MPFKafkaConsumer.class, SQS_MESSAGE_SUCCESS_COUNTER,
-                Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
-                        new String(record.getDelegate().record().headers()
-                                .lastHeader(RECEIVE_COUNT_HEADER).value()))
-        ).increment();
+                .flatMap(pairs -> processPoll(pairs, false));
     }
 
     /**

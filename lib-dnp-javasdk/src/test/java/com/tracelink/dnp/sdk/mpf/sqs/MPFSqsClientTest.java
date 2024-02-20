@@ -9,8 +9,11 @@ package com.tracelink.dnp.sdk.mpf.sqs;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import io.micrometer.core.instrument.Counter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
@@ -26,6 +29,7 @@ import io.reactivex.exceptions.CompositeException;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
+import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
@@ -41,11 +45,14 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
+import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
@@ -86,14 +93,21 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRecords;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -130,6 +144,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     private String mockDlqUrl;
     private String mockDlqArn;
     private String mockQueueUrl;
+    private MetricRegistry metricRegistry;
+    private Counter counter;
 
     private static final int DEFAULT_PROCESSING_TIMEOUT_MIN = 2;
     private static final String DEFAULT_VISIBILITY_TIMEOUT_SECS =
@@ -187,7 +203,15 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         when(pipelineManager.getContextLogger()).thenReturn(logger);
 
+
+        counter = PowerMockito.mock(Counter.class);
+        metricRegistry = PowerMockito.mock(MetricRegistry.class);
+
+        when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
+        when(metricRegistry.counter(anyString(), ArgumentMatchers.<Pair<String, String>>any())).thenReturn(counter);
+
         mpfSqsClient = new MPFSqsClient(pipelineManager);
+        Whitebox.setInternalState(mpfSqsClient, "metricRegistry", metricRegistry);
 
         mockDlqUrl = String.format("https://sqs.us-east-1.amazonaws.com/858085561676/local-local-%s-mpf-dlq",
                 mockAppId);
@@ -217,6 +241,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         doReturn(CompletableFuture.completedFuture(ListQueuesResponse.builder()
                 .queueUrls(List.of(mockQueueUrl, mockDlqUrl)).build()))
                 .when(sqsClient).listQueues(any(ListQueuesRequest.class));
+
     }
 
     @Test
@@ -608,7 +633,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(1, filteredCaptor.size());
         // timeout = InitialDelay * 2^ReceiveCount = 2 * (2^5) = 64
         assertEquals(64, actualChangeMessage.visibilityTimeout().intValue());
-
+        verify(metricRegistry).counter(eq(SQS_MESSAGE_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
+        verify(counter, times(1)).increment();
     }
 
     @Test
@@ -643,6 +669,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(10, filteredCaptor.get(0).entries().size());
         assertEquals(10, filteredCaptor.get(1).entries().size());
         assertEquals(7, filteredCaptor.get(2).entries().size());
+        verify(metricRegistry, times(27)).counter(eq(SQS_MESSAGE_ERROR_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
+        verify(counter, times(27)).increment();
     }
 
     @Test
@@ -945,11 +973,13 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     public void testDeleteSqsMessagesSuccess() {
         String receiptHandle = "ReceiptHandle";
         String messageId = "MessageID";
+        String errorEncounteredTimes = "0";
         List<KafkaConsumerRecord<String, String>> records = getMockKafkaConsumerRecords(logger).stream()
                 .map(record -> {
                     Headers headers = record.getDelegate().record().headers();
                     headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                    headers.add(RECEIVE_COUNT_HEADER, errorEncounteredTimes.getBytes());
                     return record;
                 }).collect(Collectors.toList());
 
@@ -963,17 +993,22 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         DeleteMessageBatchRequest capturedRequest = deleteBatchCaptor.getValue();
         assertEquals(receiptHandle, capturedRequest.entries().get(0).receiptHandle());
         assertEquals(messageId, capturedRequest.entries().get(0).id());
+        verify(metricRegistry).counter(eq(SQS_MESSAGE_SUCCESS_COUNTER), eq(List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                new String(errorEncounteredTimes.getBytes())))));
+        verify(counter, times(1)).increment();
     }
 
     @Test
     public void testDeleteManySqsMessagesSuccess() {
         String receiptHandle = "ReceiptHandle";
         String messageId = "MessageID";
+        String errorEncounteredTimes = "0";
         List<KafkaConsumerRecord<String, String>> records = getMockKafkaConsumerRecords(logger).stream()
                 .peek(record -> {
                     Headers headers = record.getDelegate().record().headers();
                     headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                    headers.add(RECEIVE_COUNT_HEADER, errorEncounteredTimes.getBytes());
                 }).collect(Collectors.toList());
 
         ArgumentCaptor<DeleteMessageBatchRequest> deleteBatchCaptor =
@@ -997,6 +1032,9 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(2, filteredCaptor.size());
         assertEquals(10, filteredCaptor.get(0).entries().size());
         assertEquals(5, filteredCaptor.get(1).entries().size());
+        verify(metricRegistry, times(15)).counter(eq(SQS_MESSAGE_SUCCESS_COUNTER), eq(List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                new String(errorEncounteredTimes.getBytes())))));
+        verify(counter, times(15)).increment();
     }
 
     @Test
@@ -1013,11 +1051,13 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
     public void testDeleteSqsMessagesError() {
         String receiptHandle = "ReceiptHandle";
         String messageId = "MessageID";
+        String errorEncounteredTimes = "0";
         List<KafkaConsumerRecord<String, String>> records = getMockKafkaConsumerRecords(logger).stream()
                 .peek(record -> {
                     Headers headers = record.getDelegate().record().headers();
                     headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                    headers.add(RECEIVE_COUNT_HEADER, errorEncounteredTimes.getBytes());
                 }).collect(Collectors.toList());
 
         mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))

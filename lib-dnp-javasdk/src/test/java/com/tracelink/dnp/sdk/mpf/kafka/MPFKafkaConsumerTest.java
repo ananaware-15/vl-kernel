@@ -106,6 +106,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -118,6 +119,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -1408,18 +1410,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
                 .awaitCount(2, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS), 1000)
-                .assertValue(processedRecords -> processedRecords.get(true).isEmpty());
+                .assertValue(processedRecords -> processedRecords.stream()
+                        .noneMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
 
         verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
-
-        verify(spiedMpfKafkaConsumer, times(2))
-                .incrementSqsMessageSuccessCounter(any(KafkaConsumerRecord.class));
-        assertEquals(sqsMessageErrorCount, DefaultMetricRegistry.instance(moduleContext)
-                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }
 
     @Test
@@ -1436,18 +1435,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(2, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
                 .assertNoErrors()
-                .assertValue(processedRecords -> processedRecords.get(true).size() == 2);
+                .assertValue(processedRecords -> processedRecords.stream()
+                        .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
         sqsMessageErrorCount += 2;
         verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
-
-        verify(spiedMpfKafkaConsumer, times(0))
-                .incrementSqsMessageSuccessCounter(any(KafkaConsumerRecord.class));
-        assertEquals(sqsMessageErrorCount, DefaultMetricRegistry.instance(moduleContext)
-                .counter(MPFKafkaConsumer.class, SQS_MESSAGE_ERROR_COUNTER).count(), 0.0);
     }
 
     private KafkaConsumerRecord<String, String> createMockKafkaConsumerRecord() {

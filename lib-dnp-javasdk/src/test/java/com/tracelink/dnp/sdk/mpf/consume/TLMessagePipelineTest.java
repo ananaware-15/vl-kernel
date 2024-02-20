@@ -285,7 +285,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
-        when(mpfKafkaConsumer.processSqsMessage(anyList())).thenReturn(Single.just(Map.of()));
+        when(mpfKafkaConsumer.processSqsMessage(anyList())).thenReturn(Single.just(List.of()));
 
         mockStatic(CircuitBreakerProxy.class);
         when(CircuitBreakerProxy.newProxyInstance(any(), any(), anyString())).thenReturn(mpfKafkaConsumer);
@@ -543,7 +543,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
                 = getMockKafkaConsumerRecords(contextLogger);
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
-                .thenReturn(Single.just(Map.of(false, records)));
+                .thenReturn(Single.just(records));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
         ReceiveMessageResponse emptyResponse = getMockEmptyReceiveMessageResponse();
@@ -567,7 +567,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
                 = getMockKafkaConsumerRecords(contextLogger);
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
-                .thenReturn(Single.just(Map.of(false, records, true, List.of())));
+                .thenReturn(Single.just(records));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
         ReceiveMessageResponse response = getMockReceiveMessageResponse();
@@ -599,7 +599,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(any());
 
         when(mpfKafkaConsumer.processSqsMessage(anyList()))
-                .thenReturn(Single.just(Map.of(false, records, true, List.of())));
+                .thenReturn(Single.just(records));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
         when(pipelineManager.resumeKafkaPollingIfNeeded()).thenReturn(Completable.complete());

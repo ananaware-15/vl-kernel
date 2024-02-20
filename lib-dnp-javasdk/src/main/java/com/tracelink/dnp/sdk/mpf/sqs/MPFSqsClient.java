@@ -12,6 +12,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -28,6 +29,7 @@ import io.reactivex.exceptions.CompositeException;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
@@ -68,6 +70,9 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 
 /**
  * Class to interact with MPF SQS queues. Disabled when running locally.
@@ -103,8 +108,8 @@ public class MPFSqsClient {
 
     private final TLMessagePipelineManager tlMessagePipelineManager;
     private final SqsAsyncClient sqsClient;
-
     private String sqsQueueUrl;
+    private MetricRegistry metricRegistry;
 
 
     /**
@@ -117,6 +122,7 @@ public class MPFSqsClient {
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(
                 tlMessagePipelineManager.getContextLogger(), tlMessagePipelineManager.getModuleContext());
         this.sqsClient = SQS_MAP.computeIfAbsent(awsClientConfiguration, this::createSqsClient);
+        this.metricRegistry = new MetricRegistry();
     }
 
     /**
@@ -220,6 +226,8 @@ public class MPFSqsClient {
     public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(record -> {
+                    metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER)
+                            .increment();
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(INITIAL_DELAY_HEADER).value()));
                     int receiveCount = Integer.parseInt(new String(record.getDelegate().record().headers()
@@ -326,6 +334,10 @@ public class MPFSqsClient {
         }
         List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()
                 .map(record -> {
+                    metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                                    new String(record.getDelegate().record().headers()
+                                            .lastHeader(RECEIVE_COUNT_HEADER).value()))))
+                            .increment();
                     DeleteMessageBatchRequestEntry.Builder builder = DeleteMessageBatchRequestEntry.builder();
                     record.getDelegate().record().headers()
                             .forEach(header -> {

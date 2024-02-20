@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchMappingCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
@@ -974,14 +975,20 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
         })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
+                .flatMap((baseSchemaIdAndSubTypeName) ->
+                        ElasticsearchUtils.getESMappingStoredFieldSet(
                                 application, baseSchemaIdAndSubTypeName.getLeft(),
                                 baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
                                 contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
-                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),
-                        indexedFieldSet, null))
+                .map(indexedFieldSet -> {
+                    JsonObject payloadJson = JsonObject.fromJson(payload).get();
+                    return stripOffFalseAttributesFromPayload(payloadJson,
+                            indexedFieldSet, null,
+                            payloadJson.getString(SCHEMA_ID),
+                            payloadJson.getString(SUBTYPE));
+                })
                 .map(JsonObject::toString);
     }
 
@@ -994,30 +1001,59 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return The validated JSON object with false attributes removed.
      */
     private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
-                                                                 String parentField) {
+                                                                 String parentField, String baseType, String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
+        Map<String, String> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
             String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
-                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields, absoluteField);
+                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
+                        absoluteField,
+                        baseType,
+                        subtypeName);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
-                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields, absoluteField);
+                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
+                                absoluteField,
+                                baseType,
+                                subtypeName);
                     }
                 }
             } else {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
                 if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                    String currentValueOfField = jsonObject.getString(field);
                     jsonObject.putNull(field);
+
+                    //perform subtype level handling now
+                    storedFields.forEach(sf -> {
+                        if (sf.contains(baseType + ".") &&
+                                sf.contains(subtypeName) &&
+                                sf.endsWith(field)) {
+                            String pnSubtypeAndAttr =
+                                    sf.split(baseType + ".")[1];
+                            subTypeFieldModifications.put(pnSubtypeAndAttr, currentValueOfField);
+                        }
+                    });
                 }
             }
         }
+        //We cant modify the json object while iterating over it.
+        //And because we are inside a nested jsonobject its
+        //not as easy to switch between an input and output json object.
+        //so do the modifications out of the loop.
+        subTypeFieldModifications.entrySet()
+                .stream().forEach(entry -> {
+                    if (jsonObject.getString(entry.getKey()) == null) {
+                        jsonObject.put(entry.getKey(), entry.getValue());
+                    }
+                });
         return jsonObject;
     }
 

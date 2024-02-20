@@ -196,7 +196,12 @@ public class ElasticsearchMappingCache {
                                 esSubTypeMappingRedisOnlyCustAttr);
 
                         ElasticSearchCacheEntry newCacheEntry =
-                                new ElasticSearchCacheEntry(esSubTypeMappingRedisOnlyCustAttr, Set.of());
+                                this.parseESMapping(esSubTypeMappingRedisOnlyCustAttr).getRight();
+                        newCacheEntry
+                                .storedFieldsSet
+                                .addAll(baseTypeCacheEntry
+                                        .getStoredFieldsSet());
+
 
                         esMappingAndStoredFieldsMap.put(subTypeCacheKey, newCacheEntry);
                         contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"

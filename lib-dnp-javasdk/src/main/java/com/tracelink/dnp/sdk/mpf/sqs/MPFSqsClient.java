@@ -226,12 +226,15 @@ public class MPFSqsClient {
     public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(record -> {
-                    metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER)
-                            .increment();
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(INITIAL_DELAY_HEADER).value()));
                     int receiveCount = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(RECEIVE_COUNT_HEADER).value()));
+
+                    if (receiveCount >= getMessagePipelineConfig().getMpfSqsConfiguration().getMpfSqsRetries()) {
+                        metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment();
+                    }
+
                     return ChangeMessageVisibilityBatchRequestEntry.builder()
                             .receiptHandle(new String(record.getDelegate().record().headers()
                                     .lastHeader(RECEIPT_HANDLE_HEADER).value()))
@@ -642,6 +645,14 @@ public class MPFSqsClient {
                             .withMpfSqsResumeAfterEmptyPolls(MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT));
         } else {
             // Only one message pipeline per app supported at this time.
+            ActionFetchAppMessageInfoMessagePipelineTypeDef mpConfig = messagePipelineConfigs.get(0);
+            if (Objects.isNull(mpConfig.getMpfSqsConfiguration())) {
+                mpConfig.setMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                        .withMpfSqsRetries(MPF_SQS_RETRIES_DEFAULT)
+                        .withMpfSqsInitialDelayInSeconds(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT)
+                        .withMpfSqsPollIntervalInMs(MPF_SQS_POLL_INTERVAL_MS_DEFAULT)
+                        .withMpfSqsResumeAfterEmptyPolls(MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT));
+            }
             return messagePipelineConfigs.get(0);
         }
     }

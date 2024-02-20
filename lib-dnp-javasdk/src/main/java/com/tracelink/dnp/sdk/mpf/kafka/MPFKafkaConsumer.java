@@ -27,7 +27,6 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.micrometer.core.instrument.Counter;
@@ -55,7 +54,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -92,7 +90,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
     private final MPFKafkaConfig config;
     private KafkaConsumer<String, String> kafkaConsumer;
-    private final CountDownLatch shutdownLatch = new CountDownLatch(1);
     private OffsetTracker offsetTracker;
     private volatile long lastPollTimeEpochMs;
     private volatile boolean shuttingDown = false;
@@ -291,13 +288,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable initAndPoll() {
         return init().doOnComplete(() -> poll().subscribe(() -> {
             contextLogger.info("MPF consumer polling has completed. The consumer is {}"
-                            + "shutting down", shuttingDown ? "" : "not ");
+                    + "shutting down", shuttingDown ? "" : "not ");
             if (shuttingDown) {
-                stop();
+                stop().subscribe();
             }
         }))
-        .doOnError(err -> contextLogger.error("Fail to init consumer", err))
-        .doOnComplete(() -> contextLogger.info("Successfully init MPFConsumer"));
+        .doOnError(err -> contextLogger.error("Failed to initialize MPFKafkaConsumer", err))
+        .doOnComplete(() -> contextLogger.info("Successfully initialized MPFKafkaConsumer"));
     }
 
     /**
@@ -366,25 +363,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return Completable.fromRunnable(() -> {
             messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
             shuttingDown = true;
+        }).andThen(Completable.defer(() -> {
             if (isPodShuttingDown() || !isProcessing()) {
-                stop();
+                return stop();
             }
-        });
+            return Completable.complete();
+        }));
     }
 
     /**
      * Stops polling and closes the consumer.
+     *
+     * @return Completable
      */
-    private void stop() {
+    private Completable stop() {
         if (isConsumerClosed.compareAndSet(false, true)) {
             messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
-            kafkaConsumer.rxClose()
-                    .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                    .doOnError(err -> contextLogger.info("Consumer failed to close", err))
-                    .doFinally(shutdownLatch::countDown)
-                    .subscribe();
-            Try.run(shutdownLatch::await);
+            return kafkaConsumer.rxClose()
+                    .doOnComplete(() -> contextLogger.info("MPFKafkaConsumer closed successfully"))
+                    .doOnError(err -> contextLogger.error("MPFKafkaConsumer failed to close", err));
         }
+        return Completable.complete();
     }
 
     /**

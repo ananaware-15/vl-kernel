@@ -361,9 +361,10 @@ public class MPFSqsClient {
                     if (failures.isEmpty()) {
                         getLogger().debug(() -> "Successfully deleted "
                                 + recordsToDelete.size() + " messages from SQS");
+                    } else {
+                        getLogger().warn("Failed to delete {} of {} messages from SQS. Errors: {}",
+                                failures.size(), recordsToDelete.size(), failures);
                     }
-                    getLogger().warn("Failed to delete {} of {} messages from SQS. Errors: {}",
-                            failures.size(), recordsToDelete.size(), failures);
                 })
                 .ignoreElement()
                 .doOnError(err -> getLogger().error("Error deleting messages from SQS", err))

@@ -59,7 +59,7 @@ public class TLMessagePipeline {
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
 
-    private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
+    private final Map<PauseType, Boolean> activePauseTypes = new HashMap<>();
     private boolean areConsumersPaused;
     private long healthCheckTimerId;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
@@ -107,8 +107,8 @@ public class TLMessagePipeline {
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = true;
         Arrays.stream(PauseType.values())
-                .forEach(value -> activePauseTypes.put(value, 0));
-        activePauseTypes.put(PauseType.START, 1);
+                .forEach(value -> activePauseTypes.put(value, false));
+        activePauseTypes.put(PauseType.START, true);
         this.throttlingOptOuts = createThrottlingOptOuts(config);
 
         if (Objects.isNull(config.getMpfSqsConfiguration())) {
@@ -337,7 +337,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable pauseAllConsumers(PauseType pauseType) {
-        activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
+        activePauseTypes.put(pauseType, true);
         areConsumersPaused = true;
 
         getLogger().info("Paused message consumption for app " + getApplicationName()
@@ -358,7 +358,7 @@ public class TLMessagePipeline {
     Completable resumeAllConsumers(PauseType pauseType) {
         activePauseTypes.entrySet()
                 .stream()
-                .filter(e -> e.getValue() > 0)
+                .filter(Map.Entry::getValue)
                 .map(Map.Entry::getKey)
                 .forEach(pt -> {
                     if (pt == pauseType) {
@@ -370,11 +370,11 @@ public class TLMessagePipeline {
 
         clearPauseType(pauseType);
         areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count > 0);
+                .anyMatch(count -> count);
 
         activePauseTypes.entrySet()
                 .stream()
-                .filter(e -> e.getValue() > 0)
+                .filter(Map.Entry::getValue)
                 .map(Map.Entry::getKey)
                 .forEach(pt -> {
                     if (pt != PauseType.HEALTH_CHECK) {
@@ -395,7 +395,7 @@ public class TLMessagePipeline {
      * @param pauseType PauseType to clear
      */
     public void clearPauseType(PauseType pauseType) {
-        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
+        activePauseTypes.put(pauseType, false);
     }
 
     /**
@@ -510,9 +510,9 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.put(PauseType.START, 0);
+        activePauseTypes.put(PauseType.START, false);
         areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count > 0);
+                .anyMatch(count -> count);
     }
 
     enum PauseType {

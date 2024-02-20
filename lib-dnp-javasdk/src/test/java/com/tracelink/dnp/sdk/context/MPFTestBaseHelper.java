@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
@@ -93,6 +94,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -167,6 +169,11 @@ public class MPFTestBaseHelper {
        public Map<String, String> keyValues = new HashMap<>();
     }
 
+    @BeforeClass
+    public static void beforeAll() {
+        VertxUtils.getInstance().init(VertxHelper.getVertx());
+    }
+
     @AfterClass
     public static void afterAll() {
         VertxHelper.close();
@@ -179,6 +186,7 @@ public class MPFTestBaseHelper {
             initMocks();
         } catch (Exception exception) {
             System.out.println("Failed to init mocks due to: " + exception.getMessage());
+            exception.printStackTrace();
         }
     }
 

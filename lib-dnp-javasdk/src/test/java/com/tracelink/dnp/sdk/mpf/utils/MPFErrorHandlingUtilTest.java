@@ -38,11 +38,11 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -140,6 +140,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @AfterClass
     public static void after() {
+        VertxHelper.close();
         System.out.println("*************************************************************");
         System.out.printf("**** End Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("*************************************************************");
@@ -205,7 +206,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFPayloadScanner payloadScanner = mock(MPFPayloadScanner.class);
         when(payloadScanner.getPreSignedUrlFields(any(), any())).thenReturn(Single.just(Collections.emptyList()));
         when(MPFPayloadScanner.getInstance()).thenReturn(payloadScanner);
-        VertxUtils.getInstance().init(Vertx.vertx());
+        VertxUtils.getInstance().init(VertxHelper.getVertx());
         when(FeatureToggleClient.check(eq(TL_17660_ERROR_RETRY), anyBoolean(), eq(context))).thenReturn(true);
     }
 

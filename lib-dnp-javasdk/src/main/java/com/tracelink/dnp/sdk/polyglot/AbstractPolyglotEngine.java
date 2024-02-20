@@ -7,8 +7,6 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
-import io.netty.buffer.Unpooled;
-import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.Json;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.ListUtils;
@@ -240,17 +238,10 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                 // map native polyglot typed array to Vert.x Buffer
                 .targetTypeMapping(
                         Value.class,
-                        Buffer.class,
+                        byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && v.hasArrayElements(),
-                        v -> {
-                            byte[] bytes = new byte[(int) v.getArraySize()];
-                            for (int i = 0; i < v.getArraySize(); ++i) {
-                                Value element = v.getArrayElement(i);
-                                bytes[i] = element.asByte();
-                            }
-                            return Buffer.buffer(Unpooled.wrappedBuffer(bytes));
-                        })
+                        v -> (byte[]) StructuredClone.cloneObject(v))
 
                 // map native polyglot String to S3TypeEnum enum
                 .targetTypeMapping(

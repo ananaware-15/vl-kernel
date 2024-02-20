@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
-import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -29,6 +28,7 @@ import java.util.stream.Collectors;
 
 import static org.apache.commons.lang3.StringUtils.EMPTY;
 
+@SuppressWarnings("unused")
 public class S3ClientJs {
 
     private final S3ClientRx delegate;
@@ -540,14 +540,14 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
-                            description = "ArrayBuffer to upload")
+                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded")
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, Buffer data) {
+    public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data) {
         return putUnmodeledObjectAsBytes(s3Type, keyRelative, data, null);
     }
 
@@ -568,9 +568,9 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
-                            description = "ArrayBuffer to upload"),
+                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded"),
                     @JsParameter(type = JsS3Options.class,
                             name = "jsS3Options",
                             description = "Specific S3Options about the object to be uploaded")
@@ -579,12 +579,12 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, Buffer data, JsonObject s3Options) {
+    public Value putUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.putUnmodeledObjectAsBytes(
                 s3TypeEnum,
                 keyRelative,
-                data.getBytes(),
+                data,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
@@ -614,7 +614,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value putString(String s3Type, String keyRelative, String data) {
-        return putUnmodeledObjectAsBytes(s3Type, keyRelative, Buffer.buffer(data.getBytes()));
+        return putUnmodeledObjectAsBytes(s3Type, keyRelative, data.getBytes());
     }
 
     /**
@@ -699,14 +699,14 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
                             description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded")
             },
             returnType = @JsReturnType(type = Promise.class, genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, Buffer data) {
+    public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data) {
         return updateUnmodeledObjectAsBytes(s3Type, keyRelative, data, null);
     }
 
@@ -728,9 +728,9 @@ public class S3ClientJs {
                     @JsParameter(type = String.class,
                             name = "keyRelative",
                             description = "Message specific suffix string to be appended to keyPrefix"),
-                    @JsParameter(type = GenericTLObject.class,
+                    @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
-                            description = "ArrayBuffer to upload"),
+                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded"),
                     @JsParameter(type = JsS3Options.class,
                             name = "jsS3Options",
                             description = "Specific S3Options about the object to be uploaded")
@@ -739,11 +739,11 @@ public class S3ClientJs {
                     genericType = JsPutObjectResponse.class,
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
-    public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, Buffer data, JsonObject s3Options) {
+    public Value updateUnmodeledObjectAsBytes(String s3Type, String keyRelative, byte[] data, JsonObject s3Options) {
         S3TypeEnum s3TypeEnum = JsS3Type.convert(s3Type);
         var result = delegate.updateUnmodeledObjectAsBytes(s3TypeEnum,
                 keyRelative,
-                data.getBytes(),
+                data,
                 JsS3Options.toS3Options(s3Options)
         ).map(JsPutObjectResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);
@@ -775,7 +775,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value updateString(String s3Type, String keyRelative, String data) {
-        return updateUnmodeledObjectAsBytes(s3Type, keyRelative, Buffer.buffer(data));
+        return updateUnmodeledObjectAsBytes(s3Type, keyRelative, data.getBytes());
     }
 
     /**
@@ -1248,13 +1248,13 @@ public class S3ClientJs {
                             description = "Pre-signed URL for an S3 object"),
                     @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
-                            description = "ArrayBuffer to upload")
+                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded")
             },
             returnType = @JsReturnType(type = Promise.class,
                     genericType = JsPutPresignedObjectBytesResponse.class,
                     description = "A JSON response that contains status code and http header"))
     @HostAccess.Export
-    public Value putPresignedObjectBytes(String presignedUrl, Buffer data) {
+    public Value putPresignedObjectBytes(String presignedUrl, byte[] data) {
         return putPresignedObjectBytes(presignedUrl, data, null);
     }
 
@@ -1273,7 +1273,7 @@ public class S3ClientJs {
                             description = "Pre-signed URL for an S3 object"),
                     @JsParameter(type = JsArrayBuffer.class,
                             name = "data",
-                            description = "ArrayBuffer to upload"),
+                            description = "A typed array or an ArrayBuffer wrapping a ByteBuffer to be uploaded"),
                     @JsParameter(type = GenericTLObject.class,
                             name = "urlParams",
                             description = "The parameters used when creating presigned URL e.g. Content-Type")
@@ -1282,10 +1282,10 @@ public class S3ClientJs {
                     genericType = JsPutPresignedObjectBytesResponse.class,
                     description = "A JSON response that contains status code and http header"))
     @HostAccess.Export
-    public Value putPresignedObjectBytes(String presignedUrl, Buffer data, JsonObject urlParams) {
+    public Value putPresignedObjectBytes(String presignedUrl, byte[] data, JsonObject urlParams) {
         var result = delegate.putPresignedObjectBytes(
                 presignedUrl,
-                data.getBytes(),
+                data,
                 JsS3PresignedUrlParams.toS3PresignedUrlParams(urlParams))
                 .map(JsPutPresignedObjectBytesResponse::fromAwsResponse);
         return jsJava.toAsyncObject(result);

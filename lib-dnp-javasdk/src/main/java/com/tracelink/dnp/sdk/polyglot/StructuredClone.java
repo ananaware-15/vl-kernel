@@ -16,6 +16,7 @@
 
 package com.tracelink.dnp.sdk.polyglot;
 
+import io.vavr.Function3;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -24,6 +25,7 @@ import org.graalvm.polyglot.Value;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 public class StructuredClone {
@@ -120,7 +122,7 @@ public class StructuredClone {
 
             case "ArrayBuffer":
             case "EArrayBuffer":
-                clone = extractArrayBuffer(objToBeCloned);
+                clone = extractTypedArray(objToBeCloned);
                 if (clone != null) {
                     dejaVu.put(objToBeCloned, clone);
                     break;
@@ -130,130 +132,76 @@ public class StructuredClone {
 
             case "Int8Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setByte(i, objToBeCloned.getArrayElement(i).asByte());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 1, Value::asByte, Buffer::setByte);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Uint8Array":
             case "Uint8ClampedArray":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setUnsignedByte(i, objToBeCloned.getArrayElement(i).asShort());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 1, Value::asShort, Buffer::setUnsignedByte);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Int16Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 2);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setShort(i, objToBeCloned.getArrayElement(i).asShort());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 2, Value::asShort, Buffer::setShort);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Uint16Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 2);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setUnsignedShort(i, objToBeCloned.getArrayElement(i).asInt());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 2, Value::asInt, Buffer::setUnsignedShort);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Int32Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 4);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setInt(i, objToBeCloned.getArrayElement(i).asInt());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 4, Value::asInt, Buffer::setInt);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Uint32Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 4);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setUnsignedInt(i, objToBeCloned.getArrayElement(i).asLong());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 4, Value::asLong, Buffer::setUnsignedInt);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Float32Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 4);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setFloat(i, objToBeCloned.getArrayElement(i).asFloat());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 4, Value::asFloat, Buffer::setFloat);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Float64Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 8);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setDouble(i, objToBeCloned.getArrayElement(i).asDouble());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 8, Value::asDouble, Buffer::setDouble);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "BigInt64Array":
             case "BigUint64Array":
                 clone = extractTypedArray(objToBeCloned);
-                if (clone != null) {
-                    dejaVu.put(objToBeCloned, clone);
-                } else {
-                    long size = objToBeCloned.getArraySize();
-                    clone = Buffer.buffer((int) size * 8);
-                    dejaVu.put(objToBeCloned, clone);
-                    for (int i = 0; i < (int) size; i++) {
-                        ((Buffer) clone).setLong(i, objToBeCloned.getArrayElement(i).asLong());
-                    }
+                if (clone == null) {
+                    clone = cloneArray(objToBeCloned, 8, Value::asLong, Buffer::setLong);
                 }
+                dejaVu.put(objToBeCloned, clone);
                 break;
 
             case "Error":
@@ -262,9 +210,6 @@ public class StructuredClone {
                 break;
 
             default:
-                //          oClone = new fConstr();
-                //          for (var sProp in oToBeCloned) { oClone[sProp] = clone(oToBeCloned[sProp], cloned,
-                //          clonedpairs); }
                 throw new IllegalStateException("Type not allowed: " + constructorName);
         }
         return clone;
@@ -276,20 +221,27 @@ public class StructuredClone {
             return null;
         }
 
-        if (arrayBuffer.hasMember("__jbuffer")) {
-            Value buffer = arrayBuffer.getMember("__jbuffer");
+        if (arrayBuffer.hasMember("nioByteBuffer")) {
+            Value buffer = arrayBuffer.getMember("nioByteBuffer");
             if (buffer == null || buffer.isNull()) {
                 return null;
             }
 
             // extract the j.n.ByteBuffer
             return buffer.as(ByteBuffer.class);
+        } else if (arrayBuffer.hasBufferElements()) {
+            int size = (int) arrayBuffer.getBufferSize();
+            ByteBuffer buffer = ByteBuffer.allocate(size);
+            for (int i = 0; i < size; i++) {
+                buffer.put(i, arrayBuffer.readBufferByte(i));
+            }
+            return buffer;
         }
 
         return null;
     }
 
-    private static ByteBuffer extractTypedArray(Value typedArray) {
+    private static byte[] extractTypedArray(Value typedArray) {
         ByteBuffer buffer = extractArrayBuffer(typedArray.getMember("buffer"));
         if (buffer != null) {
             int offset = typedArray.getMember("byteOffset").asInt();
@@ -303,9 +255,24 @@ public class StructuredClone {
                         .limit(length);
             }
 
-            return buffer;
+            byte[] bytes = new byte[length];
+            buffer.get(bytes, 0, length);
+            return bytes;
         }
 
         return null;
+    }
+
+    private static <T extends Number> byte[] cloneArray(Value objToBeCloned,
+                                                        int elementSize,
+                                                        Function<Value, T> elementConvert,
+                                                        Function3<Buffer, Integer, T, Buffer> bufferSet) {
+        long size = objToBeCloned.getArraySize();
+        Buffer clone = Buffer.buffer((int) size * elementSize);
+        for (int i = 0; i < size; i++) {
+            bufferSet.apply(clone, i * elementSize, elementConvert.apply(objToBeCloned.getArrayElement(i)));
+        }
+
+        return clone.getBytes();
     }
 }

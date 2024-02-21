@@ -123,6 +123,11 @@ public class MPFSqsClient {
                 tlMessagePipelineManager.getContextLogger(), tlMessagePipelineManager.getModuleContext());
         this.sqsClient = SQS_MAP.computeIfAbsent(awsClientConfiguration, this::createSqsClient);
         this.metricRegistry = new MetricRegistry();
+        metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment(0);
+        for (int i = 1; i < getMessagePipelineConfig().getMpfSqsConfiguration().getMpfSqsRetries(); i++) {
+            metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                    String.valueOf(i)))).increment(0);
+        }
     }
 
     /**

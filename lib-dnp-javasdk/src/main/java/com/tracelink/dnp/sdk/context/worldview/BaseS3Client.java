@@ -1,9 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.google.common.collect.Lists;
@@ -23,7 +19,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv3.DatameshPipelineManagerDataMeshFactV3;
 import com.tracelink.dnp.pojos.datameshpipelinemanager.datameshfactv4.DatameshPipelineManagerDataMeshFactV4;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -37,7 +32,6 @@ import com.tracelink.dnp.sdk.context.worldview.utils.S3ObjectMetadataInternal;
 import com.tracelink.dnp.sdk.context.worldview.utils.SimpleS3MultiPartUpload;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvFactGenerationConfig;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.exceptions.S3ClientInternalException;
 import com.tracelink.dnp.sdk.exceptions.WvConfigException;
@@ -57,7 +51,6 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.exception.WvClientException;
-import com.tracelink.wv.common.schema.SchemaManager;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import com.tracelink.wv.utils.factgen.FactGenerator;
 import com.tracelink.wv.utils.pipeline.businessRule.BusinessRuleValidatorManager;
@@ -73,26 +66,17 @@ import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
-import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.collections4.MapUtils;
-import org.apache.commons.collections4.map.HashedMap;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.ResponseInputStream;
-import software.amazon.awssdk.core.async.AsyncRequestBody;
 import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
-import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
-import software.amazon.awssdk.services.s3.model.CompletedPart;
-import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
-import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.DeleteMarkerEntry;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
@@ -104,21 +88,19 @@ import software.amazon.awssdk.services.s3.model.ListObjectVersionsRequest;
 import software.amazon.awssdk.services.s3.model.ListObjectVersionsResponse;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
-import software.amazon.awssdk.services.s3.model.MetadataDirective;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.ObjectVersion;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Object;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
-import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -132,7 +114,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -583,26 +564,35 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @return Maybe of PutObjectResponse
      */
     private Maybe<PutObjectResponse> putObjectAsInputStreamInternal(S3TypeEnum s3TypeEnum,
-                                                                            String keyRelative,
-                                                                            InputStream inputStream,
-                                                                            Map<String, String> metadata,
-                                                                            boolean isModeledObject,
-                                                                            String sourcePresignedUrl,
-                                                                            S3TypeEnum destinationS3Type,
-                                                                            String destinationKeyRelative,
-                                                                            String processNetworkId) {
+                                                                    String keyRelative,
+                                                                    InputStream byteArrayInputStream,
+                                                                    Map<String, String> metadata,
+                                                                    boolean isModeledObject,
+                                                                    String sourcePresignedUrl,
+                                                                    S3TypeEnum destinationS3Type,
+                                                                    String destinationKeyRelative,
+                                                                    String processNetworkId) {
         if (enableS3BackwardCompatibility) {
             s3FileToBeCheckedOnOldPath.remove(keyRelative);
         }
 
-        if (isModeledObject) {
-            return uploadModeledObjectAsInputStreamInternal(inputStream,
-                    getBucketByType(s3TypeEnum),
-                    generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
-                    destinationKeyRelative, processNetworkId).toMaybe();
-        }
-        return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
-                inputStream, metadata);
+        return uploadModeledObjectAsInputStreamInternal(byteArrayInputStream,
+                getBucketByType(s3TypeEnum),
+                generateKey(s3TypeEnum, keyRelative), sourcePresignedUrl, destinationS3Type,
+                destinationKeyRelative, processNetworkId)
+                .flatMapMaybe(isModeledAndPutObjectResponsePair -> {
+                    // If not modeled object then go for unmodeled object logic
+
+                    // Reset the InputStream to the beginning to ensure it starts fresh for unmodeled objects,
+                    // as the same InputStream is shared between modeled and unmodeled processes.
+                    byteArrayInputStream.reset();
+                    if (!isModeledAndPutObjectResponsePair.getLeft()) {
+                        return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
+                                byteArrayInputStream, metadata);
+                    }
+                    byteArrayInputStream.close();
+                    return Maybe.just(isModeledAndPutObjectResponsePair.getRight());
+                });
     }
 
     /**
@@ -617,7 +607,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * @param processNetworkId processNetworkId as param
      * @return PutObjectResponse after inserting object in S3
      */
-    private Single<PutObjectResponse> uploadModeledObjectAsInputStreamInternal(
+    private Single<Pair<Boolean, PutObjectResponse>> uploadModeledObjectAsInputStreamInternal(
             InputStream inputStream,
             String bucketName,
             String objectKey,
@@ -625,7 +615,7 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             S3TypeEnum destinationS3Type,
             String destinationKeyRelative,
             String processNetworkId) {
-        return new S3MultiPartUploadWithJsonParser(bucketName,objectKey,
+        return new S3MultiPartUploadWithJsonParser(bucketName, objectKey,
                 new HashMap<>(),
                 s3AsyncClient,
                 inputStream,
@@ -633,12 +623,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 processNetworkId,
                 ownerId)
                 .execute()
-                .toSingle()
+                .map((putObjectResponse) -> Pair.of(true, putObjectResponse)).toSingle()
                 .onErrorResumeNext((error) -> {
                     contextLogger
                             .debug("CopyPresignedUrl: fetching inputstream from S3 to insert as unmodeled object");
-                    return copyPresignedUrlObjectInternal(sourcePresignedUrl,
-                            destinationS3Type, destinationKeyRelative, false, processNetworkId);
+                    return Single.just(Pair.of(false, null));
+
                 });
     }
 
@@ -833,12 +823,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
             boolean isObjectModeled,
             String processNetworkId) {
 
-        return Single.fromCallable(
-                () -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
+        return Single.fromCallable(() -> HttpRequest.newBuilder().uri(new URI(sourcePresignedUrl)).GET().build())
                 .flatMap((request) -> {
-                    var completableFutureResponse = HttpClient.newBuilder().build()
+                    HttpClient httpClient = HttpClient.newBuilder().build();
+                    var completableFutureResponse = httpClient
                             .sendAsync(request, HttpResponse.BodyHandlers.ofInputStream());
-
+                    httpClient = null;
                     return ScheduledRxUtils.singleFromFuture(completableFutureResponse);
                 }).flatMap(httpResponse -> {
 
@@ -856,18 +846,30 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Optional<String> contentLengthInStr = httpResponse.headers()
                             .firstValue("Content-Length");
                     long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-
+                    ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body());
                     // set the ownerId in the metadata
                     Map<String, String> metadata = new HashMap<>();
                     return putObjectAsInputStreamInternal(destinationS3Type,
                             destinationKeyRelative,
-                            httpResponse.body(),
+                            byteArrayInputStream,
                             Utils.convertMetadataKeysToSnakeCase(metadata),
                             isObjectModeled, sourcePresignedUrl, destinationS3Type,
                             destinationKeyRelative,
-                            processNetworkId).toSingle();
+                            processNetworkId)
+                            .toSingle();
 
                 });
+    }
+
+    private ByteArrayInputStream cloneInputStream(InputStream originalInputStream) throws IOException {
+        try (InputStream inputStream = originalInputStream) {
+            // Read the original InputStream and store it in a byte array
+            byte[] byteArray = inputStream.readAllBytes();
+            // Create a new ByteArrayInputStream from the byte array
+            return new ByteArrayInputStream(byteArray);
+        } catch (IOException e) {
+            throw new InternalException("Error while reading InputStream", e);
+        }
     }
 
     /**

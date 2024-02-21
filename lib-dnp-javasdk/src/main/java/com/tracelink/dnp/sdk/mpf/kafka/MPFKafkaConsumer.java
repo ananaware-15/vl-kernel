@@ -236,9 +236,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                         + " isBackPressurePaused: " + offsetTracker.isBackPressurePaused()
                                         + ", isConsumerPaused: " + isConsumerPaused.get()
                                         + ", isProcessing: " + isProcessing());
-                        if ((isConsumerPaused.get() && !isProcessing())
-                                || (offsetTracker != null && offsetTracker.isBackPressurePaused())) {
-                            kafkaConsumer.poll(Duration.ZERO);
+                        if ((isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessing()))
+                                || (config.isBatchProcessing() && offsetTracker.isBackPressurePaused())) {
+                            kafkaConsumer.poll(Duration.ZERO, records -> {
+                                if (records.succeeded()) {
+                                    contextLogger.info("Polling while paused returned {} records",
+                                            records.result().size());
+                                    contextLogger.info("Polling while paused records were {}",
+                                            records.result());
+                                }
+                            });
                             contextLogger.debug(
                                     () -> "Polling while paused to prevent consumer poll timeout expiration");
                         }
@@ -991,15 +998,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable setOffsetAndResumeConsumer() {
         return Completable.fromAction(() -> {
-            if (isConsumerPaused.getAndSet(false) && !isProcessing()) {
-                try {
-                    setKafkaOffsetsAndResume();
-                } catch (Exception exception) {
-                    contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
-                                    + "consumption without seeking to the last committed offset. Messages sent while "
-                                    + "message consumption was paused might not be consumed after resuming message "
-                                    + "consumption",
-                            exception);
+            if (isConsumerPaused.getAndSet(false)) {
+                if (!isProcessing()) {
+                    try {
+                        setKafkaOffsetsAndResume();
+                    } catch (Exception exception) {
+                        contextLogger.warn("Exception caught when trying to set Kafka offset. Will now resume message "
+                                        + "consumption without seeking to the last committed offset. Messages sent "
+                                        + "while message consumption was paused might not be consumed after resuming "
+                                        + "message consumption",
+                                exception);
+                        resumeKafkaConsumer();
+                    }
+                } else if (config.isBatchProcessing()) {
                     resumeKafkaConsumer();
                 }
             }

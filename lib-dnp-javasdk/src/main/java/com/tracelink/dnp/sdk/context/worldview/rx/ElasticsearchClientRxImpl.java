@@ -33,6 +33,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.Guid;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -923,6 +924,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return Observable.fromIterable(payload)
                 .map(jsonObj -> {
+                    SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, jsonObj);
                     ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(jsonObj, contextLogger, schemaValidator);
                     return jsonObj;
                 })

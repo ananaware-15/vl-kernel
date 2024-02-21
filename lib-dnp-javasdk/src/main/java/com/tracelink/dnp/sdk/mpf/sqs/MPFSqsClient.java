@@ -267,7 +267,8 @@ public class MPFSqsClient {
                                 + kafkaConsumerRecords.size() + " messages in SQS");
                     } else {
                         getLogger().warn("Failed to update visibility timeout for {} of {}"
-                                + " messages in SQS. Errors: {}", failures.size(), kafkaConsumerRecords.size(), failures);
+                                + " messages in SQS. Errors: {}",
+                                failures.size(), kafkaConsumerRecords.size(), failures);
                     }
                 })
                 .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))

@@ -49,6 +49,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
     protected final CachedFileSystem fileSystem;
     protected final ContextLogger logger;
     protected final MetricRegistry metricRegistry;
+    protected final StructuredClone structuredClone;
 
     private final Language language;
     private final Engine engine;
@@ -57,15 +58,17 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
     /**
      * Construct the engine.
      *
-     * @param builder  - Engine builder
-     * @param language - Supported language
+     * @param builder         - Engine builder
+     * @param language        - Supported language
+     * @param structuredClone - Guest object cloner
      */
-    public AbstractPolyglotEngine(PolyglotEngineBuilder builder, Language language) {
+    public AbstractPolyglotEngine(PolyglotEngineBuilder builder, Language language, StructuredClone structuredClone) {
         this.language = language;
         this.vertx = builder.getVertx();
         this.logger = builder.getLogger();
         this.fileSystem = builder.getFileSystem();
         this.metricRegistry = builder.getMetricRegistry();
+        this.structuredClone = structuredClone;
 
         // Build Graal Engine
         final var logHandler = new TlLogHandler(logger);
@@ -235,7 +238,7 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                         byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && v.hasArrayElements(),
-                        v -> (byte[]) StructuredClone.cloneObject(v))
+                        v -> (byte[]) structuredClone.cloneObject(v))
 
                 // map native polyglot String to S3TypeEnum enum
                 .targetTypeMapping(

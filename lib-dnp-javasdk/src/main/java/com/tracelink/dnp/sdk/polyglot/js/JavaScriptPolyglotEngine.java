@@ -9,7 +9,7 @@ import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngineBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import com.tracelink.dnp.sdk.polyglot.StructuredClone;
+import com.tracelink.dnp.sdk.polyglot.AbstractStructuredClone;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -74,7 +74,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
      */
     public JavaScriptPolyglotEngine(PolyglotEngineBuilder builder) {
         // Convert logger to JS logger
-        super(builder.withLogger(new ContextLoggerJs(builder.getLogger())), LANG);
+        super(builder.withLogger(new ContextLoggerJs(builder.getLogger())), LANG, new JavaScriptStructuredClone());
     }
 
     /**
@@ -106,7 +106,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                         byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && Context.getCurrent().eval(arrayBuffer).isMetaInstance(v),
-                        v -> (byte[]) StructuredClone.cloneObject(v))
+                        v -> (byte[]) structuredClone.cloneObject(v))
                 // map native Error Object to Throwable
                 .targetTypeMapping(
                         Value.class,

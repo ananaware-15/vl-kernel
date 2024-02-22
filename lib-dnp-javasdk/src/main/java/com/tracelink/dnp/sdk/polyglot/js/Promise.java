@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.utils.functional.Try;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
@@ -11,6 +12,7 @@ import org.graalvm.polyglot.Value;
 
 import java.util.concurrent.CompletionStage;
 
+@JsClass(displayName = "Promise", isGeneric = true)
 public abstract class Promise<T> implements PromiseExecutor {
 
     protected final PolyglotContext context;
@@ -42,7 +44,7 @@ public abstract class Promise<T> implements PromiseExecutor {
 
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
-            Try.run(() -> Thread.sleep(50));   // Make sure the existing thread has exited
+            Try.run(() -> Thread.sleep(25));    // Make sure the existing thread has exited
             if (result != null) {
                 tryResolve(result, onResolve, onReject, jsStack);
             } else {

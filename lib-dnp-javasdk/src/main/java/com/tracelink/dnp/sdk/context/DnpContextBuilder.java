@@ -12,13 +12,11 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -55,7 +53,6 @@ public class DnpContextBuilder {
     private Vertx vertx;
     private MPFContext mpfContext;
     private Message message = null;
-    private java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private RedisClient redisClient;
     private PrefixLookupManager prefixLookupManager;
     private PolicyVerifier policyVerifier;
@@ -211,16 +208,6 @@ public class DnpContextBuilder {
 
     public boolean hasMessage() {
         return message != null;
-    }
-
-    public DnpContextBuilder withJsContextPoolSupplier(
-            java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
-    public java.util.function.Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
     }
 
     public RedisClient getRedisClient() {
@@ -428,8 +415,8 @@ public class DnpContextBuilder {
         }
 
         // Require JS context pool supplier for RX and JS contexts
-        if ((builderType != BuilderType.NON_RX) && Objects.isNull(jsContextPoolSupplier)) {
-            missing.add("jsContextPoolSupplier");
+        if ((builderType != BuilderType.NON_RX) && Objects.isNull(applicationCoordinator)) {
+            missing.add("applicationCoordinator");
         }
 
         if (!missing.isEmpty()) {

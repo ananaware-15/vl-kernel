@@ -7,10 +7,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -48,7 +48,7 @@ public class EventClientJs {
                             name = "data",
                             description = "Data to send")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = GenericTLObject.class,
                     description = "Event response"))
     @HostAccess.Export
@@ -78,7 +78,7 @@ public class EventClientJs {
                             name = "headersOverride",
                             description = "POJO containing fields that can be overriden in header ")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = GenericTLObject.class,
                     description = "Event response"))
     @HostAccess.Export
@@ -111,7 +111,7 @@ public class EventClientJs {
                             name = "data",
                             description = "Data to send")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = GenericTLObject.class,
                     description = "Event response"))
     @HostAccess.Export
@@ -145,7 +145,7 @@ public class EventClientJs {
                             name = "headersOverride",
                             description = "POJO containing fields that can be overriden in header ")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = GenericTLObject.class,
                     description = "Event response"))
     @HostAccess.Export

@@ -5,10 +5,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
-import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.models.js.JsVoid;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Completable;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -43,7 +43,7 @@ public class LockClientJs {
      */
     @JsFunction(description = "Try to acquire the lock using the default timeout and lease time",
             parameters = {},
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = LockClientJs.class,
                     description = "On success the current lock; otherwise error"))
     @HostAccess.Export
@@ -67,7 +67,7 @@ public class LockClientJs {
                             name = "waitTimeUnit",
                             description = "Wait time units")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = LockClientJs.class,
                     description = "On success the current lock; otherwise error"))
     @HostAccess.Export
@@ -97,7 +97,7 @@ public class LockClientJs {
                             name = "timeUnits",
                             description = "Wait and lease time units")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = LockClientJs.class,
                     description = "On success the current lock; otherwise error"))
     @HostAccess.Export
@@ -114,7 +114,7 @@ public class LockClientJs {
      */
     @JsFunction(description = "Release the lock",
             parameters = {},
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsVoid.class,
                     description = "An empty promise that completes when the lock release has finished"))
     @HostAccess.Export

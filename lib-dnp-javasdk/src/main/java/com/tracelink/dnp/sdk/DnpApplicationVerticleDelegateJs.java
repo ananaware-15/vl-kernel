@@ -15,8 +15,6 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.DebugControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadControllerImpl;
 import com.tracelink.dnp.sdk.graal.HotReloadRegistry;
-import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.graal.JsEntitySet;
 import com.tracelink.dnp.sdk.handlers.conditions.DnpConditionProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
@@ -44,7 +42,6 @@ import java.util.Optional;
 
 class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegate {
 
-    private final List<JsEntity> jsEntities = JsEntitySet.newInstance();
     private final ApplicationEntitySet appEntities = new ApplicationEntitySet();
     private HotReloadControllerImpl hotReloadController = null;
     private DebugControllerImpl debugController = null;
@@ -57,19 +54,16 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
     protected Completable onInitialize() {
         return super.onInitialize()
                 .andThen(Single.defer(this::createStartupContext)
-                        .flatMapCompletable(contextJs -> initHotReload(contextJs)
+                        .flatMapCompletable(contextJs -> initHotReload()
                                 .andThen(Completable.defer(() -> initDebugging(contextJs)))));
     }
 
-    private Completable initHotReload(DnpContextJs contextJs) {
+    private Completable initHotReload() {
         ModuleContext moduleContext = parent.moduleContext;
 
         return HotReloadControllerImpl.builder()
-                .withContext(contextJs)
-                .withJsEntities(jsEntities)
                 .withMessenger(parent.getMessenger())
                 .withRootDirectory(moduleContext.getDeployedAt())
-                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .build()
                 .onSuccess(hrc -> this.hotReloadController = hrc)
@@ -83,10 +77,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .withContext(contextJs)
                 .withConfig(JsonObject.of(parent.moduleContext.getConfigMap()))
                 .withCoordinator(parent.getApplicationCoordinator())
-                .withJsEntities(jsEntities)
                 .withAppEntities(appEntities)
                 .withMessenger(parent.getMessenger())
-                .withPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .build()
                 .onSuccess(dbg -> this.debugController = dbg)
                 .onFailure(ex -> defaultLogger.error("Failed to create DebugController", ex))
@@ -120,8 +112,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                     }
                 })
                 .map(record -> new DnpApplicationModuleHolderJs(parent.moduleContext, record,
-                        parent.getApplicationCoordinator(), parent.getContextPoolConductor()::getPoolForHandler))
-                .doOnSuccess(holder -> jsEntities.add(holder.getEntity()))
+                        parent.getApplicationCoordinator()))
                 .doOnSuccess(holder -> appEntities.add(holder.getApplicationEntity()))
                 .map(TLApplicationModuleHolder.class::cast);
     }
@@ -144,8 +135,8 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .withHeader(createStartupHeaders(moduleContext, configMapAsJsonObject))
                 .withModuleContext(moduleContext)
                 .withVaultKeyLoader(parent.getVaultKeyLoader())
+                .withApplicationCoordinator(parent.getApplicationCoordinator())
                 .withMemcachedClientDelegateMap(parent.getMemcachedClientDelegateMap())
-                .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                 .withPrefixLookupManager(parent.getPrefixLookupManager())
                 .withPolicyVerifier(parent.getPolicyVerifier())
                 .buildJs();
@@ -158,7 +149,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .map(EventScanRecord::getHandlerInfo)
                 .flatMap(handlerInfo -> new DnpEventProcessorBuilder()
                         .withJsHandlerInfo(handlerInfo)
-                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
@@ -170,7 +160,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         .withScanRecord(scanRecord)
                         .withApplicationCoordinator(parent.getApplicationCoordinator())
                         .buildJs(parent.moduleContext.getPrefix()))
-                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
                 .doOnSuccess(proc -> appEntities.add(proc.getApplicationEntity()))
                 .map(TLEventProcessor.class::cast);
     }
@@ -182,7 +171,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                 .map(MessageScanRecord::getHandlerInfo)
                 .flatMap(messageHandlerInfo -> DnpMessageProcessorBuilderBase
                         .createJsMessageProcessorBuilder(messageHandlerInfo)
-                        .withJsContextPoolSupplier(parent.getContextPoolConductor()::getPoolForHandler)
                         .withVertx(getVertex())
                         .withModuleConfig(config)
                         .withModuleContext(parent.moduleContext)
@@ -193,7 +181,6 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                         .withPipelineManager(parent.getPipelineManagerRegistry()
                                 .getTlMessagePipelineManager(parent.moduleContext.getAppName()))
                         .buildJs())
-                .doOnSuccess(proc -> jsEntities.add(((DnpMessageProcessorJsBase) proc).getEntity()))
                 .doOnSuccess(proc -> appEntities.add(((DnpMessageProcessorJsBase) proc).getApplicationEntity()));
     }
 
@@ -237,9 +224,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                                                                            ConditionEventHandlerInfo conditionInfo) {
         return Single.just(conditionInfo)
                 .map(condition -> new DnpConditionProcessorJs(moduleContext, conditionInfo,
-                        parent.getApplicationCoordinator(),
-                        parent.getContextPoolConductor()::getPoolForHandler))
-                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                        parent.getApplicationCoordinator()))
                 .map(proc -> Pair.of(TransitionKey.fromHandlerInfo(conditionInfo), proc));
     }
 
@@ -264,9 +249,7 @@ class DnpApplicationVerticleDelegateJs extends DnpBaseApplicationVerticleDelegat
                                                                             TransitionEventHandlerInfo transitionInfo) {
         return Single.just(transitionInfo)
                 .map(trans -> new DnpTransitionProcessorJs(moduleContext, transitionInfo,
-                        parent.getApplicationCoordinator(),
-                        parent.getContextPoolConductor()::getPoolForHandler))
-                .doOnSuccess(proc -> jsEntities.add(proc.getEntity()))
+                        parent.getApplicationCoordinator()))
                 .map(proc -> Pair.of(TransitionKey.fromHandlerInfo(transitionInfo), proc));
     }
 }

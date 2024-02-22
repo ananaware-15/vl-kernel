@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.graal.JsExecutor;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptExecutor;
 
@@ -15,7 +14,6 @@ public class PolyglotExecutorBuilder {
     static {
         FACTORIES = Maps.newHashMap();
         FACTORIES.put(Language.JavaScript, JavaScriptExecutor::new);
-        FACTORIES.put(Language.JavaScriptLegacy, JsExecutor::new);
     }
 
     private Language language;

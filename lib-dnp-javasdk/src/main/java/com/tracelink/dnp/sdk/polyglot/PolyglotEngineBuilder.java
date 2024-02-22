@@ -3,7 +3,6 @@ package com.tracelink.dnp.sdk.polyglot;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotEngine;
 import io.vertx.reactivex.core.Vertx;
@@ -20,7 +19,6 @@ public class PolyglotEngineBuilder {
     static {
         FACTORIES = Maps.newHashMap();
         FACTORIES.put(Language.JavaScript, JavaScriptPolyglotEngine::new);
-        FACTORIES.put(Language.JavaScriptLegacy, GraalEngine::new);
     }
 
     private Language language;
@@ -65,15 +63,6 @@ public class PolyglotEngineBuilder {
 
     public PolyglotEngineBuilder withFileSystem(CachedFileSystem cachedFileSystem) {
         this.cachedFileSystem = cachedFileSystem;
-        return this;
-    }
-
-    public ModuleContext getModuleContext() {
-        return moduleContext;
-    }
-
-    public PolyglotEngineBuilder withModuleContext(ModuleContext moduleContext) {
-        this.moduleContext = moduleContext;
         return this;
     }
 

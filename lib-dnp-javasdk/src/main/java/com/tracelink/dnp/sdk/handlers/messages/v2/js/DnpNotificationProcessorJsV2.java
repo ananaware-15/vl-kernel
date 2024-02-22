@@ -12,8 +12,6 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
-import com.tracelink.dnp.sdk.graal.JsEntity;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseNotificationProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
@@ -37,7 +35,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_T
 public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2 implements DnpMessageProcessorJsV2 {
 
     private final JavaScriptHandlerEntity<TLNotificationReturnV2> entity;
-    private final JsMessageHandlerEntityV2<TLNotificationReturnV2> messageHandler;
 
     /**
      * The constructor method for DnpNotificationProcessorJsV2
@@ -50,14 +47,7 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLNotificationReturnV2.class);
 
-        this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                builder.getPipelineManager(), jsContextPoolSupplier);
         initMessageServiceAndType();
-    }
-
-    @Override
-    public JsEntity getEntity() {
-        return messageHandler;
     }
 
     @Override
@@ -103,10 +93,6 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
 
     private Single<TLNotificationReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
-        if (JsLanguageProvider.isUseNewJavaScript(context)) {
-            return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
-        } else {
-            return messageHandler.processMessage(context, payloadWrapper, TLNotificationReturnV2.class);
-        }
+        return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
 }

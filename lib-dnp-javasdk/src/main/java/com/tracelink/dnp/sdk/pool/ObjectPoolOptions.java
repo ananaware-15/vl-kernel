@@ -19,7 +19,7 @@ public class ObjectPoolOptions {
 
     private int minIdle = 0;
     private int maxIdle = 0;
-    private int maxTotal = 200;
+    private int maxTotal = 500;
     private long timeBetweenEvictionRunsMillis = -1;
     private long softMinEvictableIdleTimeMillis = -1;
     private int numTestsPerEvictionRun = 2;

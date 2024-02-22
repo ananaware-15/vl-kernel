@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.context;
 
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.adminutils.redis.TLRedisClientProvider;
@@ -72,7 +73,6 @@ import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -94,6 +94,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -168,6 +169,11 @@ public class MPFTestBaseHelper {
        public Map<String, String> keyValues = new HashMap<>();
     }
 
+    @BeforeClass
+    public static void beforeAll() {
+        VertxUtils.getInstance().init(VertxHelper.getVertx());
+    }
+
     @AfterClass
     public static void afterAll() {
         VertxHelper.close();
@@ -180,6 +186,7 @@ public class MPFTestBaseHelper {
             initMocks();
         } catch (Exception exception) {
             System.out.println("Failed to init mocks due to: " + exception.getMessage());
+            exception.printStackTrace();
         }
     }
 
@@ -491,7 +498,7 @@ public class MPFTestBaseHelper {
                 .get();
 
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), applicationCoordinator, ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), applicationCoordinator);
 
         if (useProducerMock) {
             mockStatic(MPFKafkaProducer.class);
@@ -640,7 +647,6 @@ public class MPFTestBaseHelper {
         PowerMockito.when(dnpContextBuilder.withPolicyVerifier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withPrefixLookupManager(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withApplicationCoordinator(any())).thenReturn(dnpContextBuilder);
-        PowerMockito.when(dnpContextBuilder.withJsContextPoolSupplier(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withHandlerDisableLinking(anyBoolean())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.withMessage(any())).thenReturn(dnpContextBuilder);
         PowerMockito.when(dnpContextBuilder.build()).thenReturn(Maybe.just(context));

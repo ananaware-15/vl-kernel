@@ -38,38 +38,24 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.Value;
+import org.junit.Test;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
-import org.graalvm.polyglot.Context;
-import org.graalvm.polyglot.Engine;
-import org.graalvm.polyglot.HostAccess;
-import org.graalvm.polyglot.Value;
-import org.junit.Test;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class ConcurrencyTest {
-
-    public static class TestUtil {
-
-        // Duplication from JSTest
-        static Context.Builder newContextBuilder(String... permittedLanguages) {
-            return Context.newBuilder(permittedLanguages.length == 0 ? new String[]{"js"} : permittedLanguages).allowExperimentalOptions(true);
-        }
-
-        // Duplication from JSTest
-        static Engine.Builder newEngineBuilder() {
-            return Engine.newBuilder().allowExperimentalOptions(true);
-        }
-    }
 
     /**
      * Concurrent execution of code belonging to two distinct JS contexts is allowed.
@@ -78,7 +64,7 @@ public class ConcurrencyTest {
     public void concurrentEvalsTwoContexts() throws InterruptedException {
 
         final String jsonCode = "(function(x,y) { return JSON.stringify({x:x,y:y}); })";
-        try (Context cx1 = TestUtil.newContextBuilder().build(); Context cx2 = TestUtil.newContextBuilder().build()) {
+        try (Context cx1 = newContextBuilder().build(); Context cx2 = newContextBuilder().build()) {
             Value json1 = cx1.eval("js", jsonCode);
             Value json2 = cx2.eval("js", jsonCode);
 
@@ -105,29 +91,26 @@ public class ConcurrencyTest {
     public void javaInteropThread() throws InterruptedException {
         final CountDownLatch endGate = new CountDownLatch(1);
         final AtomicReference<Throwable> exception = new AtomicReference<>(null);
-        final Context context = TestUtil.newContextBuilder().allowHostAccess(HostAccess.ALL).allowHostClassLookup(s -> true).build();
+        final Context context = newContextBuilder().allowHostAccess(HostAccess.ALL).allowHostClassLookup(s -> true).build();
 
-        context.getBindings("js").putMember("onThreadException", (Thread.UncaughtExceptionHandler) (t, e) -> {
-            exception.set(e);
-            endGate.countDown();
-        });
-
-        final String threadCode = "var Thread = Java.type('java.lang.Thread');" +
-                "var t = new Thread(function() {" +
-                "    console.log('hello from another thread');" +
-                "});" +
-                "t.setUncaughtExceptionHandler(onThreadException);" +
-                "t.start();" +
-                "t.join();";
-        try {
+        try (context) {
+            context.getBindings("js").putMember("onThreadException", (Thread.UncaughtExceptionHandler) (t, e) -> {
+                exception.set(e);
+                endGate.countDown();
+            });
+            final String threadCode = "var Thread = Java.type('java.lang.Thread');" +
+                    "var t = new Thread(function() {" +
+                    "    console.log('hello from another thread');" +
+                    "});" +
+                    "t.setUncaughtExceptionHandler(onThreadException);" +
+                    "t.start();" +
+                    "t.join();";
             context.eval("js", threadCode);
 
             endGate.await();
             Throwable throwable = exception.get();
             assertNotNull(throwable);
             assertTrue(throwable instanceof IllegalStateException);
-        } finally {
-            context.close();
         }
     }
 
@@ -141,7 +124,7 @@ public class ConcurrencyTest {
         final CountDownLatch endGate = new CountDownLatch(1);
         final AtomicBoolean hadException = new AtomicBoolean(false);
 
-        final Context cx = TestUtil.newContextBuilder().build();
+        final Context cx = newContextBuilder().build();
 
         Value json = cx.eval("js", "(function(x,y) { return JSON.stringify({x:x,y:y}); })");
 
@@ -194,7 +177,7 @@ public class ConcurrencyTest {
         final CountDownLatch endGate = new CountDownLatch(1);
         final AtomicBoolean hadException = new AtomicBoolean(false);
 
-        final Context cx = TestUtil.newContextBuilder().build();
+        final Context cx = newContextBuilder().build();
         final ReentrantLock contextLock = new ReentrantLock();
 
         cx.enter();
@@ -249,5 +232,9 @@ public class ConcurrencyTest {
             cx.close();
         }
         assertFalse(hadException.get());
+    }
+
+    static Context.Builder newContextBuilder(String... permittedLanguages) {
+        return Context.newBuilder(permittedLanguages.length == 0 ? new String[]{"js"} : permittedLanguages).allowExperimentalOptions(true);
     }
 }

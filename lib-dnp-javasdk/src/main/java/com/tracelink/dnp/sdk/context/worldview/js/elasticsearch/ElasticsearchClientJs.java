@@ -7,8 +7,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -42,7 +42,7 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for index action"))
     @HostAccess.Export
@@ -73,7 +73,7 @@ public class ElasticsearchClientJs {
                             name = "esApiVersion",
                             description = "Elasticsearch api version")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for index action"))
     @HostAccess.Export
@@ -101,7 +101,7 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for update action"))
     @HostAccess.Export
@@ -132,7 +132,7 @@ public class ElasticsearchClientJs {
                             name = "esApiVersion",
                             description = "Elasticsearch api version")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for update action"))
     @HostAccess.Export
@@ -160,7 +160,7 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for create action"))
     @HostAccess.Export
@@ -191,7 +191,7 @@ public class ElasticsearchClientJs {
                             name = "esApiVersion",
                             description = "Elasticsearch api version")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for create action"))
     @HostAccess.Export
@@ -219,7 +219,7 @@ public class ElasticsearchClientJs {
                             name = "keys",
                             description = "A list of document ids")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for delete action"))
     @HostAccess.Export
@@ -247,7 +247,7 @@ public class ElasticsearchClientJs {
                             name = "keys",
                             description = "A list of document ids")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsMultiGetResponse.class,
                     description = "MultiGet response for get action"))
     @HostAccess.Export
@@ -276,7 +276,7 @@ public class ElasticsearchClientJs {
                             name = "queryObject",
                             description = "Query objects contains search parameters")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
@@ -319,7 +319,7 @@ public class ElasticsearchClientJs {
                             description = "The ending time of the document creation in UTC timestamp in Milliseconds "
                                     + "format for date range filtering.")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export

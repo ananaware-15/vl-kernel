@@ -9,11 +9,11 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -96,7 +96,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -127,7 +127,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
@@ -164,7 +164,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -195,7 +195,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
@@ -232,7 +232,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
@@ -263,7 +263,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewDeleteResultImpl.class,
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
@@ -294,7 +294,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -331,7 +331,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -368,7 +368,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -399,7 +399,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -432,7 +432,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -465,7 +465,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -497,7 +497,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -529,7 +529,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
@@ -561,7 +561,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
@@ -593,7 +593,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewDeleteResultImpl.class,
                     description = "The TraceLink database delete result."))
     @HostAccess.Export
@@ -624,7 +624,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewWriteResultImpl.class,
                     description = "The TraceLink database write result."))
     @HostAccess.Export
@@ -678,7 +678,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -722,7 +722,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -759,7 +759,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -802,7 +802,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -846,7 +846,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -883,7 +883,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export
@@ -922,7 +922,7 @@ public class TLDBClientJs {
                     )
             },
             returnType = @JsReturnType(
-                    type = JsPromise.class,
+                    type = Promise.class,
                     genericType = WorldviewReadResultImpl.class,
                     description = "The TraceLink database read result."))
     @HostAccess.Export

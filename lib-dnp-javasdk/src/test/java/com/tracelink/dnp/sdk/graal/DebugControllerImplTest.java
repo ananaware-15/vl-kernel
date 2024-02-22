@@ -8,10 +8,10 @@ import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
 import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
@@ -39,8 +39,8 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
+import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -62,14 +62,15 @@ public class DebugControllerImplTest {
     private static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
     private static final Path NPM_DIRECTORY = BASE_ROOT_DIRECTORY.resolve("node_modules");
 
-    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(2);
+    private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(3);
     private static final AtomicReference<JsonObject> DEBUG_CONFIG_DATA = new AtomicReference<>();
+    private static final CountDownLatchHelper DEBUG_CONFIG_CHANGE_LATCH = new CountDownLatchHelper(1);
     private static ModuleContext moduleContext;
     private static VerticleMessenger messenger;
 
     private ContextLogger logger;
-    private List<JsEntity> jsEntities;
     private ApplicationEntitySet appEntities;
+    private ApplicationCoordinator applicationCoordinator;
     private DebugControllerImpl debugController;
 
     @BeforeClass
@@ -97,17 +98,16 @@ public class DebugControllerImplTest {
     public void beforeEach() {
         DEBUG_CONFIG_DATA.set(null);
         LATCH_HELPER.reset();
-        TestUtils.setupThreading();
+        DEBUG_CONFIG_CHANGE_LATCH.reset();
         TestUtils.setupMicrometerMetrics();
 
         logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(getClass()));
         DnpContextJs context = Mockito.mock(DnpContextJs.class);
         Mockito.when(context.log()).thenReturn(logger);
-        jsEntities = JsEntitySet.newInstance();
         appEntities = new ApplicationEntitySet();
 
         CachedFileSystem fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY);
-        ApplicationCoordinator applicationCoordinator = ApplicationCoordinator.builder()
+        applicationCoordinator = ApplicationCoordinator.builder()
                 .withVertx(VertxHelper.getVertx())
                 .withMessenger(messenger)
                 .withMetricRegistry(new MetricRegistry(moduleContext))
@@ -122,52 +122,59 @@ public class DebugControllerImplTest {
                 .withCoordinator(applicationCoordinator)
                 .withConfig(new JsonObject())
                 .withContext(context)
-                .withJsEntities(jsEntities)
                 .withMessenger(messenger)
-                .withPoolSupplier(name -> null)
                 .build()
                 .get();
+
+        // Let the initial DebugConfig message be received
+        DEBUG_CONFIG_CHANGE_LATCH.await();
+        DEBUG_CONFIG_CHANGE_LATCH.reset();
     }
 
     @After
-    public void afterEach() {
+    public void afterEach() throws IOException {
         debugController.shutdown();
+        applicationCoordinator.close();
     }
 
     @Test
     public void testOnConfigChange() {
         JsContextOptions jsContextOptions = new JsContextOptions()
-                .withInspect("localhost:9229")
+                .withInspect("localhost:9999")
                 .withDebuggingSource("test-handler-v1");
         JsonObject contextOptions = JsonObject.mapFrom(jsContextOptions).get();
         JsonObject config = new JsonObject().put("jsContextOptions", contextOptions);
 
-        LATCH_HELPER.reset(7);
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
-        assertTrue(LATCH_HELPER.await());
+        assertTrue(DEBUG_CONFIG_CHANGE_LATCH.await());
 
         assertThat(DEBUG_CONFIG_DATA.get(), is(notNullValue()));
         assertThat(DEBUG_CONFIG_DATA.get(), is(contextOptions));
 
         ArgumentCaptor<String> warnMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.atLeast(3)).warn(warnMsg.capture());
-        assertThat(warnMsg.getAllValues().get(2), containsString("JAVASCRIPT DEBUGGING ENABLED"));
+        Mockito.verify(logger, Mockito.atLeast(2)).warn(warnMsg.capture());
+
+        String expected = "JAVASCRIPT DEBUGGING ENABLED";
+        String msg = warnMsg.getAllValues().stream()
+                .filter(str -> str.contains(expected))
+                .findFirst()
+                .orElse("STRING NOT FOUND");
+
+        assertThat(msg, containsString(expected));
     }
 
     @Test
     public void testOnPoolCreate() {
         AtomicBoolean noopExecuted = new AtomicBoolean(false);
-        var jsEntity = new TestJsEntity(noopExecuted);
         var appEntity = new TestJavaScriptSnippetEntity(noopExecuted);
 
-        jsEntities.add(jsEntity);
         appEntities.add(appEntity);
 
         // Update config to turn on debugging
         LATCH_HELPER.reset(3);
         JsContextOptions jsContextOptions = new JsContextOptions()
                 .withInspect("localhost:1234")
-                .withDebugHandlers(List.of(jsEntity.getName(), appEntity.getName()));
+                .withDebugHandlers(List.of(appEntity.getName(), appEntity.getName()));
         JsonObject config = new JsonObject().put("jsContextOptions", JsonObject.mapFrom(jsContextOptions).get());
         messenger.publish(VerticleTopic.APP_CONFIG_CHANGE, config);
         assertTrue(LATCH_HELPER.await());
@@ -186,24 +193,8 @@ public class DebugControllerImplTest {
         return Completable.fromAction(() -> {
             System.out.println("**** onDebugConfigChange " + data);
             DEBUG_CONFIG_DATA.set(MessageHelper.removeSequenceNumber(data));
+            DEBUG_CONFIG_CHANGE_LATCH.countDown();
         });
-    }
-
-    private static class TestJsEntity extends JsEntity {
-        private static final String scriptLocation = "src/test/resources/js/context/configuration/configClientTest.js";
-        private final AtomicBoolean noopExecuted;
-
-        TestJsEntity(AtomicBoolean noopExecuted) {
-            super(scriptLocation, Collections.singletonList("handleEvent"));
-            this.noopExecuted = noopExecuted;
-            this.name = getClass().getSimpleName();
-        }
-
-        @Override
-        public Completable performNOOP(GenericReferencedObjectPool<GraalContext> contextPool,
-                                       DnpContextJs dnpContextJs) {
-            return Completable.fromAction(() -> noopExecuted.set(true));
-        }
     }
 
     private static class TestJavaScriptSnippetEntity extends JavaScriptSnippetEntity {

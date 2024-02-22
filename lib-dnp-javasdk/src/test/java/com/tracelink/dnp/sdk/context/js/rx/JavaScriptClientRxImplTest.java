@@ -7,7 +7,6 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.JsTestBase;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -25,7 +24,6 @@ import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
@@ -49,7 +47,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({JsLanguageProvider.class})
 @Ignore     // TODO Fix https://tracelink.jira.com/browse/TL-3133 and remove @Ignore
 public class JavaScriptClientRxImplTest extends JsTestBase {
 
@@ -88,7 +85,6 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
         ModuleCollection.addItems(moduleContext, new JavaScriptClientSourceCache());
-        setupLanguageProviderMock(true);
     }
 
     @Test(timeout = TIMEOUT)
@@ -373,10 +369,5 @@ public class JavaScriptClientRxImplTest extends JsTestBase {
         assertThat(jsonInnerObject.getDouble("doubleValue"), is(eventInnerObject.get("doubleValue")));
         assertThat(jsonInnerObject.getBoolean("booleanValue"), is(eventInnerObject.get("booleanValue")));
         assertThat(jsonInnerObject.getInstant("instantValue"), is(eventInnerObject.get("instantValue")));
-    }
-
-    private void setupLanguageProviderMock(boolean isUseNew) {
-        PowerMockito.mockStatic(JsLanguageProvider.class);
-        PowerMockito.when(JsLanguageProvider.isUseNewJavaScript(any(DnpContextRx.class))).thenReturn(isUseNew);
     }
 }

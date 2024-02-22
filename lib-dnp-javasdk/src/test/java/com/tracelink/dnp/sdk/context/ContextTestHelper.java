@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -59,7 +58,6 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
@@ -524,12 +522,10 @@ public class ContextTestHelper {
         Whitebox.setInternalState(verticle, messenger, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, contextLogger, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, vaultKeyLoader, TLApplicationVerticle.class);
+        Whitebox.setInternalState(verticle, applicationCoordinator, TLApplicationVerticle.class);
 
         var config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());
         Whitebox.setInternalState(verticle, config, TLBaseVerticle.class);
-
-        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
-        Whitebox.setInternalState(verticle, conductor, TLApplicationVerticle.class);
 
         PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
         Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
@@ -556,7 +552,6 @@ public class ContextTestHelper {
                 .withVertx(vertx)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
                 .withApplicationCoordinator(applicationCoordinator)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withHandlerDisableLinking(false);
     }

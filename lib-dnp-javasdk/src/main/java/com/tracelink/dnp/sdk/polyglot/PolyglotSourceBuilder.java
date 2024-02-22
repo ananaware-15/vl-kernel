@@ -1,7 +1,6 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.sdk.polyglot.js.JavaScriptPolyglotSource;
 
 import java.nio.file.Path;
@@ -19,7 +18,6 @@ public class PolyglotSourceBuilder {
     static {
         FACTORIES = Maps.newHashMap();
         FACTORIES.put(Language.JavaScript, JavaScriptPolyglotSource::new);
-        FACTORIES.put(Language.JavaScriptLegacy, GraalSource::new);
     }
 
     private Language language;

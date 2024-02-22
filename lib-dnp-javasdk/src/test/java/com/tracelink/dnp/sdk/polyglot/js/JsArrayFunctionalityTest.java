@@ -1,21 +1,13 @@
-package com.tracelink.dnp.sdk.graal;
+package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import org.apache.commons.lang3.RandomUtils;
 import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,13 +20,9 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 
-@RunWith(PowerMockRunner.class)
-@PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
-@PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({DefaultMetricRegistry.class})
 public class JsArrayFunctionalityTest extends JsTestBase {
 
-    private static final String scriptLocation = "src/test/resources/js/graal/arrayFunctionalityTest.js";
+    private static final String scriptLocation = "src/test/resources/js/utils/arrayFunctionalityTest.js";
 
     public JsArrayFunctionalityTest() {
         super(scriptLocation);
@@ -69,10 +57,11 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                     ArgumentCaptor<Object> idx0Captor = ArgumentCaptor.forClass(Object.class);
                     ArgumentCaptor<Object> idx1Captor = ArgumentCaptor.forClass(Object.class);
 
-                    Mockito.verify(contextLogger, Mockito.times(list.size())).info(msgCaptor.capture(), idx0Captor.capture(), idx1Captor.capture());
+                    Mockito.verify(contextLogger, Mockito.atLeast(list.size())).info(msgCaptor.capture(), idx0Captor.capture(), idx1Captor.capture());
                     List<Object> idx0Values = idx0Captor.getAllValues();
                     List<Object> idx1Values = idx1Captor.getAllValues();
-                    for (int idx = 0; idx < list.size(); idx++) {
+                    // Skip the first log
+                    for (int idx = 1; idx < list.size() + 1; idx++) {
                         assertThat(idx0Values.get(idx), is(instanceOf(Long.class)));
                         assertThat(idx1Values.get(idx), is(instanceOf(Long.class)));
 
@@ -179,6 +168,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
                 .assertNoErrors();
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     public void testTLCollection() {
         JsTestEntity jsEntity = createEntity("testTLCollection");
@@ -211,6 +201,7 @@ public class JsArrayFunctionalityTest extends JsTestBase {
         return new TestData(arrayData);
     }
 
+    @SuppressWarnings("unused")
     private static class TestData {
         private final List<Integer> array;
 

@@ -5,6 +5,13 @@ import java.util.List;
 public interface FileAdapter {
 
     /**
+     * Get the language this file adapter supports.
+     *
+     * @return Language
+     */
+    Language getLanguage();
+
+    /**
      * Get the list of file extensions this adapter supports.
      *
      * @return List of file extensions

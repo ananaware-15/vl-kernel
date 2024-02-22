@@ -1,12 +1,10 @@
 package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
-import com.tracelink.dnp.sdk.graal.ContextPoolType;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ObjectPoolOptions;
@@ -15,7 +13,10 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
+import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -42,6 +43,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     private final String appConfigSubId;
     private final String debugConfigSubId;
     private final String fileChangeSubId;
+    private final long periodicLoggingId;
     private final Map<Language, EntityRunner> runners = Maps.newHashMap();
 
     /**
@@ -62,6 +64,17 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         debugConfigSubId = messenger.subscribe(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, this::onDebugConfigChange);
         fileChangeSubId = messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileContentsChange);
 
+        ContextLogger poolMonitorLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE,
+                "context-pool-monitor",
+                GlobalConstants.LOGGER_OWNER_ID,
+                getClass(),
+                GlobalConstants.INITIAL_LP,
+                builder.getModuleContext());
+        poolMonitorLogger.info("Initializing ContextPool monitoring");
+        Vertx vertx = VertxUtils.getInstance().getVertx().orElse(Vertx.vertx());
+        periodicLoggingId = vertx.setPeriodic(60000,
+                id -> runners.values().forEach(runner -> runner.logStats(poolMonitorLogger)));
+
         processConfigChange(JsonObject.of(builder.getModuleContext().getConfigMap()));
     }
 
@@ -73,6 +86,8 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         messenger.unsubscribe(appConfigSubId);
         messenger.unsubscribe(debugConfigSubId);
         messenger.unsubscribe(fileChangeSubId);
+        VertxUtils.getInstance().getVertx().orElse(Vertx.vertx()).cancelTimer(periodicLoggingId);
+        runners.values().forEach(EntityRunner::close);
     }
 
     /**
@@ -108,7 +123,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     Map<String, String> tags = Map.of(
                             "source", source.getName(),
                             "language", entity.getLanguage().name(),
-                            "name", entity.getName(),
+                            "entityName", entity.getName(),
                             "functionName", functionName);
                     Timer timer = metricRegistry.timer("polyglot.coordinator.execute", tags);
                     sample.stop(timer);
@@ -169,11 +184,9 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     private void processDebugConfigChange(JsonObject data) {
-        if (JsLanguageProvider.isUseNewJavaScript((DnpContextRx) null)) {
-            logger.info("ApplicationCoordinator notified of debug config change: {}", data.toString());
-            EngineDebugOptions debugOptions = EngineDebugOptions.fromConfig(data);
-            runners.values().forEach(runner -> runner.processDebugConfigChange(debugOptions));
-        }
+        logger.info("ApplicationCoordinator notified of debug config change: {}", data.toString());
+        EngineDebugOptions debugOptions = EngineDebugOptions.fromConfig(data);
+        runners.values().forEach(runner -> runner.processDebugConfigChange(debugOptions));
     }
 
     /**
@@ -238,6 +251,11 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     language.name().toLowerCase());
         }
 
+        void close() {
+            Optional.ofNullable(standardPool).ifPresent(GenericReferencedObjectPool::close);
+            Optional.ofNullable(debugPool).ifPresent(GenericReferencedObjectPool::close);
+        }
+
         Single<String> execute(String handlerName,
                                DnpGuestContext dnpContext,
                                PolyglotSource source,
@@ -278,17 +296,29 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         }
 
         void processDebugConfigChange(EngineDebugOptions debugOptions) {
-            if (language == JsLanguageProvider.getLanguage((DnpContextRx) null)) {
-                if (debugOptions.isDebugEnabled()) {
-                    debugPool = createDebugPool(debugOptions);
-                    debugHandlers = debugOptions.getHandlers();
-                } else {
-                    debugPool = null;
-                    debugHandlers = Collections.emptyList();
-                    PolyglotEngine engine = engines.remove(debugPoolName(name));
-                    Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
-                }
+            if (debugOptions.isDebugEnabled()) {
+                var pool = createDebugPool(poolOptions, debugOptions);
+                pool.preparePool()
+                        .onSuccess(() -> debugPool = pool)
+                        .onSuccess(() -> debugHandlers = debugOptions.getHandlers())
+                        .onSuccess(() -> logger.info("Successfully prepared pool [{}]", pool.name()))
+                        .onFailure(ex -> logger.error("Failed to prepare pool [" + pool.name() + "]", ex));
+            } else {
+                debugPool = null;
+                debugHandlers = Collections.emptyList();
+                PolyglotEngine engine = engines.remove(debugPoolName(name));
+                Optional.ofNullable(engine).ifPresent(PolyglotEngine::close);
             }
+        }
+
+        void logStats(ContextLogger logger) {
+            Optional.ofNullable(standardPool).ifPresent(pool -> logStats(logger, pool));
+            Optional.ofNullable(debugPool).ifPresent(pool -> logStats(logger, pool));
+        }
+
+        void logStats(ContextLogger logger, GenericReferencedObjectPool<PolyglotContext> pool) {
+            logger.debug(() -> String.format("Context pool [%s]: %s",
+                    pool.name(), Json.encode(pool.getStats()).getOrElseGet(ex -> "?? " + ex.toString())));
         }
 
         private GenericReferencedObjectPool<PolyglotContext> getPoolForHandler(String handlerName) {
@@ -309,31 +339,29 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             poolConfig.setBlockWhenExhausted(true);
             poolConfig.setLifo(false);
             poolConfig.setFairness(true);
-            poolConfig.setMinIdle(options.getMinIdle());
-            poolConfig.setMaxIdle(options.getMaxIdle());
+            poolConfig.setMinIdle(0);
+            poolConfig.setMaxIdle(0);
             poolConfig.setMaxTotal(options.getMaxTotal());
-            poolConfig.setTimeBetweenEvictionRunsMillis(options.getTimeBetweenEvictionRunsMillis());
-            poolConfig.setSoftMinEvictableIdleTimeMillis(options.getSoftMinEvictableIdleTimeMillis());
-            poolConfig.setNumTestsPerEvictionRun(options.getNumTestsPerEvictionRun());
 
             return createPool(standardPoolName(name), ContextPoolType.STANDARD, poolConfig, EngineDebugOptions.empty());
         }
 
         @SuppressWarnings("rawtypes")
-        private GenericReferencedObjectPool<PolyglotContext> createDebugPool(EngineDebugOptions debugOptions) {
+        private GenericReferencedObjectPool<PolyglotContext> createDebugPool(ObjectPoolOptions options,
+                                                                             EngineDebugOptions debugOptions) {
 
             GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
             poolConfig.setBlockWhenExhausted(true);
             poolConfig.setLifo(false);
             poolConfig.setFairness(true);
             poolConfig.setMinIdle(0);
-            poolConfig.setMaxIdle(1);
-            poolConfig.setMaxTotal(1);
+            poolConfig.setMaxIdle(0);
+            poolConfig.setMaxTotal(options.getMaxTotal() / 4);
 
             return createPool(debugPoolName(name), ContextPoolType.DEBUG, poolConfig, debugOptions);
         }
 
-        @SuppressWarnings("rawtypes")
+        @SuppressWarnings({"rawtypes", "resource"})
         private GenericReferencedObjectPool<PolyglotContext> createPool(String name,
                                                                         ContextPoolType type,
                                                                         GenericObjectPoolConfig poolConfig,
@@ -343,13 +371,13 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     existing.close();
                 }
 
+                logger.info("Creating engine for context pool [{}] {}", name, debugOptions.toMap());
                 return PolyglotEngine.builder()
                         .withAllowAccess(allowAccess)
                         .withDebugOptions(debugOptions)
                         .withLanguage(language)
                         .withLogger(logger)
                         .withFileSystem(fileSystem)
-                        .withModuleContext(moduleContext)
                         .withMetricRegistry(metricRegistry)
                         .withVertx(vertx)
                         .build();

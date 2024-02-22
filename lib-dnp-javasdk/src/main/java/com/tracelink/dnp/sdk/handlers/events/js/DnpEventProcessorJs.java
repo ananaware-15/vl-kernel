@@ -8,10 +8,6 @@ import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRe
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.JsEntity;
-import com.tracelink.dnp.sdk.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
@@ -20,7 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntityProvider;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -31,8 +27,6 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.utils.PojoSchemaUtils.pascalCase;
 
@@ -48,8 +42,6 @@ public class DnpEventProcessorJs
 
     private final ApplicationCoordinator coordinator;
     private final JavaScriptHandlerEntity<GenericTLObject> entity;
-    private final JsEventHandlerEntity<GenericTLObject, GenericTLObject> handler;
-    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -65,9 +57,6 @@ public class DnpEventProcessorJs
         this.coordinator = builder.getApplicationCoordinator();
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, handlerInfo, DEFAULT_EXPORTS, GenericTLObject.class);
 
-        this.poolSupplier = builder.getJsContextPoolSupplier();
-        this.handler = new JsEventHandlerEntity<>(moduleContext, handlerInfo, poolSupplier) {
-        };
         this.requestClass = new TypeReferenceWrapper<>(TypeToken.of(GenericTLObject.class));
         this.responseClass = new TypeReferenceWrapper<>(TypeToken.of(GenericTLObject.class));
 
@@ -75,10 +64,6 @@ public class DnpEventProcessorJs
         String className = StringUtils.joinWith(".",
                 moduleName, "handlers", getHandlerClassNameFromTopic(handlerInfo.getInput()));
         setupMetrics(className);
-    }
-
-    public JsEntity getEntity() {
-        return handler;
     }
 
     @Override
@@ -95,7 +80,7 @@ public class DnpEventProcessorJs
     @Override
     public Completable register(TLContext context) {
         return getContext(context)
-                .flatMapCompletable(handler::preRegister)
+                .flatMapCompletable(this::preRegister)
                 .andThen(Completable.defer(this::baseRegister));
     }
 
@@ -114,9 +99,7 @@ public class DnpEventProcessorJs
 
     @Override
     protected String getLoggerName() {
-        return Optional.ofNullable(entity)
-                .map(JavaScriptHandlerEntity::getLoggerName)
-                .orElse(handler.getLoggerName());
+        return entity.getLoggerName();
     }
 
     @Override
@@ -132,7 +115,6 @@ public class DnpEventProcessorJs
                 .withPrefixLookupManager(prefixLookupManagerVertex)
                 .withPolicyVerifier(policyVerifier)
                 .withApplicationCoordinator(coordinator)
-                .withJsContextPoolSupplier(poolSupplier)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
         return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();
@@ -159,32 +141,20 @@ public class DnpEventProcessorJs
     }
 
     private Completable preRegister(DnpContextJs context) {
-        if (JsLanguageProvider.isUseNewJavaScript(context)) {
-            return coordinator.executeEntity(entity, context, 0L, PRE_REG_FUNC, context)
-                    .onErrorResumeNext(DnpEventProcessorJs::ignoreUnsupportedOperationException)
-                    .ignoreElement();
-        } else {
-            return handler.preRegister(context);
-        }
+        return coordinator.executeEntity(entity, context, 0L, PRE_REG_FUNC, context)
+                .onErrorResumeNext(DnpEventProcessorJs::ignoreUnsupportedOperationException)
+                .ignoreElement();
     }
 
     private Completable preDestroy(DnpContextJs context) {
-        if (JsLanguageProvider.isUseNewJavaScript(context)) {
-            return coordinator.executeEntity(entity, context, 0L, PRE_DEST_FUNC, context)
-                    .onErrorResumeNext(DnpEventProcessorJs::ignoreUnsupportedOperationException)
-                    .ignoreElement();
-        } else {
-            return handler.preDestroy(context);
-        }
+        return coordinator.executeEntity(entity, context, 0L, PRE_DEST_FUNC, context)
+                .onErrorResumeNext(DnpEventProcessorJs::ignoreUnsupportedOperationException)
+                .ignoreElement();
     }
 
     private Single<GenericTLObject> processEvent(DnpContextJs context, GenericTLObject request) {
-        if (JsLanguageProvider.isUseNewJavaScript(context)) {
-            return coordinator.executeEntity(entity, context, EVENT_HANDLER_TIMEOUT,
-                    HANDLER_FUNC, context, request);
-        } else {
-            return handler.processEvent(context, request);
-        }
+        return coordinator.executeEntity(entity, context, EVENT_HANDLER_TIMEOUT,
+                HANDLER_FUNC, context, request);
     }
 
     private Single<Boolean> verifyPolicy(DnpIntermediateRequest<String> input, GenericTLObject request) {

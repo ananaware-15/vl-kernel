@@ -5,8 +5,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -44,7 +44,7 @@ public class SecretClientJs {
                             name = "key",
                             description = "The key used to get secret upon secret path")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = String.class,
                     description = "The global secret"
             ))
@@ -75,7 +75,7 @@ public class SecretClientJs {
                             name = "key",
                             description = "The key used to get secret upon secret path")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = String.class,
                     description = "The secret"
             ))
@@ -111,7 +111,7 @@ public class SecretClientJs {
                             name = "value",
                             description = "The value to assign the secret key")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = String.class,
                     description = "The result of the create"
             ))
@@ -147,7 +147,7 @@ public class SecretClientJs {
                             name = "value",
                             description = "The value to assign the secret key")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = String.class,
                     description = "The result of the update"
             ))
@@ -177,7 +177,7 @@ public class SecretClientJs {
                             name = "key",
                             description = "The key used to get secret upon secret path")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = String.class,
                     description = "The result of the delete"
             ))

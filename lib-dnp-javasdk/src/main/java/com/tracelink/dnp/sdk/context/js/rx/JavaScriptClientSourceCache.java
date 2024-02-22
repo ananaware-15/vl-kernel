@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.utils.functional.Try;
 
 import java.util.NoSuchElementException;
@@ -18,15 +16,14 @@ public class JavaScriptClientSourceCache {
     /**
      * Load the given source code into cache, allowing future executions to be more efficient.
      *
-     * @param context      - DNP context
      * @param cacheId      - Cache ID; if provided an existing cache entry is overwritten, if null or empty a new
      *                     entry is created
      * @param sourceCode   - The JavaScript source code to be executed
      * @param functionName - The JavaScript function name to be executed
      * @return The cache ID
      */
-    public String cacheSourceCode(DnpContextRx context, String cacheId, String sourceCode, String functionName) {
-        sourceCache.compute(cacheId, (cid, existingEntry) -> createEntity(context, sourceCode, functionName));
+    public String cacheSourceCode(String cacheId, String sourceCode, String functionName) {
+        sourceCache.compute(cacheId, (cid, existingEntry) -> createEntity(sourceCode, functionName));
         return cacheId;
     }
 
@@ -65,11 +62,7 @@ public class JavaScriptClientSourceCache {
         return sourceCache.size();
     }
 
-    private static SnippetEntity createEntity(DnpContextRx context, String sourceCode, String functionName) {
-        if (JsLanguageProvider.isUseNewJavaScript(context)) {
-            return new JavaScriptSnippetEntity(sourceCode, functionName);
-        } else {
-            return new LegacySnippetEntity(sourceCode, functionName);
-        }
+    private static SnippetEntity createEntity(String sourceCode, String functionName) {
+        return new JavaScriptSnippetEntity(sourceCode, functionName);
     }
 }

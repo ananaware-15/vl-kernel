@@ -23,18 +23,15 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.testutils.annotations.HostExport;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.kafka.client.producer.KafkaProducer;
@@ -48,9 +45,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.reflect.Whitebox;
 
-import java.lang.annotation.Annotation;
 import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -90,9 +85,6 @@ public class JsVertxTestBase extends JsTestBase {
     public void beforeEach() throws Exception {
         super.beforeEach();
         MPFTestBaseHelper.initMetricsMocks();
-
-        List<Class<? extends Annotation>> allowAccess = Collections.singletonList(HostExport.class);
-        Whitebox.setInternalState(ContextPoolConductor.class, "ALLOW_ACCESS", allowAccess);
 
         tldbDelegator = prepareMockTLDBClient();
         Mockito.when(tldbDelegator.setCacheAdapter(any(TLDBClientRxCacheAdapter.class))).thenReturn(tldbDelegator);
@@ -232,7 +224,6 @@ public class JsVertxTestBase extends JsTestBase {
                 .withLogger(contextLogger)
                 .withConfig(defaultConfig)
                 .withVertx(jsVerticleDelegate.getVertex())
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVaultKeyLoader(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
@@ -264,7 +255,7 @@ public class JsVertxTestBase extends JsTestBase {
         return ModuleContext.builder()
                 .withModuleType("javascript")
                 .withApplicationId(uuid())
-                .withDeployedAt(JsUtils.getJarResourceFullPath("js/" + moduleName))
+                .withDeployedAt(TestUtils.getJarResourceFullPath("js/" + moduleName))
                 .withDeploymentName("testDep")
                 .withProvider(GlobalConstants.PROMETHEUS_OWNER_ID)
                 .withManifestId(uuid())

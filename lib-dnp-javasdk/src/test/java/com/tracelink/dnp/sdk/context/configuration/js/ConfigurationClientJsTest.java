@@ -7,14 +7,13 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import io.vertx.micrometer.MicrometerMetricsOptions;
-import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.StringUtils;
 import org.junit.After;
 import org.junit.Before;
@@ -45,7 +44,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
     private MyConfig myConfig;
     private MyConfig mySubConfig;
-    private ReferencedObject<GraalContext> contextRef;
+    private ReferencedObject<PolyglotContext> contextRef;
 
     public ConfigurationClientJsTest() {
         super(scriptLocation);
@@ -53,11 +52,10 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
     @BeforeClass
     public static void beforeAll() {
-        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
-        BackendRegistries.setupBackend(options);
+        TestUtils.setupMicrometerMetrics();
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(ConfigurationClientJsTest.class);
-        ContextPoolHelper.initGraalContextPool(logger);
+        ContextPoolHelper.initContextPool(logger);
     }
 
     @Before
@@ -213,7 +211,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
     private DnpContextJs setupSpy() {
         PolyglotInterop interop = PolyglotInterop.builder()
-                .withLanguage(Language.JavaScriptLegacy)
+                .withLanguage(Language.JavaScript)
                 .withLogger(contextLogger)
                 .withContext(contextRef.data())
                 .build();

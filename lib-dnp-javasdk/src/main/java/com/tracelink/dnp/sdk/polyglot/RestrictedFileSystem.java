@@ -2,7 +2,7 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.polyglot.js.JavaScriptFileAdapter;
+import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
@@ -35,12 +35,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
-import java.util.function.Supplier;
 
 public class RestrictedFileSystem implements CachedFileSystem {
-
-    private static final List<Supplier<FileAdapter>> FILE_ADAPTER_FACTORIES =
-            Collections.singletonList(JavaScriptFileAdapter::new);
 
     private static final Map<String, Object> RESOURCE_FILE_ATTR = Map.of("isRegularFile", true);
     private static final List<String> RESOURCE_FILES = Arrays.asList(
@@ -54,7 +50,6 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private final Path tracelinkPackagesDirectory;
     private final Path cacheDirectory;
     private final ConcurrentMap<Path, CachedFile> fileCache = Maps.newConcurrentMap();
-    private final Map<String, FileAdapter> fileAdapters = Maps.newHashMap();
 
     /**
      * Construct RestrictedFileSystem.
@@ -82,11 +77,10 @@ public class RestrictedFileSystem implements CachedFileSystem {
         String cacheDirName = rootDirectory.getFileName().toString() + "__cache__";
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
 
-        // Populate file adapters map
-        FILE_ADAPTER_FACTORIES.forEach(factory -> {
-            FileAdapter fileAdapter = factory.get();
-            fileAdapter.supportedFileExtensions().forEach(ext -> fileAdapters.put(ext, fileAdapter));
-        });
+        if (!importsDirectory.toFile().exists()) {
+            Try.run(() -> Files.createDirectories(importsDirectory))
+                    .onFailure(ex -> logger.warn("Failed to create directory [" + importsDirectory + "]", ex));
+        }
     }
 
     /**
@@ -369,16 +363,8 @@ public class RestrictedFileSystem implements CachedFileSystem {
     private CachedFile cacheFileInternal(Path path, List<String> defaultExports) {
         Path cachePath = cacheDirectory.resolve(rootDirectory.relativize(path)).normalize();
         try {
-            // Get file extension
-            String fileName = path.getFileName().toString();
-            int extensionIdx = fileName.lastIndexOf(".");
-            if (extensionIdx < 0) {
-                throw new IOException("Unknown file type for [" + fileName + "]");
-            }
-
             // Get file adapter based on file type
-            String extension = fileName.substring(extensionIdx + 1);
-            FileAdapter fileAdapter = fileAdapters.get(extension);
+            FileAdapter fileAdapter = FileAdapterFactory.getAdapterForFile(path);
 
             String fileContents = Files.readString(path, StandardCharsets.UTF_8);
             AdaptFileResult adaptFileResult = (fileAdapter != null)

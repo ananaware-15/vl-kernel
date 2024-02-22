@@ -441,6 +441,12 @@ public class TLMessagePipelineManager {
                         : Completable.complete());
     }
 
+    /**
+     * Pipelines will be paused and messages in s3 error will be batch sent to sqs
+     *
+     * @param messagesInError   kafka records to send to sqs
+     * @return Completable
+     */
     public Completable handleSqsRateLimitError(List<KafkaConsumerRecord<String, String>> messagesInError) {
         return pausePipelinesForSqsProcessing()
                 .andThen(Completable.defer(() -> mpfSqsClient.sendMessageBatchToSqs(messagesInError)));
@@ -536,11 +542,11 @@ public class TLMessagePipelineManager {
     public Completable pausePipelinesForSqsProcessing() {
         contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for sqs messing processing");
         consecutiveEmptyPollResponses.set(0);
-        sqsBackoffInProgress.set(true);
         return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))
                 .doOnComplete(() -> {
+                    sqsBackoffInProgress.set(true);
                     consecutiveEmptyPollResponses.set(0);
                     contextLogger.info("Kafka polling paused for all consumers");
                 });
@@ -567,7 +573,7 @@ public class TLMessagePipelineManager {
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
                 sqsBackoffInProgress.set(false);
-                contextLogger.info("Max empty poll responses exceeded. Resuming message consumption");
+                contextLogger.info("Max empty SQS poll responses exceeded. Resuming message consumption");
                 return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))

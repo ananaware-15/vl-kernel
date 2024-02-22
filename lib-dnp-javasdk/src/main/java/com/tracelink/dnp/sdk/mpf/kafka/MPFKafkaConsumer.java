@@ -486,7 +486,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     @Override
-    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
+    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         contextLogger.debug("Processing SQS messages");
         return Observable.fromIterable(mpfSqsMessages)
@@ -574,13 +574,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             if (CollectionUtils.isNotEmpty(lists.get(true))) {
                 return processRecords(isBatchProcess, lists)
                         .flatMap(records ->
-                            processRemainingRecords(pairs, isBatchProcess, waitCycle, lists)
+                            processRemainingRecords(isBatchProcess, waitCycle, lists)
                                     .flatMapCompletable(processedRecords -> Completable.fromCallable(
                                             () -> records.addAll(processedRecords)))
                                     .toSingleDefault(records)
                         );
             } else {
-                return processRemainingRecords(pairs, isBatchProcess, waitCycle, lists);
+                return processRemainingRecords(isBatchProcess, waitCycle, lists);
             }
         });
     }
@@ -592,7 +592,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param lists             Map containing list of records that there is room to process (true) and records there
      *                          is not room to process (false)
      * @return Single List of processed records
-     *         and whether an error was encountered during message processing
      */
     private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
             boolean isBatchProcess, Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>,
@@ -624,15 +623,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Attempt to process the remaining records that were not processed because it was determined there was not enough
      * memory.
      *
-     * @param pairs             List of pairs containing KafkaConsumerRecords and their corresponding messageAdapters
      * @param isBatchProcess    Indicate if this is a batch process
      * @param waitCycle         Wait cycle of current iteration
      * @param lists             Map containing list of records that there is room to process (true) and records there
+     *                          corresponding messageAdapters
      * @return Single list of processed records
      */
     private Single<List<KafkaConsumerRecord<String, String>>>
-            processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
-                            boolean isBatchProcess, int waitCycle, Map<Boolean,
+            processRemainingRecords(boolean isBatchProcess, int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
             int maxWaitCycles = getMaxWaitCycles();

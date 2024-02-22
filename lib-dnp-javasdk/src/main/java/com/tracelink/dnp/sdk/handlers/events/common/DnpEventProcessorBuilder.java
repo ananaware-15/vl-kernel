@@ -16,6 +16,7 @@ import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -48,6 +49,7 @@ public class DnpEventProcessorBuilder {
     private PolicyVerifier policyVerifier;
     private PrefixLookupManager prefixLookupManagerVertex;
     private ScanRecord scanRecord;
+    private ApplicationCoordinator applicationCoordinator;
 
     /**
      * Construct a new builder for the given event handler.
@@ -152,6 +154,11 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -206,6 +213,10 @@ public class DnpEventProcessorBuilder {
 
     public ScanRecord getScanRecord() {
         return scanRecord;
+    }
+
+    public ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
     }
 
     /**

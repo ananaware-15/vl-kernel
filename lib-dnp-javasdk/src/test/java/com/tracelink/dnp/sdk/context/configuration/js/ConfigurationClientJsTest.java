@@ -1,13 +1,24 @@
 package com.tracelink.dnp.sdk.context.configuration.js;
 
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.configuration.ConfigurationClientImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.micrometer.MicrometerMetricsOptions;
+import io.vertx.micrometer.backends.BackendRegistries;
 import org.apache.commons.lang3.StringUtils;
+import org.junit.After;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -34,9 +45,19 @@ public class ConfigurationClientJsTest extends JsTestBase {
 
     private MyConfig myConfig;
     private MyConfig mySubConfig;
+    private ReferencedObject<GraalContext> contextRef;
 
     public ConfigurationClientJsTest() {
         super(scriptLocation);
+    }
+
+    @BeforeClass
+    public static void beforeAll() {
+        MicrometerMetricsOptions options = new MicrometerMetricsOptions();
+        BackendRegistries.setupBackend(options);
+
+        ContextLogger logger = UnitTestUtils.createUnitTestLogger(ConfigurationClientJsTest.class);
+        ContextPoolHelper.initGraalContextPool(logger);
     }
 
     @Before
@@ -56,6 +77,14 @@ public class ConfigurationClientJsTest extends JsTestBase {
                 false,
                 mySubConfig,
                 Arrays.asList("value1", "value2", "value3"));
+
+        contextRef = ContextPoolHelper.borrowContext();
+    }
+
+    @After
+    public void afterEach() {
+        contextRef.forceRelease(true);
+        super.afterEach();
     }
 
     @Test
@@ -183,8 +212,14 @@ public class ConfigurationClientJsTest extends JsTestBase {
     }
 
     private DnpContextJs setupSpy() {
+        PolyglotInterop interop = PolyglotInterop.builder()
+                .withLanguage(Language.JavaScriptLegacy)
+                .withLogger(contextLogger)
+                .withContext(contextRef.data())
+                .build();
+
         JsonObject configuration = JsonObject.mapFrom(myConfig).getOrElseGet(ex -> null);
-        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), dnpContextJs.getJsWrapper());
+        ConfigurationClientJs configClient = new ConfigurationClientJs(new ConfigurationClientImpl(configuration), interop);
 
         DnpContextJs spy = Mockito.spy(dnpContextJs);
         PowerMockito.when(spy.configuration()).thenReturn(configClient);
@@ -198,7 +233,7 @@ public class ConfigurationClientJsTest extends JsTestBase {
                 "subKey", "objValue." + key
         );
 
-        return new JsonObject(map).encode().orElse("");
+        return JsonObject.of(map).encode().orElse("");
     }
 
     @SuppressWarnings("unused")

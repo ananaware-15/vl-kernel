@@ -5,11 +5,17 @@ import com.tracelink.dnp.sdk.context.JsTestBase;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.moduledef.DataObject;
 import com.tracelink.dnp.sdk.models.moduledef.ModuleInformation;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
+import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -23,6 +29,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.Arrays;
 
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 
@@ -32,23 +39,32 @@ import static org.junit.Assert.assertThat;
 public class DnpApplicationModuleHolderJsTest extends JsTestBase {
 
     private ReferencedObject<GraalContext> context;
-    private DnpApplicationModuleHolderJs jsModule;
 
     @Before
     public void beforeEach() throws Exception {
         super.beforeEach();
+        TestUtils.setupMicrometerMetrics();
+
         context = ContextPoolHelper.borrowContext();
         moduleContext = ModuleContext.builder(moduleContext)
+                .withApplicationId(uuid())
+                .withManifestId(uuid())
+                .withModuleName(getClass().getSimpleName())
                 .withDeployedAt(JsUtils.getJarResourceFullPath("js/module1"))
                 .build();
 
-        ModuleInformation moduleAnnotation = new ModuleInformation();
-        moduleAnnotation.setModuleFileName("mod.js");
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
 
-        ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
-        PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleAnnotation);
-
-        jsModule = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
+        applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(vertx)
+                .withMessenger(new VerticleMessenger(vertx, moduleContext))
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
+                .withFileSystem(fileSystem)
+                .withLogger(contextLogger)
+                .build()
+                .get();
     }
 
     @After
@@ -61,16 +77,42 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
     }
 
     @Test
-    public void onStart() {
-        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
+    public void testOnStart() {
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
+
         jsModule.onStart(dnpContextJs).test().awaitCount(1).assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).transport();
     }
 
     @Test
-    public void onFinish() {
-        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
+    public void testOnFinish() {
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
+
         jsModule.onFinish(dnpContextJs).test().awaitCount(1).assertNoErrors();
+        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
+    }
+
+    @Test
+    public void testOnConfigChange() {
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
+
+        jsModule.onConfigChange(dnpContextJs).test().awaitCount(1).assertNoErrors();
+        Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
+    }
+
+    @Test
+    public void testOnHealthCheck() {
+        var pair = setupAppCallback(applicationCoordinator);
+        DnpApplicationModuleHolderJs jsModule = pair.getLeft();
+        DnpContextJs dnpContextJs = pair.getRight();
+
+        jsModule.onHealthCheck(dnpContextJs).test().awaitCount(1).assertNoErrors();
         Mockito.verify(dnpContextJs, Mockito.times(1)).headers();
     }
 
@@ -87,7 +129,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
-        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
+        var holderJs = createHolder(record, null);
         assertThat(holderJs.dataObjects().size(), is(2));
     }
 
@@ -104,7 +146,7 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
-        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
+        var holderJs = createHolder(record, null);
         assertThat(holderJs.dataObjects().size(), is(3));
     }
 
@@ -117,7 +159,24 @@ public class DnpApplicationModuleHolderJsTest extends JsTestBase {
         ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
         PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleInformation);
 
-        var holderJs = new DnpApplicationModuleHolderJs(moduleContext, record, ContextPoolHelper::getGraalContextPoolForHandler);
+        var holderJs = createHolder(record, null);
         assertThat(holderJs.linkingOff().size(), is(0));
+    }
+
+    private DnpApplicationModuleHolderJs createHolder(ModuleScanRecord record, ApplicationCoordinator coordinator) {
+        return new DnpApplicationModuleHolderJs(moduleContext, record, coordinator,
+                ContextPoolHelper::getGraalContextPoolForHandler);
+    }
+
+    private Pair<DnpApplicationModuleHolderJs, DnpContextJs> setupAppCallback(ApplicationCoordinator coordinator) {
+        ModuleInformation moduleAnnotation = new ModuleInformation();
+        moduleAnnotation.setModuleFileName("mod.js");
+
+        ModuleScanRecord record = PowerMockito.mock(ModuleScanRecord.class);
+        PowerMockito.when(record.getModuleAnnotation()).thenReturn(moduleAnnotation);
+        DnpApplicationModuleHolderJs jsModule = createHolder(record, coordinator);
+
+        DnpContextJs dnpContextJs = Mockito.spy(new DnpContextJs(dnpContext, moduleContext).init(context));
+        return Pair.of(jsModule, dnpContextJs);
     }
 }

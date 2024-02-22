@@ -2,7 +2,9 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -167,16 +169,19 @@ public class ContextPoolConductor {
     }
 
     private void processDebugConfigChange(JsonObject data) {
-        JsContextOptions contextOptions = JsContextOptions.fromMap(data.getMap());
+        if (!JsLanguageProvider.isUseNewJavaScript((DnpContextRx) null)) {
+            logger.info("ContextPoolConductor notified of debug config change: {}", data.toString());
+            JsContextOptions contextOptions = JsContextOptions.fromMap(data.getMap());
 
-        if (contextOptions.isDebugEnabled()) {
-            debugPool = createDebugPool(contextOptions.getInspectOptions());
-            debugHandlers = contextOptions.getHandlers();
-        } else {
-            debugPool = null;
-            debugHandlers = List.of();
-            GraalEngine engine = engines.remove(debugPoolName(name));
-            Optional.ofNullable(engine).ifPresent(GraalEngine::close);
+            if (contextOptions.isDebugEnabled()) {
+                debugPool = createDebugPool(contextOptions.getInspectOptions());
+                debugHandlers = contextOptions.getHandlers();
+            } else {
+                debugPool = null;
+                debugHandlers = List.of();
+                GraalEngine engine = engines.remove(debugPoolName(name));
+                Optional.ofNullable(engine).ifPresent(GraalEngine::close);
+            }
         }
     }
 

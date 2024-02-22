@@ -87,6 +87,7 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
                 PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap()),
                 new PolicyVerifier(vertx),
+                null,
                 name -> null);
 
         return createContext()

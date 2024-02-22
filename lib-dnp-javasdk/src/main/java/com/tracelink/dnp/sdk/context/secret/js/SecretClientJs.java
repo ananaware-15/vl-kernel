@@ -5,8 +5,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -16,9 +16,9 @@ import org.graalvm.polyglot.Value;
 public class SecretClientJs {
 
     private final SecretClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    public SecretClientJs(SecretClientRx delegate, JsJava jsJava) {
+    public SecretClientJs(SecretClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -51,7 +51,7 @@ public class SecretClientJs {
     @HostAccess.Export
     public Value getGlobalSecret(String secretPath, String key) {
         Single<String> result = delegate.getGlobalSecret(secretPath, key);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -82,7 +82,7 @@ public class SecretClientJs {
     @HostAccess.Export
     public Value getSecret(String secretPath, String key) {
         Single<String> result = delegate.getSecret(secretPath, key);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -118,7 +118,7 @@ public class SecretClientJs {
     @HostAccess.Export
     public Value createSecret(String secretPath, String key, String val) {
         Single<String> result = delegate.createSecret(secretPath, key, val);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
 
     }
 
@@ -154,7 +154,7 @@ public class SecretClientJs {
     @HostAccess.Export
     public Value updateSecret(String secretPath, String key, String val) {
         Single<String> result = delegate.updateSecret(secretPath, key, val);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 
     /**
@@ -184,6 +184,6 @@ public class SecretClientJs {
     @HostAccess.Export
     public Value deleteSecret(String secretPath, String key) {
         Single<String> result = delegate.deleteSecret(secretPath, key);
-        return jsJava.toPromiseString(result);
+        return jsJava.toAsyncString(result);
     }
 }

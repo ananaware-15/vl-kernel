@@ -3,11 +3,11 @@ package com.tracelink.dnp.sdk.context.worldview.js;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.worldview.js.cache.MemcachedClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.elasticsearch.ElasticsearchClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.s3.S3ClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.tldb.TLDBClientJs;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import org.graalvm.polyglot.HostAccess;
 
 /**
@@ -25,7 +25,7 @@ public class WorldviewClientJs {
      * @param worldview   - The Rx worldview client instance.
      * @param jsJava - The javascript promise transformer.
      */
-    public WorldviewClientJs(WorldviewClientRx worldview, JsJava jsJava) {
+    public WorldviewClientJs(WorldviewClientRx worldview, PolyglotInterop jsJava) {
         this.tldbClient = new TLDBClientJs(worldview.tldb(), jsJava);
         this.s3Client = new S3ClientJs(worldview.s3(), jsJava);
         this.memcachedClient = new MemcachedClientJs(worldview.memcached(), jsJava);

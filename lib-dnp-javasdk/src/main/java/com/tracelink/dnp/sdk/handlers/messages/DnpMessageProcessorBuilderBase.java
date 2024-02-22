@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -44,6 +45,7 @@ public abstract class DnpMessageProcessorBuilderBase {
     protected Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     protected ScanRecord scanRecord;
     protected TLMessagePipelineManager pipelineManager;
+    private ApplicationCoordinator applicationCoordinator;
 
     /**
      * Pass Vertx to message processor
@@ -135,6 +137,11 @@ public abstract class DnpMessageProcessorBuilderBase {
         return this;
     }
 
+    public DnpMessageProcessorBuilderBase withApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -173,6 +180,10 @@ public abstract class DnpMessageProcessorBuilderBase {
 
     public TLMessagePipelineManager getPipelineManager() {
         return pipelineManager;
+    }
+
+    public ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
     }
 
     /**

@@ -10,11 +10,11 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.models.js.JsVoid;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -24,9 +24,9 @@ import org.graalvm.polyglot.Value;
 public class MessageClientJs {
 
     private final MessageClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    MessageClientJs(MessageClientRx delegate, JsJava jsJava) {
+    MessageClientJs(MessageClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -58,7 +58,7 @@ public class MessageClientJs {
     @HostAccess.Export
     public Value publishFact(String messageType, JsonObject payload) {
         var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()));
-        return jsJava.toCompletable(result);
+        return jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -88,7 +88,7 @@ public class MessageClientJs {
     public Value publishFact(String messageType, JsonObject payload, JsonObject messageOptions) {
         MessageOptions options = messageOptions.mapTo(MessageOptions.class);
         var result = delegate.publishFact(messageType, new GenericTLObject(payload.getMap()), options);
-        return jsJava.toCompletable(result);
+        return jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -118,7 +118,7 @@ public class MessageClientJs {
     public Value startMessageProcessing(String messageType, JsonObject payload, String messageService) {
         var result = delegate.startMessageProcessing(messageType,
                 new GenericTLObject(payload.getMap()), messageService);
-        return jsJava.toCompletable(result);
+        return jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -151,7 +151,7 @@ public class MessageClientJs {
     @HostAccess.Export
     public Value sendRequest(String messageType, String messageService, JsonObject payload, JsonObject messageOptions) {
         MessageOptions options = messageOptions.mapTo(MessageOptions.class);
-        return jsJava.toCompletable(
+        return jsJava.toAsyncEmpty(
                 delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap()), options));
     }
 
@@ -180,7 +180,7 @@ public class MessageClientJs {
             returnType = @JsReturnType(type = JsPromise.class, genericType = JsVoid.class))
     @HostAccess.Export
     public Value sendRequest(String messageType, String messageService, JsonObject payload) {
-        return jsJava.toCompletable(
+        return jsJava.toAsyncEmpty(
                 delegate.sendRequest(messageType, messageService, new GenericTLObject(payload.getMap())));
     }
 
@@ -215,7 +215,7 @@ public class MessageClientJs {
     public Value submitMessageTimer(String timerName, String messageType, JsonObject payload, long msUntilExecute) {
         var result = delegate.submitMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
                 msUntilExecute);
-        return jsJava.toCompletable(result);
+        return jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -259,7 +259,7 @@ public class MessageClientJs {
                                              int interval, String intervalType) {
         var result = delegate.submitRecurringMessageTimer(timerName, messageType, new GenericTLObject(payload.getMap()),
                 msUntilExecute, interval, JsTimeUnit.convert(intervalType));
-        return jsJava.toCompletable(result);
+        return jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -278,7 +278,7 @@ public class MessageClientJs {
     @HostAccess.Export
     public Value cancelMessageTimer(String timerName) {
         var result = delegate.cancelMessageTimer(timerName);
-        return jsJava.toCompletable(result);
+        return jsJava.toAsyncEmpty(result);
     }
 
     @JsFunction(description = "Returns the Configured MPF version.",

@@ -4,7 +4,7 @@ import com.google.common.collect.Lists;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.micrometer.core.instrument.Meter;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -16,11 +16,11 @@ import java.util.stream.Collectors;
 public abstract class MeterJs {
 
     private final Meter delegate;
-    private final JsWrapper jsWrapper;
+    private final PolyglotInterop interop;
 
-    MeterJs(Meter delegate, JsWrapper jsWrapper) {
+    MeterJs(Meter delegate, PolyglotInterop interop) {
         this.delegate = delegate;
-        this.jsWrapper = jsWrapper;
+        this.interop = interop;
     }
 
     /**
@@ -41,6 +41,6 @@ public abstract class MeterJs {
                 .map(MeasurementJs::new)
                 .collect(Collectors.toList());
 
-        return jsWrapper.wrapForJavaScript(measurements);
+        return interop.toGuestObject(measurements);
     }
 }

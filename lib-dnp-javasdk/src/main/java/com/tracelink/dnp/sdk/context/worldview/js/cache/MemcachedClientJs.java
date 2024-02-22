@@ -1,14 +1,12 @@
 package com.tracelink.dnp.sdk.context.worldview.js.cache;
 
 import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -22,14 +20,14 @@ import java.util.Set;
 public class MemcachedClientJs {
 
     private final MemcachedClientRx memcachedClientRx;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
     /**
      * Initializes the Memcached javascript client.
      * @param memcachedClientRx - The Rx Memcached client.
      * @param jsJava - The javascript promise transformer.
      */
-    public MemcachedClientJs(MemcachedClientRx memcachedClientRx, JsJava jsJava) {
+    public MemcachedClientJs(MemcachedClientRx memcachedClientRx, PolyglotInterop jsJava) {
         this.memcachedClientRx = memcachedClientRx;
         this.jsJava = jsJava;
     }
@@ -55,7 +53,7 @@ public class MemcachedClientJs {
         Single<String> result = this.memcachedClientRx.get(key)
                 .defaultIfEmpty("")
                 .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return this.jsJava.toPromiseString(result);
+        return this.jsJava.toAsyncString(result);
     }
 
     /**
@@ -79,7 +77,7 @@ public class MemcachedClientJs {
     @HostAccess.Export
     public Value get(Set<String> keys) {
         Single<Map<String, String>> result = this.memcachedClientRx.get(keys);
-        return this.jsJava.toPromiseJson(result);
+        return this.jsJava.toAsyncObject(result);
     }
 
     /**
@@ -114,7 +112,7 @@ public class MemcachedClientJs {
     @HostAccess.Export
     public Value set(String key, Integer expirationInSeconds, String value) {
         Single<Boolean> result = this.memcachedClientRx.set(key, expirationInSeconds, value);
-        return this.jsJava.toPromiseBoolean(result);
+        return this.jsJava.toAsyncBoolean(result);
     }
 
     /**
@@ -136,7 +134,7 @@ public class MemcachedClientJs {
     @HostAccess.Export
     public Value delete(String key) {
         Completable result = this.memcachedClientRx.delete(key);
-        return this.jsJava.toCompletable(result);
+        return this.jsJava.toAsyncEmpty(result);
     }
 
     /**
@@ -159,6 +157,6 @@ public class MemcachedClientJs {
     @HostAccess.Export
     public Value delete(Set<String> keys) {
         Completable result = this.memcachedClientRx.delete(keys);
-        return this.jsJava.toCompletable(result);
+        return this.jsJava.toAsyncEmpty(result);
     }
 }

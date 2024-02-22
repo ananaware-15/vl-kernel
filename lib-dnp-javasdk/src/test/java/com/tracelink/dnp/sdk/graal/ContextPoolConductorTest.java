@@ -2,8 +2,10 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
@@ -123,26 +125,28 @@ public class ContextPoolConductorTest {
 
     @Test
     public void testJsAppDebug() {
-        JsContextOptions jsContextOptions = new JsContextOptions().withDebuggingSource("hld1");
-        JsPoolOptions jsPoolOptions = new JsPoolOptions().withMinIdle(0).withMaxIdle(20).withMaxTotal(100);
-        ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, buildConfigMap(jsContextOptions, jsPoolOptions));
-        ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, messenger, logger);
+        if (!JsLanguageProvider.isUseNewJavaScript((DnpContextRx) null)) {
+            JsContextOptions jsContextOptions = new JsContextOptions().withDebuggingSource("hld1");
+            JsPoolOptions jsPoolOptions = new JsPoolOptions().withMinIdle(0).withMaxIdle(20).withMaxTotal(100);
+            ModuleContext moduleContext = buildModuleContext(ModuleType.JAVASCRIPT, buildConfigMap(jsContextOptions, jsPoolOptions));
+            ContextPoolConductor conductor = new ContextPoolConductor(vertx, moduleContext, messenger, logger);
 
-        // Simulate DebugController updating debugging config
-        JsonObject.mapFrom(jsContextOptions)
-                .onSuccess(options -> messenger.publish(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, options));
-        assertTrue(LATCH_HELPER.await());
+            // Simulate DebugController updating debugging config
+            JsonObject.mapFrom(jsContextOptions)
+                    .onSuccess(options -> messenger.publish(VerticleTopic.REMOTE_DEBUG_CONFIG_CHANGE, options));
+            assertTrue(LATCH_HELPER.await());
 
-        var standardPool = getPool(conductor, "standardPool");
-        var debugPool = getPool(conductor, "debugPool");
+            var standardPool = getPool(conductor, "standardPool");
+            var debugPool = getPool(conductor, "debugPool");
 
-        // Should have all pools
-        assertThat(standardPool, is(notNullValue()));
-        assertThat(debugPool, is(notNullValue()));
+            // Should have all pools
+            assertThat(standardPool, is(notNullValue()));
+            assertThat(debugPool, is(notNullValue()));
 
-        // Verify pools were created with correct values
-        verifyStandardPool(standardPool, jsPoolOptions);
-        verifyDebugPool(debugPool);
+            // Verify pools were created with correct values
+            verifyStandardPool(standardPool, jsPoolOptions);
+            verifyDebugPool(debugPool);
+        }
     }
 
     @Test

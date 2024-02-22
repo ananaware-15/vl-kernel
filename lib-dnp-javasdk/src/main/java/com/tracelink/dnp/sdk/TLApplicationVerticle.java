@@ -26,6 +26,9 @@ import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
 import com.tracelink.dnp.sdk.module.TLApplicationModuleHelper;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.InitialSettings;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -72,6 +75,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
     private DnpApplicationVerticleDelegateRx rxDelegate;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry = MPFMessagePipelineManagerRegistry.getInstance();
     private TLMessageHandlerRegistry messageHandlerRegistry = new TLMessageHandlerRegistry();
+    private CachedFileSystem fileSystem;
+    private ApplicationCoordinator applicationCoordinator;
     private ContextPoolConductor contextPoolConductor;
     private ModuleStartupMonitor moduleStartupMonitor;
 
@@ -96,6 +101,18 @@ public class TLApplicationVerticle extends TLBaseVerticle {
         return policyVerifier;
     }
 
+    protected CachedFileSystem getFileSystem() {
+        return fileSystem;
+    }
+
+    protected ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
+    }
+
+    void setApplicationCoordinator(ApplicationCoordinator applicationCoordinator) {
+        this.applicationCoordinator = applicationCoordinator;
+    }
+
     public VaultKeyLoader getVaultKeyLoader() {
         return vaultKeyLoader;
     }
@@ -114,6 +131,7 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 vaultKeyLoader,
                 getPrefixLookupManager(),
                 policyVerifier,
+                applicationCoordinator,
                 contextPoolConductor::getPoolForHandler);
     }
 
@@ -133,6 +151,32 @@ public class TLApplicationVerticle extends TLBaseVerticle {
      */
     public TLMessageHandlerRegistry getMessageHandlerRegistry() {
         return messageHandlerRegistry;
+    }
+
+    @Override
+    public Completable initialize() {
+        baseLogger.info("Initializing application module " + moduleContext.getModuleName());
+
+        return Completable.fromAction(() -> {
+            policyVerifier = new PolicyVerifier(vertx);
+            moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, getCircuitBreakerRegistry());
+            contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
+            MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
+                    this::createContextReqsCarrier);
+            fileSystem = new RestrictedFileSystem(baseLogger, Path.of(moduleContext.getDeployedAt()));
+            ModuleCollection.addItems(moduleContext, moduleStartupMonitor);
+        }).andThen(Completable.defer(() -> ApplicationCoordinator.builder()
+                .withVertx(vertx)
+                .withMessenger(getMessenger())
+                .withMetricRegistry(getMetricRegistry())
+                .withModuleContext(moduleContext)
+                .withFileSystem(fileSystem)
+                .withLogger(baseLogger)
+                .build()
+                .onSuccess(this::setApplicationCoordinator)
+                .onSuccess(coordinator -> ModuleCollection.addItems(moduleContext, coordinator))
+                .onFailure(ex -> baseLogger.error("Failed to create ApplicationCoordinator", ex))
+                .toCompletable()));
     }
 
     /**
@@ -208,16 +252,6 @@ public class TLApplicationVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
-        policyVerifier = new PolicyVerifier(vertx);
-        moduleStartupMonitor = new ModuleStartupMonitor(moduleContext, getCircuitBreakerRegistry());
-        ModuleCollection.addItems(moduleContext, moduleStartupMonitor);
-
-        baseLogger.info("Creating ContextPoolConductor");
-        contextPoolConductor = new ContextPoolConductor(vertx, moduleContext, getMessenger(), baseLogger);
-
-        MessageClientBase.registerUnsafeFactPublishingFunctionsForAdmin(baseLogger, moduleContext, vertx,
-                this::createContextReqsCarrier);
-
         TitleBanner.logSection(baseLogger, "REGISTER EVENTS/MESSAGES");
 
         return createDelegatesAndRegisterConsumers()
@@ -344,7 +378,8 @@ public class TLApplicationVerticle extends TLBaseVerticle {
                 .toSingle()
                 .map(DnpContextRx.class::cast)
                 .flatMap(ctx -> VaultKeyLoaderFactory.getOrCreateInstance(ctx)
-                        .doOnSuccess(loader -> vaultKeyLoader = loader))
+                        .doOnSuccess(loader -> vaultKeyLoader = loader)
+                        .map(ign -> ctx))
                 .doOnError(ex -> baseLogger.error("Failed to initialize Vault Key Loader", ex))
                 .doOnError(ex -> LivenessManager.getInstance()
                         .setAliveStatusFalse("Initializing Secret Client failed"))

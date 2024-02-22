@@ -5,9 +5,9 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.models.js.JsVoid;
 import io.reactivex.Completable;
 import org.graalvm.polyglot.HostAccess;
@@ -23,17 +23,17 @@ import static com.tracelink.dnp.api.context.synchronize.rx.LockClientRx.DEFAULT_
 public class LockClientJs {
 
     private final LockClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop interop;
 
     /**
      * Construct LockClientJs.
      *
      * @param delegate - LockClientRx delegate
-     * @param jsJava   - JsJava instance
+     * @param interop  - Polyglot interop
      */
-    public LockClientJs(LockClientRx delegate, JsJava jsJava) {
+    public LockClientJs(LockClientRx delegate, PolyglotInterop interop) {
         this.delegate = delegate;
-        this.jsJava = jsJava;
+        this.interop = interop;
     }
 
     /**
@@ -104,7 +104,7 @@ public class LockClientJs {
     public Value tryAcquire(long waitTime, long leaseTime, String timeUnits) {
         var result = delegate.tryAcquire(waitTime, leaseTime, JsTimeUnit.convert(timeUnits))
                 .map(ign -> this);
-        return jsJava.toPromise(result);
+        return interop.toAsyncAny(result);
     }
 
     /**
@@ -120,6 +120,6 @@ public class LockClientJs {
     @HostAccess.Export
     public Value release() {
         Completable result = delegate.release();
-        return jsJava.toCompletable(result);
+        return interop.toAsyncEmpty(result);
     }
 }

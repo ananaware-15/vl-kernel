@@ -24,10 +24,12 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxImpl;
 import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.EventClientHolder;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -157,6 +159,17 @@ public class JsVertxTestBase extends JsTestBase {
         parentVerticle = createTLApplicationVerticle();
         coreVertx = new io.vertx.reactivex.core.Vertx(vertx.getDelegate());
         TLDBDelegatorsCache.getInstance().init(coreVertx);
+
+        ApplicationCoordinator applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(parentVerticle.getRxVertx())
+                .withMessenger(parentVerticle.getMessenger())
+                .withMetricRegistry(new MetricRegistry(moduleContext))
+                .withModuleContext(moduleContext)
+                .withFileSystem(fileSystem)
+                .withLogger(contextLogger)
+                .build()
+                .get();
+        parentVerticle.setApplicationCoordinator(applicationCoordinator);
 
         TLCircuitBreaker tlCircuitBreaker = PowerMockito.mock(TLCircuitBreaker.class);
         TLToggleCircuitBreaker tlToggleCircuitBreaker = PowerMockito.mock(TLToggleCircuitBreaker.class);

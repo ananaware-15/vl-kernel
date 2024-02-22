@@ -5,7 +5,10 @@ import com.google.common.collect.Maps;
 import com.oracle.truffle.js.runtime.JSContextOptions;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
+import com.tracelink.dnp.sdk.polyglot.PolyglotEngineBuilder;
 import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TlLogHandler;
 import com.tracelink.dnp.utils.functional.Try;
@@ -44,7 +47,7 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-public class GraalEngine {
+public class GraalEngine implements PolyglotEngine {
 
     private static final ConcurrentMap<String, EventBus> INSTALLED_CODECS = Maps.newConcurrentMap();
 
@@ -127,6 +130,15 @@ public class GraalEngine {
     }
 
     /**
+     * Construct GraalEngine.
+     *
+     * @param builder - Engine builder
+     */
+    public GraalEngine(PolyglotEngineBuilder builder) {
+        this(builder.getVertx(), builder.getLogger(), builder.getAllowAccess(), builder.getDebugOptions().toMap());
+    }
+
+    /**
      * Construct a new GraalEngine.
      *
      * @param vertx         - Vertx instance
@@ -155,6 +167,7 @@ public class GraalEngine {
         // cache common source lookups
         final Source arrayBuffer = Source.create("js", "ArrayBuffer");
 
+        @SuppressWarnings("unchecked")
         var hostAccessBuilder = HostAccess.newBuilder(HostAccess.EXPLICIT)
                 .allowArrayAccess(true)
                 .allowBufferAccess(true)
@@ -324,9 +337,18 @@ public class GraalEngine {
         return this;
     }
 
+    @Override
+    public GraalEngine initialize(PolyglotEngineBuilder builder) {
+        ModuleContext moduleContext = builder.getModuleContext();
+        ContextBuildOptions buildOptions = new ContextBuildOptions();
+
+        return withBuildOptions(buildOptions).withDeployedAt(moduleContext.getDeployedAt());
+    }
+
     /**
      * Close the engine.
      */
+    @Override
     public void close() {
         this.engine.close(true);
     }
@@ -349,8 +371,19 @@ public class GraalEngine {
      *
      * @return New Graal Context
      */
+    @Override
     public GraalContext newContext() {
-        loggerJs.trace("Creating new GraalContext...");
+        return newContext(loggerJs);
+    }
+
+    /**
+     * Create a new PolyglotContext.
+     *
+     * @param logger - Context logger
+     * @return New PolyglotContext
+     */
+    @Override
+    public GraalContext newContext(ContextLogger logger) {
 
         final Context.Builder builder = Context.newBuilder(JsUtils.LANG)
                 .allowCreateProcess(false)
@@ -395,7 +428,7 @@ public class GraalEngine {
         // that root by using ../../...
         // In other words, it behaves as is the root folder was the root of the filesystem.
         Path rootDirectory = Path.of(deployedAt).toAbsolutePath().normalize();
-        loggerJs.trace("Setting root directory to {}", rootDirectory);
+        logger.trace("Setting root directory to {}", rootDirectory);
         var io = new ESModuleIO(rootDirectory.toString());
 
         Optional.ofNullable(buildOptions)
@@ -410,13 +443,13 @@ public class GraalEngine {
                 builtSources,
                 buildOptions,
                 deployedAt,
-                loggerJs);
+                logger);
 
         bindings.putMember("load", loadFunction);
 
         // Load default scripts into the context
         bindings.putMember("vertx", vertx);
-        bindings.putMember("log", loggerJs);
+        bindings.putMember("log", logger);
         bindings.putMember("io", io);
         polyfillScripts.forEach(context::eval);
 
@@ -429,7 +462,7 @@ public class GraalEngine {
 
         bindings.removeMember("vertx");
         bindings.removeMember("io");
-        return new GraalContext(context, io, loggerJs, loadFunction);
+        return new GraalContext(context, io, logger, loadFunction);
     }
 
     /**

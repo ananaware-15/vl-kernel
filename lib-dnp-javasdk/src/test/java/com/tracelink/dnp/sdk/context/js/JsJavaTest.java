@@ -78,12 +78,11 @@ public class JsJavaTest extends JsTestBase {
         RxJavaPlugins.setComputationSchedulerHandler(scheduler -> vertxEventLoopScheduler);
 
         GraalContext context = contextRef.data();
-        JsJava jsJava = new JsJava();
-        jsJava.init(context, moduleContext, logger);
+        JsJava jsJava = new JsJava(context, logger);
 
         String expectedValue = "Hello this is only a test";
         ByteBuffer byteBuffer = ByteBuffer.wrap(expectedValue.getBytes());
-        Value val = jsJava.toPromiseArrayBuffer(Single.just(byteBuffer));
+        Value val = jsJava.toAsyncArrayBuffer(Single.just(byteBuffer));
 
         ProxyExecutable onResolve = onResoleArguments -> {
             Value arg = onResoleArguments[0];

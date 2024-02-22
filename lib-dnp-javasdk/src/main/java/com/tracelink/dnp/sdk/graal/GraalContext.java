@@ -2,18 +2,24 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.models.Cancelable;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.sdk.utils.CachedSupplier;
 import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.utils.functional.Try;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Source;
 import org.graalvm.polyglot.Value;
 
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
-public class GraalContext implements Cancelable {
+public class GraalContext implements PolyglotContext {
 
     private final Context context;
     private final ESModuleIO moduleIO;
@@ -22,6 +28,7 @@ public class GraalContext implements Cancelable {
     private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
     @SuppressWarnings({"FieldCanBeLocal", "unused"})
     private final GraalFunction<Object, Value> loadFunction;
+    private final CachedSupplier<PolyglotInterop> interopSupplier;
 
     GraalContext(Context context,
                  ESModuleIO moduleIO,
@@ -31,10 +38,21 @@ public class GraalContext implements Cancelable {
         this.moduleIO = moduleIO;
         this.logger = logger;
         this.loadFunction = loadFunction;
+        this.interopSupplier = new CachedSupplier<>(() -> PolyglotInterop.builder()
+                .withLanguage(Language.JavaScriptLegacy)
+                .withContext(this)
+                .withLogger(logger)
+                .build());
     }
 
+    @SuppressWarnings("UnusedReturnValue")
     public Value uncachedEval(GraalSource source) {
         return context.eval(source.getSource());
+    }
+
+    @Override
+    public Value getBindings() {
+        return context.getBindings(JsUtils.LANG);
     }
 
     public Value getBindings(String languageId) {
@@ -45,10 +63,16 @@ public class GraalContext implements Cancelable {
         return context;
     }
 
+    @Override
+    public PolyglotInterop getInterop() {
+        return interopSupplier.get();
+    }
+
     /**
      * Explicitly enters the context on the current thread.
      * A context needs to be entered and left for any operation to be performed.
      */
+    @Override
     public void enter() {
         contextLock.lock();
         context.enter();
@@ -57,6 +81,7 @@ public class GraalContext implements Cancelable {
     /**
      * Explicitly leaves the context on the current thread. The context must be entered before calling this method.
      */
+    @Override
     public void leave() {
         context.leave();
         contextLock.unlock();
@@ -118,5 +143,40 @@ public class GraalContext implements Cancelable {
             moduleIO.setCwd(cwd);
             moduleIO.setImportedFiles(Sets.newHashSet());
         }
+    }
+
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
+     *
+     * @param source - The source to evaluate
+     * @return The evaluation result
+     */
+    @Override
+    public Value eval(PolyglotSource source) {
+        return eval((GraalSource) source);
+    }
+
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source and
+     * then call the function specifiedm passing in the given parameter.
+     *
+     * @param source       - The source to evaluate
+     * @param functionName - The function to execute
+     * @param functionArgs - Function arguments
+     * @return The execute result
+     */
+    @Override
+    public Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs) {
+        return Try.of(() -> {
+            context.enter();
+
+            Value eval = context.eval(source.getSource());
+            Optional<Value> jsFunction = Optional.ofNullable(eval.getMember(functionName));
+            if (jsFunction.isPresent()) {
+                return jsFunction.get().execute(functionArgs);
+            } else {
+                throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
+            }
+        }).andFinally(context::leave);
     }
 }

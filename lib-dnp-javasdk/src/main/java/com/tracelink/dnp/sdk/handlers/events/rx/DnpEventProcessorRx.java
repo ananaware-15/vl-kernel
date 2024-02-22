@@ -13,6 +13,7 @@ import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
@@ -32,6 +33,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final DnpEventHandlerRx<T, V> handler;
+    private final ApplicationCoordinator coordinator;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
@@ -47,6 +49,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         super(builder);
 
         this.handler = builder.getEventHandlerRx();
+        this.coordinator = builder.getApplicationCoordinator();
         this.poolSupplier = builder.getJsContextPoolSupplier();
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
@@ -99,6 +102,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
+                .withApplicationCoordinator(coordinator)
                 .withJsContextPoolSupplier(poolSupplier)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);

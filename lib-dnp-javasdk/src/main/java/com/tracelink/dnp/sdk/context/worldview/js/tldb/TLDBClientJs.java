@@ -9,11 +9,11 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewReadResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -32,7 +32,7 @@ import java.util.Set;
 @JsClass(displayName = "TLDBClient", description = "Client interface to TLDB")
 public class TLDBClientJs {
     private final TLDBClientRx tldbClient;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
     /**
      * Initializes the TLDB javascript client.
@@ -40,7 +40,7 @@ public class TLDBClientJs {
      * @param tldbClientRx - The Rx TLDB client.
      * @param jsJava       - The javascript promise transformer.
      */
-    public TLDBClientJs(TLDBClientRx tldbClientRx, JsJava jsJava) {
+    public TLDBClientJs(TLDBClientRx tldbClientRx, PolyglotInterop jsJava) {
         this.tldbClient = tldbClientRx;
         this.jsJava = jsJava;
     }
@@ -103,7 +103,7 @@ public class TLDBClientJs {
     public Value getOne(String value, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getOne(value, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -134,7 +134,7 @@ public class TLDBClientJs {
     public Value insertOne(String value, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.insertOne(value, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -171,7 +171,7 @@ public class TLDBClientJs {
     public Value insertOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.insertOne(json, ctx, bypassWorkflow));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -202,7 +202,7 @@ public class TLDBClientJs {
     public Value saveOne(String value, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.saveOne(value, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -239,7 +239,7 @@ public class TLDBClientJs {
     public Value saveOne(String json, TLDBWriteContext context, boolean bypassWorkflow) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.saveOne(json, ctx, bypassWorkflow));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -270,7 +270,7 @@ public class TLDBClientJs {
     public Value deleteOne(String value, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.deleteOne(value, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -301,7 +301,7 @@ public class TLDBClientJs {
     public Value getOneLatest(String value, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getOneLatest(value, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -338,7 +338,7 @@ public class TLDBClientJs {
     public Value scan(String value, int count, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.scan(value, count, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -375,7 +375,7 @@ public class TLDBClientJs {
     public Value scanLatest(String value, int count, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.scanLatest(value, count, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -408,7 +408,7 @@ public class TLDBClientJs {
                 .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
                 .flatMap(pair -> tldbClient.query(pair.getLeft(), pair.getRight()));
 
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -440,7 +440,7 @@ public class TLDBClientJs {
         var result = toTldbQuerySafe(query)
                 .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
                 .flatMap(pair -> tldbClient.queryLatest(pair.getLeft(), pair.getRight()));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -472,7 +472,7 @@ public class TLDBClientJs {
     public Value getMany(List<String> keys, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getMany(keys, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -504,7 +504,7 @@ public class TLDBClientJs {
     public Value getManyLatest(List<String> keys, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getManyLatest(keys, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -536,7 +536,7 @@ public class TLDBClientJs {
     public Value insertMany(List<String> values, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.insertMany(values, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -568,7 +568,7 @@ public class TLDBClientJs {
     public Value saveMany(List<String> values, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.saveMany(values, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -600,7 +600,7 @@ public class TLDBClientJs {
     public Value deleteMany(List<String> keys, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.deleteMany(keys, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -631,7 +631,7 @@ public class TLDBClientJs {
     public Value batchWrite(TLDBWriteBatch batch, TLDBWriteContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.batchWrite(batch.getWriteBatch(), ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -685,7 +685,7 @@ public class TLDBClientJs {
     public Value getById(String id, Set<String> schemaIds, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getById(id, schemaIds, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -729,7 +729,7 @@ public class TLDBClientJs {
     public Value getByIdAfterTransaction(String id, Set<String> schemaIds, long dbTxId, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getByIdAfterTransaction(id, schemaIds, dbTxId, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -766,7 +766,7 @@ public class TLDBClientJs {
     public Value getOneAfterTransaction(String pk, long dbTxId, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getOneAfterTransaction(pk, dbTxId, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -809,7 +809,7 @@ public class TLDBClientJs {
     public Value getManyAfterTransaction(List<String> pks, long dbTxId, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getManyAfterTransaction(pks, dbTxId, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -853,13 +853,13 @@ public class TLDBClientJs {
     public Value scanAfterTransaction(String lastScanKey, int pageSize, long dbTxId, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.scanAfterTransaction(lastScanKey, pageSize , dbTxId, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
      * Scan docs after the provided database transaction id from LogicalDB.
      *
-     * @param queryJson        Query.
+     * @param queryJson Query
      * @param dbTxId    database transaction id
      * @param context   read request context
      * @return The read result.
@@ -891,7 +891,7 @@ public class TLDBClientJs {
         var result = toTldbQuerySafe(queryJson)
                 .flatMap(qry -> toInternalContextSafe(context).map(ctx -> Pair.of(qry, ctx)))
                 .flatMap(pair -> tldbClient.queryAfterTransaction(pair.getLeft(), dbTxId, pair.getRight()));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -929,7 +929,7 @@ public class TLDBClientJs {
     public Value getByIdLatest(String id, Set<String> schemaIds, TLDBReadContext context) {
         var result = toInternalContextSafe(context)
                 .flatMap(ctx -> tldbClient.getByIdLatest(id, schemaIds, ctx));
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     private static Single<ReadContext> toInternalContextSafe(TLDBReadContext context) {

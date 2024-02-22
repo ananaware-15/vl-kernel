@@ -56,6 +56,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
@@ -119,6 +120,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
     protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    protected final ApplicationCoordinator coordinator;
     private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
@@ -141,8 +143,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
         this.mapper = new ObjectMapper();
+        this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
+
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    protected long getExecuteTimeout() {
+        int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
+                .map(TLMessagePipeline::getConfig)
+                .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(0);
+        return (long) maxMessageProcessingTimeInMins * 60 * 1000;     // Convert to milliseconds
     }
 
     protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
@@ -297,6 +311,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMessage(mpfIntermediateMessage.getMessage())
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
+                .withApplicationCoordinator(mpfIntermediateMessage.getContextReqs().getCoordinator())
                 .withJsContextPoolSupplier(mpfIntermediateMessage.getContextReqs().getPoolSupplier())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()

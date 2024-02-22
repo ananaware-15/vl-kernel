@@ -1,14 +1,22 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.featureflags.FeatureToggleClient;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
+import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -44,17 +52,20 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({FeatureToggleClient.class, Schedulers.class})
 public class HotReloadControllerImplTest {
 
     private static final String TARGET_FOLDER = "target/unit-test/FileMonitorTest";
     private static final String LIBRARY_NAME = "@tracelink/unittest";
     private static final String TARGET_DIRECTORY = Path.of(TARGET_FOLDER).toAbsolutePath().toString();
-    private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/context/configuration/configClientTest.js");
+    private static final Path SCRIPT_LOCATION = Path.of("src/test/resources/js/hotreload/success.js");
+    private static final Path FAIL_SCRIPT_LOCATION = Path.of("src/test/resources/js/hotreload/failure.js");
     private static final int ENTITY_COUNT = 3;
     private static final String FILENAME_FORMAT = "my-file-%d.js";
     private static final CountDownLatchHelper FILE_CONTENTS_LATCH_HELPER = new CountDownLatchHelper(1);
@@ -68,9 +79,12 @@ public class HotReloadControllerImplTest {
     private HotReloadControllerImpl controller;
     private GraalContext graalContext;
     private String subId;
+    private ModuleContext moduleContext;
 
     @BeforeClass
     public static void beforeAll() throws IOException {
+        TestUtils.setupMicrometerMetrics();
+
         Files.createDirectories(Path.of(TARGET_FOLDER, "node_modules", LIBRARY_NAME).toAbsolutePath());
         messenger = VerticleMessengerBuilder.builder().build(HotReloadControllerImplTest.class);
     }
@@ -85,6 +99,9 @@ public class HotReloadControllerImplTest {
     @SuppressWarnings("unchecked")
     @Before
     public void beforeEach() {
+        PowerMockito.mockStatic(FeatureToggleClient.class);
+        PowerMockito.when(FeatureToggleClient.check(anyString(), anyBoolean(), any(DnpContextRx.class))).thenReturn(false);
+
         FILE_CONTENTS_LATCH_HELPER.reset();
         ENTITY_LATCH_HELPER.reset();
         onChangeCount.set(0);
@@ -100,8 +117,12 @@ public class HotReloadControllerImplTest {
                 .forEach(jsEntities::add);
 
         ContextLogger logger = UnitTestUtils.createUnitTestLogger(getClass());
+        DnpContextRx contextRx = PowerMockito.mock(DnpContextRx.class);
+        PowerMockito.when(contextRx.log()).thenReturn(logger);
+
         DnpContextJs contextJs = PowerMockito.mock(DnpContextJs.class);
         PowerMockito.when(contextJs.log()).thenReturn(logger);
+        PowerMockito.when(contextJs.contextRx()).thenReturn(contextRx);
 
         graalContext = PowerMockito.mock(GraalContext.class);
         PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenReturn(Value.asValue("{}"));
@@ -112,11 +133,26 @@ public class HotReloadControllerImplTest {
         GenericReferencedObjectPool<GraalContext> pool = PowerMockito.mock(GenericReferencedObjectPool.class);
         PowerMockito.when(pool.borrowObject()).thenReturn(Try.success(referencedObject));
 
+        moduleContext = ModuleContext.builder().build();
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
+
+        ApplicationCoordinator coordinator = ApplicationCoordinator.builder()
+                .withFileSystem(new RestrictedFileSystem(logger, Path.of(TARGET_DIRECTORY)))
+                .withLogger(logger)
+                .withMessenger(messenger)
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
+                .withVertx(VertxHelper.getVertx())
+                .build()
+                .get();
+
         controller = HotReloadControllerImpl.builder()
                 .withContext(contextJs)
                 .withJsEntities(jsEntities)
                 .withMessenger(messenger)
                 .withRootDirectory(TARGET_DIRECTORY)
+                .withApplicationCoordinator(coordinator)
                 .withPoolSupplier(name -> pool)
                 .build()
                 .get();
@@ -135,6 +171,7 @@ public class HotReloadControllerImplTest {
     public void afterEach() {
         controller.shutdown();
         messenger.unsubscribe(subId);
+        ModuleCollection.removeAll(moduleContext);
     }
 
     @Test
@@ -179,7 +216,7 @@ public class HotReloadControllerImplTest {
         PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
 
         String relativeName = String.format("path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
-        String contents = Files.readString(SCRIPT_LOCATION);
+        String contents = Files.readString(FAIL_SCRIPT_LOCATION);
 
         // Write file
         controller.writeFile(relativeName, contents, false)
@@ -246,7 +283,7 @@ public class HotReloadControllerImplTest {
         PowerMockito.when(graalContext.eval(any(GraalSource.class))).thenThrow(new RuntimeException("expected"));
 
         String relativeName = String.format("/path/to/file/" + FILENAME_FORMAT, ENTITY_COUNT + 1);
-        String contents = Files.readString(SCRIPT_LOCATION);
+        String contents = Files.readString(FAIL_SCRIPT_LOCATION);
 
         // Write file
         controller.writeLibraryFile(LIBRARY_NAME, relativeName, contents, false)

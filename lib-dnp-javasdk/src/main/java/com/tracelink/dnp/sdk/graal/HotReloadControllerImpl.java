@@ -3,6 +3,10 @@ package com.tracelink.dnp.sdk.graal;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.js.JsLanguageProvider;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
@@ -16,6 +20,7 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -40,6 +45,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     private final List<JsEntity> jsEntities;
     private final String rootDirectory;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+    private final ApplicationCoordinator coordinator;
     private final VerticleMessenger messenger;
     private final String subId;
     private boolean enabled = false;
@@ -49,6 +55,7 @@ public class HotReloadControllerImpl implements HotReloadController {
         this.jsEntities = builder.jsEntities;
         this.rootDirectory = builder.rootDirectory;
         this.poolSupplier = builder.poolSupplier;
+        this.coordinator = builder.coordinator;
         this.messenger = builder.messenger;
         this.subId = builder.messenger.subscribe(VerticleTopic.FILE_CONTENTS_CHANGE, this::onFileChange);
     }
@@ -91,8 +98,9 @@ public class HotReloadControllerImpl implements HotReloadController {
                 .recoverWith(ex -> Try.failure(new BadRequestException("File name and contents required")))
                 .map(name -> Path.of(rootDirectory, name))
                 .mapTry(path -> checkPath(path, relativeName, requireExists))
+                .toSingle()
                 .flatMap(path -> writeString(path, contents))
-                .toCompletable();
+                .ignoreElement();
     }
 
     /**
@@ -124,9 +132,10 @@ public class HotReloadControllerImpl implements HotReloadController {
                         .recoverWith(ex -> Try.failure(
                                 new BadRequestException("Library [" + libraryName + "] not found")))
                         .map(path -> path.resolve(relativeNameFixed))
-                        .mapTry(path -> checkPath(path, relativeNameFixed, requireExists))
-                        .flatMap(path -> writeString(path, contents)))
-                .toCompletable();
+                        .mapTry(path -> checkPath(path, relativeNameFixed, requireExists)))
+                .toSingle()
+                .flatMap(path -> writeString(path, contents))
+                .ignoreElement();
     }
 
     /**
@@ -193,27 +202,43 @@ public class HotReloadControllerImpl implements HotReloadController {
         return path;
     }
 
-    private Try<Path> writeString(Path path, String contents) {
+    private Single<Path> writeString(Path path, String contents) {
         return verifyCode(path, contents)
-                .mapTry(cnt -> Files.writeString(path, contents, StandardCharsets.UTF_8,
-                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING))
-                .onSuccess(p -> messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE,
+                .flatMap(cnt -> Single.fromCallable(() -> Files.writeString(path, cnt, StandardCharsets.UTF_8,
+                        StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)))
+                .doOnSuccess(p -> messenger.publish(VerticleTopic.FILE_CONTENTS_CHANGE,
                         new FileContentsChangeMessage(p.toString())));
     }
 
-    private Try<String> verifyCode(Path path, String contents) {
-        GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, path.toString());
-        return poolSupplier.apply(JsUtils.CODE_NAME)
-                .borrowObject()
-                .flatMap(ref -> Try.success(ref)
-                        .map(ReferencedObject::data)
-                        .map(ctx -> ctx.eval(source))
-                        .mapException(ex -> {
-                            String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
-                            return new BadRequestException(VERIFY_MSG + failure, ex);
-                        })
-                        .andFinally(ref::release))
-                .map(ign -> contents);
+    private Single<String> verifyCode(Path path, String contents) {
+        if (JsLanguageProvider.isUseNewJavaScript(context)) {
+            PolyglotSource source = PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withCharacters(contents)
+                    .withName(JsUtils.CODE_NAME)
+                    .build();
+
+            return coordinator.verifySource(source)
+                    .toSingleDefault(contents)
+                    .onErrorResumeNext(ex -> {
+                        String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
+                        return Single.error(new BadRequestException(VERIFY_MSG + failure, ex));
+                    });
+        } else {
+            GraalSource source = JsUtils.toUncachedSource(contents, JsEntity.NOOP_FUNCTION, path.toString());
+            return poolSupplier.apply(JsUtils.CODE_NAME)
+                    .borrowObject()
+                    .flatMap(ref -> Try.success(ref)
+                            .map(ReferencedObject::data)
+                            .map(ctx -> ctx.eval(source))
+                            .mapException(ex -> {
+                                String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
+                                return new BadRequestException(VERIFY_MSG + failure, ex);
+                            })
+                            .andFinally(ref::release))
+                    .map(ign -> contents)
+                    .toSingle();
+        }
     }
 
     public static Builder builder() {
@@ -226,6 +251,7 @@ public class HotReloadControllerImpl implements HotReloadController {
         private VerticleMessenger messenger;
         private String rootDirectory;
         private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+        private ApplicationCoordinator coordinator;
 
         public Builder withContext(DnpContextJs context) {
             this.context = context;
@@ -249,6 +275,11 @@ public class HotReloadControllerImpl implements HotReloadController {
 
         public Builder withPoolSupplier(Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
             this.poolSupplier = poolSupplier;
+            return this;
+        }
+
+        public Builder withApplicationCoordinator(ApplicationCoordinator coordinator) {
+            this.coordinator = coordinator;
             return this;
         }
 

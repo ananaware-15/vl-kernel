@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -22,6 +23,7 @@ public class MPFContextReqsCarrier {
     private final VaultKeyLoader vaultKeyLoader;
     private final PrefixLookupManager prefixLookupManager;
     private final PolicyVerifier policyVerifier;
+    private final ApplicationCoordinator coordinator;
     private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
     /**
@@ -30,15 +32,18 @@ public class MPFContextReqsCarrier {
      * @param vaultKeyLoader      The vault key loader
      * @param prefixLookupManager Prefix Lookup Manager
      * @param policyVerifier      Policy Verifier instance
+     * @param coordinator         Application coordinator
      * @param poolSupplier        Graal context pool supplier
      */
     public MPFContextReqsCarrier(VaultKeyLoader vaultKeyLoader,
                                  PrefixLookupManager prefixLookupManager,
                                  PolicyVerifier policyVerifier,
+                                 ApplicationCoordinator coordinator,
                                  Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
         this.vaultKeyLoader = vaultKeyLoader;
         this.prefixLookupManager = prefixLookupManager;
         this.policyVerifier = policyVerifier;
+        this.coordinator = coordinator;
         this.poolSupplier = poolSupplier;
     }
 
@@ -102,6 +107,15 @@ public class MPFContextReqsCarrier {
     }
 
     /**
+     * Gets the Application Coordinator.
+     *
+     * @return ApplicationCoordinator
+     */
+    public ApplicationCoordinator getCoordinator() {
+        return coordinator;
+    }
+
+    /**
      * Gets the Graal Context pool supplier.
      *
      * @return Pool supplier
@@ -121,6 +135,7 @@ public class MPFContextReqsCarrier {
                 builder.getVaultKeyLoader(),
                 builder.getPrefixLookupManager(),
                 builder.getPolicyVerifier(),
+                builder.getApplicationCoordinator(),
                 builder.getJsContextPoolSupplier());
     }
 }

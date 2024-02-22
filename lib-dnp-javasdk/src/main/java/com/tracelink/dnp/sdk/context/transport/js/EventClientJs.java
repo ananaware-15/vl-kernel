@@ -7,10 +7,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
 import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -20,9 +20,9 @@ import org.graalvm.polyglot.Value;
 public class EventClientJs {
 
     private final EventClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    EventClientJs(EventClientRx delegate, JsJava jsJava) {
+    EventClientJs(EventClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -55,7 +55,7 @@ public class EventClientJs {
     public Value send(String eventName, JsonObject data) {
         String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, json);
-        return jsJava.toPromiseJsonFromString(sendResult);
+        return jsJava.toAsyncObjectFromJson(sendResult);
     }
 
     /**
@@ -88,7 +88,7 @@ public class EventClientJs {
         String json = data.encode();
         EventClientRx.HeadersOverride override = headersOverride.mapTo(EventClientRx.HeadersOverride.class);
         Single<String> sendResult = delegate.send(eventName, json, override);
-        return jsJava.toPromiseJsonFromString(sendResult);
+        return jsJava.toAsyncObjectFromJson(sendResult);
     }
 
     /**
@@ -118,7 +118,7 @@ public class EventClientJs {
     public Value send(String eventName, String appName, JsonObject data) {
         String json = data.encode();
         Single<String> sendResult = delegate.send(eventName, appName, json);
-        return jsJava.toPromiseJsonFromString(sendResult);
+        return jsJava.toAsyncObjectFromJson(sendResult);
     }
 
     /**
@@ -156,6 +156,6 @@ public class EventClientJs {
         String json = data.encode();
         EventClientRx.HeadersOverride override = headersOverride.mapTo(EventClientRx.HeadersOverride.class);
         Single<String> sendResult = delegate.send(eventName, appName, json, override);
-        return jsJava.toPromiseJsonFromString(sendResult);
+        return jsJava.toAsyncObjectFromJson(sendResult);
     }
 }

@@ -207,7 +207,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
 
         infoMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> infoArg = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(contextLogger).info(infoMsg.capture(), infoArg.capture());
+        Mockito.verify(contextLogger, Mockito.atLeastOnce()).info(infoMsg.capture(), infoArg.capture());
         assertThat(infoMsg.getValue(), is("Application module onStartup complete, took {} ms"));
         assertThat((Long) infoArg.getValue(), is(greaterThan(0L)));
 

@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
@@ -58,6 +59,7 @@ public class DnpContextBuilder {
     private RedisClient redisClient;
     private PrefixLookupManager prefixLookupManager;
     private PolicyVerifier policyVerifier;
+    private ApplicationCoordinator applicationCoordinator;
     // Linking disablement at the handler is default to false (i.e. enabled)
     // This default also applies to any context built outside handler execution
     private boolean isHandlerDisableLinking;
@@ -240,6 +242,19 @@ public class DnpContextBuilder {
 
     public DnpContextBuilder withPolicyVerifier(PolicyVerifier policyVerifier) {
         this.policyVerifier = policyVerifier;
+        return this;
+    }
+
+    public ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
+    }
+
+    public void setApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
+    }
+
+    public DnpContextBuilder withApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
         return this;
     }
 

@@ -253,7 +253,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), null, ContextPoolHelper::getGraalContextPoolForHandler);
 
         mpfKafkaConsumer = mock(MPFKafkaConsumer.class);
         when(mpfKafkaConsumer.startPoll(anyBoolean())).thenReturn(Completable.complete());

@@ -72,7 +72,7 @@ public interface TLKafkaConsumer {
      * @param mpfSqsMessages message details to send
      * @return Completable
      */
-    Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
+    Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages);
 
 }

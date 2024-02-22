@@ -1405,7 +1405,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(false))
                 .thenReturn(Single.just(true));
 
-        spiedMpfKafkaConsumer.processSqsMessage(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
+        spiedMpfKafkaConsumer.processSqsMessages(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
                 .doOnError(err -> System.out.println("Error"))
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
@@ -1429,7 +1429,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(S3Exception.builder().build()))
                 .thenReturn(Single.error(new MPFException("Error")));
 
-        spiedMpfKafkaConsumer.processSqsMessage(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
+        spiedMpfKafkaConsumer.processSqsMessages(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
                 .doOnError(err -> System.out.println("Error"))
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()

@@ -265,6 +265,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(errorMessageHandlerRx))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         dnpDeciderErrorMessageProcessorRxV2 = new DnpDeciderErrorMessageProcessorRxV2(messageProcessorBuilder);
         dnpDeciderErrorMessageProcessorRxV2 = spy(dnpDeciderErrorMessageProcessorRxV2);

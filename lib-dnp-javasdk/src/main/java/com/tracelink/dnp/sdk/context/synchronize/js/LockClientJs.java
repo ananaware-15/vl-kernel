@@ -5,10 +5,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
 import com.tracelink.dnp.sdk.models.js.JsVoid;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Completable;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
@@ -23,17 +23,17 @@ import static com.tracelink.dnp.api.context.synchronize.rx.LockClientRx.DEFAULT_
 public class LockClientJs {
 
     private final LockClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop interop;
 
     /**
      * Construct LockClientJs.
      *
      * @param delegate - LockClientRx delegate
-     * @param jsJava   - JsJava instance
+     * @param interop  - Polyglot interop
      */
-    public LockClientJs(LockClientRx delegate, JsJava jsJava) {
+    public LockClientJs(LockClientRx delegate, PolyglotInterop interop) {
         this.delegate = delegate;
-        this.jsJava = jsJava;
+        this.interop = interop;
     }
 
     /**
@@ -43,7 +43,7 @@ public class LockClientJs {
      */
     @JsFunction(description = "Try to acquire the lock using the default timeout and lease time",
             parameters = {},
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = LockClientJs.class,
                     description = "On success the current lock; otherwise error"))
     @HostAccess.Export
@@ -67,7 +67,7 @@ public class LockClientJs {
                             name = "waitTimeUnit",
                             description = "Wait time units")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = LockClientJs.class,
                     description = "On success the current lock; otherwise error"))
     @HostAccess.Export
@@ -97,14 +97,14 @@ public class LockClientJs {
                             name = "timeUnits",
                             description = "Wait and lease time units")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = LockClientJs.class,
                     description = "On success the current lock; otherwise error"))
     @HostAccess.Export
     public Value tryAcquire(long waitTime, long leaseTime, String timeUnits) {
         var result = delegate.tryAcquire(waitTime, leaseTime, JsTimeUnit.convert(timeUnits))
                 .map(ign -> this);
-        return jsJava.toPromise(result);
+        return interop.toAsyncAny(result);
     }
 
     /**
@@ -114,12 +114,12 @@ public class LockClientJs {
      */
     @JsFunction(description = "Release the lock",
             parameters = {},
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsVoid.class,
                     description = "An empty promise that completes when the lock release has finished"))
     @HostAccess.Export
     public Value release() {
         Completable result = delegate.release();
-        return jsJava.toCompletable(result);
+        return interop.toAsyncEmpty(result);
     }
 }

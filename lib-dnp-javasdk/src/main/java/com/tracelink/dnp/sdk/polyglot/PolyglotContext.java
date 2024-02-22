@@ -1,0 +1,60 @@
+package com.tracelink.dnp.sdk.polyglot;
+
+import com.tracelink.dnp.sdk.models.Cancelable;
+import com.tracelink.dnp.utils.functional.Try;
+import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.Value;
+
+public interface PolyglotContext extends Cancelable {
+
+    /**
+     * Returns a value that represents the top-most bindings of a language.
+     *
+     * @return Language bindings
+     */
+    Value getBindings();
+
+    /**
+     * Get a PolyglotInterop to use with this context.
+     *
+     * @return PolyglotInterop
+     */
+    PolyglotInterop getInterop();
+
+    /**
+     * Explicitly enters the context on the current thread.
+     */
+    void enter();
+
+    /**
+     * Explicitly leaves the context on the current thread. The context must be entered before calling this method.
+     */
+    void leave();
+
+    /**
+     * Closes this context and frees up potentially allocated native resources.
+     *
+     * @param cancelIfExecuting - If true then currently executing contexts will be cancelled,
+     *                          else an IllegalStateException is thrown.
+     */
+    void close(boolean cancelIfExecuting);
+
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
+     *
+     * @param source - The source to evaluate
+     * @return The evaluation result
+     */
+    Value eval(PolyglotSource source);
+
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source and
+     * then call the function specifiedm passing in the given parameter.
+     *
+     * @param source       - The source to evaluate
+     * @param functionName - The function to execute
+     * @param functionArgs - Function arguments
+     * @return The execute result
+     */
+    Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs);
+}

@@ -421,7 +421,7 @@ public class TLCircuitBreakerTest {
 
         List<String> keys = Collections.singletonList(uuid());
         rxClientTestSingle(clientImpl, ElasticsearchClientRx.class, "elasticsearch", readCount, ElasticsearchException.class,
-                client -> client.get(ESIndexTypeEnum.MAT, keys));
+                client -> client.get(ESIndexTypeEnum.MUTABLE, keys));
     }
 
     @Test

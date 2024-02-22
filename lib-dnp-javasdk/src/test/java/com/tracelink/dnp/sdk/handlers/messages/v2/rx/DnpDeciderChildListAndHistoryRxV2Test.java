@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
+import com.tracelink.dnp.adminutils.mpf.message.BaseMessageDetail;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
@@ -295,6 +296,7 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(deciderMessageHandlerRx))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         dnpDeciderProcessorRx = new DnpDeciderProcessorRxV2(messageProcessorBuilder);
         dnpDeciderProcessorRx = PowerMockito.spy(dnpDeciderProcessorRx);
@@ -788,6 +790,89 @@ public class DnpDeciderChildListAndHistoryRxV2Test extends MPFTestBaseHelper {
         assertEquals(1, capturedMessage.getS3Details().getHistory().size());
         assertEquals(0, capturedMessage.getS3Details().getChildList().size());
         assertEquals(capturedMessage.getS3Details().getHistory().get(0).getMessageType(), FACT_MESSAGE_TYPE);
+    }
+
+    @Test
+    public void deciderUpdateHistoryForDeciderResponseAndDecoupledRequestsAndFactTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withFact(new TLFactMessageV2()
+                        .withMessageType(FACT_MESSAGE_TYPE)
+                        .withPayload(new MessagePayload()))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_RESPONSE_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload()))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(DECIDER_MESSAGE_TYPE)
+                        .withMessageService(DECIDER_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(true))
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(true)
+                        .withMessageOptions(new AdminMessageOptions()
+                                .withDestinationRegion(OTHER_REGION)))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> 4 == val.size())
+                .assertValue(val -> val.stream().map(message -> ((Message) message).getMessageType()).collect(Collectors.toList())
+                        .containsAll(List.of(FACT_MESSAGE_TYPE, DECIDER_RESPONSE_MESSAGE_TYPE,
+                                DECIDER_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)))
+                .assertValue(val -> ((Message) val.stream()
+                        .filter(message -> ((Message) message).getMessageType().equals(DECIDER_RESPONSE_MESSAGE_TYPE))
+                        .findFirst().orElseThrow()).getS3Details().getHistory().size() == 4)
+                .assertValue(val -> ((Message) val.stream()
+                        .filter(message -> ((Message) message).getMessageType().equals(FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE))
+                        .findFirst().orElseThrow()).isSendNoResponse())
+                .assertValue(val -> ((Message) val.stream()
+                        .filter(message -> ((Message) message).getMessageType().equals(DECIDER_MESSAGE_TYPE))
+                        .findFirst().orElseThrow()).isSendNoResponse());
+        Message capturedMessage = updatedMessageCaptor.getValue();
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertEquals(4, capturedMessage.getS3Details().getHistory().size());
+        List<MessageHistoryEntry> historyEntries = capturedMessage.getS3Details().getHistory();
+        assertTrue(historyEntries.stream().map(BaseMessageDetail::getMessageType).collect(Collectors.toList())
+                .containsAll(List.of(FACT_MESSAGE_TYPE, DECIDER_MESSAGE_TYPE, ACTIVITY_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE)));
+        assertEquals(3, historyEntries.stream().filter(MessageHistoryEntry::isSendNoResponse).count());
+        assertFalse(historyEntries.stream().filter(history -> history.getMessageType().equals(FACT_MESSAGE_TYPE))
+                .findFirst().orElseThrow().isSendNoResponse());
+    }
+
+    @Test
+    public void deciderUpdateHistoryForEmptyDeciderResponseAndDecoupledRequestTest() {
+        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2()
+                .withRequest(new TLRequestMessageV2()
+                        .withMessageType(ACTIVITY_MESSAGE_TYPE)
+                        .withMessageService(ACTIVITY_MESSAGE_SERVICE)
+                        .withPayload(new MessagePayload())
+                        .withSendNoResponse(true))
+                .withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+        mpfIntermediateMessage.getMessage().setStack(List.of());
+
+        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+        dnpDeciderProcessorRx
+                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> 1 == val.size())
+                .assertValue(val -> ((Message) val.get(0)).getMessageType().equals(ACTIVITY_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).isSendNoResponse());
+        Message capturedMessage = updatedMessageCaptor.getValue();
+        assertFalse(capturedMessage.getS3Details().getHistory().isEmpty());
+        assertTrue(capturedMessage.getS3Details().getChildList().isEmpty());
+        assertEquals(1, capturedMessage.getS3Details().getHistory().size());
+        assertEquals(ACTIVITY_MESSAGE_TYPE, capturedMessage.getS3Details().getHistory().get(0).getMessageType());
+        assertTrue(capturedMessage.getS3Details().getHistory().get(0).isSendNoResponse());
     }
 
     @Test

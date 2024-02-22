@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.transport.js;
 
-import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.HttpResponse;
 import com.tracelink.dnp.api.context.transport.rx.HttpsClientRx;
@@ -8,13 +7,10 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.context.transport.js.HttpResponseJs;
 import com.tracelink.dnp.sdk.context.transport.rx.HttpsClientRxImpl;
-import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -26,20 +22,17 @@ import java.util.Map;
 public class HttpsClientJs {
 
     private final HttpsClientRx delegate;
-    private final JsJava jsJava;
-    private final JsWrapper jsWrapper;
+    private final PolyglotInterop jsJava;
 
     /**
      * Construct a HttpsClientJs.
      *
      * @param delegate  - RX Delegate
      * @param jsJava    - JS to Java Translator (for standard objects)
-     * @param jsWrapper - JS to Java Translator (mainly for async objects such as Promise/Single)
      */
-    public HttpsClientJs(HttpsClientRx delegate, JsJava jsJava, JsWrapper jsWrapper) {
+    public HttpsClientJs(HttpsClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
-        this.jsWrapper = jsWrapper;
     }
 
     /**
@@ -51,7 +44,6 @@ public class HttpsClientJs {
     public HttpsClientJs(HttpsClientJs clientJs, ContextLogger logger) {
         this.delegate = new HttpsClientRxImpl(clientJs.delegate, logger);
         this.jsJava = clientJs.jsJava;
-        this.jsWrapper = clientJs.jsWrapper;
     }
 
     /**
@@ -74,7 +66,7 @@ public class HttpsClientJs {
                             name = "data",
                             description = "Data")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = HttpResponseJs.class,
                     description = "Promise containing HTTPS Response"))
     @HostAccess.Export
@@ -106,7 +98,7 @@ public class HttpsClientJs {
                             name = "headers",
                             description = "Custom headers")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = HttpResponseJs.class,
                     description = "Promise containing HTTPS Response"))
     @HostAccess.Export
@@ -121,6 +113,6 @@ public class HttpsClientJs {
         } else { // call POST API with custom headers
             javaResult = delegate.post(host, path, javaData, javaHeaders);
         }
-        return jsJava.toPromiseJson(javaResult.map(HttpResponseJs::fromJavaHttpResponse));
+        return jsJava.toAsyncObject(javaResult.map(HttpResponseJs::fromJavaHttpResponse));
     }
 }

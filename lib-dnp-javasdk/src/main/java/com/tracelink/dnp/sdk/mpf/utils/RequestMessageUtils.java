@@ -439,7 +439,7 @@ public class RequestMessageUtils {
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), new MessageOptions(), null);
+                translateClient, new ArrayList<>(), new MessageOptions(), null, false);
     }
 
 
@@ -460,28 +460,30 @@ public class RequestMessageUtils {
                                                        Optional<TranslateClient> translateClient,
                                                        MessageOptions messageOptions) {
         return createRequestMessage(logger, messageType, messageService, payload, header,
-                translateClient, new ArrayList<>(), messageOptions, null);
+                translateClient, new ArrayList<>(), messageOptions, null, false);
     }
 
     /**
      * The method to create a Message instance for send request message
      *
-     * @param logger          - contextLogger to log errors
-     * @param messageType     - message type
-     * @param messageService  - message service
-     * @param payload         - payload
-     * @param header          - Headers for the message being created
-     * @param translateClient - translateClient
-     * @param stack           - message stack to persist
-     * @param messageOptions  - Message config options
-     * @param messageFlow     - Message flow info
+     * @param logger           - contextLogger to log errors
+     * @param messageType      - message type
+     * @param messageService   - message service
+     * @param payload          - payload
+     * @param header           - Headers for the message being created
+     * @param translateClient  - translateClient
+     * @param stack            - message stack to persist
+     * @param messageOptions   - Message config options
+     * @param messageFlow      - Message flow info
+     * @param isSendNoResponse - true if the request is decoupled and will not send a response. False otherwise.
      * @return Message object for sending an MPF request
      */
     public static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                        TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                        Optional<TranslateClient> translateClient,
                                                        List<MessageStackEntry> stack,
-                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow) {
+                                                       MessageOptions messageOptions, TLMessageFlowState messageFlow,
+                                                       boolean isSendNoResponse) {
         return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
@@ -489,29 +491,26 @@ public class RequestMessageUtils {
                             .map(redisMessageType -> {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
-                                        return createRequestMessage(logger, messageType, messageService,
-                                                payload, header, translateClient, stack, messageOptions,
-                                                messageFlow, redisMessageType, messageProcessingId, currentRegion);
-                                    }
-                            );
+                                return createRequestMessage(logger, messageType, messageService, payload, header,
+                                        translateClient, stack, messageOptions, messageFlow, redisMessageType,
+                                        messageProcessingId, currentRegion, isSendNoResponse);
+                            });
                 });
     }
 
     /**
      * Create a request message.
      *
-     * @param logger                - contextLogger to log errors
-     * @param messageType           - message type
-     * @param messageService        - message service
-     * @param payload               - payload
-     * @param header                - Headers for the message being created
-     * @param translateClient       - translateClient
-     * @param stack                 - message stack to persist
-     * @param messageOptions        - Message config options
-     * @param messageFlow           - Message flow info
-     * @param redisMessageType      - Redis info for message type
-     * @param messageProcessingId   - message processing ID to create request with
-     * @param currentRegion         - current region
+     * @param logger              - contextLogger to log errors
+     * @param header              - Headers for the message being created
+     * @param translateClient     - translateClient
+     * @param stack               - message stack to persist
+     * @param messageOptions      - Message config options
+     * @param messageFlow         - Message flow info
+     * @param redisMessageType    - Redis info for message type
+     * @param messageProcessingId - message processing ID to create request with
+     * @param currentRegion       - current region
+     * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Request Message
      */
     private static Message createRequestMessage(ContextLogger logger, String messageType, String messageService,
@@ -520,46 +519,45 @@ public class RequestMessageUtils {
                                                 List<MessageStackEntry> stack, MessageOptions messageOptions,
                                                 TLMessageFlowState messageFlow,
                                                 ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
-                                                String messageProcessingId, String currentRegion) {
+                                                String messageProcessingId, String currentRegion,
+                                                boolean isSendNoResponse) {
         return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
                         redisMessageType, messageProcessingId,
                         MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                 .orElse(currentRegion), currentRegion,
                         messageOptions.getPartitionGroupConfiguration(),
                         translateClient, stack, messageFlow)
-                .withRetrialConfiguration(messageOptions.getRetrialConfiguration());
+                .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
+                .withSendNoResponse(isSendNoResponse);
     }
 
     /**
      * The method to create a Message instance for send request message using an existing messageProcessingId.
      *
      * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
+     * @param requestMessage      - request message to create
      * @param header              - Headers for the message being created
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
-     * @param messageOptions      - Message config options
      * @param messageFlow         - Message flow info
      * @param messageProcessingId - Message flow info
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createRequestMessageWithId(ContextLogger logger, String messageType,
-                                                             String messageService, TLObject payload,
+    public static Single<Message> createRequestMessageWithId(ContextLogger logger, TLRequestMessageV2 requestMessage,
                                                              HeadersInternalRequestHeaderV2 header,
                                                              Optional<TranslateClient> translateClient,
                                                              List<MessageStackEntry> stack,
-                                                             MessageOptions messageOptions,
                                                              TLMessageFlowState messageFlow,
                                                              String messageProcessingId) {
-        return validateMessageOptionsAndGetRegion(logger, header, messageOptions)
+        return validateMessageOptionsAndGetRegion(logger, header, requestMessage.getMessageOptions())
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
-                    return MessageUtils.getMessageType(messageType)
-                            .map(redisMessageType -> createRequestMessage(logger, messageType, messageService, payload,
-                                    header, translateClient, stack, messageOptions, messageFlow,
-                                    redisMessageType, messageProcessingId, currentRegion));
+                    return MessageUtils.getMessageType(requestMessage.getMessageType())
+                            .map(redisMessageType -> createRequestMessage(logger, requestMessage.getMessageType(),
+                                    requestMessage.getMessageService(), requestMessage.getPayload(),
+                                    header, translateClient, stack, requestMessage.getMessageOptions(), messageFlow,
+                                    redisMessageType, messageProcessingId, currentRegion,
+                                    requestMessage.isSendNoResponse()));
                 });
     }
 
@@ -602,8 +600,9 @@ public class RequestMessageUtils {
                 FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE, FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE,
                 outboundMessagePayload, message.getContext().getHeaders(), translateClient,
                 message.getStack(),
-                new MessageOptions().withRetrialConfiguration(message.getRetrialConfiguration()),
-                message.getMessageFlow());
+                new MessageOptions()
+                        .withRetrialConfiguration(message.getRetrialConfiguration()),
+                message.getMessageFlow(), message.isSendNoResponse());
     }
 
     /**

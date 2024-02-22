@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
@@ -19,6 +20,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.Objects;
+
+import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicToMPFTopicFQN;
 
 /**
  * Single Message implementation for passing messages to v2 message handlers.
@@ -163,6 +166,27 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
     public boolean isPaused() {
         return message.isPaused();
     }
+
+    @Override
+    public int getConsumedFromPartition() {
+        return message.getConsumedFromPartition();
+    }
+
+    @Override
+    public String getPublishedToPartitionGroup() {
+        return message.getPublishedToPartitionGroup();
+    }
+
+    @Override
+    public String getConsumedFromTopic() {
+        return convertKafkaTopicToMPFTopicFQN(message.getConsumedFromTopic());
+    }
+
+    @Override
+    public PartitionGroupConfiguration getPartitionGroupConfiguration() {
+        return message.getPartitionGroupConfiguration();
+    }
+
 
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {

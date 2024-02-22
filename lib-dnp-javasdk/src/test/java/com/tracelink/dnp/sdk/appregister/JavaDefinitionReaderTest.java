@@ -3,7 +3,7 @@ package com.tracelink.dnp.sdk.appregister;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.Before;
 import org.junit.Test;
@@ -132,7 +132,7 @@ public class JavaDefinitionReaderTest {
 
     private ModuleContext createModuleContext(String subPackage) {
         String resourcePath = "definitionReader/java/" + subPackage;
-        String dir = JsUtils.getJarResourceFullPath(resourcePath);
+        String dir = TestUtils.getJarResourceFullPath(resourcePath);
 
         return ModuleContext.builder().withModuleType("JAVA").withDeployedAt(dir).build();
     }

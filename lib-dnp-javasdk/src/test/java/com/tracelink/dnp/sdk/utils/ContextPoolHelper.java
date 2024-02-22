@@ -2,10 +2,11 @@ package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.ContextBuildOptions;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalEngine;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.testutils.UnitTestUtils;
@@ -28,9 +29,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 public class ContextPoolHelper {
 
+    private static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
+
     private static final Vertx vertx;
     private static final ContextLogger contextLogger;
-    private static GenericReferencedObjectPool<GraalContext> genericReferencedObjectPool = null;
+    private static GenericReferencedObjectPool<PolyglotContext> genericReferencedObjectPool = null;
 
     static {
         EventBus eventBus = PowerMockito.mock(EventBus.class);
@@ -54,18 +57,8 @@ public class ContextPoolHelper {
         contextLogger = UnitTestUtils.createUnitTestLogger(ContextPoolHelper.class);
     }
 
-    public static ContextPoolConductor createConductor() {
-        ContextPoolConductor conductor = PowerMockito.mock(ContextPoolConductor.class);
-        PowerMockito.when(conductor.getPoolForHandler(anyString())).thenAnswer(inv -> {
-            String handler = inv.getArgument(0);
-            return ContextPoolHelper.getGraalContextPoolForHandler(handler);
-        });
-
-        return conductor;
-    }
-
-    @SuppressWarnings("rawtypes")
-    public static void initGraalContextPool(ContextLogger logger) {
+    @SuppressWarnings({"rawtypes", "resource"})
+    public static void initContextPool(ContextLogger logger) {
         GenericObjectPoolConfig poolConfig = new GenericObjectPoolConfig();
         poolConfig.setBlockWhenExhausted(true);
         poolConfig.setLifo(false);
@@ -74,37 +67,40 @@ public class ContextPoolHelper {
         poolConfig.setMaxIdle(0);
         poolConfig.setMaxTotal(1000);
 
-        ContextBuildOptions buildOptions = new ContextBuildOptions()
-                .withSkipFileWrite(true)
-                .withAdditionalModuleLoadDirectory(Path.of(".", "src/test/resources").toAbsolutePath().normalize().toString());
+        ModuleContext moduleContext = ModuleContext.builder().build();
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
 
-        GraalEngine graalEngine = new GraalEngine(vertx, logger, Collections.singletonList(HostExport.class))
-                .withBuildOptions(buildOptions);
-        genericReferencedObjectPool = GenericReferencedObjectPool.<GraalContext>builder()
-                .withName("unit-test")
-                .withType(GraalContext.class)
+        var fileSystem = new RestrictedFileSystem(logger, BASE_ROOT_DIRECTORY);
+        PolyglotEngine engine = PolyglotEngine.builder()
+                .withAllowAccess(Collections.singletonList(HostExport.class))
+                .withFileSystem(fileSystem)
+                .withLanguage(Language.JavaScript)
                 .withLogger(logger)
-                .withModuleContext(ModuleContext.builder().build())
-                .withObjectSupplier(graalEngine::newContext)
+                .withMetricRegistry(metricRegistry)
+                .withVertx(vertx)
+                .build();
+
+        genericReferencedObjectPool = GenericReferencedObjectPool.<PolyglotContext>builder()
+                .withName("unit-test")
+                .withType(PolyglotContext.class)
+                .withLogger(logger)
+                .withModuleContext(moduleContext)
+                .withObjectSupplier(engine::newContext)
                 .withPoolConfig(poolConfig)
                 .build();
     }
 
-    public static GenericReferencedObjectPool<GraalContext> getGraalContextPoolForHandler() {
-        return getGraalContextPoolForHandler("test");
-    }
-
-    @SuppressWarnings("unused")
-    public static GenericReferencedObjectPool<GraalContext> getGraalContextPoolForHandler(String handlerName) {
+    public static GenericReferencedObjectPool<PolyglotContext> getContextPool() {
         if (genericReferencedObjectPool == null) {
-            initGraalContextPool(contextLogger);
+            initContextPool(contextLogger);
         }
 
         return genericReferencedObjectPool;
     }
 
-    public static ReferencedObject<GraalContext> borrowContext() {
-        return getGraalContextPoolForHandler().borrowObject().orElseThrow(RuntimeException::new);
+    public static ReferencedObject<PolyglotContext> borrowContext() {
+        return getContextPool().borrowObject().orElseThrow(RuntimeException::new);
     }
 
     public static void testPoolEmpty() {

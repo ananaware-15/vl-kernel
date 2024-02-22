@@ -12,11 +12,13 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.JsEntity;
+import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntity;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -24,12 +26,15 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_JS_TAG;
+
 /**
  * The class for V2 Javascript decider message processor
  * Created by itopping 22Dec2021
  */
 public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implements DnpMessageProcessorJsV2 {
-    private final JsMessageHandlerEntityV2<TLDeciderReturnV2> messageHandler;
+
+    private final JavaScriptHandlerEntity<TLDeciderReturnV2> entity;
 
     /**
      * The constructor method for DnpDeciderProcessorJsV2
@@ -38,14 +43,16 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
      */
     public DnpDeciderProcessorJsV2(DnpMessageProcessorV2Builder builder) {
         super(builder);
-        this.messageHandler = new JsMessageHandlerEntityV2<>(moduleContext, jsMessageHandlerInfo,
-                builder.getPipelineManager(), jsContextPoolSupplier);
+
+        this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
+                DEFAULT_EXPORTS, TLDeciderReturnV2.class);
+
         initMessageServiceAndType();
     }
 
     @Override
-    public JsEntity getEntity() {
-        return messageHandler;
+    public ApplicationEntity<?> getApplicationEntity() {
+        return entity;
     }
 
     @Override
@@ -67,12 +74,11 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
                 mpfIntermediateMessage.getDecodedPayload())
                 .flatMap(verifyResult -> {
                     Timer.Sample sample = Timer.start();
-                    return messageHandler.processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
-                                    new SingleMessageImplJs(mpfIntermediateMessage, payload),
-                                    TLDeciderReturnV2.class)
+                    return processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
+                                    new SingleMessageImplJs(mpfIntermediateMessage, payload))
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_DECIDER_TIMER_TAG_VALUE,
-                                    MESSAGE_HANDLER_CODE_TYPE_JS_TIMER_TAG_VALUE)))
+                                    MESSAGE_HANDLER_CODE_TYPE_JS_TAG)))
                             .flatMap(response -> response == null
                                     ? Single.error(new MPFBadRequestException("TLDeciderReturnV2 is empty"))
                                     : Single.just(response));
@@ -83,5 +89,10 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return Completable.complete();
+    }
+
+    private Single<TLDeciderReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        long timeout = getExecuteTimeout();
+        return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
 }

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -27,15 +26,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-import static org.junit.Assert.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class SchemasRepoTest {
     private final ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class));
@@ -102,9 +101,9 @@ public class SchemasRepoTest {
 
     private void loadJsSchemas() {
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
-                JsUtils.class,
+                TestUtils.class,
                 "JS_DIRECTORY",
-                JsUtils.getJarResourceFullPath("js"),
+                TestUtils.getJarResourceFullPath("js"),
                 true)
         ).onFailure(ex -> fail(ex.getMessage()));
 
@@ -171,7 +170,7 @@ public class SchemasRepoTest {
                 .withApplicationId(uuid())
                 .withAppName(appName)
                 .withModuleName(moduleName)
-                .withDeployedAt(JsUtils.JS_DIRECTORY + "/" + moduleName)
+                .withDeployedAt(TestUtils.JS_DIRECTORY + "/" + moduleName)
                 .build();
     }
 

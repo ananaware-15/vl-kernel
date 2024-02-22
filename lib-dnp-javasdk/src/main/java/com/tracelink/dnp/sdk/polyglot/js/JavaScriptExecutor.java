@@ -32,8 +32,8 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                                  String functionName,
                                  Object... functionArgs) {
 
-        ProxyExecutable onResolve = onResoleArguments -> {
-            Value arg = onResoleArguments[0];
+        ProxyExecutable onResolve = onResolveArguments -> {
+            Value arg = onResolveArguments[0];
             getReturnValue(arg)
                     .onSuccess(future::complete)
                     .onFailure(future::completeExceptionally);

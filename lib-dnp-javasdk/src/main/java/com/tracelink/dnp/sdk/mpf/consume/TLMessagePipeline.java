@@ -19,6 +19,7 @@ import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
@@ -108,7 +109,7 @@ public class TLMessagePipeline {
         this.areConsumersPaused = true;
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, false));
-        activePauseTypes.put(PauseType.START, true);
+        activePauseTypes.put(PauseType.START, !PropertiesUtils.isLocal());
         this.throttlingOptOuts = createThrottlingOptOuts(config);
 
         if (Objects.isNull(config.getMpfSqsConfiguration())) {

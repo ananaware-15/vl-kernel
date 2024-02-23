@@ -198,6 +198,10 @@ public class JsVertxTestBase extends JsTestBase {
     }
 
     protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName) {
+        return setupForEventProcessingAndGetEventClient(eventInputName, true);
+    }
+
+    protected EventClient setupForEventProcessingAndGetEventClient(String eventInputName, boolean startParent) {
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
                 .map(results -> TLAppScannerResultsHelper.getSubset(results, DnpApplicationVerticleDelegateJs.class))
@@ -229,11 +233,13 @@ public class JsVertxTestBase extends JsTestBase {
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class));
 
         EventClient eventClient = EventClientImplTest.createClient(contextBuilder);
-        parentVerticle.onStartup()
-                .doOnError(ex -> contextLogger.error("TLApplicationVerticle startup failed", ex))
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
+        if (startParent) {
+            parentVerticle.onStartup()
+                    .doOnError(ex -> contextLogger.error("TLApplicationVerticle startup failed", ex))
+                    .test()
+                    .awaitCount(1)
+                    .assertNoErrors();
+        }
         return eventClient;
     }
 

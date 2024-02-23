@@ -181,7 +181,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-route-manager</artifactId>
-            <version>3.5.0-CB-PR-148-STAGED-SNAPSHOT</version>
+            <version>4.0.0-CB-PR-148-STAGED-SNAPSHOT</version>
         </dependency>
 
         <dependency>

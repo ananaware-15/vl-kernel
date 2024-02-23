@@ -1546,7 +1546,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 any(OffsetTracker.class)))
                 .thenReturn(Single.just(false));
 
-        spiedBatchMpfKafkaConsumer.processSqsMessage(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
+        spiedBatchMpfKafkaConsumer.processSqsMessages(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
                 getMockKafkaConsumerRecordWithSqsHeadersV2()))
                 .test()
                 .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
@@ -1573,7 +1573,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 any(MessageAdapter.class), any(OffsetTracker.class)))
                 .thenReturn(Single.error(S3Exception.builder().build()));
 
-        spiedBatchMpfKafkaConsumer.processSqsMessage(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
+        spiedBatchMpfKafkaConsumer.processSqsMessages(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
                 getMockKafkaConsumerRecordWithSqsHeadersV2()))
                 .test()
                 .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)

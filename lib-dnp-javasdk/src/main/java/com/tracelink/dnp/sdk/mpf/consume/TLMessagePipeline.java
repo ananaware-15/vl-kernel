@@ -195,15 +195,18 @@ public class TLMessagePipeline {
      * @param consumer  Consumer to use for poll processing
      * @return Single of number of messages is the receive message response
      */
-    public Single<Integer> pollSqs(TLKafkaConsumer consumer) {
+    protected Single<Integer> pollSqs(TLKafkaConsumer consumer) {
+        if (PropertiesUtils.isLocal()) {
+            return Single.just(0);
+        }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())
                 .flatMap(response -> {
-                    getLogger().info("Received response from SQS receiveMessage response "
-                            + response.toString());
+                    getLogger().trace("Received response from SQS receiveMessage with {} messages",
+                            response.messages().size());
                     List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
                             .map(message -> Pair.of(Json.decodeValue(message.body(),
                                             MPFSqsMessage.class).orElseThrow(err ->
-                                            new IllegalStateException(err.getMessage())),
+                                            new IllegalStateException("Failed to decode MPFSqsMessage", err)),
                                     message))
                             .collect(Collectors.toList());
                     List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
@@ -275,11 +278,11 @@ public class TLMessagePipeline {
      */
     private Completable processSqsMessagesIfNeeded(List<KafkaConsumerRecord<String, String>> records,
                                                    TLKafkaConsumer consumer) {
-        System.out.println("processSqsMessagesIfNeeded() " + records.size() + " records at time " + getTimeNow());
+        getLogger().trace("processSqsMessagesIfNeeded() " + records.size() + " records at time " + getTimeNow());
         if (records.isEmpty()) {
             return Completable.complete();
         } else {
-            return consumer.processSqsMessage(records)
+            return consumer.processSqsMessages(records)
                             .map(processedRecords -> processedRecords.stream().collect(Collectors
                                     .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers()
                                                     .toArray()).anyMatch(header ->
@@ -372,7 +375,7 @@ public class TLMessagePipeline {
 
         clearPauseType(pauseType);
         areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count);
+                .anyMatch(isPaused -> isPaused);
 
         activePauseTypes.entrySet()
                 .stream()
@@ -514,7 +517,7 @@ public class TLMessagePipeline {
     void clearDeploymentPause() {
         activePauseTypes.put(PauseType.START, false);
         areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count);
+                .anyMatch(isPaused -> isPaused);
     }
 
     enum PauseType {

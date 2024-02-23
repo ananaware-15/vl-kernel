@@ -559,7 +559,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Single list of processed records that can be updated in/deleted from SQS.
      */
     @Override
-    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessage(
+    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         if (config.isBatchProcessing()) {
             return batchProcessSqsMessage(mpfSqsMessages);
@@ -712,7 +712,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param lists             Map containing list of records that there is room to process (true) and records there
      *                          is not room to process (false)
      * @return Single List of processed records
-     *         and whether an error was encountered during message processing
      */
     private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
             Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
@@ -746,6 +745,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @param waitCycle         Wait cycle of current iteration
      * @param lists             Map containing list of records that there is room to process (true) and records there
+     *                          corresponding messageAdapters
      * @return Single list of processed records
      */
     private Single<List<KafkaConsumerRecord<String, String>>>

@@ -106,7 +106,7 @@ public class TLMessagePipeline {
 
         // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
-        this.areConsumersPaused = true;
+        this.areConsumersPaused = !PropertiesUtils.isLocal();
         Arrays.stream(PauseType.values())
                 .forEach(value -> activePauseTypes.put(value, false));
         activePauseTypes.put(PauseType.START, !PropertiesUtils.isLocal());
@@ -185,7 +185,7 @@ public class TLMessagePipeline {
         }
 
         return startHealthCheckTimer()
-                .andThen(Completable.defer(() -> pollSqsOnce().ignoreElement()))
+//                .andThen(Completable.defer(() -> pollSqsOnce().ignoreElement())) // TODO pull in changes to fix
                 .andThen(Completable.defer(this::startPolls));
     }
 

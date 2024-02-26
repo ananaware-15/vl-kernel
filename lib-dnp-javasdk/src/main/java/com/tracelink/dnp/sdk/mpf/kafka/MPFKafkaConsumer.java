@@ -89,7 +89,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final TLMessagePipeline messagePipeline;
     private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
     private final MPFKafkaConfig config;
-    private final String consumerClientId;
+    private String consumerClientId;
     private KafkaConsumer<String, String> kafkaConsumer;
     private OffsetTracker offsetTracker;
     private volatile long lastPollTimeEpochMs;
@@ -148,9 +148,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     MPFKafkaConsumer(TLMessagePipeline messagePipeline, MPFKafkaConfig config, MPFController mpfController) {
         this.messagePipeline = messagePipeline;
-        this.consumerClientId = messagePipeline.getName() + "-" + DnpUtils.uuid();
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
-        this.contextLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
         this.config = config;
         this.mpfController = mpfController;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
@@ -217,6 +215,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable createKafkaConsumer(String bootstrapServerAddress) {
         return Single.fromCallable(() -> {
             partitionOffsetMapForResume.clear();
+            this.consumerClientId = messagePipeline.getName() + "-" + DnpUtils.uuid();
+            this.contextLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
+
             TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()
                     .withBootstrapServers(bootstrapServerAddress)
                     .withEnableAutoCommit(false)

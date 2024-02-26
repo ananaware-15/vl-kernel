@@ -325,7 +325,9 @@ public class MPFSqsClient {
      */
     public Completable deleteSqsMessages(List<KafkaConsumerRecord<String, String>> recordsToDelete) {
         if (recordsToDelete.isEmpty()) {
-            getLogger().warn("No messages to delete from SQS");
+            if (Optional.ofNullable(getMessagePipelineConfig().getIsBatchProcessingEnabled()).orElse(false)) {
+                getLogger().warn("No messages to delete from SQS");
+            }
             return Completable.complete();
         }
         List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()

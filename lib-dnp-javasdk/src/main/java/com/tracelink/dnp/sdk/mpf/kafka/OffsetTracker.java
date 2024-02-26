@@ -540,7 +540,7 @@ public class OffsetTracker {
                     if (failedRecords.size() > 0) {
                         return tlMessagePipeline.getPipelineManager()
                             .handleSqsRateLimitError(failedRecords)
-                            .doOnComplete(() -> contextLogger.info("Sent %d records to SQS for retry due "
+                            .doOnComplete(() -> contextLogger.info("Sent {} records to SQS for retry due "
                                     + "to error in preCommitHook", failedRecords.size()));
                     }
                     return Completable.complete();

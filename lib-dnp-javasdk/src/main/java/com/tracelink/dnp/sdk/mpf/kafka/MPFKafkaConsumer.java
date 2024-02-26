@@ -304,7 +304,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         });
         // todo make debug
         contextLogger.info("Polling while paused returned {} records with offsets: {}",
-                polledRecords, topicPartitionOffsets);
+                polledRecords.size(), topicPartitionOffsets);
     }
 
     /**

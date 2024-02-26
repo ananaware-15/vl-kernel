@@ -124,7 +124,7 @@ public class MPFSqsClient {
         this.sqsClient = SQS_MAP.computeIfAbsent(awsClientConfiguration, this::createSqsClient);
         this.metricRegistry = new MetricRegistry();
         metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment(0);
-        for (int i = 1; i <= getMessagePipelineConfig().getMpfSqsConfiguration().getMpfSqsRetries(); i++) {
+        for (int i = 1; i <= retrieveSqsRetries(); i++) {
             metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
                     String.valueOf(i)))).increment(0);
         }
@@ -235,8 +235,7 @@ public class MPFSqsClient {
                             .lastHeader(INITIAL_DELAY_HEADER).value()));
                     int receiveCount = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(RECEIVE_COUNT_HEADER).value()));
-
-                    if (receiveCount >= getMessagePipelineConfig().getMpfSqsConfiguration().getMpfSqsRetries()) {
+                    if (receiveCount >= retrieveSqsRetries()) {
                         metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment();
                     }
 
@@ -652,16 +651,19 @@ public class MPFSqsClient {
                             .withMpfSqsResumeAfterEmptyPolls(MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT));
         } else {
             // Only one message pipeline per app supported at this time.
-            ActionFetchAppMessageInfoMessagePipelineTypeDef mpConfig = messagePipelineConfigs.get(0);
-            if (Objects.isNull(mpConfig.getMpfSqsConfiguration())) {
-                mpConfig.setMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
-                        .withMpfSqsRetries(MPF_SQS_RETRIES_DEFAULT)
-                        .withMpfSqsInitialDelayInSeconds(MPF_SQS_INITIAL_DELAY_SECONDS_DEFAULT)
-                        .withMpfSqsPollIntervalInMs(MPF_SQS_POLL_INTERVAL_MS_DEFAULT)
-                        .withMpfSqsResumeAfterEmptyPolls(MPF_SQS_RESUME_AFTER_EMPTY_POLLS_DEFAULT));
-            }
             return messagePipelineConfigs.get(0);
         }
+    }
+
+    /**
+     * Retrieve the SQS retries from message pipeline config.
+     *
+     * @return sqs retries
+     */
+    private int retrieveSqsRetries() {
+        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
+                .orElse(MPF_SQS_RETRIES_DEFAULT);
     }
 
     /**

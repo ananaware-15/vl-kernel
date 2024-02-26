@@ -120,6 +120,11 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
         );
     }
 
+    @Override
+    public void close() {
+        objectPool.close();
+    }
+
     void returnObject(ReferencedObjectImpl<T> obj) {
         ContextLogger theLogger = Optional.ofNullable(obj.logger()).orElse(contextLogger);
         Try.run(() -> objectPool.returnObject(obj))

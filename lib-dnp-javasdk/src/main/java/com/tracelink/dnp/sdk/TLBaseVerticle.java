@@ -54,7 +54,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     public static final String LOCAL_CONFIG_NAME = "localConfig.json";
 
-    // A thread pool to handle non-reactive message handlers
     protected String namespace;
     protected JsonObject config;
     protected boolean isLocal;
@@ -204,7 +203,8 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
         DnpContextRxImpl.registerFunctionsForLibAdminUtil(baseLogger);
 
-        return this.registerConsumers()
+        return this.initialize()
+                .andThen(Completable.defer(this::registerConsumers))
                 .andThen(Completable.fromAction(() -> baseLogger.info("Completed registering of consumers")))
                 .andThen(Completable.defer(this::onStartup));
     }
@@ -252,11 +252,11 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
 
     private Try<com.tracelink.dnp.utils.parser.JsonObject> parseLocalConfig(String cfgStr) {
         return Try.success(cfgStr)
-                .flatMap(cfg -> Json.decodeValue(cfg, Map.class))
-                .map((Function<Map, com.tracelink.dnp.utils.parser.JsonObject>)
-                        com.tracelink.dnp.utils.parser.JsonObject::new)
-                .onSuccess(configJson ->
-                        configJson.getMap().forEach((key, value) -> config.put(key, value)));
+                .map(json -> new JsonObject(json))
+                .map(localCfg -> localCfg.mergeIn(config))
+                .map(localCfg -> config.mergeIn(localCfg))
+                .map(JsonObject::toString)
+                .flatMap(com.tracelink.dnp.utils.parser.JsonObject::fromJson);
     }
 
     @Override
@@ -315,6 +315,13 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
     }
 
     /**
+     * Initialize the verticle.
+     *
+     * @return Completable
+     */
+    public abstract Completable initialize();
+
+    /**
      * This method is implemented by all Application Verticles
      * Includes the logic to start the app
      *
@@ -344,5 +351,4 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable of the consumer registration progress
      */
     public abstract Completable registerConsumers();
-
 }

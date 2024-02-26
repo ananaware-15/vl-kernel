@@ -11,7 +11,6 @@ import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.mpf.produce.ProducerRegistry;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
 import io.reactivex.Single;
@@ -87,7 +86,6 @@ public class JavaTestBase extends ContextTestHelper {
                 .withPrefixLookupManager(prefixLookupManager)
                 .withVertx(vertx)
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
                 .withVaultKeyLoader(vaultKeyLoader)
                 .withPolicyVerifier(mock(PolicyVerifier.class));
         dnpContext = (DnpContextRx) dnpContextBuilder

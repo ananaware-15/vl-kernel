@@ -10,10 +10,12 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
+import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsGeneric;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
 
@@ -24,10 +26,13 @@ import java.util.Map;
  * Created by itopping on 13Dec2021
  */
 @JsClass(displayName = "SingleMessage", isGeneric = true)
+@PolyglotHostObject
 public class SingleMessageImplJs implements MPFMessageJs {
-    String messageProcessingId;
-    Map<String, String> contextVariables;
-    PayloadWrapperImplJs payloadWrapper;
+
+    private final String messageProcessingId;
+    private final Map<String, String> contextVariables;
+    private final PayloadWrapperImplJs payloadWrapper;
+    private final PolyglotInterop interop;
 
     /**
      * Constructor
@@ -36,7 +41,9 @@ public class SingleMessageImplJs implements MPFMessageJs {
      * @param payload               Payload
      */
     public SingleMessageImplJs(MPFIntermediateMessageV2 intermediateMessageV2, TLObject payload) {
-        payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload);
+        DnpContextJs context = (DnpContextJs) intermediateMessageV2.getContext();
+        interop = context.getPolyglotInterop();
+        payloadWrapper = new PayloadWrapperImplJs(intermediateMessageV2.getMessage(), payload, interop);
         messageProcessingId = intermediateMessageV2.getMessage().getMessageProcessingId();
         contextVariables = intermediateMessageV2.getMessage().getContextVariables();
     }
@@ -54,7 +61,7 @@ public class SingleMessageImplJs implements MPFMessageJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Context variable map"))
     @HostAccess.Export
     public Value getContextVariables() {
-        return new JsWrapper().wrapForJavaScript(contextVariables);
+        return interop.toGuestObject(contextVariables);
     }
 
     @JsFunction(description = "Get the payload",

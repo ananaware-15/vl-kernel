@@ -5,8 +5,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsEmptyCallbackToVoid;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import org.graalvm.polyglot.HostAccess;
 
@@ -16,10 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LeaderElectClientJs implements LeaderElectClient {
 
     private final LeaderElectClient delegate;
-    private final ReferencedObject<GraalContext> contextRef;
+    private final ReferencedObject<? extends PolyglotContext> contextRef;
     private final AtomicBoolean refIncrement = new AtomicBoolean(false);
 
-    public LeaderElectClientJs(LeaderElectClient delegate, ReferencedObject<GraalContext> contextRef) {
+    public LeaderElectClientJs(LeaderElectClient delegate, ReferencedObject<? extends PolyglotContext> contextRef) {
         this.delegate = delegate;
         this.contextRef = contextRef;
     }
@@ -99,9 +99,9 @@ public class LeaderElectClientJs implements LeaderElectClient {
 
     private static class ElectionListenerJsImpl implements ElectionListener {
         private final ElectionListener listener;
-        private final ReferencedObject<GraalContext> contextRef;
+        private final ReferencedObject<? extends PolyglotContext> contextRef;
 
-        ElectionListenerJsImpl(ElectionListener listener, ReferencedObject<GraalContext> contextRef) {
+        ElectionListenerJsImpl(ElectionListener listener, ReferencedObject<? extends PolyglotContext> contextRef) {
             this.listener = listener;
             this.contextRef = contextRef;
         }

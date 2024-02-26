@@ -1,0 +1,146 @@
+package com.tracelink.dnp.sdk.polyglot;
+
+import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.utils.CachedSupplier;
+import com.tracelink.dnp.utils.functional.Try;
+import io.micrometer.core.instrument.Timer;
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Source;
+import org.graalvm.polyglot.Value;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class PolyglotContextImpl implements PolyglotContext {
+
+    protected static final String METRIC_PREFIX = "polyglot.context.";
+
+    private final Context context;
+    private final Language language;
+    private final ContextLogger logger;
+    private final MetricRegistry metricRegistry;
+
+    private final ReentrantLock contextLock = new ReentrantLock();
+    private final AtomicReference<Boolean> closeOnLeave = new AtomicReference<>();
+    private final CachedSupplier<PolyglotInterop> interopSupplier;
+
+    PolyglotContextImpl(Context context, Language language, MetricRegistry metricRegistry, ContextLogger logger) {
+        this.context = context;
+        this.language = language;
+        this.metricRegistry = metricRegistry;
+        this.logger = logger;
+        this.interopSupplier = new CachedSupplier<>(() -> PolyglotInterop.builder()
+                .withLanguage(language)
+                .withContext(this)
+                .withLogger(logger)
+                .build());
+    }
+
+    /**
+     * Returns a value that represents the top-most bindings of a language.
+     *
+     * @return Language bindings
+     */
+    public Value getBindings() {
+        return context.getBindings(language.id());
+    }
+
+    /**
+     * Get a PolyglotInterop to use with this context.
+     *
+     * @return PolyglotInterop
+     */
+    public PolyglotInterop getInterop() {
+        return interopSupplier.get();
+    }
+
+    /**
+     * Explicitly enters the context on the current thread.
+     * A context needs to be entered and left for any operation to be performed.
+     */
+    public void enter() {
+        contextLock.lock();
+    }
+
+    /**
+     * Explicitly leaves the context on the current thread. The context must be entered before calling this method.
+     */
+    public void leave() {
+        contextLock.unlock();
+
+        if (!contextLock.isLocked()) {
+            Boolean cancelIfExecuting = closeOnLeave.getAndSet(null);
+            if (Objects.nonNull(cancelIfExecuting)) {
+                close(cancelIfExecuting);
+            }
+        }
+    }
+
+    /**
+     * Closes this context and frees up potentially allocated native resources.
+     */
+    @Override
+    public void close(boolean cancelIfExecuting) {
+        if (contextLock.isLocked()) {
+            closeOnLeave.set(cancelIfExecuting);
+        } else {
+            context.close(cancelIfExecuting);
+        }
+    }
+
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
+     *
+     * @param source - The source to evaluate
+     * @return The evaluation result
+     */
+    @Override
+    public Value eval(PolyglotSource source) {
+        Timer.Sample sample = Timer.start();
+        try {
+            return context.eval(source.getSource());
+        } finally {
+            Map<String, String> tags = Map.of(
+                    "name", source.getName(),
+                    "language", source.getLanguage().name());
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "eval", tags);
+            sample.stop(timer);
+        }
+    }
+
+    /**
+     * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source and
+     * then call the function specifiedm passing in the given parameter.
+     *
+     * @param source       - The source to evaluate
+     * @param functionName - The function to execute
+     * @param functionArgs - Function arguments
+     * @return The execute result
+     */
+    @Override
+    public Try<Value> execute(PolyglotSource source, String functionName, Object... functionArgs) {
+        Timer.Sample sample = Timer.start();
+        return Try.of(() -> {
+            context.enter();
+
+            Value eval = context.eval(source.getSource());
+            Optional<Value> jsFunction = Optional.ofNullable(eval.getMember(functionName));
+            if (jsFunction.isPresent()) {
+                return jsFunction.get().execute(functionArgs);
+            } else {
+                throw new UnsupportedOperationException("Unable to find JavaScript function: " + functionName);
+            }
+        }).andFinally(context::leave).andFinally(() -> {
+            Map<String, String> tags = Map.of(
+                    "name", source.getName(),
+                    "language", source.getLanguage().name(),
+                    "functionName", functionName);
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "execute", tags);
+            sample.stop(timer);
+        });
+    }
+}

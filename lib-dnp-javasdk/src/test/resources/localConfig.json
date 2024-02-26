@@ -5,6 +5,7 @@
   "buildName": "build1",
   "appName": "app1",
   "applicationId": "default-app-id",
+  "deployedAt": ".",
   "moduleConfigMap": {
     "s3bucket": "default-s3bucket",
     "initialOutboundDataSpace": "default",

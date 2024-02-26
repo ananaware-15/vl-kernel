@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -44,6 +45,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.doesConsumerRecordContainHeader;
@@ -508,11 +510,11 @@ public class OffsetTracker {
         if (CollectionUtils.isEmpty(sqsRecords)) {
             return Completable.complete();
         }
-        return Single.fromCallable(() -> sqsRecords.stream()
+        return Single.fromCallable(() -> cleanFailureRecordMap(sqsRecords.stream()
                 // S3 throttling errors during processing handled at poll level.
                         .filter(record -> !doesConsumerRecordContainHeader(record, S3_EXCEPTION_ENCOUNTERED_HEADER))
                         .collect(Collectors.partitioningBy(record ->
-                                doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER))))
+                                doesConsumerRecordContainHeader(record, PRE_COMMIT_HOOK_S3_RATE_LIMIT_HEADER)))))
                 .flatMapCompletable(isFailureRecordMap -> tlMessagePipeline.getPipelineManager().getMpfSqsClient()
                         .changeMessageVisibilityBatch(isFailureRecordMap.get(true))
                         .doOnComplete(() -> logCommit("Updated %d records in SQS due to error in"
@@ -521,6 +523,47 @@ public class OffsetTracker {
                                 .getMpfSqsClient().deleteSqsMessages(isFailureRecordMap.get(false))
                                 .doOnComplete(() -> logCommit("Successfully processed and deleted %d records"
                                         + " from SQS", isFailureRecordMap.get(false).size())))));
+    }
+
+    /**
+     * Clean up any duplicate SQS message ids in the batches to delete and update.
+     * If an id is seen in both the update and delete lists, it will only be deleted.
+     *
+     * @param isFailureRecordMap Map from boolean indicating whether record failed with s3 throttling to list of records
+     * @return Re-constructed version of the given map with distinct SQS message ids for all records in the map.
+     */
+    private Map<Boolean, List<KafkaConsumerRecord<String, String>>> cleanFailureRecordMap(
+            Map<Boolean, List<KafkaConsumerRecord<String, String>>> isFailureRecordMap) {
+        List<KafkaConsumerRecord<String, String>> recordsToDelete = isFailureRecordMap.get(false);
+        List<KafkaConsumerRecord<String, String>> cleanedRecordsToDelete = new ArrayList<>();
+        Map<String, Boolean> idsSeenMap = new ConcurrentHashMap<>();
+        for (KafkaConsumerRecord<String, String> recordToDelete : recordsToDelete) {
+            String id = new String(recordToDelete.getDelegate().record()
+                    .headers().lastHeader(MESSAGE_ID_HEADER).value());
+            if (idsSeenMap.getOrDefault(id, false)) {
+                contextLogger.warn("Duplicate SQS message id {} detected for delete. This could indicate that "
+                        + "mpfSqsInitialDelayInSeconds is relatively short for the configured batchIntervalMillisec.",
+                        id);
+            } else {
+                cleanedRecordsToDelete.add(recordToDelete);
+                idsSeenMap.put(id, true);
+            }
+        }
+        List<KafkaConsumerRecord<String, String>> recordsToUpdate = isFailureRecordMap.get(true);
+        List<KafkaConsumerRecord<String, String>> cleanedRecordsToUpdate = new ArrayList<>();
+        for (KafkaConsumerRecord<String, String> recordToUpdate : recordsToUpdate) {
+            String id = new String(recordToUpdate.getDelegate().record()
+                    .headers().lastHeader(MESSAGE_ID_HEADER).value());
+            if (idsSeenMap.getOrDefault(id, false)) {
+                contextLogger.warn("Duplicate SQS message id {} detected for update. This could indicate that "
+                        + "mpfSqsInitialDelayInSeconds is relatively short for the configured batchIntervalMillisec.",
+                        id);
+            } else {
+                cleanedRecordsToUpdate.add(recordToUpdate);
+                idsSeenMap.put(id, true);
+            }
+        }
+        return Map.of(false, cleanedRecordsToDelete, true, cleanedRecordsToUpdate);
     }
 
     /**

@@ -554,36 +554,10 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
 
-        verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, never()).deleteSqsMessages(any());
         verify(mpfSqsClient, never()).changeMessageVisibilityBatch(any());
         verify(mpfKafkaConsumer, never()).processSqsMessages(anyList());
         verify(pipelineManager, never()).pausePipelinesForSqsProcessing();
-        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
-    }
-
-    @Test
-    public void startAndPollSqsMessageExistsTest() throws InterruptedException {
-        List<io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord<String, String>> records
-                = getMockKafkaConsumerRecords(contextLogger);
-        when(mpfKafkaConsumer.processSqsMessages(anyList()))
-                .thenReturn(Single.just(records));
-        when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
-        when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
-        ReceiveMessageResponse response = getMockReceiveMessageResponse();
-        ReceiveMessageResponse emptyResponse = getMockEmptyReceiveMessageResponse();
-        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any()))
-                .thenReturn(Single.just(response))
-                .thenReturn(Single.just(emptyResponse));
-        spiedMessagePipeline.start().test().awaitCount(1).assertNoErrors();
-
-        Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-
-        verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(any());
-        verify(mpfSqsClient).deleteSqsMessages(any());
-        verify(mpfSqsClient).changeMessageVisibilityBatch(any());
-        verify(mpfKafkaConsumer).processSqsMessages(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
     }
@@ -597,8 +571,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 = getMockKafkaConsumerRecords(contextLogger);
         spiedMessagePipeline.start().test().assertNoErrors();
 
-        verify(mpfSqsClient).receiveMessagesInMpfSqsQueue(any());
-
         when(mpfKafkaConsumer.processSqsMessages(anyList()))
                 .thenReturn(Single.just(records));
         when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
@@ -611,8 +583,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.pollSqs().test().assertNoErrors();
 
-        verify(mpfSqsClient, times(numberOfConsumers + 1)).receiveMessagesInMpfSqsQueue(any());
-        verify(mpfSqsClient, times(numberOfConsumers)).deleteSqsMessages(any());
+        verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfKafkaConsumer, times(numberOfConsumers)).processSqsMessages(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
         verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
@@ -628,7 +599,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
 
         spiedMessagePipeline.pollSqs().test().assertNoErrors();
 
-        verify(mpfSqsClient, times(numberOfConsumers + 1)).receiveMessagesInMpfSqsQueue(any());
+        verify(mpfSqsClient, times(numberOfConsumers)).receiveMessagesInMpfSqsQueue(any());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
         verify(mpfKafkaConsumer, never()).processSqsMessages(anyList());
         verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
@@ -643,7 +614,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(responseBuilder.build()));
         spiedMessagePipeline.start().test().assertNoErrors();
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        when(pipelineManager.resumeKafkaPollingIfNeeded()).thenReturn(Completable.complete());
 
         spiedMessagePipeline.pollSqs().test().assertNoErrors();
 

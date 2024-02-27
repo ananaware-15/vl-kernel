@@ -116,18 +116,18 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
      * @return Completable
      */
     private Completable startupRoutine() {
-        SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder().build();
-        OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
-                .setTracerProvider(sdkTracerProvider)
-                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
-                .buildAndRegisterGlobal();
-
-        VertxOptions newVertxOptions = new VertxOptions()
-                .setTracingOptions(new OpenTelemetryOptions(openTelemetry));
-        Vertx newVertx = Vertx.vertx(newVertxOptions);
+//        SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder().build();
+//        OpenTelemetry openTelemetry = OpenTelemetrySdk.builder()
+//                .setTracerProvider(sdkTracerProvider)
+//                .setPropagators(ContextPropagators.create(W3CTraceContextPropagator.getInstance()))
+//                .buildAndRegisterGlobal();
+//
+//        VertxOptions newVertxOptions = new VertxOptions()
+//                .setTracingOptions(new OpenTelemetryOptions(openTelemetry));
+//        Vertx newVertx = Vertx.vertx(newVertxOptions);
 
         // set vertx instance in VertxUtils for lib-admin-utils library
-        VertxUtils.getInstance().init(newVertx);
+        VertxUtils.getInstance().init(vertx);
 
         // Save vertx variable in accessible places
         vertxContext = vertx.getOrCreateContext();

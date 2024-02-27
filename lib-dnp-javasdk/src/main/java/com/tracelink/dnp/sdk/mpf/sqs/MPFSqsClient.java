@@ -135,10 +135,10 @@ public class MPFSqsClient {
     }
 
     /**
-     * Publish the given record to SQS if not present, otherwise update its visibility timeout.
+     * Publish the given record to SQS
      *
      * @param kafkaConsumerRecords Record to publish to/update in SQS
-     * @return Single of true if the message is new to the MPF SQS queue. False if just updating the visibility timeout
+     * @return Completable
      */
     public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
         if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {

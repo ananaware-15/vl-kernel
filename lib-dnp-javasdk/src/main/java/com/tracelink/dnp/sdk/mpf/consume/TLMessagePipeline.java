@@ -185,7 +185,6 @@ public class TLMessagePipeline {
         }
 
         return startHealthCheckTimer()
-//                .andThen(Completable.defer(() -> pollSqsOnce().ignoreElement())) // TODO pull in changes to fix
                 .andThen(Completable.defer(this::startPolls));
     }
 

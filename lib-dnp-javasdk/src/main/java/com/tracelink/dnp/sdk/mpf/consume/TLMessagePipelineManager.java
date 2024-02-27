@@ -577,12 +577,12 @@ public class TLMessagePipelineManager {
             return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
-                sqsBackoffInProgress.set(false);
                 contextLogger.info("Max empty SQS poll responses exceeded. Resuming message consumption");
                 return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))
                         .doOnComplete(() -> {
+                            sqsBackoffInProgress.set(false);
                             consecutiveEmptyPollResponses.set(0);
                             contextLogger.info("Kafka polling resumed for all consumers");
                         });

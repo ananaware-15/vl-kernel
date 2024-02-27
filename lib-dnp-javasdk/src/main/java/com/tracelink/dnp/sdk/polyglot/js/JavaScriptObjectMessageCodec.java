@@ -26,6 +26,7 @@ import org.graalvm.polyglot.Value;
 
 public class JavaScriptObjectMessageCodec implements MessageCodec<Object, Object> {
 
+    private final StructuredClone structuredClone = new JavaScriptStructuredClone();
     private final String codecName;
 
     public JavaScriptObjectMessageCodec(String codecName) {
@@ -72,7 +73,7 @@ public class JavaScriptObjectMessageCodec implements MessageCodec<Object, Object
             return;
         }
 
-        final Buffer encoded = Json.encodeToBuffer(StructuredClone.cloneObject(Value.asValue(jsObject)));
+        final Buffer encoded = Json.encodeToBuffer(structuredClone.cloneObject(Value.asValue(jsObject)));
 
         buffer.appendInt(encoded.length());
         buffer.appendBuffer(encoded);
@@ -85,6 +86,6 @@ public class JavaScriptObjectMessageCodec implements MessageCodec<Object, Object
             return null;
         }
 
-        return StructuredClone.cloneObject(Value.asValue(jsObject));
+        return structuredClone.cloneObject(Value.asValue(jsObject));
     }
 }

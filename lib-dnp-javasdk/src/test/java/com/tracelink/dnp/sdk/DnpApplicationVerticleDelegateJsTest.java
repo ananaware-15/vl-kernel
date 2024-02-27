@@ -123,6 +123,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         if (isStarted) {
             Try.run(() -> jsVerticleDelegate.onStop().blockingAwait(10, TimeUnit.SECONDS));
             isStarted = false;
+            jsVerticleDelegate = null;
 
             ArgumentCaptor<String> warnLog = ArgumentCaptor.forClass(String.class);
             Mockito.verify(contextLogger, Mockito.atLeast(1)).warn(warnLog.capture());
@@ -398,7 +399,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
         // Setup for JS event processing
         String eventInputName = "demo:create-world:v1";
-        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName, false);
 
         // Setup default CRUDQB event handlers
         Try<Completable> whiteboxTry = Try.of(() ->

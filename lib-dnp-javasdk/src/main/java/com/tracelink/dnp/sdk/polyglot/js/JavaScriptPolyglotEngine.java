@@ -9,8 +9,6 @@ import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngineBuilder;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
-import io.netty.buffer.Unpooled;
-import io.vertx.core.buffer.Buffer;
 import io.vertx.reactivex.core.eventbus.EventBus;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.HostAccess;
@@ -19,7 +17,6 @@ import org.graalvm.polyglot.Value;
 
 import java.io.InputStream;
 import java.io.PrintStream;
-import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +73,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
      */
     public JavaScriptPolyglotEngine(PolyglotEngineBuilder builder) {
         // Convert logger to JS logger
-        super(builder.withLogger(new ContextLoggerJs(builder.getLogger())), LANG);
+        super(builder.withLogger(new ContextLoggerJs(builder.getLogger())), LANG, new JavaScriptStructuredClone());
     }
 
     /**
@@ -105,18 +102,10 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                 // map native buffer to Vert.x Buffer
                 .targetTypeMapping(
                         Value.class,
-                        Buffer.class,
+                        byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && Context.getCurrent().eval(arrayBuffer).isMetaInstance(v),
-                        v -> {
-                            if (v.hasMember("nioByteBuffer")) {
-                                return Buffer.buffer(Unpooled.wrappedBuffer(v.getMember("nioByteBuffer")
-                                        .as(ByteBuffer.class)));
-                            } else {
-                                // this is a raw ArrayBuffer
-                                throw new ClassCastException("Cannot cast ArrayBuffer(without j.n.ByteBuffer)");
-                            }
-                        })
+                        v -> (byte[]) structuredClone.cloneObject(v))
                 // map native Error Object to Throwable
                 .targetTypeMapping(
                         Value.class,

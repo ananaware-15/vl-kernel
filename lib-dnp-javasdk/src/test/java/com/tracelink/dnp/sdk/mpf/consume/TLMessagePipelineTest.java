@@ -595,7 +595,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfSqsClient.receiveMessagesInMpfSqsQueue(any())).thenReturn(Single.just(responseBuilder.build()));
         spiedMessagePipeline.start().test().assertNoErrors();
         Thread.sleep(moduleContext.getModuleHealthcheck().getMilliSecondFrequency());
-        when(pipelineManager.resumeKafkaPollingIfNeeded()).thenReturn(Completable.complete());
 
         spiedMessagePipeline.pollSqs().test().assertNoErrors();
 

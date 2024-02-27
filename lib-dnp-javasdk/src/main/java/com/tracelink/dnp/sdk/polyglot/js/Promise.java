@@ -45,12 +45,17 @@ public abstract class Promise<T> implements PromiseExecutor {
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
             context.enter();
-            if (result != null) {
-                tryResolve(result, onResolve, onReject, jsStack);
-            } else {
-                onReject.execute(exToValue(ex, jsStack));
+            try {
+                if (result != null) {
+                    tryResolve(result, onResolve, onReject, jsStack);
+                } else {
+                    reject(onReject, ex, jsStack);
+                }
+            } catch (Throwable th) {
+                logger.error("Failed to resolve/reject JavaScript Promise", th);
+            } finally {
+                context.leave();
             }
-            context.leave();
         });
     }
 
@@ -63,14 +68,15 @@ public abstract class Promise<T> implements PromiseExecutor {
     private void tryResolve(T resp, Value onResolve, Value onReject, String jsStack) {
         try {
             Value data = convertResponseToValue(resp);
-            onResolve.execute(data);
+            onResolve.executeVoid(data);
         } catch (Exception ex) {
-            onReject.execute(exToValue(ex, jsStack));
+            reject(onReject, ex, jsStack);
         }
     }
 
-    private Value exToValue(Throwable ex, String jsStack) {
-        return JavaScriptErrorUtils.javaExceptionToError(context, logger, ex, trimStack(jsStack));
+    private void reject(Value onReject, Throwable ex, String jsStack) {
+        Value data = JavaScriptErrorUtils.javaExceptionToError(context, logger, ex, trimStack(jsStack));
+        onReject.executeVoid(data);
     }
 
     private static String trimStack(String jsStack) {

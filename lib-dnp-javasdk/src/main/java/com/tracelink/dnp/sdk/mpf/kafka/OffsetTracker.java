@@ -541,8 +541,9 @@ public class OffsetTracker {
             String id = new String(recordToDelete.getDelegate().record()
                     .headers().lastHeader(MESSAGE_ID_HEADER).value());
             if (idsSeenMap.getOrDefault(id, false)) {
-                contextLogger.warn("Duplicate SQS message id {} detected for delete. This could indicate that "
-                        + "mpfSqsInitialDelayInSeconds is relatively short for the configured batchIntervalMillisec.",
+                contextLogger.warn("Duplicate SQS message id {} detected for delete. This means that an SQS message"
+                                + " was processed multiple times which can happen when the pipeline's configured "
+                                + "maxMessageProcessingTimeInMins is shorter than the configured batchIntervalMillisec",
                         id);
             } else {
                 cleanedRecordsToDelete.add(recordToDelete);
@@ -555,8 +556,9 @@ public class OffsetTracker {
             String id = new String(recordToUpdate.getDelegate().record()
                     .headers().lastHeader(MESSAGE_ID_HEADER).value());
             if (idsSeenMap.getOrDefault(id, false)) {
-                contextLogger.warn("Duplicate SQS message id {} detected for update. This could indicate that "
-                        + "mpfSqsInitialDelayInSeconds is relatively short for the configured batchIntervalMillisec.",
+                contextLogger.warn("Duplicate SQS message id {} detected for update. his means that an SQS message"
+                                + " was processed multiple times which can happen when the pipeline's configured "
+                                + "maxMessageProcessingTimeInMins is shorter than the configured batchIntervalMillisec",
                         id);
             } else {
                 cleanedRecordsToUpdate.add(recordToUpdate);

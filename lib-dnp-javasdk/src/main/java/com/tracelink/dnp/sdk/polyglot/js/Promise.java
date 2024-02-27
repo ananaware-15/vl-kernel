@@ -44,12 +44,13 @@ public abstract class Promise<T> implements PromiseExecutor {
 
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
-            Try.run(() -> Thread.sleep(25));    // Make sure the existing thread has exited
+            context.enter();
             if (result != null) {
                 tryResolve(result, onResolve, onReject, jsStack);
             } else {
                 onReject.execute(exToValue(ex, jsStack));
             }
+            context.leave();
         });
     }
 

@@ -18,6 +18,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -408,8 +409,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void resumeForSqsProcessingTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
-        verify(mockPipeline, never()).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));;
-        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));;
+        verify(mockPipeline, never()).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
     }
 
     @Test
@@ -421,15 +422,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void pauseForSqsProcessingConfigChangeTest() {
-        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
-        emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
-        int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
-
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
-                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
-                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
-                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers)))))
-                .thenReturn(Maybe.just(emptyAppMsgInfo));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verify(mockPipeline, times(1)).clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
     }

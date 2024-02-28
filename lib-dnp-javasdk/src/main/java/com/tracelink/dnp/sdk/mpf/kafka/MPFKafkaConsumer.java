@@ -574,7 +574,25 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
-                .flatMap(this::processPoll);
+                .flatMap(this::processPoll)
+                .onErrorResumeNext(err -> {
+                    if (err instanceof MPFMessageTooLargeException
+                            || err instanceof MPFMaxWaitCyclesExceededException) {
+                        contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
+                        return messagePipeline.getPipelineManager().getMpfSqsClient()
+                                .sendMessageBatchToSqs(mpfSqsMessages, true)
+                                .andThen(Single.defer(() -> Single.just(mpfSqsMessages)));
+                    } else {
+                        contextLogger.error("SQS Message Processing Error, updating message visibility", err);
+                        return Observable.fromIterable(mpfSqsMessages)
+                                .map(record -> {
+                                    record.getDelegate().record().headers()
+                                            .add(SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER, TRUE.toString()
+                                                    .getBytes(StandardCharsets.UTF_8));
+                                    return record;
+                                }).toList();
+                    }
+                });
     }
 
     /**
@@ -616,29 +634,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     protected static boolean doesConsumerRecordContainHeader(KafkaConsumerRecord<String, String> record,
                                                              String headerKey) {
         return Arrays.stream(record.getDelegate().record().headers().toArray())
-                .anyMatch(header -> header.key().equals(headerKey)
-                        .onErrorResumeNext(err -> {
-                            if (err instanceof MPFMessageTooLargeException
-                                    || err instanceof MPFMaxWaitCyclesExceededException) {
-                                contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
-                                return Observable.fromIterable(pairs)
-                                        .map(Pair::getLeft).toList()
-                                        .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
-                                                .sendMessageBatchToSqs(list, true)
-                                                .andThen(Single.just(list)));
-                            } else {
-                                contextLogger.error("SQS Message Processing Error, updating message visibility",
-                                        err);
-                                return Observable.fromIterable(pairs)
-                                        .map(Pair::getLeft)
-                                        .map(record -> {
-                                            record.getDelegate().record().headers()
-                                                    .add(SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER, TRUE.toString()
-                                                            .getBytes(StandardCharsets.UTF_8));
-                                            return record;
-                                        }).toList();
-                            }
-                        }));
+                .anyMatch(header -> header.key().equals(headerKey));
     }
 
     /**

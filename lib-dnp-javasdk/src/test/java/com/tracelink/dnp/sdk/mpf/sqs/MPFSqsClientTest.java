@@ -267,7 +267,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         long offset = 5;
         String encodedMessage = Json.encode(createMockDeciderMessage(logger)).get();
         ArgumentCaptor<SendMessageBatchRequest> sendMessageCaptor = ArgumentCaptor.forClass(SendMessageBatchRequest.class);
-        mpfSqsClient.sendMessageBatchToSqs(List.of(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset).recordAt(0)), true)
+        mpfSqsClient.sendMessageBatchToSqs(List.of(MPFControllerTest.getMockKafkaConsumerRecordV2(encodedMessage, offset)), true)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()
@@ -482,7 +482,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
 
     @Test
     public void testNoSendMessageToSqsQueueLocal() {
-        mpfSqsClient.sendMessageBatchToSqs(List.of())
+        mpfSqsClient.sendMessageBatchToSqs(List.of(), false)
                 .test()
                 .awaitCount(1)
                 .assertNoErrors()

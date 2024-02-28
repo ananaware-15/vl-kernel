@@ -293,6 +293,9 @@ public class TLMessagePipelineManager {
                     if (appStartupComplete.get()) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
                     }
+                    if (!sqsBackoffInProgress.get()) {
+                        tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
+                    }
                 });
     }
 
@@ -465,6 +468,15 @@ public class TLMessagePipelineManager {
     }
 
     /**
+     * Indicates whether or not the pipeline manager has finished processing sqs messages
+     *
+     * @return true if app sqs processing is complete, else false
+     */
+    public boolean isPausedForSqsProcessing() {
+        return !sqsBackoffInProgress.get();
+    }
+
+    /**
      * Indicate whether the pipeline managers module context is stale or not.
      *
      * @return true if ModuleContext is stale, else false
@@ -596,12 +608,12 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public Completable resumeKafkaPollingAfterStart(List<Integer> pollSize) {
-        sqsBackoffInProgress.set(false);
         contextLogger.info("Resuming Kafka polling after initial SQS poll");
         return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> {
                             if (pollSize.isEmpty() || pollSize.get(0) == 0) {
-                                return pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
+                                return pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL)
+                                        .doOnComplete(() -> sqsBackoffInProgress.set(false));
                             } else {
                                 return Completable.complete();
                             }

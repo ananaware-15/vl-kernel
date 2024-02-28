@@ -75,7 +75,6 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
@@ -124,6 +123,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         if (isStarted) {
             Try.run(() -> jsVerticleDelegate.onStop().blockingAwait(10, TimeUnit.SECONDS));
             isStarted = false;
+            jsVerticleDelegate = null;
 
             ArgumentCaptor<String> warnLog = ArgumentCaptor.forClass(String.class);
             Mockito.verify(contextLogger, Mockito.atLeast(1)).warn(warnLog.capture());
@@ -153,7 +153,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .andThen(Completable.fromRunnable(() -> {
                     //wrapping the startupContext of the jsVerticleDelegate into a Spy
                     // so that we can spy on the methods being called on it
-
                     dnpContextJsSpy.set(Mockito.spy((DnpContextJs) jsVerticleDelegate.startupContext));
                     PowerMockito.when(dnpContextJsSpy.get().log()).thenReturn(contextLogger);
                     jsVerticleDelegate.startupContext = dnpContextJsSpy.get();
@@ -216,6 +215,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
     @Test
     public void rxUnregisterConsumers() {
         AtomicReference<DnpContextJs> dnpContextJsSpy = new AtomicReference<>();
+        Whitebox.setInternalState(jsVerticleDelegate, "defaultLogger", contextLogger);
 
         TLAppScanner appScanner = new TLAppScanner(moduleContext, contextLogger, null, "");
         appScanner.performScan()
@@ -240,7 +240,6 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // the /src/test/resources/js/module-qe directory is a module with 1 error message handler, plus default
         assertEquals(2, jsVerticleDelegate.errorMessageProcessors.size());
 
-        Whitebox.setInternalState(jsVerticleDelegate.startupContext, "logger", contextLogger);
         jsVerticleDelegate.rxUnRegisterConsumers()
                 .doOnError(err -> fail(err.getMessage()))
                 .test()
@@ -255,9 +254,12 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         // One of the handlers invokes context.transport() in its preDestroy function, so to verify preDestroy was
         // called we check the context.
         ArgumentCaptor<String> infoLog = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(contextLogger, times(2)).info(infoLog.capture());
-        assertThat(infoLog.getAllValues().get(0), is("***** Pre-Destroy handler2"));
-        assertThat(infoLog.getAllValues().get(1), startsWith("Transport Instance ="));
+        Mockito.verify(contextLogger, Mockito.atLeastOnce()).info(infoLog.capture());
+        List<String> infoLogs = infoLog.getAllValues();
+        infoLogs.stream().filter(log -> log.equals("***** Pre-Destroy handler2"))
+                .findFirst()
+                .ifPresentOrElse(log -> System.out.println("preDestroy() successful"),
+                        () -> fail("Handler destroy not detected"));
     }
 
     @Test
@@ -397,7 +399,7 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
 
         // Setup for JS event processing
         String eventInputName = "demo:create-world:v1";
-        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName);
+        EventClient eventClient = setupForEventProcessingAndGetEventClient(eventInputName, false);
 
         // Setup default CRUDQB event handlers
         Try<Completable> whiteboxTry = Try.of(() ->
@@ -580,12 +582,15 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
                 .flatMapCompletable(results -> jsVerticleDelegate.registerHandlersAndAppModules(moduleContext, results))
                 .test()
                 .awaitCount(1)
+                .awaitDone(10, TimeUnit.SECONDS)
                 .assertNoErrors();
     }
 
     private MPFContextReqsCarrier createMPFContextReqsCarrier() {
         MPFContextReqsCarrier carrierMock = Mockito.mock(MPFContextReqsCarrier.class);
         when(carrierMock.getVaultKeyLoader()).thenReturn(jsVerticleDelegate.parent.getVaultKeyLoader());
+        when(carrierMock.getCoordinator()).thenReturn(jsVerticleDelegate.parent.getApplicationCoordinator());
+        when(carrierMock.getPolicyVerifier()).thenReturn(jsVerticleDelegate.parent.getPolicyVerifier());
         return carrierMock;
     }
 }

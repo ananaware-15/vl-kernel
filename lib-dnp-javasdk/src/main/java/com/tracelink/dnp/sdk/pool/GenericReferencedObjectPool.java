@@ -60,6 +60,11 @@ public interface GenericReferencedObjectPool<T extends Cancelable> {
     Map<String, Object> getStats();
 
     /**
+     * Close the pool.
+     */
+    void close();
+
+    /**
      * Create a new pool builder.
      *
      * @param <T> Pool object type

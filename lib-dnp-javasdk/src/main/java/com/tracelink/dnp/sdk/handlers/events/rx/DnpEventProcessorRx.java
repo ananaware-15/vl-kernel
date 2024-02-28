@@ -8,12 +8,11 @@ import com.tracelink.dnp.api.handlers.events.rx.DnpEventHandlerRx;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifyUtils;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpBaseEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpEventProcessorBuilder;
 import com.tracelink.dnp.sdk.handlers.events.common.DnpIntermediateRequest;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.TypeReferenceWrapper;
 import com.tracelink.dnp.utils.functional.Try;
@@ -21,8 +20,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
-
-import java.util.function.Function;
 
 import static java.util.Objects.nonNull;
 
@@ -32,7 +29,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         implements TLEventProcessor {
 
     private final DnpEventHandlerRx<T, V> handler;
-    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
+    private final ApplicationCoordinator coordinator;
 
     /**
      * Construct DnpEventProcessorRx.
@@ -47,7 +44,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
         super(builder);
 
         this.handler = builder.getEventHandlerRx();
-        this.poolSupplier = builder.getJsContextPoolSupplier();
+        this.coordinator = builder.getApplicationCoordinator();
         this.requestClass = new TypeReferenceWrapper<>(handler.getRequestType());
         this.responseClass = new TypeReferenceWrapper<>(handler.getResponseType());
 
@@ -99,7 +96,7 @@ public class DnpEventProcessorRx<T extends TLObject, V extends TLObject>
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(policyVerifier)
                 .withPrefixLookupManager(prefixLookupManagerVertex)
-                .withJsContextPoolSupplier(poolSupplier)
+                .withApplicationCoordinator(coordinator)
                 .withHandlerDisableLinking(isHandlerDisableLinking());
         EventUtils eventUtils = new EventUtils(dnpContextBuilder);
         return dnpContextBuilder.withHeader(eventUtils.createHeaderV2(headers)).build();

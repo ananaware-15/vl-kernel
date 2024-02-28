@@ -15,6 +15,9 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.junit.AfterClass;
@@ -46,7 +49,6 @@ import static org.junit.Assert.fail;
 
 /**
  * Test class for the messagewrapper package
- *
  * Create 13APR2023
  *
  * @author Alex STucki
@@ -255,6 +257,10 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
 
     @Test
     public void payloadWrapperJsTest() {
+        PolyglotInterop interop = PolyglotInterop.builder()
+                .withLanguage(Language.JavaScript)
+                .withLogger(UnitTestUtils.createUnitTestLogger(getClass()))
+                .build();
         Message message = MPFBaseUtil.createMockV2Message(null);
         GenericTLObject payload = new GenericTLObject();
         message.setPayload(Json.encode(payload));
@@ -269,12 +275,11 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
         message.setTotalMessageSize(totalMessageSize);
 
-        PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, new GenericTLObject());
+        PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, new GenericTLObject(), interop);
 
         long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
         assertEquals(message.getTotalMessageSize(), payloadWrapper.getTotalMessageSize());
         assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
-
         assertNotNull(payloadWrapper.getPayload());
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());

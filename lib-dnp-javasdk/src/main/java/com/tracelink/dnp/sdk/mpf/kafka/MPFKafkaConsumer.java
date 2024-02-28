@@ -59,6 +59,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -300,10 +301,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable checkConsumerPollingHealth() {
         if (shuttingDown || isPodShuttingDown()
-                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())) {
+                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())
+                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
-        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()) {
+        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()
+                && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
@@ -494,7 +497,29 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
                 .toList()
-                .flatMap(pairs -> processPoll(pairs, false));
+                .flatMap(pairs -> processPoll(pairs, false)
+                        .onErrorResumeNext(err -> {
+                            if (err instanceof MPFMessageTooLargeException
+                                    || err instanceof MPFMaxWaitCyclesExceededException) {
+                                contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
+                                return Observable.fromIterable(pairs)
+                                        .map(Pair::getLeft).toList()
+                                        .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
+                                                .sendMessageBatchToSqs(list, true)
+                                                .andThen(Single.just(list)));
+                            } else {
+                                contextLogger.error("SQS Message Processing Error, updating message visibility",
+                                        err);
+                                return Observable.fromIterable(pairs)
+                                        .map(Pair::getLeft)
+                                        .map(record -> {
+                                            record.getDelegate().record().headers()
+                                                    .add(SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER, TRUE.toString()
+                                                            .getBytes(StandardCharsets.UTF_8));
+                                            return record;
+                                        }).toList();
+                            }
+                        }));
     }
 
     /**
@@ -551,25 +576,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
         return Completable.fromAction(() -> {
             contextLogger.debug("processPoll() called with " + pairs.size() + " records");
-        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)
-                .onErrorResumeNext(err -> {
-                    if (err instanceof MPFMessageTooLargeException
-                            || err instanceof MPFMaxWaitCyclesExceededException) {
-                        contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
-                        return Observable.fromIterable(pairs)
-                                .map(Pair::getLeft).toList()
-                                .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
-                                        .sendMessageBatchToSqs(list, true)
-                                        .andThen(Single.just(list)));
-                    } else {
-                        contextLogger.error("SQS Message Processing Error, updating message visibility", err);
-                        return Observable.fromIterable(pairs)
-                                .map(Pair::getLeft).toList()
-                                .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
-                                        .changeMessageVisibilityBatch(list)
-                                        .andThen(Single.just(list)));
-                    }
-                })));
+        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)));
     }
 
     /**

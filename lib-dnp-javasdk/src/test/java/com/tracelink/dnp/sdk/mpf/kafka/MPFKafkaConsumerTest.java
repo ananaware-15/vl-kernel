@@ -38,7 +38,6 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
-import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -122,6 +121,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -409,6 +409,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         vertx = mock(Vertx.class);
         spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+        when(spiedPipelineManager.isPausedForSqsProcessing()).thenReturn(false);
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
 
@@ -1087,6 +1088,32 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
         when(spiedPipelineManager.isPausedForStartup())
                 .thenReturn(true, true, true, true, false);
+        when(spiedPipelineManager.isPausedForSqsProcessing())
+                .thenReturn(false);
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(false)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        mockHealthCheckPolls(4);
+        verify(spiedMpfKafkaConsumer, times(0)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(0);
+        mockHealthCheckPolls(1);
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        assertAndIncrementHealthCheckFailureCounter(1);
+        verify(kafkaConsumer, times(0)).rxClose();
+        spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
+        verify(kafkaConsumer, times(1)).rxClose();
+    }
+
+    @Test
+    public void testNoRestartUntilSqsBackOffComplete() {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+        when(spiedPipelineManager.isPausedForSqsProcessing())
+                .thenReturn(true, true, true, true, false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -1501,11 +1528,13 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .doOnSuccess(x -> System.out.println(Json.encode(x)))
                 .test()
                 .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
-                .assertNoErrors();
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.stream()
+                        .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                .anyMatch(header -> SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
 
 
         verify(controller, never()).processConsumerRecord(any(), any());
-        verify(mpfSqsClient, times(1)).changeMessageVisibilityBatch(any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();

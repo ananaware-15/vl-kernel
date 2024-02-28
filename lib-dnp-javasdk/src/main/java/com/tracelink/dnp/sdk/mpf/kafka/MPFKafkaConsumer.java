@@ -551,7 +551,25 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
         return Completable.fromAction(() -> {
             contextLogger.debug("processPoll() called with " + pairs.size() + " records");
-        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)));
+        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)
+                .onErrorResumeNext(err -> {
+                    if (err instanceof MPFMessageTooLargeException
+                            || err instanceof MPFMaxWaitCyclesExceededException) {
+                        contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
+                        return Observable.fromIterable(pairs)
+                                .map(Pair::getLeft).toList()
+                                .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
+                                        .sendMessageBatchToSqs(list, true)
+                                        .andThen(Single.just(list)));
+                    } else {
+                        contextLogger.error("SQS Message Processing Error, updating message visibility", err);
+                        return Observable.fromIterable(pairs)
+                                .map(Pair::getLeft).toList()
+                                .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
+                                        .changeMessageVisibilityBatch(list)
+                                        .andThen(Single.just(list)));
+                    }
+                })));
     }
 
     /**
@@ -563,7 +581,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param waitCycle      The wait cycle we are on (the depth of current recursion)
      * @return Single list of processed records
      */
-    private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
+    protected Single<List<KafkaConsumerRecord<String, String>>> processRecords(
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
             int waitCycle) {
         return Single.fromCallable(() -> {

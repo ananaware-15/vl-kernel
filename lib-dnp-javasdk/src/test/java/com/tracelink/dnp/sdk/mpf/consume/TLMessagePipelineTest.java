@@ -471,6 +471,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();
 
         spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START).subscribe();
+        spiedMessagePipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL).subscribe();
         spiedMessagePipeline.shutdown().subscribe();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).resumeMessageConsumption();
         verify(mpfKafkaConsumer, times(numberOfConsumers)).pauseMessageConsumption();

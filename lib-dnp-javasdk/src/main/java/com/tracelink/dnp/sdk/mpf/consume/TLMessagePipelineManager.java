@@ -170,10 +170,8 @@ public class TLMessagePipelineManager {
                                                     started.set(false);
                                                     contextLogger.error("Fail to start message pipeline", err);
                                                 })
-                                                .andThen(Completable.defer(() -> pausePipelinesForSqsProcessing()
-                                                        .andThen(Single.defer(pipeline::pollSqsOnce)
-                                                                .flatMapCompletable(ign ->
-                                                                        resumeKafkaPollingAfterStart()))));
+                                                .andThen(Single.defer(pipeline::pollSqsOnce)
+                                                        .flatMapCompletable(this::resumeKafkaPollingAfterStart));
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
                                         return Completable.complete();
@@ -454,7 +452,7 @@ public class TLMessagePipelineManager {
      */
     public Completable handleSqsRateLimitError(List<KafkaConsumerRecord<String, String>> messagesInError) {
         return pausePipelinesForSqsProcessing()
-                .andThen(Completable.defer(() -> mpfSqsClient.sendMessageBatchToSqs(messagesInError)));
+                .andThen(Completable.defer(() -> mpfSqsClient.sendMessageBatchToSqs(messagesInError, false)));
     }
 
     /**
@@ -545,7 +543,7 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     public Completable pausePipelinesForSqsProcessing() {
-        contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for sqs messing processing");
+        contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for sqs message processing");
         consecutiveEmptyPollResponses.set(0);
         return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
@@ -577,7 +575,7 @@ public class TLMessagePipelineManager {
             return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {
-                contextLogger.info("Max empty SQS poll responses exceeded. Resuming message consumption");
+                contextLogger.info("Max empty SQS poll responses exceeded. Resuming kafka message consumption");
                 return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
                         .collect(Collectors.toList()))
@@ -592,15 +590,22 @@ public class TLMessagePipelineManager {
     }
 
     /**
-     * clear the SQS_POLL pauseType on all pipelines to resume consuming from kafka.
+     * Clear the SQS_POLL pauseType on all pipelines to resume consuming from kafka.
      *
+     * @param pollSize      amount of messages return from polling sqs
      * @return Completable
      */
-    public Completable resumeKafkaPollingAfterStart() {
+    public Completable resumeKafkaPollingAfterStart(List<Integer> pollSize) {
         sqsBackoffInProgress.set(false);
         contextLogger.info("Resuming Kafka polling after initial SQS poll");
         return Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL))
+                        .map(pipeline -> {
+                            if (pollSize.isEmpty() || pollSize.get(0) == 0) {
+                                return pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL);
+                            } else {
+                                return Completable.complete();
+                            }
+                        })
                         .collect(Collectors.toList()))
                 .doOnComplete(() -> {
                     consecutiveEmptyPollResponses.set(0);

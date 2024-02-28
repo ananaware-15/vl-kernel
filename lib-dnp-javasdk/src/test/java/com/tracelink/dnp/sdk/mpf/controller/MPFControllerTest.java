@@ -71,6 +71,7 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
@@ -1045,7 +1046,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         consumerRecord.headers().add(INITIAL_DELAY_HEADER, String.valueOf(initialDelay).getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(RECEIVE_COUNT_HEADER, String.valueOf(receiveCount).getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
-        consumerRecord.headers().add(MESSAGE_ID_HEADER, "messageId".getBytes());
+        consumerRecord.headers().add(MESSAGE_ID_HEADER, DnpUtils.uuid().getBytes());
         return new KafkaConsumerRecord<>(new KafkaConsumerRecordImpl<>(consumerRecord));
     }
 

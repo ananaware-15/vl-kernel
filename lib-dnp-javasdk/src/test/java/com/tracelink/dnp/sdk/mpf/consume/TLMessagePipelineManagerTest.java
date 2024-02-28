@@ -43,7 +43,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -297,6 +296,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT);
         verify(mockPipeline2, times(1)).clearPauseType(TLMessagePipeline.PauseType.START);
+        verify(mockPipeline2, times(1)).clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
     }
 
     @Test
@@ -416,7 +416,22 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     public void pauseForSqsProcessingTest() {
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
-        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));;
+        verify(mockPipeline, times(1)).pauseAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+    }
+
+    @Test
+    public void pauseForSqsProcessingConfigChangeTest() {
+        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
+        emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
+        int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
+
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
+                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers)))))
+                .thenReturn(Maybe.just(emptyAppMsgInfo));
+        tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        verify(mockPipeline, times(1)).clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
     }
 
     @Test

@@ -75,6 +75,8 @@ public class TLMessagePipeline {
     public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
     public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
     public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
+    public static final String SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER =
+            "SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER";
     public static final String MESSAGE_ID_HEADER = "MESSAGE_ID_HEADER";
     public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
     public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
@@ -196,7 +198,8 @@ public class TLMessagePipeline {
      * @return Single of number of messages is the receive message response
      */
     protected Single<Integer> pollSqs(TLKafkaConsumer consumer) {
-        if (PropertiesUtils.isLocal()) {
+        if (PropertiesUtils.isLocal() || (!activePauseTypes.isEmpty() && activePauseTypes.stream()
+                .anyMatch(type -> type != PauseType.SQS_POLL))) {
             return Single.just(0);
         }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())
@@ -283,10 +286,11 @@ public class TLMessagePipeline {
             return Completable.complete();
         } else {
             return consumer.processSqsMessages(records)
-                            .map(processedRecords -> processedRecords.stream().collect(Collectors
-                                    .partitioningBy(record -> Arrays.stream(record.getDelegate().record().headers()
-                                                    .toArray()).anyMatch(header ->
-                                            S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())))))
+                            .map(processedRecords -> processedRecords.stream().collect(Collectors.partitioningBy(
+                                    record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                            .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())
+                                                    || SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER
+                                                    .equals(header.key())))))
                     .flatMapCompletable(map -> {
                         Completable messagesToDelete = mpfSqsClient.deleteSqsMessages(map.get(false));
                         Completable messagesToUpdate = mpfSqsClient.changeMessageVisibilityBatch(map.get(true));

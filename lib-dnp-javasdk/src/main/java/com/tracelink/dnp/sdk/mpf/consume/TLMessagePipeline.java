@@ -37,7 +37,7 @@ import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -60,7 +60,7 @@ public class TLMessagePipeline {
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
 
-    private final Map<PauseType, Boolean> activePauseTypes = new HashMap<>();
+    private final Set<PauseType> activePauseTypes = new HashSet<>();
     private boolean areConsumersPaused;
     private long healthCheckTimerId;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
@@ -107,9 +107,10 @@ public class TLMessagePipeline {
         // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = !PropertiesUtils.isLocal();
-        Arrays.stream(PauseType.values())
-                .forEach(value -> activePauseTypes.put(value, false));
-        activePauseTypes.put(PauseType.START, !PropertiesUtils.isLocal());
+        if (!PropertiesUtils.isLocal()) {
+            activePauseTypes.add(PauseType.START);
+            activePauseTypes.add(PauseType.SQS_POLL);
+        }
         this.throttlingOptOuts = createThrottlingOptOuts(config);
 
         if (Objects.isNull(config.getMpfSqsConfiguration())) {
@@ -341,7 +342,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable pauseAllConsumers(PauseType pauseType) {
-        activePauseTypes.put(pauseType, true);
+        activePauseTypes.add(pauseType);
         areConsumersPaused = true;
 
         getLogger().info("Paused message consumption for app " + getApplicationName()
@@ -360,10 +361,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable resumeAllConsumers(PauseType pauseType) {
-        activePauseTypes.entrySet()
-                .stream()
-                .filter(Map.Entry::getValue)
-                .map(Map.Entry::getKey)
+        activePauseTypes
                 .forEach(pt -> {
                     if (pt == pauseType) {
                         getLogger().info(() -> "Resuming message consumption for app "
@@ -373,18 +371,13 @@ public class TLMessagePipeline {
                 });
 
         clearPauseType(pauseType);
-        areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(isPaused -> isPaused);
+        areConsumersPaused = !activePauseTypes.isEmpty();
 
-        activePauseTypes.entrySet()
-                .stream()
-                .filter(Map.Entry::getValue)
-                .map(Map.Entry::getKey)
-                .forEach(pt -> {
-                    if (pt != PauseType.HEALTH_CHECK) {
-                        getLogger().info("Pause for: " + pt + " still active");
-                    }
-                });
+        activePauseTypes.forEach(pt -> {
+            if (pt != PauseType.HEALTH_CHECK) {
+                getLogger().info("Pause for: " + pt + " still active");
+            }
+        });
 
         return areConsumersPaused
                 ? Completable.complete()
@@ -399,7 +392,7 @@ public class TLMessagePipeline {
      * @param pauseType PauseType to clear
      */
     public void clearPauseType(PauseType pauseType) {
-        activePauseTypes.put(pauseType, false);
+        activePauseTypes.remove(pauseType);
     }
 
     /**
@@ -514,9 +507,9 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.put(PauseType.START, false);
-        areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(isPaused -> isPaused);
+        activePauseTypes.remove(PauseType.START);
+        activePauseTypes.remove(PauseType.SQS_POLL);
+        areConsumersPaused = !activePauseTypes.isEmpty();
     }
 
     enum PauseType {

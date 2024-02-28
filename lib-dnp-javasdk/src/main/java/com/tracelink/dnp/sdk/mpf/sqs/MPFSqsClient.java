@@ -105,6 +105,7 @@ public class MPFSqsClient {
     private final SqsAsyncClient sqsClient;
 
     private String sqsQueueUrl;
+    private String sqsDlqUrl;
 
 
     /**
@@ -138,13 +139,16 @@ public class MPFSqsClient {
      * Publish the given record to SQS
      *
      * @param kafkaConsumerRecords Record to publish to/update in SQS
+     * @param forDlq               true if messages are for the sqs dlq, otherwise false
      * @return Completable
      */
-    public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
+    public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords,
+                                             boolean forDlq) {
+        String queueUrl = forDlq ? sqsDlqUrl : sqsQueueUrl;
         if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
             return Completable.complete();
         }
-        if (StringUtils.isBlank(sqsQueueUrl)) {
+        if (StringUtils.isBlank(queueUrl)) {
             return Completable.error(new IllegalStateException("MPF SQS queue must be defined for app "
                     + getAppName() + " to consume messages"));
         }
@@ -160,7 +164,7 @@ public class MPFSqsClient {
                 .buffer(MAX_SQS_BATCH_REQUEST_SIZE)
                 .flatMapSingle(sendMessageBatchRequestEntries -> {
                     SendMessageBatchRequest sendMessageBatchRequest = SendMessageBatchRequest.builder()
-                            .queueUrl(sqsQueueUrl)
+                            .queueUrl(queueUrl)
                             .entries(sendMessageBatchRequestEntries)
                             .build();
                     return RxUtils.fromFuture(sqsClient.sendMessageBatch(sendMessageBatchRequest));
@@ -441,6 +445,7 @@ public class MPFSqsClient {
      */
     private Completable defineSqsQueue(ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig,
                                        List<String> queueUrls, String sqsQueueName, String sqsDlqUrl) {
+        this.sqsDlqUrl = sqsDlqUrl;
         Optional<String> queueUrl = queueUrls
                 .stream()
                 .filter(url -> isSqsQueueUrlForName(url, sqsQueueName))

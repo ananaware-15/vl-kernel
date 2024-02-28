@@ -450,12 +450,16 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
 
         // 2 > 1, no additional resume. stays paused
-        when(mockPipeline.getMaxNumberSqsMessages()).thenReturn(1);
+        when(mockPipeline.getMaxNumberSqsMessages()).thenReturn(2);
         tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
         tlMessagePipelineManager.resumeKafkaPollingAfterStart(List.of(2)).test().assertNoErrors();
         verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
 
-        // 0 < 1, resume
+        // 1 < 2, not zero, stays paused
+        tlMessagePipelineManager.resumeKafkaPollingAfterStart(List.of(1)).test().assertNoErrors();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+
+        // 0 , resume
         tlMessagePipelineManager.resumeKafkaPollingAfterStart(List.of(0)).test().assertNoErrors();
         verify(mockPipeline, times(2)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
     }

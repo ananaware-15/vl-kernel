@@ -884,7 +884,6 @@ public class MPFBaseUtil {
                         .withAppName(APP_NAME)
                         .withOwnerId(OWNER_ID)
                         .withAuthzToken("a".repeat(100)))
-                .withStack(Map.of("0", String.join("|", "env", "app", "module-app", "eventName")))
                 .withLicensePlate(LICENSE_PLATE)
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)

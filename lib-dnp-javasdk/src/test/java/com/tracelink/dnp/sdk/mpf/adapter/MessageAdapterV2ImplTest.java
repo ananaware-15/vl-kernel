@@ -346,6 +346,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testCreateKafkaMessageLarge() {
         outgoingMessage.setStepName("a".repeat(10000));
+        outgoingMessage.getContext().getHeaders().setStack(Map.of("0", String.join("|", "env", "app", "module-app", "eventName")));
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()

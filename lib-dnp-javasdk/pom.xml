@@ -18,7 +18,7 @@
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
         <tracelink.coverage>0.20</tracelink.coverage>
         <awssdk.version>2.21.19</awssdk.version>
-        <vertx.version>4.4.8</vertx.version>
+        <vertx.version>4.5.4</vertx.version>
         <powermock.version>2.0.9</powermock.version>
         <jaeger.version>1.1.0</jaeger.version>
         <fasterxml.jackson.version>2.16.1</fasterxml.jackson.version>

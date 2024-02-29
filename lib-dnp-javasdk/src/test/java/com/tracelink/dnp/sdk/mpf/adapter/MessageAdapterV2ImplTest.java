@@ -223,6 +223,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
                         .withScanRecord(createScanRecord(handler))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         outgoingMessage = createMockDeciderMessage(contextLogger);
 

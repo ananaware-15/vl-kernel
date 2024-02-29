@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.utils;
 
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -15,12 +16,15 @@ import io.vertx.reactivex.core.http.HttpClientResponse;
 import org.junit.Assert;
 import org.powermock.api.mockito.PowerMockito;
 
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ScheduledExecutorService;
 
 import static org.mockito.ArgumentMatchers.any;
 
 public class TestUtils {
+
+    public static String JS_DIRECTORY = EnvironmentUtils.getValue("JS_DIRECTORY", "./build/output/js");
 
     private static final SchedulersMock SCHEDULERS_MOCK = new SchedulersMock();
 
@@ -113,5 +117,9 @@ public class TestUtils {
         PowerMockito.when(httpClient.rxRequest(any())).thenReturn(Single.just(request));
 
         PowerMockito.when(vertx.createHttpClient()).thenReturn(httpClient);
+    }
+
+    public static String getJarResourceFullPath(String jarResourceRelativePath) {
+        return Objects.requireNonNull(TestUtils.class.getClassLoader().getResource(jarResourceRelativePath)).getPath();
     }
 }

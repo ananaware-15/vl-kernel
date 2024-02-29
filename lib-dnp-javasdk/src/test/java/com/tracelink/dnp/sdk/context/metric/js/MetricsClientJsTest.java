@@ -81,6 +81,8 @@ public class MetricsClientJsTest extends JsTestBase {
                 .map(res -> {
                     assertThat(res.containsKey("count"), is(true));
                     assertThat(res.getDouble("count"),is(numIncrements));
+                    assertThat(res.getString("measurements0_statistic"), is("COUNT"));
+                    assertThat(res.getInteger("measurements0_value"), is((int) numIncrements));
                     return res;
                 })
                 .doOnError(Throwable::printStackTrace)

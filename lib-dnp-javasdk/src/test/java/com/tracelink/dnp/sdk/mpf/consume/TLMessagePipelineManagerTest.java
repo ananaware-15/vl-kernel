@@ -421,15 +421,6 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
     @Test
     public void pauseForSqsProcessingConfigChangeTest() {
-        ActionFetchAppMessageInfoAppMessageInfoTypeDef emptyAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();
-        emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
-        int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
-
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
-                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
-                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
-                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers)))))
-                .thenReturn(Maybe.just(emptyAppMsgInfo));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
         verify(mockPipeline, times(1)).clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
     }

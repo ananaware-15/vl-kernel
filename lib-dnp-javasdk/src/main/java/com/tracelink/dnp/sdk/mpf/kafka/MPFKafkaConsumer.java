@@ -501,11 +501,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             if (err instanceof MPFMessageTooLargeException
                                     || err instanceof MPFMaxWaitCyclesExceededException) {
                                 contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
-                                return Observable.fromIterable(pairs)
-                                        .map(Pair::getLeft).toList()
-                                        .flatMap(list -> messagePipeline.getPipelineManager().getMpfSqsClient()
-                                                .sendMessageBatchToSqs(list, true)
-                                                .andThen(Single.just(list)));
+                                return messagePipeline.getPipelineManager().getMpfSqsClient()
+                                        .sendMessageBatchToSqs(mpfSqsMessages, true)
+                                        .andThen(Single.just(mpfSqsMessages));
                             } else {
                                 contextLogger.error("SQS Message Processing Error, updating message visibility",
                                         err);

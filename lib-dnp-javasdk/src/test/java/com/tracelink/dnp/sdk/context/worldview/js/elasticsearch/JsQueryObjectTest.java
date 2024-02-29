@@ -11,7 +11,7 @@ import io.vertx.core.json.JsonObject;
 /**
  * This file to test functions of JsQueryObject class.
  */
-public class JsQueryObjectTest{
+public class JsQueryObjectTest {
 
     /**
      * This test is verify BadRequestException is thrown when schemaIds is an invalid data type

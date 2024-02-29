@@ -263,7 +263,10 @@ public class TLMessagePipeline {
         return pollSqs(mpfKafkaConsumers.get(0))
                 .flatMap(pollSize -> {
                     if (pollSize >= getMaxNumberSqsMessages()) {
-                        return pollSqs();
+                        return pollSqs().flatMap(newPollSize -> {
+                            newPollSize.add(pollSize);
+                            return Single.just(newPollSize);
+                        });
                     } else {
                         return Single.just(List.of(pollSize));
                     }

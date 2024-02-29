@@ -692,6 +692,28 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void pollSqsPollOnceMaxMessagesOnceTest() {
+        ReceiveMessageResponse response = getMockReceiveMessageMaxResponse();
+        ReceiveMessageResponse emptyResponse = getMockEmptyReceiveMessageResponse();
+        when(mpfSqsClient.receiveMessagesInMpfSqsQueue(anyInt()))
+                .thenReturn(Single.just(response))
+                .thenReturn(Single.just(emptyResponse));
+        when(mpfSqsClient.deleteSqsMessages(anyList())).thenReturn(Completable.complete());
+        when(mpfSqsClient.changeMessageVisibilityBatch(anyList())).thenReturn(Completable.complete());
+        spiedMessagePipeline.start().test().assertNoErrors();
+        spiedMessagePipeline.pollSqsOnce().test().assertNoErrors()
+                .assertValue(pollSizes -> pollSizes.stream().anyMatch(size -> size > 0));
+
+        // 1 initial poll + 2 poll for each consumer since we went over the max messages in first poll = 3 polls
+        verify(mpfSqsClient, times(3)).receiveMessagesInMpfSqsQueue(any());
+        // Only the first poll received messages
+        verify(mpfSqsClient, times(1)).deleteSqsMessages(anyList());
+        verify(mpfKafkaConsumer, times(1)).processSqsMessages(anyList());
+        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
+        verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
+    }
+
+    @Test
     public void pollSqsLocalTest() {
         mockStatic(PropertiesUtils.class);
         when(PropertiesUtils.isLocal()).thenReturn(true);

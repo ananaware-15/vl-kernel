@@ -20,7 +20,7 @@ public class MPFKafkaConfig {
     private String consumerGroupName;
     private Set<String> topicsToPoll;
     private String deadletterQueueTopicName;
-    private boolean isBatchProcessing;
+    private boolean isBatchProcessingEnabled;
 
     public String getDeadletterQueueTopicName() {
         return deadletterQueueTopicName;
@@ -78,12 +78,12 @@ public class MPFKafkaConfig {
         return this;
     }
 
-    public boolean isBatchProcessing() {
-        return isBatchProcessing;
+    public boolean isBatchProcessingEnabled() {
+        return isBatchProcessingEnabled;
     }
 
-    public MPFKafkaConfig withBatchProcessing(boolean isBatchProcessing) {
-        this.isBatchProcessing = isBatchProcessing;
+    public MPFKafkaConfig withBatchProcessingEnabled(boolean isBatchProcessing) {
+        this.isBatchProcessingEnabled = isBatchProcessing;
         return this;
     }
 

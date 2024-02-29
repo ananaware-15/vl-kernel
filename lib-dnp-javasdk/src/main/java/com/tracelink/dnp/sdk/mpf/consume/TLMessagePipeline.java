@@ -151,7 +151,7 @@ public class TLMessagePipeline {
                 .withConsumerGroupName(this.name)
                 .withTopicsToPoll(kafkaTopics)
                 .withDeadletterQueueTopicName(deadletterQueueTopicName)
-                .withBatchProcessing(config.getIsBatchProcessingEnabled());
+                .withBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
     }
 
     private ContextLogger getLogger() {
@@ -201,8 +201,8 @@ public class TLMessagePipeline {
         if (PropertiesUtils.isLocal()) {
             return Single.just(0);
         }
-        if (!activePauseTypes.isEmpty() && activePauseTypes.stream()
-                .anyMatch(type -> type != PauseType.SQS_POLL)) {
+        if (!activePauseTypes.isEmpty() && activePauseTypes.stream().anyMatch(type -> type != PauseType.SQS_POLL)
+                || consumer.isMessageConsumptionPausedForBackPressure()) {
             return Single.just(-1);
         }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())

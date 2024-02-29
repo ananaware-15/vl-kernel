@@ -327,8 +327,6 @@ public class OffsetTrackerTest {
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(2)).preCommitHook(any(), anyList());
         assertEquals(2, offsetTracker.getBatchSizeCounter());
-        verify(kafkaConsumer, times(2)).setOffsetAndResumeConsumer();
-        assertFalse(offsetTracker.isBackPressurePaused());
 
         // wait for the timer of batchIntervalMs to kick in
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);

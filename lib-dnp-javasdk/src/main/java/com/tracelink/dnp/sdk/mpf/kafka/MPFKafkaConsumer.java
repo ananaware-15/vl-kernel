@@ -270,8 +270,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     + " isBackPressurePaused: " + offsetTracker.isBackPressurePaused()
                     + ", isConsumerPaused: " + isConsumerPaused.get()
                     + ", isProcessing: " + isProcessing());
-            return (isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessing()))
-                    || (isConsumerPausedForBackPressure());
+            return (isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessingEnabled()))
+                    || (isMessageConsumptionPausedForBackPressure());
         }).flatMapCompletable(shouldPoll -> {
             if (shouldPoll) {
                 return kafkaConsumer.rxPoll(Duration.ZERO)
@@ -465,7 +465,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private boolean isBatchProcessing() {
-        boolean isBatchProcessing = config.isBatchProcessing();
+        boolean isBatchProcessing = config.isBatchProcessingEnabled();
 
         contextLogger.debug("MPF_BATCH: isBatchProcessing: {}", isBatchProcessing);
 
@@ -547,7 +547,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable once batch post processing has completed for each message
      */
     private Completable postProcessFailedMessages(List<KafkaConsumerRecord<String, String>> failedMessages) {
-        if (!config.isBatchProcessing()) {
+        if (!config.isBatchProcessingEnabled()) {
             return Completable.complete();
         }
         return Observable.fromIterable(failedMessages)
@@ -567,21 +567,24 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     @Override
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
-        if (config.isBatchProcessing()) {
-            return batchProcessSqsMessage(mpfSqsMessages);
-        }
-        return Observable.fromIterable(mpfSqsMessages)
-                .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
-                        .map(adapter -> Pair.of(record, adapter)))
-                .toList()
-                .flatMap(this::processPoll)
+        return Single.fromCallable(config::isBatchProcessingEnabled)
+                .flatMap(isBatchProcessingEnabled -> {
+                    if (isBatchProcessingEnabled) {
+                        return batchProcessSqsMessage(mpfSqsMessages);
+                    }
+                    return Observable.fromIterable(mpfSqsMessages)
+                            .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                                    .map(adapter -> Pair.of(record, adapter)))
+                            .toList()
+                            .flatMap(this::processPoll);
+                })
                 .onErrorResumeNext(err -> {
                     if (err instanceof MPFMessageTooLargeException
                             || err instanceof MPFMaxWaitCyclesExceededException) {
                         contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
                         return messagePipeline.getPipelineManager().getMpfSqsClient()
                                 .sendMessageBatchToSqs(mpfSqsMessages, true)
-                                .andThen(Single.defer(() -> Single.just(mpfSqsMessages));
+                                .andThen(Single.defer(() -> Single.just(mpfSqsMessages)));
                     } else {
                         contextLogger.error("SQS Message Processing Error, updating message visibility", err);
                         return Observable.fromIterable(mpfSqsMessages)
@@ -741,7 +744,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         return Observable.fromIterable(lists.get(true))
                 .flatMapSingle(pair ->
-                        wrapMetricInSingle(config.isBatchProcessing()
+                        wrapMetricInSingle(config.isBatchProcessingEnabled()
                                         ? wrapInMetricsSingle(mpfController
                                         .processConsumerRecordWithBatchProcessing(pair.getLeft(),
                                         pair.getRight(), offsetTracker),"message.process.consumer.record")
@@ -964,7 +967,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         contextLogger.error("Failed to commit offset. Reason: ", throwable);
         return closeKafkaConsumer()
                 .doOnComplete(() -> {
-                    if (config.isBatchProcessing()) {
+                    if (config.isBatchProcessingEnabled()) {
                         initializeOffsetTracker();
                     }
                 })
@@ -1075,8 +1078,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return seekToPreviousPosition()
                 .doOnComplete(() -> {
                     // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
-                    if (!isConsumerPaused.get() && (config.isBatchProcessing() || !isProcessing())
-                            && !isConsumerPausedForBackPressure() && !shuttingDown) {
+                    if (!isConsumerPaused.get() && (config.isBatchProcessingEnabled() || !isProcessing())
+                            && !isMessageConsumptionPausedForBackPressure() && !shuttingDown) {
                         resumeKafkaConsumer();
                     }
                 });
@@ -1119,7 +1122,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             if (kafkaConsumer == null) {
                 return false;
             } else {
-                return !(kafkaConsumer.demand() > 0 || isProcessing() || isConsumerPausedForBackPressure());
+                return !(kafkaConsumer.demand() > 0 || isProcessing() || isMessageConsumptionPausedForBackPressure());
             }
         });
     }
@@ -1129,8 +1132,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @return True if a batch processing consumer should be paused for backPressure
      */
-    public boolean isConsumerPausedForBackPressure() { // TODO Use to stop SQS poll, tie into other pause types
-        return config.isBatchProcessing() && offsetTracker.isBackPressurePaused();
+    @Override
+    public boolean isMessageConsumptionPausedForBackPressure() {
+        return config.isBatchProcessingEnabled() && offsetTracker.isBackPressurePaused();
     }
 
     private void resumeKafkaConsumer() {

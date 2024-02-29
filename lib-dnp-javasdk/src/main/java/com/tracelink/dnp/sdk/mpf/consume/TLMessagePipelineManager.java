@@ -611,7 +611,7 @@ public class TLMessagePipelineManager {
         contextLogger.info("Resuming Kafka polling after initial SQS poll");
         return Completable.mergeDelayError(messagePipelines.values().stream()
                         .map(pipeline -> {
-                            if (pollSize.isEmpty() || pollSize.get(0) == 0) {
+                            if (pollSize.isEmpty() || pollSize.stream().allMatch(size -> size == 0)) {
                                 return pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL)
                                         .doOnComplete(() -> sqsBackoffInProgress.set(false));
                             } else {

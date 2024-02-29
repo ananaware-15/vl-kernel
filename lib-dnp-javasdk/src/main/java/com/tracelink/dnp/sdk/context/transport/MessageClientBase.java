@@ -129,6 +129,7 @@ public class MessageClientBase {
         this.contextReqs = contextReqs;
 
         //Metrics
+        logger.info("GETTING METRIC REGISTRY!!!!");
         metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         kafkaMetricTimer = metricRegistry.timer("kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary("kafka.request.size.bytes");

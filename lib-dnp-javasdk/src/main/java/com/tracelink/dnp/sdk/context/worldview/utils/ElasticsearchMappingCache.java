@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
@@ -73,7 +74,7 @@ public class ElasticsearchMappingCache {
             return storedFieldsSet;
         }
 
-        private ElasticSearchCacheEntry(String esMapping, Set<String> storedFieldsSet) {
+        ElasticSearchCacheEntry(String esMapping, Set<String> storedFieldsSet) {
             this.esMapping = esMapping;
             this.storedFieldsSet = storedFieldsSet;
         }
@@ -96,8 +97,8 @@ public class ElasticsearchMappingCache {
      * @param subTypeName   Subtype sent in the request
      * @param contextLogger Instance to log messages
      * @param redisClient   Redis Client to query subtype mappings from SMDM Customization Table
-     * @param indexType The index type for which this ES request is being processed.
-     * @param esRestCl ES client to later push the mapping to opensearch.
+     * @param indexType     The index type for which this ES request is being processed.
+     * @param esRestCl      ES client to later push the mapping to opensearch.
      * @return Single that emits a set of stored fields for the given schemaId and appName
      */
     public static Maybe<ElasticSearchCacheEntry> getElasticsearchMappingCacheEntry(String appName,
@@ -116,13 +117,13 @@ public class ElasticsearchMappingCache {
     /**
      * Returns a Single that emits the esMappingAndStoredFieldsMap map filled with Elasticsearch mappings.
      *
-     * @param appName       The Name of the application
-     * @param baseSchemaId  schemaId sent in the request
-     * @param solutionId    solutionId from the application running on this kernel
-     * @param subTypeName   Subtype sent in the request
-     * @param contextLogger Instance to log messages
-     * @param rcl           Redis Client to query subtype mappings from SMDM Customization Table.
-     * @param indexType The index type for which this ES request is being processed.
+     * @param appName             The Name of the application
+     * @param baseSchemaId        schemaId sent in the request
+     * @param solutionId          solutionId from the application running on this kernel
+     * @param subTypeName         Subtype sent in the request
+     * @param contextLogger       Instance to log messages
+     * @param rcl                 Redis Client to query subtype mappings from SMDM Customization Table.
+     * @param indexType           The index type for which this ES request is being processed.
      * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @return Returns cached base and subtype mappings
      */
@@ -170,41 +171,34 @@ public class ElasticsearchMappingCache {
                                     + "solutionId: %s, baseSchemaId: %s, subTypeName: %s",
                             solutionId, subTypeName, baseSchemaId), err);
                 })
-                .map(esMappingFromRedis -> {
+                .flatMap(esMappingFromRedis -> {
                     contextLogger.debug("OS_SUBTYPE: ES Mapping fetched from Redis is: {}", esMappingFromRedis);
 
                     ElasticSearchCacheEntry localCacheEntry =
                             esMappingAndStoredFieldsMap.getOrDefault(subTypeCacheKey, new ElasticSearchCacheEntry());
-                    String esMappingFromRedisWithOnlySubtypeCustomAttributes =
-                            this.getCustomAttributeMappingFromSubtypeMapping(appName,
-                                    baseSchemaId,
-                                    subTypeName,
-                                    esMappingFromRedis);
+                    String esMappingFromRedisWithoutTopLevel = SchemasRepo.removeTopLevelFields(esMappingFromRedis);
 
-                    return Pair.of(esMappingFromRedisWithOnlySubtypeCustomAttributes,
-                            localCacheEntry.esMapping);
-                }).flatMap(pair -> {
-                    String esSubTypeMappingRedisOnlyCustAttr = pair.getLeft();
-                    String esSubTypeMappingLocalCacheOnlyCustAttr = pair.getRight();
+                    ElasticSearchCacheEntry redisCacheEntry =
+                            this.parseESMappingForSubtype(esMappingFromRedisWithoutTopLevel,
+                                    subTypeName, baseSchemaId).getRight();
 
-                    if (isDeltaDetected(esSubTypeMappingRedisOnlyCustAttr,
-                            esSubTypeMappingLocalCacheOnlyCustAttr)) {
+                    if (isDeltaDetected(redisCacheEntry.getEsMapping(),
+                            localCacheEntry.getEsMapping())) {
                         contextLogger.info("OS_SUBTYPE: Delta detected for subtype: {} between "
                                         + "the esMappingFromLocalCache: {} and esMappingFromRedis: {}",
                                 subTypeName,
-                                esSubTypeMappingLocalCacheOnlyCustAttr,
-                                esSubTypeMappingRedisOnlyCustAttr);
+                                localCacheEntry.getEsMapping(),
+                                redisCacheEntry.getEsMapping());
+                        redisCacheEntry.storedFieldsSet
+                                .addAll(baseTypeCacheEntry.getStoredFieldsSet());
 
-                        ElasticSearchCacheEntry newCacheEntry =
-                                new ElasticSearchCacheEntry(esSubTypeMappingRedisOnlyCustAttr, Set.of());
-
-                        esMappingAndStoredFieldsMap.put(subTypeCacheKey, newCacheEntry);
+                        esMappingAndStoredFieldsMap.put(subTypeCacheKey, redisCacheEntry);
                         contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
                                         + " Opensearch for key {} and with mapping {} ",
-                                subTypeCacheKey, newCacheEntry.getEsMapping());
+                                subTypeCacheKey, redisCacheEntry.getEsMapping());
 
                         ElasticsearchUtils
-                                .makeMappingRequest(indexType, newCacheEntry.esMapping,
+                                .makeMappingRequest(indexType, redisCacheEntry.getEsMapping(),
                                         restHighLevelClient, contextLogger);
                     } else {
                         contextLogger.debug("OS_SUBTYPE: No Delta Detected for subTypeName: {}",
@@ -255,42 +249,6 @@ public class ElasticsearchMappingCache {
                             baseTypeCacheKey, this.esMappingAndStoredFieldsMap.keySet());
                     return esMappingAndStoredFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry());
                 }));
-    }
-
-
-    private JsonObject getJsonObjectFromJsonString(String jsonString) {
-        JsonObject jsonObject = JsonParser.parseString(jsonString)
-                .getAsJsonObject();
-        return jsonObject.getAsJsonObject("properties");
-    }
-
-    private String getCustomAttributeMappingFromSubtypeMapping(String appName, String baseTypeName,
-                                                               String subTypeName, String subtypeMapping) {
-        String esSubTypeMappingWithoutTopLevelFields
-                = SchemasRepo.removeTopLevelFields(subtypeMapping);
-
-        JsonObject subtypeMappingJsonObject = this.getJsonObjectFromJsonString(esSubTypeMappingWithoutTopLevelFields);
-
-        JsonObject newJsonObject = new JsonObject();
-
-        subtypeMappingJsonObject
-                .getAsJsonObject(appName + ":" + subTypeName)
-                .getAsJsonObject("properties").entrySet().stream().forEach(field -> {
-                    //if the field contains subtypeName, then its a custom field. Else it belongs to the base mapping.
-                    if (field.getKey() != null && field.getKey().contains(subTypeName)) {
-                        newJsonObject.add(field.getKey(), field.getValue());
-                    }
-                });
-        JsonObject addProperties = new JsonObject();
-        addProperties.add("properties", newJsonObject);
-
-        JsonObject newBaseTypeObj = new JsonObject();
-        newBaseTypeObj.add(baseTypeName, addProperties);
-
-        JsonObject rootProperties = new JsonObject();
-        rootProperties.add("properties", newBaseTypeObj);
-
-        return rootProperties.toString();
     }
 
 
@@ -418,6 +376,104 @@ public class ElasticsearchMappingCache {
         }
     }
 
+    /**
+     * Returns a Pair of schemaName and Set of indexed fields for a given Elasticsearch mapping.
+     *
+     * @param esMapping Elasticsearch mapping for which to parse and retrieve stored fields
+     * @return Pair of schemaName and Set of stored fields for the given Elasticsearch mapping
+     */
+    private Pair<String, ElasticSearchCacheEntry> parseESMappingForSubtype(String esMapping,
+                                                                           String subtypeName,
+                                                                           String baseSchemaId) {
+        try {
+            ObjectMapper mapper = Json.IMPL.getMapper();
+            JsonNode root = mapper.readTree(esMapping);
+            JsonNode properties = root.get("properties");
+
+            String outputESMapping = new String(esMapping);
+            JsonNode outputRoot = mapper.readTree(outputESMapping);
+            JsonNode outputProperties = outputRoot.get("properties");
+
+            String schemaName = null;
+            Set<String> storedFields = new HashSet<>();
+
+
+            var fields = properties.fields();
+            while (fields.hasNext()) {
+                Map.Entry<String, JsonNode> currentNode = fields.next();
+                if (currentNode.getValue().has("store")) {
+                    if (!currentNode.getKey().contains("_" + subtypeName + "_")) {
+                        ObjectNode objectNode = (ObjectNode) outputProperties;
+                        objectNode.remove(currentNode.getKey());
+                    } else if (currentNode.getValue().get("store").asBoolean()) {
+                        storedFields.add(currentNode.getKey());
+                    }
+                } else if (currentNode.getValue().has("properties")) {
+                    schemaName = currentNode.getKey();
+                    processNestedFieldForSubtype(currentNode.getKey(), currentNode.getValue(),
+                            storedFields, outputProperties.get(currentNode.getKey()), subtypeName);
+                }
+            }
+            String finalMapping = outputRoot.toString().replace(schemaName, baseSchemaId);
+            return Pair.of(schemaName, new ElasticSearchCacheEntry(finalMapping, storedFields));
+        } catch (JsonProcessingException e) {
+            throw new RuntimeException("Error while parsing the ES Mapping", e);
+        }
+    }
+
+    /**
+     * Processes a nested field and adds the nested fields that are stored to the storedFields set.
+     *
+     * @param parentFieldName  The name of the parent field of the nested field being processed
+     * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
+     * @param storedFields     StoredFields the set to which stored fields will be added
+     */
+    private void processNestedFieldForSubtype(String parentFieldName, JsonNode parentFieldProps,
+                                              Set<String> storedFields,
+                                              JsonNode outputParentFieldProps,
+                                              String subtypeName) throws JsonProcessingException {
+        JsonNode nestedProps = parentFieldProps.get("properties");
+        JsonNode outputNestedProps = outputParentFieldProps.get("properties");
+        var fields = nestedProps.fields();
+        while (fields.hasNext()) {
+            Map.Entry<String, JsonNode> currentNode = fields.next();
+
+            JsonNode nestedFieldProps = currentNode.getValue();
+            String fieldName = currentNode.getKey();
+            String currentNestedFieldName = parentFieldName + "." + fieldName;
+            if (nestedFieldProps.has("store")) {
+                if (!currentNode.getKey().contains("_" + subtypeName + "_")) {
+                    ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
+                    outputNestedPropsON.remove(currentNode.getKey());
+                } else if (nestedFieldProps.get("store").asBoolean()) {
+                    storedFields.add(currentNestedFieldName);
+                }
+            } else if (nestedFieldProps.has("type") && nestedFieldProps.get("type").asText().equals("nested")) {
+                processNestedFieldForSubtype(parentFieldName + "." + fieldName,
+                        nestedFieldProps, storedFields, outputNestedProps.get(fieldName), subtypeName);
+                if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
+                        || (outputNestedProps.get(fieldName).has("properties")
+                        && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {
+                    ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
+                    outputNestedPropsON.remove(fieldName);
+                }
+            } else if (nestedFieldProps.has("properties")) {
+                processNestedFieldForSubtype(parentFieldName + "." + fieldName, nestedFieldProps,
+                        storedFields, outputNestedProps.get(fieldName), subtypeName);
+                if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
+                        || (outputNestedProps.get(fieldName).has("properties")
+                        && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {
+                    ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
+                    outputNestedPropsON.remove(fieldName);
+                }
+            }
+        }
+        if (outputParentFieldProps.has("properties")
+                && outputParentFieldProps.get("properties").isEmpty()) {
+            ObjectNode outputParentFieldPropsON = (ObjectNode) outputParentFieldProps;
+            outputParentFieldPropsON.remove("properties");
+        }
+    }
 }
 
 

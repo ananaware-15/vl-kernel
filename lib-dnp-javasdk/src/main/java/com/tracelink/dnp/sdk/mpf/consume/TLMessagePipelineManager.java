@@ -473,7 +473,7 @@ public class TLMessagePipelineManager {
      * @return true if app sqs processing is complete, else false
      */
     public boolean isPausedForSqsProcessing() {
-        return !sqsBackoffInProgress.get();
+        return sqsBackoffInProgress.get();
     }
 
     /**
@@ -615,6 +615,7 @@ public class TLMessagePipelineManager {
                                 return pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL)
                                         .doOnComplete(() -> sqsBackoffInProgress.set(false));
                             } else {
+                                sqsBackoffInProgress.set(true);
                                 return Completable.complete();
                             }
                         })

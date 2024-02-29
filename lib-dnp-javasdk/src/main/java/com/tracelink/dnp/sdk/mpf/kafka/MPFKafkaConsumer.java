@@ -581,7 +581,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
                         return messagePipeline.getPipelineManager().getMpfSqsClient()
                                 .sendMessageBatchToSqs(mpfSqsMessages, true)
-                                .andThen(Single.defer(() -> Single.just(mpfSqsMessages)));
+                                .andThen(Single.defer(() -> Single.just(mpfSqsMessages));
                     } else {
                         contextLogger.error("SQS Message Processing Error, updating message visibility", err);
                         return Observable.fromIterable(mpfSqsMessages)

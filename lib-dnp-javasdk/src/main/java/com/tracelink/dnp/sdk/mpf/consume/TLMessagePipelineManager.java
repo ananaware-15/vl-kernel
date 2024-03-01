@@ -371,7 +371,8 @@ public class TLMessagePipelineManager {
         })
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList())));
+                .collect(Collectors.toList()))).doOnComplete(() ->
+                        consecutiveEmptyPollResponses.set(mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()));
     }
 
     /**

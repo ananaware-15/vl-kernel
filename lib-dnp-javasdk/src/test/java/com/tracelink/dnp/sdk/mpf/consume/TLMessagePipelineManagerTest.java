@@ -267,6 +267,16 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.pausePipelinesForStartup().blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
     }
+    @Test
+    public void pauseResumeForStartupSqsTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForSqsProcessing());
+    }
 
     @Test
     public void pauseResumeForDeploymentTest() {

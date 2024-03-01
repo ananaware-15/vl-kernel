@@ -271,7 +271,11 @@ public class RestrictedFileSystem implements CachedFileSystem {
         }
 
         Path cachePath = getCachedFile(path).getPath();
-        return Files.newByteChannel(cachePath, options, attrs);
+        try {
+            return FILE_SYSTEM_PROVIDER.newFileChannel(cachePath, options, attrs);
+        } catch (UnsupportedOperationException uoe) {
+            return FILE_SYSTEM_PROVIDER.newByteChannel(cachePath, options, attrs);
+        }
     }
 
     /**

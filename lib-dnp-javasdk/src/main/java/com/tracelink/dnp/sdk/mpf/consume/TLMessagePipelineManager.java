@@ -60,7 +60,7 @@ public class TLMessagePipelineManager {
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
-    private final AtomicBoolean sqsBackoffInProgress = new AtomicBoolean(false);
+    private final AtomicBoolean sqsBackoffInProgress = new AtomicBoolean(true);
     public static final int DEFAULT_SQS_INITIAL_DELAY_IN_SECONDS = 10;
     public static final int DEFAULT_SQS_RETRIES = 3;
     public static final long DEFAULT_SQS_POLL_INTERVAL_IN_MS = 10000L;
@@ -160,18 +160,13 @@ public class TLMessagePipelineManager {
                                 .map(messagePipeline ->
                                         createMessagePipeline(messagePipeline, deadletterQueueTopicName))
                                 .flatMapCompletable(pipeline -> {
-                                    mpfSqsConfig = Objects.isNull(pipeline.getConfig().getMpfSqsConfiguration())
-                                            ? DEFAULT_MPF_SQS_CONFIGURATION
-                                            : pipeline.getConfig().getMpfSqsConfiguration();
                                     if (MPFMessagePipelineManagerRegistry.getInstance()
                                                     .messageConsumptionEnabled()) {
                                         return startAndStoreMessagePipeline(pipeline)
                                                 .doOnError(err -> {
                                                     started.set(false);
                                                     contextLogger.error("Fail to start message pipeline", err);
-                                                })
-                                                .andThen(Single.defer(pipeline::pollSqsOnce)
-                                                        .flatMapCompletable(this::resumeKafkaPollingAfterStart));
+                                                });
                                     } else {
                                         contextLogger.info("Consumption is paused. Not starting pipeline");
                                         return Completable.complete();
@@ -195,7 +190,7 @@ public class TLMessagePipelineManager {
                 });
     }
 
-    private void pollSqs() {
+    protected void pollSqs() {
         Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
         if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
             pipeline.get().pollSqsOnce().flatMapCompletable(pollSizes -> {
@@ -256,6 +251,8 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
+        mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
+                ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 
@@ -373,7 +370,8 @@ public class TLMessagePipelineManager {
         })
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
-                .collect(Collectors.toList())));
+                .collect(Collectors.toList()))).doOnComplete(() ->
+                        consecutiveEmptyPollResponses.set(mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()));
     }
 
     /**
@@ -473,7 +471,7 @@ public class TLMessagePipelineManager {
      * @return true if app sqs processing is complete, else false
      */
     public boolean isPausedForSqsProcessing() {
-        return !sqsBackoffInProgress.get();
+        return sqsBackoffInProgress.get();
     }
 
     /**
@@ -599,29 +597,5 @@ public class TLMessagePipelineManager {
             }
             return Completable.complete();
         });
-    }
-
-    /**
-     * Clear the SQS_POLL pauseType on all pipelines to resume consuming from kafka.
-     *
-     * @param pollSize      amount of messages return from polling sqs
-     * @return Completable
-     */
-    public Completable resumeKafkaPollingAfterStart(List<Integer> pollSize) {
-        contextLogger.info("Resuming Kafka polling after initial SQS poll");
-        return Completable.mergeDelayError(messagePipelines.values().stream()
-                        .map(pipeline -> {
-                            if (pollSize.isEmpty() || pollSize.get(0) == 0) {
-                                return pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.SQS_POLL)
-                                        .doOnComplete(() -> sqsBackoffInProgress.set(false));
-                            } else {
-                                return Completable.complete();
-                            }
-                        })
-                        .collect(Collectors.toList()))
-                .doOnComplete(() -> {
-                    consecutiveEmptyPollResponses.set(0);
-                    contextLogger.info("Kafka polling resumed for all consumers");
-                });
     }
 }

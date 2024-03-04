@@ -195,9 +195,12 @@ public class TLMessagePipeline {
      * @return Single of number of messages is the receive message response
      */
     protected Single<Integer> pollSqs(TLKafkaConsumer consumer) {
-        if (PropertiesUtils.isLocal() || (!activePauseTypes.isEmpty() && activePauseTypes.stream()
-                .anyMatch(type -> type != PauseType.SQS_POLL))) {
+        if (PropertiesUtils.isLocal()) {
             return Single.just(0);
+        }
+        if (!activePauseTypes.isEmpty() && activePauseTypes.stream()
+                .anyMatch(type -> type != PauseType.SQS_POLL)) {
+            return Single.just(-1);
         }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())
                 .flatMap(response -> {
@@ -257,7 +260,10 @@ public class TLMessagePipeline {
         return pollSqs(mpfKafkaConsumers.get(0))
                 .flatMap(pollSize -> {
                     if (pollSize >= getMaxNumberSqsMessages()) {
-                        return pollSqs();
+                        return pollSqs().flatMap(newPollSize -> {
+                            newPollSize.add(pollSize);
+                            return Single.just(newPollSize);
+                        });
                     } else {
                         return Single.just(List.of(pollSize));
                     }

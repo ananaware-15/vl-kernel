@@ -1091,24 +1091,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     private Completable seekToPreviousPosition() {
-        return kafkaConsumer.rxAssignment()
-                .flattenAsObservable(assignedPartitions -> assignedPartitions)
-                .filter(partitionOffsetMapForResume::containsKey)
-                .flatMapCompletable(partition -> {
-                    long offset = partitionOffsetMapForResume.remove(partition);
-                    return kafkaConsumer.rxSeek(partition, offset)
-                            .doOnError(err -> contextLogger.error("Failed to set kafka offset " + offset
-                                    + " for partition " + partition + " when resuming message consumption", err))
-                            .onErrorComplete();
-                })
-                .doOnComplete(() -> {
-                    if (partitionOffsetMapForResume.size() > 0) {
-                        contextLogger.warn("{} partitions were polled while paused for processing, but are not "
-                                + "assigned to this consumer. Partitions and offsets are {}",
-                                partitionOffsetMapForResume.size(), partitionOffsetMapForResume);
-                        partitionOffsetMapForResume.clear();
-                    }
-                });
+        return Observable.fromIterable(partitionOffsetMapForResume.entrySet())
+                .flatMapCompletable(partitionAndOffset ->
+                        kafkaConsumer.rxSeek(partitionAndOffset.getKey(), partitionAndOffset.getValue())
+                                .doOnError(err -> contextLogger.error("Failed to set kafka offset "
+                                        + partitionAndOffset.getValue() + " for partition "
+                                        + partitionAndOffset.getKey() + " when resuming message consumption", err))
+                                .onErrorComplete())
+                .doOnComplete(partitionOffsetMapForResume::clear);
     }
 
     /**

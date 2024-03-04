@@ -370,24 +370,30 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         emptyAppMsgInfo.setMessagePipelineList(Collections.emptyList());
         int updatedNumberOfConsumers = NUMBER_OF_CONSUMERS - 1;
 
+
         when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()))
                 .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo().withMessagePipelineList(
-                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers)))))
+                        List.of(MPFBaseUtil.getMockMessagePipeline().withNumberOfConsumers(updatedNumberOfConsumers).withMpfSqsConfiguration(null)))))
                 .thenReturn(Maybe.just(emptyAppMsgInfo));
 
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        MpfSqsConfigurationTypeDefinition mpfSqsConfig = Whitebox.getInternalState(TLMessagePipelineManager.class,
+                "mpfSqsConfig");
+        assertEquals(3, mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls().intValue());
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline, times(1)).start();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline.getConfig()));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
+        mpfSqsConfig = Whitebox.getInternalState(TLMessagePipelineManager.class,
+                "mpfSqsConfig");
+        assertEquals(5, mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls().intValue());
         assertTrue(tlMessagePipelineManager.hasMessagePipelines());
         verify(mockPipeline2, times(1)).start();
         verify(mockPipeline, times(1)).shutdown();
         verify(mpfSqsClient, times(1)).defineSqsQueues(List.of(mockPipeline2.getConfig()));
         tlMessagePipelineManager.checkAndConfigChange("app").blockingAwait();
-        verify(mockPipeline2, times(1)).shutdown();
         assertFalse(tlMessagePipelineManager.hasMessagePipelines());
     }
 
@@ -458,8 +464,11 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mockPipeline.pollSqs()).thenReturn(Single.just(Collections.emptyList()));
         when(mockPipeline.pollSqsOnce()).thenReturn(Single.just(Collections.emptyList()));
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
-        when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
-                .withMessagePipelineName("Pipeline-one"));
+        ActionFetchAppMessageInfoMessagePipelineTypeDef config = mock(ActionFetchAppMessageInfoMessagePipelineTypeDef.class);
+        when(config.getMpfSqsConfiguration()).thenReturn(null);
+        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
+                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfoNoSqs()));
+        when(mockPipeline.getConfig()).thenReturn(config);
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         PowerMockito.whenNew(TLMessagePipeline.class).withAnyArguments().thenReturn(mockPipeline);

@@ -397,6 +397,18 @@ public class MPFBaseUtil {
                 .withApplicationType(APPLICATION_TYPE);
     }
 
+    public static ActionFetchAppMessageInfoAppMessageInfoTypeDef getMockAppMessageInfoNoSqs() {
+        List<ActionFetchAppMessageInfoMessagePipelineTypeDef> messagePipelines = new ArrayList<>();
+        messagePipelines.add(getMockMessagePipeline().withMpfSqsConfiguration(null));
+
+        return new ActionFetchAppMessageInfoAppMessageInfoTypeDef()
+                .withMessagePipelineList(messagePipelines)
+                .withApplicationName(APP_NAME)
+                .withDeadLetterQueue(DEAD_LETTER_QUEUE)
+                .withProvider(PROVIDER)
+                .withApplicationType(APPLICATION_TYPE);
+    }
+
     public static ActionFetchAppMessageInfoMessagePipelineTypeDef getMockMessagePipeline() {
         List<String> topicsList = new ArrayList<>();
         topicsList.add("mpf-test:default-topic");
@@ -416,7 +428,7 @@ public class MPFBaseUtil {
                 .withTrackerPauseSize(TRACKER_PAUSE_SIZE)
                 .withBatchIntervalMillisec(BATCH_INTERVAL_MILLISEC)
                 .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
-                        .withMpfSqsPollIntervalInMs(5000L)
+                        .withMpfSqsPollIntervalInMs(1000L)
                         .withMpfSqsResumeAfterEmptyPolls(3));
     }
 

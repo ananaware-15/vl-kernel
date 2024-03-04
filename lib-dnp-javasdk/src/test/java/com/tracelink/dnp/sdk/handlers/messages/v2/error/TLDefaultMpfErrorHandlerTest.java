@@ -62,6 +62,8 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
+    private final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
+    long CUSTOM_WAIT_INTERVAL = 7;
 
 
     @BeforeClass
@@ -225,5 +227,54 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
                 .test()
                 .assertError(err -> err instanceof NonRetryableException)
                 .assertError(err -> 400 == ((NonRetryableException) err).getErrorCode());
+    }
+
+    @Test
+    public void defaultHandlerWithOverridesSuccess() {
+        TLDefaultMpfErrorHandler overriddenDefaultHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
+                CUSTOM_WAIT_INTERVAL));
+
+        MessageRetrialConfiguration retrialConfiguration = new MessageRetrialConfiguration()
+                .withMaxRetryCount(3)
+                .withParkBackOffInSeconds(200);
+        Map<String, Object> props = Maps.newHashMap();
+        props.put("key", "value");
+        GenericTLObject genericTLObject = new GenericTLObject(props);
+        String initMsgSrv = "app:init-msg-srv:v1";
+        String initMsgType = DECIDER_MESSAGE_TYPE;
+        EnvironmentManagerMpfErrorPayloadV2 payloadV2 = new EnvironmentManagerMpfErrorPayloadV2().withData(new Data()
+                .withCurrentRetryCount(3)
+                .withInitiatingMessageService(initMsgSrv)
+                .withInitiatingMessageType(initMsgType)
+                .withInitiatingPartitionGroup(PARTITION_GROUP_NAME)
+                .withInitiatingPayload(Json.encode(genericTLObject)));
+        Message message = new Message().withRetrialConfiguration(retrialConfiguration)
+                .withMessageError(new MessageError().withIsRetryableError(true));
+        message.withPayload(Json.encode(payloadV2)).withMessageProcessingId("id9393").withMessagePublishedTime(10)
+                .withMessageService("test_expose_field").withMessageProcessingStartedTime(11)
+                .withOriginatingTLRegion("origin").withDestinationTLRegion(OTHER_REGION)
+                .withPaused(false);
+
+        mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
+
+        SingleMessageImpl<EnvironmentManagerMpfErrorPayloadV2> spyPayload = spy(new SingleMessageImpl<>(mpfIntermediateMessage, payloadV2));
+
+        overriddenDefaultHandler.processMessage(context, spyPayload)
+                .test()
+                .assertValue(val -> val.getTimerList().get(0).getMessageService().equals(initMsgSrv))
+                .assertValue(val -> val.getTimerList().get(0).getMessageType().equals(initMsgType))
+                .assertValue(val -> val.getTimerList().get(0).getMessageOptions().useOriginalMessageProcessingId())
+                .assertValue(val -> spyPayload.getPayloadWrapper().getPublishedTime() == 10)
+                .assertValue(val -> spyPayload.getPayloadWrapper().getMessageProcessingStartedTime() == 11)
+                .assertValue(val -> spyPayload.getPayloadWrapper().getMessageService().equals("test_expose_field"))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getOriginatingTLRegion().equals("origin"))
+                .assertValue(val -> spyPayload.getPayloadWrapper().getDestinationTLRegion().equals(OTHER_REGION))
+                .assertValue(val -> !spyPayload.getPayloadWrapper().isPaused())
+                .assertValue(val -> val.getTimerList().get(0).getMsUntilExecute() == CUSTOM_WAIT_INTERVAL * 1000)
+                .assertValue(val -> CUSTOM_TIMER_NAME.equals(val.getTimerList().get(0).getTimerName()))
+                .assertValue(val -> ((GenericTLObject) val.getTimerList()
+                        .get(0).getPayload()).get("key").equals("value"))
+                .assertValue(val -> (val.getTimerList()
+                        .get(0).getMessageOptions().getPartitionGroupConfiguration().getPartitionGroupName().equals(PARTITION_GROUP_NAME)));
     }
 }

@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Timer;
+import io.reactivex.Completable;
 import io.reactivex.Single;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_RX_TAG;
@@ -63,35 +64,58 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                     Timer.Sample sample = Timer.start();
                     return Try.of(() -> {
                         SingleMessage<T> singleMessage = buildSingleMessage(mpfIntermediateMessage, payload);
+                        SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage =
+                                (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>)
+                                        buildSingleMessage(mpfIntermediateMessage, payload);
                         TLErrorMessageHandlerRxV2<MPFMessage<T>> errorHandler =
                                 (TLErrorMessageHandlerRxV2<MPFMessage<T>>) messageHandlerRx;
-                        return errorHandler.preProcessErrorMessage(dnpContextRx, singleMessage)
-                                .onErrorComplete(err -> {
-                                    dnpContextRx.log().error("Error during preProcessErrorMessage(). "
-                                            + "This error will be ignored", err);
-                                    return true;
-                                }).andThen(Single.defer(() -> {
-                                    if (errorHandler.useDefaultRetry(dnpContextRx, singleMessage)) {
-                                        return new TLDefaultMpfErrorHandler(errorHandler)
-                                                .processMessage(dnpContextRx,
-                                                    (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>) singleMessage)
-                                                .onErrorResumeNext(err -> {
-                                                    dnpContextRx.log().error("Default error handler returned an "
-                                                            + "error. Passing control to custom error handler", err);
-                                                    return errorHandler.processMessage(dnpContextRx, singleMessage);
-                                                });
-                                    } else {
-                                        return errorHandler.processMessage(dnpContextRx, singleMessage);
-                                    }
-                                })).doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
-                                        mpfIntermediateMessage,
-                                        MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,
-                                        MESSAGE_HANDLER_CODE_TYPE_RX_TAG)));
+
+                        return preProcessErrorMessage(dnpContextRx, singleErrorMessage, errorHandler)
+                            .andThen(Single.defer(() -> handleErrorMessage(dnpContextRx, singleErrorMessage,
+                                    errorHandler, singleMessage)))
+                            .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
+                                    mpfIntermediateMessage,
+                                    MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,
+                                    MESSAGE_HANDLER_CODE_TYPE_RX_TAG)));
                     })
                     .getOrElseGet(Single::error)
                     .flatMap(response -> response == null
                             ? Single.error(new MPFBadRequestException("TL Decider Error return is empty"))
                             : Single.just(response));
+                });
+    }
+
+    private <T extends TLObject> Single<TLDeciderReturnV2> handleErrorMessage(
+            DnpContextRx dnpContextRx,
+            SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage,
+            TLErrorMessageHandlerRxV2<MPFMessage<T>> errorHandler,
+            SingleMessage<T> singleMessage) {
+        if (errorHandler.useDefaultRetry(dnpContextRx, singleMessage)) {
+            String timerName = errorHandler.createTimerName(singleMessage);
+            long waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
+                    singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
+                    singleMessage.getPayloadWrapper().getRetryConfiguration()
+                            .getParkBackOffInSeconds());
+            return new TLDefaultMpfErrorHandler(timerName, waitInterval)
+                    .processMessage(dnpContextRx, singleErrorMessage)
+                    .onErrorResumeNext(err -> {
+                        dnpContextRx.log().error("Default error handler returned"
+                                + " an error. Passing control to custom error "
+                                + "handler", err);
+                        return errorHandler.processMessage(dnpContextRx, singleMessage);
+                    });
+        } else {
+            return errorHandler.processMessage(dnpContextRx, singleMessage);
+        }
+    }
+
+    private Completable preProcessErrorMessage(DnpContextRx contextRx,
+                                               SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleMessage,
+                                               TLErrorMessageHandlerRxV2 errorHandler) {
+        return errorHandler.preProcessErrorMessage(contextRx, singleMessage)
+                .onErrorComplete(err -> {
+                    contextRx.log().error("Error during preProcessErrorMessage(). This error will be ignored", err);
+                    return true;
                 });
     }
 }

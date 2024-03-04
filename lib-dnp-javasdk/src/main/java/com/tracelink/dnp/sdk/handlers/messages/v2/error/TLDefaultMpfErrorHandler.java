@@ -39,14 +39,17 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_
 public class TLDefaultMpfErrorHandler implements
         TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
 
-    private final Optional<TLErrorMessageHandlerRxV2> customErrorHandler;
+    private final Optional<String> timerName;
+    private final Optional<Long> waitInterval;
 
     public TLDefaultMpfErrorHandler() {
-        customErrorHandler = Optional.empty();
+        timerName = Optional.empty();
+        waitInterval = Optional.empty();
     }
 
-    public TLDefaultMpfErrorHandler(TLErrorMessageHandlerRxV2 customErrorHandler) {
-        this.customErrorHandler = Optional.of(customErrorHandler);
+    public TLDefaultMpfErrorHandler(String timerName, long waitInterval) {
+        this.timerName = Optional.ofNullable(timerName);
+        this.waitInterval = Optional.ofNullable(waitInterval);
     }
 
     /**
@@ -101,15 +104,8 @@ public class TLDefaultMpfErrorHandler implements
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
-
-        long waitIntervalSecs = customErrorHandler
-                .map(errorHandler -> errorHandler.calculateWaitIntervalSecs(message,
-                        message.getPayload().getData().getCurrentRetryCount(),
-                        retrialConfiguration.getParkBackOffInSeconds()))
-                .orElseGet(() -> calculateWaitIntervalSecs(message,
-                        message.getPayload().getData().getCurrentRetryCount(),
-                        retrialConfiguration.getParkBackOffInSeconds()));
-
+        long waitIntervalSecs = waitInterval.orElse(calculateWaitIntervalSecs(message,
+                message.getPayload().getData().getCurrentRetryCount(), retrialConfiguration.getParkBackOffInSeconds()));
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",
@@ -127,17 +123,15 @@ public class TLDefaultMpfErrorHandler implements
                 // Timer requests for out-of-pod retries sent from the default error message handler use the partition
                 // group that was used on the request message that failed.
                 .withPartitionGroupConfiguration(
-                    new PartitionGroupConfiguration()
-                        .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
+                        new PartitionGroupConfiguration()
+                                .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
                 );
         if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
                     .withProcessNetworkId(initiatingProcessNetworkId));
         }
 
-        String timerName = customErrorHandler
-                .map(errorHandler -> errorHandler.createTimerName(message))
-                .orElseGet(() -> createTimerName(message));
+        String timerName = this.timerName.orElse(createTimerName(message));
 
         messageOptions.setUseOriginalMessageProcessingId(true);
         TLTimerMessageV2 timer = new TLTimerMessageV2()

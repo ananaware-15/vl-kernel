@@ -25,11 +25,11 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.createTimerNameForRetry;
 
 /**
  * Default Message Error Handler Implementation.
@@ -38,6 +38,16 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.createTimerNameF
  */
 public class TLDefaultMpfErrorHandler implements
         TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
+
+    private final Optional<TLErrorMessageHandlerRxV2> customErrorHandler;
+
+    public TLDefaultMpfErrorHandler() {
+        customErrorHandler = Optional.empty();
+    }
+
+    public TLDefaultMpfErrorHandler(TLErrorMessageHandlerRxV2 customErrorHandler) {
+        this.customErrorHandler = Optional.of(customErrorHandler);
+    }
 
     /**
      * Default handler for MPF Error Messages. Examines the message's retrial configuration and current retry count
@@ -91,8 +101,15 @@ public class TLDefaultMpfErrorHandler implements
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
-        long waitIntervalSecs = retrialConfiguration.getParkBackOffInSeconds() * 2
-                * message.getPayload().getData().getCurrentRetryCount();
+
+        long waitIntervalSecs = customErrorHandler
+                .map(errorHandler -> errorHandler.calculateWaitIntervalSecs(message,
+                        message.getPayload().getData().getCurrentRetryCount(),
+                        retrialConfiguration.getParkBackOffInSeconds()))
+                .orElseGet(() -> calculateWaitIntervalSecs(message,
+                        message.getPayload().getData().getCurrentRetryCount(),
+                        retrialConfiguration.getParkBackOffInSeconds()));
+
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",
@@ -118,12 +135,16 @@ public class TLDefaultMpfErrorHandler implements
                     .withProcessNetworkId(initiatingProcessNetworkId));
         }
 
+        String timerName = customErrorHandler
+                .map(errorHandler -> errorHandler.createTimerName(message))
+                .orElseGet(() -> createTimerName(message));
+
         messageOptions.setUseOriginalMessageProcessingId(true);
         TLTimerMessageV2 timer = new TLTimerMessageV2()
                 .withMsUntilExecute(waitIntervalSecs * 1000)
                 .withMessageOptions(messageOptions)
                 .withRecurInterval(0)
-                .withTimerName(createTimerNameForRetry(message.getMessageProcessingId()))
+                .withTimerName(timerName)
                 .withMessageService(message.getPayload().getData().getInitiatingMessageService())
                 .withMessageType(initiatingMessageType);
 

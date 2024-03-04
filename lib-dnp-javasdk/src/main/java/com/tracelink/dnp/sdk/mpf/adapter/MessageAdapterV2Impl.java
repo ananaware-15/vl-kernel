@@ -250,6 +250,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.getContext().getHeaders().setStack(null);
+                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             }

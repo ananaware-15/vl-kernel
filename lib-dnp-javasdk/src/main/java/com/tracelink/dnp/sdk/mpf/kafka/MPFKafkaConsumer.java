@@ -44,6 +44,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.Comparator;
@@ -57,6 +58,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -71,6 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletabl
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
+import static java.lang.Boolean.TRUE;
 
 /**
  * MPF Kafka Consumer. Contains all generic kafka consumer operations.
@@ -296,10 +300,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable checkConsumerPollingHealth() {
         if (shuttingDown || isPodShuttingDown()
-                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())) {
+                || (messagePipeline.getPipelineManager().isPausedForStartup() && !PropertiesUtils.isLocal())
+                || (messagePipeline.getPipelineManager().isPausedForSqsProcessing() && !PropertiesUtils.isLocal())) {
             return Completable.complete();
         }
-        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()) {
+        if (kafkaConsumer == null && !messagePipeline.getPipelineManager().isPausedForStartup()
+                && !messagePipeline.getPipelineManager().isPausedForSqsProcessing()) {
             healthCheckFailureCounter.increment();
             numConsecutiveHealthCheckFailures++;
             contextLogger.warn("Kafka consumer is null. This MPF consumer has failed its"
@@ -423,6 +429,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 .map(adapter -> Pair.of(record, adapter)))
                         .toList()
                         .flatMap(pairs -> processPoll(pairs, false))
+                        .flatMap(processedRecords -> sendMessagesToSqs(processedRecords)
+                                .andThen(Single.defer(() -> Single.just(processedRecords))))
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
@@ -455,6 +463,60 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     return handleOffsetCommitError(th);
                 });
 
+    }
+
+    /**
+     * Send messages that failed to process due to s3 throttling to SQS for backoff and retry.
+     *
+     * @param processedRecords List of message consumer records
+     * @return Completable
+     */
+    private Completable sendMessagesToSqs(List<KafkaConsumerRecord<String, String>> processedRecords) {
+        List<KafkaConsumerRecord<String, String>> messagesToSendToSqs = processedRecords
+                .stream().filter(record -> record.headers().stream().anyMatch(header ->
+                        header.key().equals(S3_EXCEPTION_ENCOUNTERED_HEADER)))
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(messagesToSendToSqs)) {
+            return Completable.complete();
+        }
+        return messagePipeline.getPipelineManager().handleSqsRateLimitError(messagesToSendToSqs);
+    }
+
+    /**
+     * Processes messages polled from sqs
+     *
+     * @param mpfSqsMessages message details to send
+     * @return Completable
+     */
+    @Override
+    public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
+            List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
+        contextLogger.debug("Processing SQS messages");
+        return Observable.fromIterable(mpfSqsMessages)
+                .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                        .map(adapter -> Pair.of(record, adapter)))
+                .toList()
+                .flatMap(pairs -> processPoll(pairs, false)
+                        .onErrorResumeNext(err -> {
+                            if (err instanceof MPFMessageTooLargeException
+                                    || err instanceof MPFMaxWaitCyclesExceededException) {
+                                contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
+                                return messagePipeline.getPipelineManager().getMpfSqsClient()
+                                        .sendMessageBatchToSqs(mpfSqsMessages, true)
+                                        .andThen(Single.just(mpfSqsMessages));
+                            } else {
+                                contextLogger.error("SQS Message Processing Error, updating message visibility",
+                                        err);
+                                return Observable.fromIterable(pairs)
+                                        .map(Pair::getLeft)
+                                        .map(record -> {
+                                            record.getDelegate().record().headers()
+                                                    .add(SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER, TRUE.toString()
+                                                            .getBytes(StandardCharsets.UTF_8));
+                                            return record;
+                                        }).toList();
+                            }
+                        }));
     }
 
     /**
@@ -511,9 +573,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess) {
         return Completable.fromAction(() -> {
             contextLogger.debug("processPoll() called with " + pairs.size() + " records");
-        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)))
-        .map(records -> pairs.stream().map(Pair::getLeft)
-                .collect(Collectors.toList()));
+        }).andThen(Single.defer(() -> processRecords(pairs, isBatchProcess, 0)));
     }
 
     /**
@@ -525,7 +585,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param waitCycle      The wait cycle we are on (the depth of current recursion)
      * @return Single list of processed records
      */
-    private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> processRecords(
+    protected Single<List<KafkaConsumerRecord<String, String>>> processRecords(
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs, boolean isBatchProcess,
             int waitCycle) {
         return Single.fromCallable(() -> {
@@ -536,9 +596,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         .flatMap(lists -> {
             if (CollectionUtils.isNotEmpty(lists.get(true))) {
                 return processRecords(isBatchProcess, lists)
-                        .flatMap(records -> processRemainingRecords(pairs, isBatchProcess, waitCycle, lists));
+                        .flatMap(records ->
+                            processRemainingRecords(isBatchProcess, waitCycle, lists)
+                                    .flatMapCompletable(processedRecords -> Completable.fromCallable(
+                                            () -> records.addAll(processedRecords)))
+                                    .toSingleDefault(records)
+                        );
             } else {
-                return processRemainingRecords(pairs, isBatchProcess, waitCycle, lists);
+                return processRemainingRecords(isBatchProcess, waitCycle, lists);
             }
         });
     }
@@ -551,8 +616,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *                          is not room to process (false)
      * @return Single List of processed records
      */
-    private Single<List<KafkaConsumerRecord<String, String>>> processRecords(boolean isBatchProcess, Map<Boolean,
-            List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
+    private Single<List<KafkaConsumerRecord<String, String>>> processRecords(
+            boolean isBatchProcess, Map<Boolean, List<Pair<KafkaConsumerRecord<String, String>,
+            MessageAdapter>>> lists) {
         return Observable.fromIterable(lists.get(true))
                 .flatMapSingle(pair ->
                         wrapMetricInSingle(isBatchProcess
@@ -567,22 +633,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })
                                 .subscribeOn(Schedulers.io())
-                                .map(hasProcessed -> pair.getLeft())).toList();
+                                .map(hasProcessed -> pair.getLeft())
+                                .onErrorReturn(throwable -> {
+                                    pair.getLeft().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
+                                            TRUE.toString().getBytes(StandardCharsets.UTF_8));
+                                    return pair.getLeft();
+                                }))
+                .toList();
     }
 
     /**
      * Attempt to process the remaining records that were not processed because it was determined there was not enough
      * memory.
      *
-     * @param pairs             List of pairs containing KafkaConsumerRecords and their corresponding messageAdapters
      * @param isBatchProcess    Indicate if this is a batch process
      * @param waitCycle         Wait cycle of current iteration
      * @param lists             Map containing list of records that there is room to process (true) and records there
-     * @return Single list of processed records and their adapters
+     *                          corresponding messageAdapters
+     * @return Single list of processed records
      */
-    private Single<List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>>
-            processRemainingRecords(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs,
-                            boolean isBatchProcess, int waitCycle, Map<Boolean,
+    private Single<List<KafkaConsumerRecord<String, String>>>
+            processRemainingRecords(boolean isBatchProcess, int waitCycle, Map<Boolean,
             List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>>> lists) {
         if (CollectionUtils.isNotEmpty(lists.get(false))) {
             int maxWaitCycles = getMaxWaitCycles();
@@ -598,7 +669,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 return processRecords(lists.get(false), isBatchProcess, waitCycle + 1);
             }
         } else {
-            return Single.just(pairs);
+            return Single.just(List.of());
         }
     }
 

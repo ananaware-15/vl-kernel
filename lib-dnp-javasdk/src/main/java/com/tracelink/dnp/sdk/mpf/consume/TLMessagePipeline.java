@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.consume;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -15,21 +16,38 @@ import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.kafka.TLKafkaConsumer;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
+import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.reactivex.Completable;
+import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import software.amazon.awssdk.services.sqs.model.Message;
+import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager.DEFAULT_MPF_SQS_CONFIGURATION;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 
 /**
  * The class for message pipeline
@@ -37,11 +55,12 @@ import java.util.stream.Collectors;
 public class TLMessagePipeline {
     private final TLMessagePipelineManager pipelineManager;
     private final ActionFetchAppMessageInfoMessagePipelineTypeDef config;
+    private final MpfSqsConfigurationTypeDefinition sqsConfig;
     private final String name;
     private final int numberOfConsumers;
     private final long shutdownCheckMaxWaitingTime;
 
-    private final Map<PauseType, Integer> activePauseTypes = new HashMap<>();
+    private final Set<PauseType> activePauseTypes = new HashSet<>();
     private boolean areConsumersPaused;
     private long healthCheckTimerId;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
@@ -53,6 +72,15 @@ public class TLMessagePipeline {
     // a 30-second buffer
     private static final int SHUTDOWN_WAIT_BUFFER_MS = 30 * 60 * 1000;
     private final Map<String, Set<String>> throttlingOptOuts;
+    public static final String QUEUE_URL_HEADER = "QUEUE_URL_HEADER";
+    public static final String RECEIPT_HANDLE_HEADER = "RECEIPT_HANDLE_HEADER";
+    public static final String S3_EXCEPTION_ENCOUNTERED_HEADER = "S3_EXCEPTION_ENCOUNTERED_HEADER";
+    public static final String SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER =
+            "SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER";
+    public static final String MESSAGE_ID_HEADER = "MESSAGE_ID_HEADER";
+    public static final String INITIAL_DELAY_HEADER = "INITIAL_DELAY_HEADER";
+    public static final String RECEIVE_COUNT_HEADER = "RECEIVE_COUNT_HEADER";
+    private final MPFSqsClient mpfSqsClient;
 
     /**
      * The constructor for TLMessagePipeline
@@ -60,10 +88,11 @@ public class TLMessagePipeline {
      * @param pipelineManager          Pipeline Manager for the app
      * @param config                   MessagePipeline config
      * @param deadletterQueueTopicName the deadletter queue topic name
+     * @param mpfSqsClient             SQS Client
      */
     public TLMessagePipeline(TLMessagePipelineManager pipelineManager,
                              ActionFetchAppMessageInfoMessagePipelineTypeDef config,
-                             String deadletterQueueTopicName) {
+                             String deadletterQueueTopicName, MPFSqsClient mpfSqsClient) {
         this.pipelineManager = pipelineManager;
         this.config = config;
         this.name = config.getMessagePipelineName();
@@ -75,14 +104,21 @@ public class TLMessagePipeline {
                 + consumerConfig.getMaxMessageProcessingTimeInMins() * 60L * 1000L
                 + SHUTDOWN_WAIT_BUFFER_MS;
         this.mpfKafkaConsumers = new ArrayList<>();
+        this.mpfSqsClient = mpfSqsClient;
 
         // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
         this.areConsumersPaused = true;
-        Arrays.stream(PauseType.values())
-                .forEach(value -> activePauseTypes.put(value, 0));
-        activePauseTypes.put(PauseType.START, 1);
+        activePauseTypes.add(PauseType.START);
+        activePauseTypes.add(PauseType.SQS_POLL);
         this.throttlingOptOuts = createThrottlingOptOuts(config);
+
+        if (Objects.isNull(config.getMpfSqsConfiguration())) {
+            getLogger().warn("MPF SQS Configuration is null. Using the default config");
+            sqsConfig = DEFAULT_MPF_SQS_CONFIGURATION;
+        } else {
+            sqsConfig = config.getMpfSqsConfiguration();
+        }
     }
 
     /**
@@ -147,8 +183,123 @@ public class TLMessagePipeline {
         for (int i = 0; i < numberOfConsumers; i++) {
             mpfKafkaConsumers.add(MPFKafkaConsumer.createConsumer(this, consumerConfig, mpfController));
         }
+
         return startHealthCheckTimer()
-                .andThen(startPolls());
+                .andThen(Completable.defer(this::startPolls));
+    }
+
+    /**
+     * Polls sqs for every consumer in the pipeline then processes received messages.
+     *
+     * @param consumer  Consumer to use for poll processing
+     * @return Single of number of messages is the receive message response
+     */
+    protected Single<Integer> pollSqs(TLKafkaConsumer consumer) {
+        if (PropertiesUtils.isLocal()) {
+            return Single.just(0);
+        }
+        if (!activePauseTypes.isEmpty() && activePauseTypes.stream()
+                .anyMatch(type -> type != PauseType.SQS_POLL)) {
+            return Single.just(-1);
+        }
+        return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())
+                .flatMap(response -> {
+                    getLogger().trace("Received response from SQS receiveMessage with {} messages",
+                            response.messages().size());
+                    List<Pair<MPFSqsMessage, Message>> messages = response.messages().stream()
+                            .map(message -> Pair.of(Json.decodeValue(message.body(),
+                                            MPFSqsMessage.class).orElseThrow(err ->
+                                            new IllegalStateException("Failed to decode MPFSqsMessage", err)),
+                                    message))
+                            .collect(Collectors.toList());
+                    List<KafkaConsumerRecord<String, String>> records = new ArrayList<>();
+                    for (Pair<MPFSqsMessage, Message> message : messages) {
+                        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(
+                                message.getLeft().getTopic(), message.getLeft().getPartition(),
+                                message.getLeft().getOffset(), message.getLeft().getKey(),
+                                message.getLeft().getValue());
+                        consumerRecord.headers().add(RECEIPT_HANDLE_HEADER,
+                                message.getRight().receiptHandle().getBytes(StandardCharsets.UTF_8));
+                        consumerRecord.headers().add(QUEUE_URL_HEADER,
+                                mpfSqsClient.getSqsQueueUrl().getBytes(StandardCharsets.UTF_8));
+                        consumerRecord.headers().add(INITIAL_DELAY_HEADER,
+                                sqsConfig.getMpfSqsInitialDelayInSeconds()
+                                        .toString().getBytes(StandardCharsets.UTF_8));
+                        consumerRecord.headers().add(RECEIVE_COUNT_HEADER,
+                                message.getRight().attributes()
+                                        .get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
+                                        .getBytes(StandardCharsets.UTF_8));
+                        consumerRecord.headers().add(MESSAGE_ID_HEADER, message.getRight().messageId()
+                                .getBytes(StandardCharsets.UTF_8));
+                        KafkaConsumerRecord<String, String> record = new KafkaConsumerRecord<>(
+                                new KafkaConsumerRecordImpl<>(consumerRecord));
+                        records.add(record);
+                    }
+                    return processSqsMessagesIfNeeded(records, consumer)
+                            .andThen(Single.fromCallable(messages::size));
+                });
+    }
+
+    /**
+     * Poll SQS to process any available messages
+     *
+     * @return Completable
+     */
+    public Single<List<Integer>> pollSqs() {
+        return Observable.fromIterable(mpfKafkaConsumers)
+                .flatMapSingle(this::pollSqs)
+                .toList();
+    }
+
+    /**
+     * Poll SQS with a single consumer.
+     *
+     * @return Completable
+     */
+    public Single<List<Integer>> pollSqsOnce() {
+        return pollSqs(mpfKafkaConsumers.get(0))
+                .flatMap(pollSize -> {
+                    if (pollSize >= getMaxNumberSqsMessages()) {
+                        return pollSqs().flatMap(newPollSize -> {
+                            newPollSize.add(pollSize);
+                            return Single.just(newPollSize);
+                        });
+                    } else {
+                        return Single.just(List.of(pollSize));
+                    }
+                });
+    }
+
+    public int getMaxNumberSqsMessages() {
+        return config.getConsumerMaxPollRecords() > 10 ? 10
+                : config.getConsumerMaxPollRecords();
+    }
+
+    /**
+     * Either send the batch of messages for processing, or alert the pipeline manager of an empty poll response;
+     *
+     * @param records  List of kafka records pulled from SQS
+     * @param consumer  Kafka Consumer
+     * @return  Completable
+     */
+    private Completable processSqsMessagesIfNeeded(List<KafkaConsumerRecord<String, String>> records,
+                                                   TLKafkaConsumer consumer) {
+        getLogger().trace("processSqsMessagesIfNeeded() " + records.size() + " records at time " + getTimeNow());
+        if (records.isEmpty()) {
+            return Completable.complete();
+        } else {
+            return consumer.processSqsMessages(records)
+                            .map(processedRecords -> processedRecords.stream().collect(Collectors.partitioningBy(
+                                    record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                            .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key())
+                                                    || SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER
+                                                    .equals(header.key())))))
+                    .flatMapCompletable(map -> {
+                        Completable messagesToDelete = mpfSqsClient.deleteSqsMessages(map.get(false));
+                        Completable messagesToUpdate = mpfSqsClient.changeMessageVisibilityBatch(map.get(true));
+                        return messagesToDelete.mergeWith(messagesToUpdate);
+                    });
+        }
     }
 
     /**
@@ -198,7 +349,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable pauseAllConsumers(PauseType pauseType) {
-        activePauseTypes.put(pauseType, activePauseTypes.get(pauseType) + 1);
+        activePauseTypes.add(pauseType);
         areConsumersPaused = true;
 
         getLogger().info("Paused message consumption for app " + getApplicationName()
@@ -217,10 +368,7 @@ public class TLMessagePipeline {
      * @return Completable
      */
     Completable resumeAllConsumers(PauseType pauseType) {
-        activePauseTypes.entrySet()
-                .stream()
-                .filter(e -> e.getValue() > 0)
-                .map(Map.Entry::getKey)
+        activePauseTypes
                 .forEach(pt -> {
                     if (pt == pauseType) {
                         getLogger().debug(() -> "Resuming message consumption for app "
@@ -230,18 +378,13 @@ public class TLMessagePipeline {
                 });
 
         clearPauseType(pauseType);
-        areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count > 0);
+        areConsumersPaused = !activePauseTypes.isEmpty();
 
-        activePauseTypes.entrySet()
-                .stream()
-                .filter(e -> e.getValue() > 0)
-                .map(Map.Entry::getKey)
-                .forEach(pt -> {
-                    if (pt != PauseType.HEALTH_CHECK) {
-                        getLogger().info("Pause for: " + pt + " still active");
-                    }
-                });
+        activePauseTypes.forEach(pt -> {
+            if (pt != PauseType.HEALTH_CHECK) {
+                getLogger().info("Pause for: " + pt + " still active");
+            }
+        });
 
         return areConsumersPaused
                 ? Completable.complete()
@@ -256,7 +399,7 @@ public class TLMessagePipeline {
      * @param pauseType PauseType to clear
      */
     public void clearPauseType(PauseType pauseType) {
-        activePauseTypes.put(pauseType, Math.max(activePauseTypes.get(pauseType) - 1, 0));
+        activePauseTypes.remove(pauseType);
     }
 
     /**
@@ -371,14 +514,15 @@ public class TLMessagePipeline {
      * ONLY FOR USE IN UNIT TESTS.
      */
     void clearDeploymentPause() {
-        activePauseTypes.put(PauseType.START, 0);
-        areConsumersPaused = activePauseTypes.values().stream()
-                .anyMatch(count -> count > 0);
+        activePauseTypes.remove(PauseType.START);
+        activePauseTypes.remove(PauseType.SQS_POLL);
+        areConsumersPaused = !activePauseTypes.isEmpty();
     }
 
     enum PauseType {
         HEALTH_CHECK,
         DEPLOYMENT,
-        START
+        START,
+        SQS_POLL
     }
 }

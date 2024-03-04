@@ -160,9 +160,6 @@ public class TLMessagePipelineManager {
                                 .map(messagePipeline ->
                                         createMessagePipeline(messagePipeline, deadletterQueueTopicName))
                                 .flatMapCompletable(pipeline -> {
-                                    mpfSqsConfig = Objects.isNull(pipeline.getConfig().getMpfSqsConfiguration())
-                                            ? DEFAULT_MPF_SQS_CONFIGURATION
-                                            : pipeline.getConfig().getMpfSqsConfiguration();
                                     if (MPFMessagePipelineManagerRegistry.getInstance()
                                                     .messageConsumptionEnabled()) {
                                         return startAndStoreMessagePipeline(pipeline)
@@ -254,6 +251,8 @@ public class TLMessagePipelineManager {
 
     private TLMessagePipeline createMessagePipeline(
             ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipeline, String deadletterQueueTopicName) {
+        mpfSqsConfig = messagePipeline.getMpfSqsConfiguration() == null
+                ? DEFAULT_MPF_SQS_CONFIGURATION : messagePipeline.getMpfSqsConfiguration();
         return new TLMessagePipeline(this, messagePipeline, deadletterQueueTopicName, mpfSqsClient);
     }
 

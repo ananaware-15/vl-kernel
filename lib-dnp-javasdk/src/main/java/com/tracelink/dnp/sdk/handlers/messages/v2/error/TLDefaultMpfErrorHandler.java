@@ -49,7 +49,7 @@ public class TLDefaultMpfErrorHandler implements
 
     public TLDefaultMpfErrorHandler(String timerName, long waitInterval) {
         this.timerName = Optional.ofNullable(timerName);
-        this.waitInterval = Optional.ofNullable(waitInterval);
+        this.waitInterval = Optional.of(waitInterval);
     }
 
     /**

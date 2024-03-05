@@ -187,6 +187,11 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         return message.getPartitionGroupConfiguration();
     }
 
+    @Override
+    public boolean hasCaller() {
+        return !message.getStack().isEmpty();
+    }
+
 
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {

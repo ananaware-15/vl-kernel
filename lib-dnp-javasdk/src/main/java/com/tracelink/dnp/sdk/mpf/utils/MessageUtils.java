@@ -30,7 +30,7 @@ import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -850,7 +850,7 @@ public class MessageUtils {
     public static Single<Pair<GenericTLObject, String>> getNestedPayloadToUpdateForMessage(
             String payload, String payloadSchemaName) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
@@ -906,7 +906,7 @@ public class MessageUtils {
                                                                String payloadSchemaName,
                                                                String updatedInnerPayload) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                                 getMessageType(
                                         errorPayload.getData().getInitiatingMessageType())

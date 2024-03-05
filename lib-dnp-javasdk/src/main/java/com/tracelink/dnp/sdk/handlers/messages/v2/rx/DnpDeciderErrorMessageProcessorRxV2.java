@@ -65,8 +65,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                     return Try.of(() -> {
                         SingleMessage<T> singleMessage = buildSingleMessage(mpfIntermediateMessage, payload);
                         SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage =
-                                (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>)
-                                        buildSingleMessage(mpfIntermediateMessage, payload);
+                                (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>) singleMessage;
                         TLErrorMessageHandlerRxV2<MPFMessage<T>> errorHandler =
                                 (TLErrorMessageHandlerRxV2<MPFMessage<T>>) messageHandlerRx;
 
@@ -95,7 +94,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
             long waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
                     singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
                     singleMessage.getPayloadWrapper().getRetryConfiguration()
-                            .getParkBackOffInSeconds());
+                                .getParkBackOffInSeconds());
             return new TLDefaultMpfErrorHandler(timerName, waitInterval)
                     .processMessage(dnpContextRx, singleErrorMessage)
                     .onErrorResumeNext(err -> {

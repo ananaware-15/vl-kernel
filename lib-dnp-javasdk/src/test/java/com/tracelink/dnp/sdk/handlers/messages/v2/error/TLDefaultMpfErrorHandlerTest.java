@@ -63,7 +63,7 @@ public class TLDefaultMpfErrorHandlerTest extends MPFTestBaseHelper {
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
     private final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
-    long CUSTOM_WAIT_INTERVAL = 7;
+    private final long CUSTOM_WAIT_INTERVAL = 7;
 
 
     @BeforeClass

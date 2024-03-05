@@ -10,8 +10,10 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
@@ -28,6 +30,7 @@ import io.reactivex.exceptions.CompositeException;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.services.sqs.SqsAsyncClient;
 import software.amazon.awssdk.services.sqs.model.BatchResultErrorEntry;
@@ -68,6 +71,9 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 
 /**
  * Class to interact with MPF SQS queues. Disabled when running locally.
@@ -103,8 +109,8 @@ public class MPFSqsClient {
 
     private final TLMessagePipelineManager tlMessagePipelineManager;
     private final SqsAsyncClient sqsClient;
-
     private String sqsQueueUrl;
+    private MetricRegistry metricRegistry;
     private String sqsDlqUrl;
 
 
@@ -118,6 +124,21 @@ public class MPFSqsClient {
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(
                 tlMessagePipelineManager.getContextLogger(), tlMessagePipelineManager.getModuleContext());
         this.sqsClient = SQS_MAP.computeIfAbsent(awsClientConfiguration, this::createSqsClient);
+        handleUpdateModuleContext(tlMessagePipelineManager.getModuleContext());
+    }
+
+    /**
+     * Recreate the metric registry if the module context was updated.
+     *
+     * @param moduleContext Update module context
+     */
+    public void handleUpdateModuleContext(ModuleContext moduleContext) {
+        this.metricRegistry = new MetricRegistry(moduleContext);
+        metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment(0);
+        for (int i = 1; i <= retrieveSqsRetries(); i++) {
+            metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                    String.valueOf(i)))).increment(0);
+        }
     }
 
     /**
@@ -231,6 +252,10 @@ public class MPFSqsClient {
                             .lastHeader(INITIAL_DELAY_HEADER).value()));
                     int receiveCount = Integer.parseInt(new String(record.getDelegate().record().headers()
                             .lastHeader(RECEIVE_COUNT_HEADER).value()));
+                    if (receiveCount >= retrieveSqsRetries()) {
+                        metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment();
+                    }
+
                     return ChangeMessageVisibilityBatchRequestEntry.builder()
                             .receiptHandle(new String(record.getDelegate().record().headers()
                                     .lastHeader(RECEIPT_HANDLE_HEADER).value()))
@@ -336,6 +361,10 @@ public class MPFSqsClient {
         }
         List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()
                 .map(record -> {
+                    metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                                    new String(record.getDelegate().record().headers()
+                                            .lastHeader(RECEIVE_COUNT_HEADER).value()))))
+                            .increment();
                     DeleteMessageBatchRequestEntry.Builder builder = DeleteMessageBatchRequestEntry.builder();
                     record.getDelegate().record().headers()
                             .forEach(header -> {
@@ -643,6 +672,17 @@ public class MPFSqsClient {
             // Only one message pipeline per app supported at this time.
             return messagePipelineConfigs.get(0);
         }
+    }
+
+    /**
+     * Retrieve the SQS retries from message pipeline config.
+     *
+     * @return sqs retries
+     */
+    private int retrieveSqsRetries() {
+        return Optional.ofNullable(getMessagePipelineConfig().getMpfSqsConfiguration())
+                .map(MpfSqsConfigurationTypeDefinition::getMpfSqsRetries)
+                .orElse(MPF_SQS_RETRIES_DEFAULT);
     }
 
     /**

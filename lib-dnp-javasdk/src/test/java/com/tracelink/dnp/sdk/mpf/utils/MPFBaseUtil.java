@@ -50,12 +50,14 @@ import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Headers;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -68,6 +70,11 @@ import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
@@ -1061,5 +1068,19 @@ public class MPFBaseUtil {
         KafkaConsumerRecord<String, String> kafkaConsumerRecord = new KafkaConsumerRecord<>(kafkaConsumerRecordImpl);
 
         return List.of(kafkaConsumerRecord);
+    }
+
+    public static List<KafkaConsumerRecord<String, String>> getMockKafkaConsumerRecordsWithReceiveCount(ContextLogger logger, String receiveCount) {
+        String receiptHandle = "ReceiptHandle";
+        String messageId = "MessageID";
+        return getMockKafkaConsumerRecords(logger).stream()
+                .peek(record -> {
+                    Headers headers = record.getDelegate().record().headers();
+                    headers.add(INITIAL_DELAY_HEADER, "2".getBytes(StandardCharsets.UTF_8));
+                    headers.add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
+                    headers.add(RECEIPT_HANDLE_HEADER, receiptHandle.getBytes());
+                    headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
+                    headers.add(RECEIVE_COUNT_HEADER, receiveCount.getBytes());
+                }).collect(Collectors.toList());
     }
 }

@@ -108,6 +108,9 @@ public class TLMessagePipelineManager {
         contextLogger.info("Updated moduleContext for TLMessagePipelineManager for app: {}",
                 moduleContext.getAppName());
         moduleContextIsStale.set(false);
+        if (this.mpfSqsClient != null) {
+            this.mpfSqsClient.handleUpdateModuleContext(moduleContext);
+        }
     }
 
     /**

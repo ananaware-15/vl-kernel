@@ -71,7 +71,14 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
 
                         return preProcessErrorMessage(dnpContextRx, singleErrorMessage, errorHandler)
                             .andThen(Single.defer(() -> handleErrorMessage(dnpContextRx, singleErrorMessage,
-                                    errorHandler, singleMessage)))
+                                    errorHandler, singleMessage)
+                                    .doOnError(err -> {
+                                        if (!singleMessage.getPayloadWrapper().hasCaller()) {
+                                            dnpContextRx.log().error("Error returned from error handler but the "
+                                                    + "message has no caller and will be sent to the DLQ. The error "
+                                                    + "needs to be handled at this message service", err);
+                                        }
+                                    })))
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(
                                     mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,

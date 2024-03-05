@@ -22,6 +22,7 @@ import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.TransportClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
@@ -113,6 +114,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -133,7 +135,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private volatile TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> errorMessageHandlerRx;
     private volatile DnpDeciderErrorMessageProcessorRxV2 dnpDeciderErrorMessageProcessorRxV2;
     private volatile DnpDeciderErrorMessageProcessorRxV2 customDeciderErrorMessageProcessorRxV2;
-    private volatile CustomErrorDecider customErrorDecider;
+    private volatile TLErrorMessageHandlerRxV2<SingleMessage<TLObject>> customErrorDecider;
     private volatile TLErrorMessageHandlerRxV2<SingleMessage<MessagePayload>> handlerPayloadMessageHandlerRx;
     private volatile DnpDeciderErrorMessageProcessorRxV2 handlerPayloadMessageProcessorRx;
     private EventHeaders eventHeaders;
@@ -1151,19 +1153,11 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         }
 
     @Test
-    public void errorInheritDefaultPositiveTest() throws Exception {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
-        returnSuccess.withContextVariable("TestKey1", "TestValue1");
-        returnSuccess.withContextVariable("TestKey2", "TestValue2");
-
-        TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME, CUSTOM_WAIT_INTERVAL));
-        whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), eq(CUSTOM_WAIT_INTERVAL)).thenReturn(tlDefaultMpfErrorHandler);
+    public void errorInheritDefaultFallThroughTest() throws Exception {
+        TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
+                CUSTOM_WAIT_INTERVAL));
+        whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), eq(CUSTOM_WAIT_INTERVAL))
+                .thenReturn(tlDefaultMpfErrorHandler);
 
         customDeciderErrorMessageProcessorRxV2
                 .processMessage(mpfIntermediateMessage, mpfs3Helper)
@@ -1175,6 +1169,76 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(customErrorDecider).createTimerName(any(SingleMessage.class));
         verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+    }
+
+    @Test
+    public void errorInheritDefaultHandlingTest() throws Exception {
+        TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
+                CUSTOM_WAIT_INTERVAL));
+        doReturn(Single.just(new TLDeciderReturnV2())).when(tlDefaultMpfErrorHandler)
+                .processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), eq(CUSTOM_WAIT_INTERVAL))
+                .thenReturn(tlDefaultMpfErrorHandler);
+
+        customDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider).createTimerName(any(SingleMessage.class));
+        verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider, never()).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+    }
+
+    @Test
+    public void errorInPreprocessTest() throws Exception {
+        TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
+                CUSTOM_WAIT_INTERVAL));
+        whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), eq(CUSTOM_WAIT_INTERVAL))
+                .thenReturn(tlDefaultMpfErrorHandler);
+        when(customErrorDecider.useDefaultRetry(any(DnpContextRx.class), any(SingleMessage.class))).thenReturn(false);
+        when(customErrorDecider.preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class)))
+                .thenReturn(Completable.error(new Exception()));
+
+        customDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(tlDefaultMpfErrorHandler, never()).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider, never()).createTimerName(any(SingleMessage.class));
+        verify(customErrorDecider, never()).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+    }
+
+    @Test
+    public void errorTopOfStackTest() throws Exception {
+        TLDefaultMpfErrorHandler tlDefaultMpfErrorHandler = spy(new TLDefaultMpfErrorHandler(CUSTOM_TIMER_NAME,
+                CUSTOM_WAIT_INTERVAL));
+        whenNew(TLDefaultMpfErrorHandler.class).withArguments(eq(CUSTOM_TIMER_NAME), eq(CUSTOM_WAIT_INTERVAL))
+                .thenReturn(tlDefaultMpfErrorHandler);
+        doReturn(Single.error(new MPFException("Error"))).when(customErrorDecider)
+                .processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        mpfIntermediateMessage.getMessage()
+                .withStack(Collections.singletonList(mpfIntermediateMessage.getMessage().getStack().get(0)));
+
+        customDeciderErrorMessageProcessorRxV2
+                .processMessage(mpfIntermediateMessage, mpfs3Helper)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        verify(tlDefaultMpfErrorHandler).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider).createTimerName(any(SingleMessage.class));
+        verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
+        verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
     }
 
         @TLMPFDeciderErrorHandler(

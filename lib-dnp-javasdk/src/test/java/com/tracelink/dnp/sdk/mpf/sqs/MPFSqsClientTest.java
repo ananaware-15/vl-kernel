@@ -12,7 +12,6 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
-import io.micrometer.core.instrument.Counter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
@@ -23,6 +22,7 @@ import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.Counter;
 import io.reactivex.Observable;
 import io.reactivex.exceptions.CompositeException;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
@@ -51,7 +51,6 @@ import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
-import org.powermock.reflect.Whitebox;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
@@ -104,12 +103,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUN
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
-import static org.mockito.Mockito.atMostOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -684,8 +680,8 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         assertEquals(1, filteredCaptor.size());
         assertEquals(2, actualChangeMessages.entries().size());
         // timeout = InitialDelay * 2^ReceiveCount = 2 * (2^5) = 64
-        assertEquals(64, actualChangeMessage.visibilityTimeout().intValue());
-        verify(sqsErrorCounter, times(1)).increment();
+        assertEquals(64, actualChangeMessages.entries().get(0).visibilityTimeout().intValue());
+        verify(sqsErrorCounter, times(2)).increment();
         assertEquals(MPFSqsClient.VISIBILITY_TIMEOUT_SEC_MAX, actualChangeMessages.entries().get(1).visibilityTimeout().intValue());
     }
 
@@ -710,7 +706,7 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         int numMessages = 17;
         Json.encode(createMockDeciderMessage(logger))
                 .toSingle()
-                .map(encodedMessage -> MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, 0L).recordAt(0))
+                .map(encodedMessage -> MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2(encodedMessage, 0L))
                 .toObservable()
                 .repeat(numMessages)
                 .toList()

@@ -295,6 +295,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         assertTrue(tlMessagePipelineManager.isModuleContextStale());
         ModuleContext newModuleContext = ModuleContext.builder().withModuleName("MPFTestBaseHelper").build();
         tlMessagePipelineManager.updateModuleContextAndLogger(newModuleContext);
+        verify(mpfSqsClient, atLeastOnce()).handleUpdateModuleContext(eq(newModuleContext));
         assertFalse(tlMessagePipelineManager.isModuleContextStale());
 
         tlMessagePipelineManager.pausePipelinesForDeployment()

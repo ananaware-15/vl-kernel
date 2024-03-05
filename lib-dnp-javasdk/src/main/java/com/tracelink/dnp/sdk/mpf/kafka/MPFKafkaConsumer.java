@@ -486,7 +486,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * Processes messages polled from sqs
      *
      * @param mpfSqsMessages message details to send
-     * @return Completable
+     * @return Single list of kafka consumer records
      */
     @Override
     public Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(

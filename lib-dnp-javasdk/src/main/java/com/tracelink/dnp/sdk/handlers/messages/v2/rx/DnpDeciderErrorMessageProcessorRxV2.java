@@ -91,6 +91,18 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                 });
     }
 
+    /**
+     * Determine if default error handling logic should be applied before custom. If default will be used, call the
+     * default logic and then call the custom logic if needed. If default will not be used, call custom functionality
+     * (or default in case where there is no custom error handler defined.)
+     *
+     * @param dnpContextRx          Context
+     * @param singleErrorMessage    SingleMessage of error payload
+     * @param errorHandler          Instance of error handler
+     * @param singleMessage         Generic SingleMessage
+     * @return  TLDeciderReturnV2 from error handler
+     * @param <T> T extends TLObject
+     */
     private <T extends TLObject> Single<TLDeciderReturnV2> handleErrorMessage(
             DnpContextRx dnpContextRx,
             SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage,
@@ -115,6 +127,14 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
         }
     }
 
+    /**
+     * Call the defined preProcessErrorMessage() for the error handler.
+     *
+     * @param contextRx         Context
+     * @param singleMessage     SingleMessage containing error payload
+     * @param errorHandler      Instance of error handler
+     * @return  Completable
+     */
     private Completable preProcessErrorMessage(DnpContextRx contextRx,
                                                SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleMessage,
                                                TLErrorMessageHandlerRxV2 errorHandler) {

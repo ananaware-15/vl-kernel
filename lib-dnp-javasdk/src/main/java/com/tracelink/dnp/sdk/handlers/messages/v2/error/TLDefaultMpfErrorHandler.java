@@ -42,11 +42,20 @@ public class TLDefaultMpfErrorHandler implements
     private final Optional<String> timerName;
     private final Optional<Long> waitInterval;
 
+    /**
+     * Default constructor. Used for straight default behavior with no timer name or wait interval overrides.
+     */
     public TLDefaultMpfErrorHandler() {
         timerName = Optional.empty();
         waitInterval = Optional.empty();
     }
 
+    /**
+     * Constructor used to create instance that will use overridden timer name and wait interval.
+     *
+     * @param timerName     Name to use for retry timer.
+     * @param waitInterval  Wait interval to use for retry
+     */
     public TLDefaultMpfErrorHandler(String timerName, long waitInterval) {
         this.timerName = Optional.ofNullable(timerName);
         this.waitInterval = Optional.of(waitInterval);

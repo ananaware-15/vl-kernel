@@ -74,7 +74,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                                     errorHandler, singleMessage)
                                     .doOnError(err -> {
                                         if (!singleMessage.getPayloadWrapper().hasCaller()) {
-                                            dnpContextRx.log().error("Error returned from error handler but the "
+                                            dnpContextRx.log().error("Error was returned from error handler but the "
                                                     + "message has no caller and will be sent to the DLQ. The error "
                                                     + "needs to be handled at this message service", err);
                                         }

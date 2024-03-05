@@ -149,6 +149,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
     private static TestScheduler testScheduler;
     private static final String CUSTOM_TIMER_NAME = "CUSTOM_TIMER_NAME";
     private static final long CUSTOM_WAIT_INTERVAL = 11;
+    private ContextLogger logger;
 
     @BeforeClass
     public static void before() {
@@ -186,7 +187,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         when(errorMessageHandlerRx.preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class)))
                 .thenReturn(Completable.complete());
         DnpContextRx context = mock(DnpContextRx.class);
-        ContextLogger logger = mock(ContextLogger.class);
+        logger = mock(ContextLogger.class);
         ConfigurationClient configurationClient = mock(ConfigurationClient.class);
         when(configurationClient.getValue(anyString(), anyBoolean(), any(Class.class))).thenReturn(true);
         when(context.configuration()).thenReturn(configurationClient);
@@ -1170,6 +1171,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(logger, times(2)).error(anyString(), any(Exception.class));
     }
 
     @Test
@@ -1192,6 +1194,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider, never()).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(logger, never()).error(anyString(), any(Exception.class));
     }
 
     @Test
@@ -1215,6 +1218,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(customErrorDecider, never()).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(logger, times(2)).error(anyString(), any(Exception.class));
     }
 
     @Test
@@ -1239,6 +1243,7 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
         verify(customErrorDecider).calculateWaitIntervalSecs(any(SingleMessage.class), anyInt(), anyLong());
         verify(customErrorDecider).preProcessErrorMessage(any(DnpContextRx.class), any(SingleMessage.class));
         verify(customErrorDecider).processMessage(any(DnpContextRx.class), any(SingleMessage.class));
+        verify(logger, times(3)).error(anyString(), any(Exception.class));
     }
 
         @TLMPFDeciderErrorHandler(

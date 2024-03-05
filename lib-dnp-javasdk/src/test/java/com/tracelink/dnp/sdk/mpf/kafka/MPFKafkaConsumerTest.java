@@ -210,7 +210,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private Clock clock;
     private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
     private static final long HEALTH_CHECK_TIMER_ID = 1L;
-    private static int sqsMessageErrorCount = 0;
 
     @Captor
     ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
@@ -1468,7 +1467,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertValue(processedRecords -> processedRecords.stream()
                         .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
                                 .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))));
-        sqsMessageErrorCount += 2;
         verify(controller, times(2)).processConsumerRecord(any(), any());
         verify(kafkaConsumer, never()).toObservable();
         verify(kafkaConsumer, never()).resume();

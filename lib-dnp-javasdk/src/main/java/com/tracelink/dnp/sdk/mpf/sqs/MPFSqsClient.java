@@ -10,6 +10,7 @@ import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
+import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfigRegistry;
 import com.tracelink.dnp.sdk.context.worldview.utils.AwsClientConfiguration;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
@@ -123,7 +124,16 @@ public class MPFSqsClient {
         AwsClientConfiguration awsClientConfiguration = AwsClientConfigRegistry.getConfig(
                 tlMessagePipelineManager.getContextLogger(), tlMessagePipelineManager.getModuleContext());
         this.sqsClient = SQS_MAP.computeIfAbsent(awsClientConfiguration, this::createSqsClient);
-        this.metricRegistry = new MetricRegistry();
+        handleUpdateModuleContext(tlMessagePipelineManager.getModuleContext());
+    }
+
+    /**
+     * Recreate the metric registry if the module context was updated.
+     *
+     * @param moduleContext Update module context
+     */
+    public void handleUpdateModuleContext(ModuleContext moduleContext) {
+        this.metricRegistry = new MetricRegistry(moduleContext);
         metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment(0);
         for (int i = 1; i <= retrieveSqsRetries(); i++) {
             metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,

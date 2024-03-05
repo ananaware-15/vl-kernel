@@ -443,6 +443,7 @@ public class OffsetTrackerTest {
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
         verify(processor3, times(12)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
+        verify(kafkaConsumer, times(3)).incrementS3ThrottlingExceptionCounter();
 
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> updateCaptor = ArgumentCaptor.forClass(List.class);
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> sendCaptor = ArgumentCaptor.forClass(List.class);
@@ -518,9 +519,9 @@ public class OffsetTrackerTest {
         // For each processor3 preCommitHook, 1 initial and 3 retries each time. last batch of 2 is time-based
         verify(processor3, times(8)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
+        verify(kafkaConsumer, times(2)).incrementS3ThrottlingExceptionCounter();
 
         ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> updateCaptor = ArgumentCaptor.forClass(List.class);
-        ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> sendCaptor = ArgumentCaptor.forClass(List.class);
 
         verify(mpfSqsClient, atLeastOnce()).deleteSqsMessages(anyList());
         assertEquals(1, deleteCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
@@ -575,6 +576,7 @@ public class OffsetTrackerTest {
         verify(processor2, times(1)).preCommitHook(any(), anyList());
         verify(processor3, atLeastOnce()).preCommitHook(any(), anyList());
         assertEquals(3, offsetTracker.getBatchSizeCounter());
+        verify(kafkaConsumer, times(1)).incrementS3ThrottlingExceptionCounter();
 
         verify(pipelineManager, atLeastOnce()).handleSqsRateLimitError(anyList());
 

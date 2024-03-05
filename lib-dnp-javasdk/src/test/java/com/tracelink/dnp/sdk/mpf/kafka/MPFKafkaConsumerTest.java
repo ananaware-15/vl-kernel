@@ -554,6 +554,16 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll().test().assertResult().awaitCount(1);
     }
 
+    @Test
+    public void isMessageConsumptionPausedForBackPressureTest() {
+        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
+        assertFalse(spiedMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+        assertTrue(spiedBatchMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+        when(offsetTracker.isBackPressurePaused()).thenReturn(false);
+        assertFalse(spiedMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+        assertFalse(spiedBatchMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+    }
+
     @Ignore // TODO TL-6297 - Fix flaky unit test
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() {

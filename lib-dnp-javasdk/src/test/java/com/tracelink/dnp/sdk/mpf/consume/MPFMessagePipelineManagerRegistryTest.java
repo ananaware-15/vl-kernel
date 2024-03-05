@@ -130,7 +130,7 @@ public class MPFMessagePipelineManagerRegistryTest {
 
         ModuleContext moduleContext = mock(ModuleContext.class);
         when(moduleContext.getAppName()).thenReturn(appName);
-        whenNew(MetricRegistry.class).withNoArguments().thenReturn(metricRegistry);
+        whenNew(MetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
         MPFMessagePipelineManagerRegistry.getInstance().addPipelineManagerForApp(moduleContext,
                 mock(ContextLogger.class), mock(Vertx.class), mock(TLMessageHandlerRegistry.class));
 

@@ -39,7 +39,6 @@ import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegatorsCache;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.S3ClientRxCacheAdapter;
-import com.tracelink.dnp.sdk.graal.ContextPoolConductor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
@@ -52,11 +51,13 @@ import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.CachedFileSystem;
+import com.tracelink.dnp.sdk.polyglot.RestrictedFileSystem;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.LocalFileSystem;
@@ -101,6 +102,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -116,6 +118,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
@@ -135,6 +138,9 @@ import static org.powermock.api.mockito.PowerMockito.when;
         MPFPayloadScanner.class})
 public class ContextTestHelper {
 
+    protected static final Path BASE_ROOT_DIRECTORY = Path.of("target/test-classes").toAbsolutePath();
+    private static final Path NPM_DIRECTORY = BASE_ROOT_DIRECTORY.resolve("node_modules");
+
     protected static Vertx vertx;
     protected static EventBus eventBus;
     protected final CountDownLatchHelper verticleMessengerCountDown = new CountDownLatchHelper(1);
@@ -142,6 +148,8 @@ public class ContextTestHelper {
     protected HeadersInternalRequestHeaderV2 header;
     protected ModuleContext moduleContext;
     protected DnpContextBuilder dnpContextBuilder;
+    protected ApplicationCoordinator applicationCoordinator;
+    protected CachedFileSystem fileSystem;
 
     protected static final String SOLUTION_ID = "xyz";
 
@@ -243,6 +251,18 @@ public class ContextTestHelper {
                 new ContextCacheRepo(),
                 new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger));
         ResourceCircuitBreakerRegistry.getInstance().registerMessenger(verticleMessenger);
+
+        fileSystem = Mockito.spy(new RestrictedFileSystem(contextLogger, BASE_ROOT_DIRECTORY, NPM_DIRECTORY));
+
+        applicationCoordinator = ApplicationCoordinator.builder()
+                .withVertx(vertx)
+                .withMessenger(verticleMessenger)
+                .withMetricRegistry(metricRegistry)
+                .withModuleContext(moduleContext)
+                .withFileSystem(fileSystem)
+                .withLogger(contextLogger)
+                .build()
+                .get();
     }
 
     @After
@@ -481,6 +501,12 @@ public class ContextTestHelper {
                 .thenReturn(Completable.complete());
     }
 
+    public static void mockFeatureToggleClientCheck(String flag, boolean value) {
+        mockFeatureToggleClient();
+        PowerMockito.when(FeatureToggleClient.check(eq(flag), anyBoolean(), any(DnpContext.class))).thenReturn(value);
+        PowerMockito.when(FeatureToggleClient.check(eq(flag), anyBoolean(), any(DnpContextRx.class))).thenReturn(value);
+    }
+
     protected TLApplicationVerticle createTLApplicationVerticle() {
         VerticleMessenger messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
         return createTLApplicationVerticle(moduleContext, messenger);
@@ -496,12 +522,10 @@ public class ContextTestHelper {
         Whitebox.setInternalState(verticle, messenger, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, contextLogger, TLBaseVerticle.class);
         Whitebox.setInternalState(verticle, vaultKeyLoader, TLApplicationVerticle.class);
+        Whitebox.setInternalState(verticle, applicationCoordinator, TLApplicationVerticle.class);
 
         var config = new io.vertx.core.json.JsonObject(defaultConfig.getMap());
         Whitebox.setInternalState(verticle, config, TLBaseVerticle.class);
-
-        ContextPoolConductor conductor = ContextPoolHelper.createConductor();
-        Whitebox.setInternalState(verticle, conductor, TLApplicationVerticle.class);
 
         PolicyVerifier policyVerifier = PowerMockito.mock(PolicyVerifier.class);
         Whitebox.setInternalState(verticle, policyVerifier, TLApplicationVerticle.class);
@@ -527,7 +551,7 @@ public class ContextTestHelper {
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withVertx(vertx)
                 .withPrefixLookupManager(PowerMockito.mock(PrefixLookupManager.class))
-                .withJsContextPoolSupplier(ContextPoolHelper::getGraalContextPoolForHandler)
+                .withApplicationCoordinator(applicationCoordinator)
                 .withPolicyVerifier(PowerMockito.mock(PolicyVerifier.class))
                 .withHandlerDisableLinking(false);
     }

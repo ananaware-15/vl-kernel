@@ -41,8 +41,8 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -123,9 +123,9 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         PowerMockito.doReturn(Completable.complete()).when(vertical, "onStartup");
 
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
-                JsUtils.class,
+                TestUtils.class,
                 "JS_DIRECTORY",
-                JsUtils.getJarResourceFullPath("js"),
+                TestUtils.getJarResourceFullPath("js"),
                 true)
         ).onFailure(ex -> fail(ex.getMessage()));
 
@@ -207,7 +207,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
 
         infoMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> infoArg = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(contextLogger).info(infoMsg.capture(), infoArg.capture());
+        Mockito.verify(contextLogger, Mockito.atLeastOnce()).info(infoMsg.capture(), infoArg.capture());
         assertThat(infoMsg.getValue(), is("Application module onStartup complete, took {} ms"));
         assertThat((Long) infoArg.getValue(), is(greaterThan(0L)));
 

@@ -66,6 +66,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -223,6 +224,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate(LICENSE_PLATE)
                         .withScanRecord(createScanRecord(handler))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         outgoingMessage = createMockDeciderMessage(contextLogger);
 
@@ -345,6 +347,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     @Test
     public void testCreateKafkaMessageLarge() {
         outgoingMessage.setStepName("a".repeat(10000));
+        outgoingMessage.getContext().getHeaders().setStack(Map.of("0", String.join("|", "env", "app", "module-app", "eventName")));
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
@@ -354,16 +357,24 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
     }
+
     @Test
     public void testCreateKafkaMessageSmall() {
+        String authZToken = "a".repeat(100);
+        Map<String, Object> callStack = Map.of("0", String.join("|", "env", "app", "module-app", "eventName"));
+        outgoingMessage.getContext().getHeaders().setStack(callStack);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
                 .assertNoErrors()
                 .awaitCount(1)
-                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()));
+                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
+                .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()));
     }
 
     @Test

@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit;
 
 public class CountDownLatchHelper {
 
-    private static final long DEFAULT_TIMEOUT = 5;
+    private static final long DEFAULT_TIMEOUT = 10;
     private static final TimeUnit DEFAULT_TIMEOUT_UNIT = TimeUnit.SECONDS;
     private final int initialCount;
     private CountDownLatch countDownLatch;

@@ -1,8 +1,6 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
-import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.tuple.Pair;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
@@ -57,10 +55,10 @@ public class JavaScriptClientSourceCacheTest {
         assertThat(sourceCache.cacheSize(), is(1));
 
         // Get it back
-        Pair<GraalSource, String> pair = sourceCache.getFromCache(cacheId);
-        assertThat(pair, is(notNullValue()));
-        assertThat(pair.getLeft(), is(notNullValue()));
-        assertThat(pair.getRight(), is(functionName));
+        SnippetEntity entity = sourceCache.getFromCache(cacheId);
+        assertThat(entity, is(notNullValue()));
+        assertThat(entity.buildSource(null), is(notNullValue()));
+        assertThat(entity.getFunctionName(), is(functionName));
     }
 
     @Test(expected = NoSuchElementException.class)

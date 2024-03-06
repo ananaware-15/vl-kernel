@@ -175,8 +175,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     private void initializeOffsetTracker() {
-        contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
-        this.offsetTracker = new OffsetTracker(this, contextLogger, messagePipeline);
+        if (config.isBatchProcessingEnabled()) {
+            contextLogger.debug("MPF_BATCH: Initializing OffsetTracker");
+            this.offsetTracker = new OffsetTracker(this, contextLogger, messagePipeline);
+        }
     }
 
     /**
@@ -267,7 +269,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable pollWhilePaused() {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Check condition for zero polling:"
-                    + " isBackPressurePaused: " + offsetTracker.isBackPressurePaused()
+                    + " isBackPressurePaused: " + isMessageConsumptionPausedForBackPressure()
                     + ", isConsumerPaused: " + isConsumerPaused.get()
                     + ", isProcessing: " + isProcessing());
             return (isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessingEnabled()))
@@ -434,7 +436,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             return kafkaConsumer.rxClose()
                     .doOnComplete(() -> contextLogger.info("MPFKafkaConsumer closed successfully"))
                     .doOnError(err -> contextLogger.error("MPFKafkaConsumer failed to close", err))
-                    .doOnComplete(() -> offsetTracker.disableTimeBasedBatching());
+                    .doOnComplete(() -> Optional.ofNullable(offsetTracker)
+                            .ifPresent(OffsetTracker::disableTimeBasedBatching));
         }
         return Completable.complete();
     }
@@ -988,7 +991,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 : kafkaConsumer.rxClose()
                 .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
                 .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
-                .doOnComplete(() -> offsetTracker.disableTimeBasedBatching());
+                .doOnComplete(() -> Optional.ofNullable(offsetTracker)
+                        .ifPresent(OffsetTracker::disableTimeBasedBatching));
     }
 
     /**

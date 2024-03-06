@@ -817,7 +817,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
-        verify(offsetTracker, times(1)).disableTimeBasedBatching();
+        verify(offsetTracker, times(0)).disableTimeBasedBatching();
     }
 
     @Test
@@ -911,6 +911,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
         verify(offsetTracker, times(1)).setHandlers(any(), eq(Map.of()));
         verify(offsetTracker, times(1)).postMessageProcessing(any(), eq(true));
+        verify(offsetTracker, times(1)).disableTimeBasedBatching();
     }
 
     @Test

@@ -91,7 +91,7 @@ public class ElasticsearchUtils {
      * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
-    public static Maybe<Set<String>> getESMappingStoredFieldSet(String appName, String baseSchemaId,
+    public static Maybe<Set<Pair<String, Boolean>>> getESMappingFieldSet(String appName, String baseSchemaId,
                                                                 String subTypeName, String solutionId,
                                                                 ContextLogger contextLogger,
                                                                 Single<TLRedisClient> rcl,
@@ -99,7 +99,7 @@ public class ElasticsearchUtils {
                                                                 RestHighLevelClient restHighLevelClient) {
         return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
                 subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
-                .map(localCacheEntry -> localCacheEntry.getStoredFieldsSet());
+                .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }
 
 

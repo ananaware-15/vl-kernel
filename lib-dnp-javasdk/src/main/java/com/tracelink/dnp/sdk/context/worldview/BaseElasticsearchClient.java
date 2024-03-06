@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
@@ -966,6 +967,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected Single<String> validatePayloadAgainstESMapping(String payload,
                                                              ESIndexTypeEnum indexType,
+                                                             ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient) {
         // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
         contextLogger.debug("OS_SUBTYPE: About to load schema in cache and "
@@ -976,10 +978,22 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
                 .flatMap((baseSchemaIdAndSubTypeName) ->
-                        ElasticsearchUtils.getESMappingStoredFieldSet(
+                        ElasticsearchUtils.getESMappingFieldSet(
                                 application, baseSchemaIdAndSubTypeName.getLeft(),
                                 baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
                                 contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
+                                .map(mappingFieldSet -> {
+                                    if (apiVersion == ESApiVersionEnum.V2) {
+                                        return mappingFieldSet.stream()
+                                                .filter(storeAndNonStoreFields ->
+                                                        storeAndNonStoreFields.getRight() == true)
+                                                .map(storedFields -> storedFields.getLeft())
+                                                .collect(Collectors.toSet());
+                                    }
+                                    return mappingFieldSet.stream()
+                                            .map(mappingFields -> mappingFields.getLeft())
+                                            .collect(Collectors.toSet());
+                                })
                         .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
                 .map(indexedFieldSet -> {
@@ -989,7 +1003,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE));
                 })
+                .map(jsonObject -> insertSubTypeFieldForBaseTypeDocuments(jsonObject))
                 .map(JsonObject::toString);
+    }
+
+    private JsonObject insertSubTypeFieldForBaseTypeDocuments(JsonObject jsonObject) {
+        String subTypeValue = jsonObject.getString(SUBTYPE);
+        if (subTypeValue == null) {
+            jsonObject.put(SUBTYPE, TL_NULL_VALUE);
+        }
+        return jsonObject;
     }
 
     /**
@@ -1001,7 +1024,8 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      * @return The validated JSON object with false attributes removed.
      */
     private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
-                                                                 String parentField, String baseType, String subtypeName) {
+                                                                 String parentField,
+                                                                 String baseType, String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         Map<String, String> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
@@ -1033,9 +1057,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
                     //perform subtype level handling now
                     storedFields.forEach(sf -> {
-                        if (sf.contains(baseType + ".") &&
-                                sf.contains(subtypeName) &&
-                                sf.endsWith(field)) {
+                        if (sf.contains(baseType + ".")
+                                && sf.contains(subtypeName)
+                                && sf.endsWith(field)) {
                             String pnSubtypeAndAttr =
                                     sf.split(baseType + ".")[1];
                             subTypeFieldModifications.put(pnSubtypeAndAttr, currentValueOfField);

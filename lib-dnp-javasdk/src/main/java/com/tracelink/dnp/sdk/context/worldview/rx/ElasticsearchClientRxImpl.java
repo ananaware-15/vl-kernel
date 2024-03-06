@@ -922,7 +922,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         return Observable.fromIterable(payload)
                 .flatMapSingle(currentPayload ->
-                        validatePayloadAgainstESMapping(currentPayload, indexType, this.restHighLevelClient))
+                        validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
+                                this.restHighLevelClient))
                 .flatMapSingle(input -> validateDoc(input, opType))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))

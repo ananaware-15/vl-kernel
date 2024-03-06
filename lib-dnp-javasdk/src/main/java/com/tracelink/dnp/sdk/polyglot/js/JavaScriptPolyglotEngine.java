@@ -195,5 +195,20 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         public PrintStream err() {
             return System.err;
         }
+
+        @HostAccess.Export
+        public String getenv(String prop) {
+            return System.getenv(prop);
+        }
+
+        @HostAccess.Export
+        public String getProperty(String prop) {
+            return System.getProperty(prop);
+        }
+
+        @HostAccess.Export
+        public String setProperty(String prop, String value) {
+            return System.setProperty(prop, value);
+        }
     }
 }

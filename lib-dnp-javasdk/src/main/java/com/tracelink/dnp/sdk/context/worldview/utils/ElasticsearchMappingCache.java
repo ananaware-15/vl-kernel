@@ -207,7 +207,7 @@ public class ElasticsearchMappingCache {
                     return finallyReturnSubtypeCacheEntry(subTypeCacheKey, contextLogger);
                 })
                 .doOnError(err -> {
-                    contextLogger.error("Error occurred when processing subtype request", err);
+                    contextLogger.error("OS_SUBTYPE: Error occurred when processing subtype request", err);
                     evictCacheEntryOnError(subTypeCacheKey, contextLogger);
                 });
     }
@@ -237,7 +237,7 @@ public class ElasticsearchMappingCache {
                         && !esMappingAndStoredFieldsMap.containsKey(pair.getLeft()))
                 .doOnNext(pair -> {
                     ElasticSearchCacheEntry baseEntry = pair.getRight();
-                    contextLogger.info("Adding base type {} to ElasticSearchMappingCache"
+                    contextLogger.info("OS_SUBTYPE: Adding base type {} to ElasticSearchMappingCache"
                                     + " with stored field set: {} and mapping: {}",
                             pair.getLeft(), baseEntry.getStoredFieldsSet(), baseEntry.getEsMapping());
                     esMappingAndStoredFieldsMap
@@ -245,7 +245,8 @@ public class ElasticsearchMappingCache {
                 })
                 .ignoreElements()
                 .andThen(Maybe.fromCallable(() -> {
-                    contextLogger.debug("Finally querying local cache now with key: {} when cache keyset is: {}",
+                    contextLogger.debug("OS_SUBTYPE: Finally querying local cache now "
+                                    + "with key: {} when cache keyset is: {}",
                             baseTypeCacheKey, this.esMappingAndStoredFieldsMap.keySet());
                     return esMappingAndStoredFieldsMap.getOrDefault(baseTypeCacheKey, new ElasticSearchCacheEntry());
                 }));
@@ -269,11 +270,12 @@ public class ElasticsearchMappingCache {
      */
     private Maybe<ElasticSearchCacheEntry> finallyReturnSubtypeCacheEntry(String subTypeKey,
                                                                           ContextLogger contextLogger) {
-        contextLogger.debug("Finally querying local cache for subTypeKey: {} from cache, which currently"
+        contextLogger.debug("OS_SUBTYPE: Finally querying local cache for subTypeKey: {} from cache, which currently"
                 + " contains keyset: {}", subTypeKey, this.esMappingAndStoredFieldsMap.keySet());
         if (this.esMappingAndStoredFieldsMap.containsKey(subTypeKey)) {
             ElasticSearchCacheEntry foundEntry = this.esMappingAndStoredFieldsMap.get(subTypeKey);
-            contextLogger.debug("Entry found in cache for subTypeKey: {} with storedFieldSet: {} and mapping: {}",
+            contextLogger.debug("OS_SUBTYPE: Entry found in cache for subTypeKey: {} "
+                            + "with storedFieldSet: {} and mapping: {}",
                     subTypeKey, foundEntry.getStoredFieldsSet(), foundEntry.getEsMapping());
             return Maybe.just(foundEntry);
         }

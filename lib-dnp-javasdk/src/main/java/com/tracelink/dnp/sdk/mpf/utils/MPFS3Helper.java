@@ -334,9 +334,12 @@ public class MPFS3Helper {
                                                         Map<String, Object> payload,
                                                         String payloadSchemaName,
                                                         Message message, ContextLogger logger) {
-        return Observable.fromIterable(sourcePresignedUrlFieldNames).flatMapCompletable(sourcePresignedUrlFieldName ->
-                copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload, payloadSchemaName,
-                            message, logger), true);
+        return Single.fromCallable(Timer::start)
+                .flatMapCompletable(sample -> Observable.fromIterable(sourcePresignedUrlFieldNames)
+                        .flatMapCompletable(sourcePresignedUrlFieldName ->
+                                copyPresignedUrlToMPFS3LocationIfNeeded(sourcePresignedUrlFieldName, payload,
+                                        payloadSchemaName, message, logger), true)
+                        .doOnEvent((resp) -> sample.stop(s3CopyPayloadTimer)));
     }
 
     /**
@@ -553,25 +556,28 @@ public class MPFS3Helper {
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);
 
-        return mpfs3Client.copyPresignedUrl(presSignedUrl, localKey,
-                        message.getContext().getPublishingOwnerId())
-                .doOnSuccess(contentLength -> {
-                    logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
-                            contentLength, logger);
-                    logger.debug("Increasing total message size from {} by {} for message {}",
-                            message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
-                    message.increaseTotalMessageSize(contentLength);
-                })
-                .flatMapCompletable(contentLength -> {
-                    if (isMultiRegion) {
-                        return mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
-                                        finalKey, contextLogger)
-                                .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getS3MessageKey(),
-                                        true, finalKey, contentLength, logger)).ignoreElement();
-                    } else {
-                        return Completable.complete();
-                    }
-                });
+        return Single.fromCallable(Timer::start).flatMapCompletable(sample ->
+                mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
+                        .doOnSuccess(contentLength -> {
+                            if (isMultiRegion) {
+                                sample.stop(multiRegionStaticCopyTimer);
+                            }
+                            logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
+                                    contentLength, logger);
+                            logger.debug("Increasing total message size from {} by {} for message {}",
+                                    message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
+                            message.increaseTotalMessageSize(contentLength);
+                        })
+                        .flatMapCompletable(contentLength -> {
+                            if (isMultiRegion) {
+                                return mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
+                                                finalKey, contextLogger).doOnSuccess(cl ->
+                                        logCopySuccess(fieldPathKey, message.getS3MessageKey(),
+                                                true, finalKey, contentLength, logger)).ignoreElement();
+                            } else {
+                                return Completable.complete();
+                            }
+                        }));
     }
 
     /**

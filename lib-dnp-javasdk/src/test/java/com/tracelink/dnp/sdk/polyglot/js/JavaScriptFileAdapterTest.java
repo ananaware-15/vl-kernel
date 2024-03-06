@@ -57,7 +57,7 @@ public class JavaScriptFileAdapterTest {
         String fileContents = Files.readString(file);
         AdaptFileResult result = fileAdapter.adaptFile(fileContents, Arrays.asList("handleEvent", "foo"));
         assertThat(result.getContent(), is(not(emptyOrNullString())));
-        assertThat(result.getContent(), containsString("module.exports = { FeatureToggleClient }"));
+        assertThat(result.getContent(), containsString("module.exports = FeatureToggleClient"));
         assertThat(result.getExports().size(), is(1));
         assertThat(result.getExports().get(0), is("FeatureToggleClient"));
     }

@@ -78,9 +78,6 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
             Matcher exportSingleMatcher = MODULE_EXPORTS_SINGLE_DEF.matcher(adaptedContents);
             if (exportSingleMatcher.find()) {
                 String export = exportSingleMatcher.group(1);
-                String orig = exportSingleMatcher.group();
-                String update = orig.replace(export, "{ " + export + " }");
-                adaptedContents = adaptedContents.replace(orig, update);
                 exports.add(export);
             } else {
                 // module.exports missing, add default exports

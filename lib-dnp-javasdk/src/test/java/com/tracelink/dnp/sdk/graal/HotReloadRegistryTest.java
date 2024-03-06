@@ -2,19 +2,19 @@ package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import org.elasticsearch.mock.orig.Mockito;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
-import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
@@ -54,11 +54,9 @@ public class HotReloadRegistryTest {
 
         // Register
         HotReloadControllerImpl controller = HotReloadControllerImpl.builder()
-                .withContext(PowerMockito.mock(DnpContextJs.class))
-                .withJsEntities(JsEntitySet.newInstance())
+                .withApplicationCoordinator(Mockito.mock(ApplicationCoordinator.class))
                 .withMessenger(messenger)
                 .withRootDirectory(".")
-                .withPoolSupplier((str) -> null)
                 .build()
                 .get();
         HotReloadRegistry.registerController(context, controller, logger);

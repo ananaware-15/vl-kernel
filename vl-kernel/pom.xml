@@ -7,14 +7,13 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.41.0-SNAPSHOT</version>
+        <version>4.42.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>vl-kernel</artifactId>
 
     <properties>
         <moduleType>image</moduleType>
-        <graalvm.version>21.2.0</graalvm.version>
         <main.verticle>com.tracelink.dnp.kernel.TLKernelVerticle</main.verticle>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>2.17</checkstyle.maven.version>
@@ -31,7 +30,7 @@
             -XX:+UseContainerSupport -XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=$JVM_MAX_HEAP_PERCENT \
             -Xlog:gc*=info,safepoint=info:file=/tmp/gc.log:time,uptime:filecount=10,filesize=20m \
             -XX:G1HeapRegionSize=2m -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=400 \
-            -XX:G1ReservePercent=12 -XX:InitiatingHeapOccupancyPercent=40 \
+            -XX:G1ReservePercent=12 -XX:InitiatingHeapOccupancyPercent=40 -XX:CompressedClassSpaceSize=256m \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>

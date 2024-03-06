@@ -277,6 +277,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }).flatMapCompletable(shouldPoll -> {
             if (shouldPoll) {
                 return kafkaConsumer.rxPoll(Duration.ZERO)
+                        .observeOn(Schedulers.io())
                         .doOnError(err -> contextLogger.warn("Failed to poll kafka to keep the consumer alive "
                                 + " while it is paused.", err))
                         .doOnSuccess(records -> {

@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -202,6 +201,7 @@ public class TLMessagePipelineManager {
                 }
                 return Completable.complete();
             }).doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+                    .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
             vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
@@ -304,17 +304,6 @@ public class TLMessagePipelineManager {
                 .doOnError(err -> contextLogger.error("Fail to shutdown message pipeline {}",
                         tlMessagePipeline.getName()))
                 .doFinally(() -> messagePipelines.remove(tlMessagePipeline.getName()));
-    }
-
-    private Completable updateMessagePipeline(TLMessagePipeline tlMessagePipeline) {
-        return shutdownAndDeleteMessagePipeline(tlMessagePipeline)
-                .onErrorResumeNext(err -> {
-                    contextLogger.error("Failed to stop {} for the update, "
-                                    + "will continue and delete the old instance",
-                            tlMessagePipeline.getName(), err);
-                    return Completable.complete();
-                })
-                .andThen(startAndStoreMessagePipelineAfterStartup(tlMessagePipeline));
     }
 
     /**

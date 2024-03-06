@@ -987,7 +987,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 ? Completable.complete()
                 : kafkaConsumer.rxClose()
                 .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                .doOnError(err -> contextLogger.info("Consumer failed to close", err)));
+                .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
+                .doOnComplete(() -> offsetTracker.disableTimeBasedBatching());
     }
 
     /**

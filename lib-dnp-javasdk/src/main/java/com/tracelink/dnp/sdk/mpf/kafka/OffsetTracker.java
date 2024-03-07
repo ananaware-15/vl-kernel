@@ -447,13 +447,14 @@ public class OffsetTracker {
                         Thread.currentThread().getName(),
                         tracker.size(),
                         batchSizeCounter.get()))
-                .andThen(Single.fromCallable(() -> {
+                .andThen(Completable.defer(kafkaConsumer::checkOffsetsForResume))
+                .andThen(Single.defer(() -> Single.fromCallable(() -> {
                     pausePartitionsLock.lock();
                     contextLogger.debug("MPF_BATCH: preCommitHook Value of isProcessing {}, isBackPressurePaused: {}",
                             kafkaConsumer.isProcessing(), isBackPressurePaused.get());
                     return isBackPressurePaused.get() && (batchSizeCounter.get() <= TRACKER_RESUME_SIZE
                             || tracker.size() == TRACKER_RESUME_SIZE);
-                }).flatMapCompletable(isReadyToResumeConsumer -> {
+                })).flatMapCompletable(isReadyToResumeConsumer -> {
                     if (isReadyToResumeConsumer) {
                         return Completable.fromAction(() -> isBackPressurePaused.set(false))
                                 .andThen(Completable.defer(kafkaConsumer::setOffsetAndResumeConsumer))

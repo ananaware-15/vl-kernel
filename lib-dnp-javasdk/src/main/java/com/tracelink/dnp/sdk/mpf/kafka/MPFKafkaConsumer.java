@@ -1068,11 +1068,40 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     if (consumerIsNull) {
                         return startPoll(true);
                     } else if (isConsumerPaused.getAndSet(false)) {
-                        return setOffsetAndResumeConsumer();
+                        return checkOffsetsForResume()
+                                .andThen(Completable.defer(this::setOffsetAndResumeConsumer));
                     } else {
                         return Completable.complete();
                     }
                 });
+    }
+
+    /**
+     * Check if offset polled while consumer was paused is still valid. If not, use beginning offset for partition
+     *
+     * @return Completable
+     */
+    protected Completable checkOffsetsForResume() {
+        if (partitionOffsetMapForResume.isEmpty()) {
+            return Completable.complete();
+        }
+        return Observable.fromIterable(partitionOffsetMapForResume.keySet())
+                .flatMapSingle(partition -> kafkaConsumer.rxBeginningOffsets(partition)
+                        .doOnSuccess(beginningOffset -> {
+                            long currentOffset = partitionOffsetMapForResume.get(partition);
+                            if (beginningOffset > currentOffset) {
+                                contextLogger.warn("Offset {} is no longer valid for partition {}. Will resume at "
+                                                + " the beginning offset {} for the partition.",
+                                        currentOffset, partition, beginningOffset);
+                                partitionOffsetMapForResume.put(partition, beginningOffset);
+                            }
+                        })
+                        .onErrorReturn(err -> {
+                            contextLogger.warn("Failed to find beginning offset for partition " + partition, err);
+                            return partitionOffsetMapForResume.get(partition);
+                        }))
+                .observeOn(Schedulers.io())
+                .ignoreElements();
     }
 
     /**

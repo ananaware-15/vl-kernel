@@ -27,10 +27,7 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
             Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
 
     private static final Pattern MODULE_EXPORTS_DEF =
-            Pattern.compile("module\\.exports\\h*=\\s*\\{");
-
-    private static final Pattern MODULE_EXPORTS_SINGLE_DEF =
-            Pattern.compile("module\\.exports\\h*=\\s*(\\w+)\\s*;?");
+            Pattern.compile("module\\.exports\\h*=\\s*\\{?");
 
     /**
      * Get the language this file adapter supports.
@@ -70,36 +67,32 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
             String group = exportObjectMatcher.group();
             int startIdx = adaptedContents.indexOf(group) + group.length();
             int endIdx = adaptedContents.indexOf("}", startIdx);
+            if (endIdx == -1) {
+                endIdx = adaptedContents.length();
+            }
             String moduleExports = adaptedContents.substring(startIdx, endIdx);
             String[] exportParts = moduleExports.split(",");
             Arrays.stream(exportParts).forEach(part -> exports.add(part.split(":")[0].trim()));
         } else {
-            // Check for "module.exports = X" (single export)
-            Matcher exportSingleMatcher = MODULE_EXPORTS_SINGLE_DEF.matcher(adaptedContents);
-            if (exportSingleMatcher.find()) {
-                String export = exportSingleMatcher.group(1);
-                exports.add(export);
-            } else {
-                // module.exports missing, add default exports
-                StringBuilder sb = new StringBuilder();
-                sb.append(adaptedContents);
-                sb.append("\n");
-                sb.append("module.exports = { ");
-                String prefix = "\n";
-                for (var item : defaultExports) {
-                    Pattern pattern = Pattern.compile("function\\s+" + item + "\\s*\\(");
-                    if (pattern.matcher(adaptedContents).find()) {
-                        sb.append(prefix);
-                        var export = format("  %s: %s", item, item);
-                        prefix = ",\n";
-                        sb.append(export);
-                        exports.add(item);
-                    }
+            // module.exports missing, add default exports
+            StringBuilder sb = new StringBuilder();
+            sb.append(adaptedContents);
+            sb.append("\n");
+            sb.append("module.exports = { ");
+            String prefix = "\n";
+            for (var item : defaultExports) {
+                Pattern pattern = Pattern.compile("function\\s+" + item + "\\s*\\(");
+                if (pattern.matcher(adaptedContents).find()) {
+                    sb.append(prefix);
+                    var export = format("  %s: %s", item, item);
+                    prefix = ",\n";
+                    sb.append(export);
+                    exports.add(item);
                 }
-                sb.append("\n}\n");
-
-                adaptedContents = sb.toString();
             }
+            sb.append("\n}\n");
+
+            adaptedContents = sb.toString();
         }
 
         return new AdaptFileResult(adaptedContents, exports);

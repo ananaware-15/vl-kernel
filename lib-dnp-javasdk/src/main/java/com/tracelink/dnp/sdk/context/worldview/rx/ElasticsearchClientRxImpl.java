@@ -925,7 +925,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         return Observable.fromIterable(payload)
                 .map(jsonObj -> {
                     SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, jsonObj);
-                    ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(jsonObj, contextLogger, schemaValidator);
                     return jsonObj;
                 })
                 .flatMapSingle(currentPayload -> validatePayloadAgainstESMapping(currentPayload, apiVersion))

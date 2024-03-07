@@ -61,10 +61,9 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
         String adaptedContents = adapt(fileContents);
         List<String> exports = Lists.newArrayList();
 
-        // Check for "module.exports = { ... }" (object-style export)
-        Matcher exportObjectMatcher = MODULE_EXPORTS_DEF.matcher(adaptedContents);
-        if (exportObjectMatcher.find()) {
-            String group = exportObjectMatcher.group();
+        Matcher matcher = MODULE_EXPORTS_DEF.matcher(adaptedContents);
+        if (matcher.find()) {
+            String group = matcher.group();
             int startIdx = adaptedContents.indexOf(group) + group.length();
             int endIdx = adaptedContents.indexOf("}", startIdx);
             if (endIdx == -1) {

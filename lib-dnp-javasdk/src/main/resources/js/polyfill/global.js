@@ -44,6 +44,9 @@
         return io.setProperty(prop, value);
       },
       get: function (obj, prop) {
+        if (typeof prop !== 'string') {
+          throw new TypeError('Property name must be a String');
+        }
         return io.getProperty(prop);
       }
     })

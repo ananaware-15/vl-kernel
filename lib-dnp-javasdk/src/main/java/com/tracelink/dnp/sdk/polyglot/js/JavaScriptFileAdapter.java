@@ -27,7 +27,7 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
             Pattern.compile("(\\*|[a-zA-Z_$][0-9a-zA-Z_$]*) as ([a-zA-Z_$][0-9a-zA-Z_$]*)", Pattern.DOTALL);
 
     private static final Pattern MODULE_EXPORTS_DEF =
-            Pattern.compile("module\\.exports\\h*=\\s*\\{");
+            Pattern.compile("module\\.exports\\h*=\\s*\\{?");
 
     /**
      * Get the language this file adapter supports.
@@ -66,6 +66,9 @@ public class JavaScriptFileAdapter extends AbstractFileAdapter implements FileAd
             String group = matcher.group();
             int startIdx = adaptedContents.indexOf(group) + group.length();
             int endIdx = adaptedContents.indexOf("}", startIdx);
+            if (endIdx == -1) {
+                endIdx = adaptedContents.length();
+            }
             String moduleExports = adaptedContents.substring(startIdx, endIdx);
             String[] exportParts = moduleExports.split(",");
             Arrays.stream(exportParts).forEach(part -> exports.add(part.split(":")[0].trim()));

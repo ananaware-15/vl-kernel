@@ -135,14 +135,12 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
             String timerName = errorHandler.createTimerName(singleMessage);
             long waitInterval = errorHandler.calculateWaitIntervalSecs(singleMessage,
                     singleErrorMessage.getPayload().getData().getCurrentRetryCount(),
-                    singleMessage.getPayloadWrapper().getRetryConfiguration()
-                                .getParkBackOffInSeconds());
+                    singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds());
             return new TLDefaultMpfErrorHandler(timerName, waitInterval)
                     .processMessage(dnpContextRx, singleErrorMessage)
                     .onErrorResumeNext(err -> {
-                        dnpContextRx.log().error("Default error handler returned"
-                                + " an error. Passing control to custom error "
-                                + "handler", err);
+                        dnpContextRx.log().error("Default error handler returned an error. Passing control to "
+                                + "custom error handler", err);
                         return errorHandler.processMessage(dnpContextRx, singleMessage);
                     });
         } else {

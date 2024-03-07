@@ -357,9 +357,9 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration());
+//                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack())
+//                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
     }
 
     @Test

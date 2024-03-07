@@ -18,6 +18,7 @@ import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.Schema;
 import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -65,7 +66,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-        ElasticsearchUtils.class, RestHighLevelClient.class})
+        ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class})
 public class ElasticsearchUtilsTest {
 
     private static final Vertx vertx = Vertx.vertx();
@@ -211,7 +212,7 @@ public class ElasticsearchUtilsTest {
         Schema schema1 = PowerMockito.mock(Schema.class);
         PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(payload, contextLogger, schemaValidator)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
                 .test().assertNoErrors().awaitCount(1);
     }
 
@@ -223,9 +224,9 @@ public class ElasticsearchUtilsTest {
         Schema schema1 = PowerMockito.mock(Schema.class);
         PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(payload, contextLogger, schemaValidator)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
                 .test().assertNoErrors().awaitCount(1);
-        ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(payload, contextLogger, schemaValidator)
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
         .test().assertNoErrors().awaitCount(1);
     }
 
@@ -237,10 +238,8 @@ public class ElasticsearchUtilsTest {
         Schema schema1 = PowerMockito.mock(Schema.class);
         PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
         PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
-        try {
-            ElasticsearchUtils.validateSubtypeFieldAgainstESSchema(payload, contextLogger, schemaValidator);
-        } catch(BadRequestException badRequestException) {
-            assert(badRequestException.getMessage().contains("Error: schema doesn't support subType. Primary Key: tlqe-jswvtestapp:tlqeESJSDnpUser1#3"));
-        }
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+            .test()
+            .assertError(err -> err.getCause().getMessage().equals("Error: schema doesn't support subType. Primary Key: tlqe-jswvtestapp:tlqeESJSDnpUser1#3"));
     }
 }

@@ -121,7 +121,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                 JSContextOptions.INTL_402_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.ESM_EVAL_RETURNS_EXPORTS_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.COMMONJS_REQUIRE_NAME, Boolean.TRUE.toString(),
-                JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getImportDirectory().toString()
+                JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getRootDirectory().toString()
         );
 
         return super.createContextBuilder()

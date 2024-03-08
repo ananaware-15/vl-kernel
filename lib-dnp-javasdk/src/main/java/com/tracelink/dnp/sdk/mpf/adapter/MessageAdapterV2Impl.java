@@ -252,7 +252,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
-                copyHeadersClearStackAndToken(outgoingMessage);
+                outgoingMessage.getContext().getHeaders().setStack(null);
+                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             }
@@ -265,40 +266,6 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             return topic;
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
-    }
-
-    /**
-     * Copying the headers and header context to nullify the stack and authZ token
-     *
-     * @param outgoingMessage Message to nullify the stack and authZ token
-     */
-    private void copyHeadersClearStackAndToken(Message outgoingMessage) {
-        HeadersInternalRequestHeaderV2 currentHeaders = outgoingMessage.getContext().getHeaders();
-        HeaderContextV2 currentHeaderContext = outgoingMessage.getContext().getHeaders().getContext();
-        outgoingMessage.getContext().setHeaders(new HeadersInternalRequestHeaderV2()
-                .withEventName(currentHeaders.getEventName())
-                .withCorrelationId(currentHeaders.getCorrelationId())
-                .withLicensePlate(currentHeaders.getLicensePlate())
-                .withLocalizationCode(currentHeaders.getLocalizationCode())
-                .withDataspace(currentHeaders.getDataspace())
-                .withFromMethod(currentHeaders.getFromMethod())
-                .withIsMock(currentHeaders.getIsMock())
-                .withStack(null)
-                .withSpanId(currentHeaders.getSpanId())
-                .withContextualOwner(currentHeaders.getContextualOwner())
-                .withProcessNetworkId(currentHeaders.getProcessNetworkId())
-                .withServiceId(currentHeaders.getServiceId())
-                .withPartnerNetworkNodeId(currentHeaders.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(currentHeaders.getBusinessObjectTypeId())
-                .withApiTokenKey(currentHeaders.getApiTokenKey())
-                .withApiTokenSecret(currentHeaders.getApiTokenSecret())
-                .withContext(new HeaderContextV2()
-                        .withPublisher(currentHeaderContext.getPublisher())
-                        .withTimestamp(currentHeaderContext.getTimestamp())
-                        .withOwnerId(currentHeaderContext.getOwnerId())
-                        .withEventId(currentHeaderContext.getEventId())
-                        .withAuthzToken(null)
-                        .withPayloadUri(currentHeaderContext.getPayloadUri())));
     }
 
     /**

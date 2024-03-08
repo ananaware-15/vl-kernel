@@ -94,7 +94,7 @@ public class EventUtils {
      * @return Internal header
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader) {
-        return createHeaderV2(existingHeader, null, null);
+        return createHeaderV2(existingHeader, null, null, defaultLogger);
     }
 
     /**
@@ -103,10 +103,11 @@ public class EventUtils {
      * @param topic          - existing topic
      * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
+     * @param defaultLogger  - logger
      * @return Internal header
      */
-    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
-                                                         String appName, String topic) {
+    public static HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
+                                                         String appName, String topic, ContextLogger defaultLogger) {
         String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
         String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
@@ -173,7 +174,8 @@ public class EventUtils {
             HeadersInternalRequestHeaderV2 existingHeader,
             String appName, String topic,
             Map<String, String> overrideHeadersMap) {
-        return overrideInternalRequestHeaders(createHeaderV2(existingHeader, appName, topic), overrideHeadersMap);
+        return overrideInternalRequestHeaders(createHeaderV2(existingHeader, appName, topic, defaultLogger),
+                overrideHeadersMap);
     }
 
     /**
@@ -186,7 +188,7 @@ public class EventUtils {
             HeadersInternalRequestHeaderV2 existingHeader,
             Map<String, String> overrideHeadersMap) {
         return overrideInternalRequestHeaders(
-                createHeaderV2(existingHeader, null, null), overrideHeadersMap);
+                createHeaderV2(existingHeader, null, null, defaultLogger), overrideHeadersMap);
     }
 
     /**

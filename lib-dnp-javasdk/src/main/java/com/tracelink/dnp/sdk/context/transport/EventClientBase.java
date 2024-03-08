@@ -414,7 +414,8 @@ public class EventClientBase {
                         return Single.error(new NotFoundException(replyExMessage));
                     }
 
-                    HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
+                    HeadersInternalRequestHeaderV2 eventHeader = EventUtils.createHeaderV2(header, appName, eventName,
+                            logger);
                     return prefixLookupManager.hasEventRoute(eventHeader, logger)
                             .flatMap(found -> found
                                     ? Single.error(new ServiceTemporaryUnavailableException(replyExMessage))
@@ -471,7 +472,7 @@ public class EventClientBase {
                                                   HeadersInternalRequestHeaderV2 headerV2,
                                                   Map<String, String> overrideHeadersMap) {
         HeadersInternalRequestHeaderV2 eventHeader = EventUtils.overrideInternalRequestHeaders(
-                utils.createHeaderV2(headerV2, appName, topic), overrideHeadersMap);
+                EventUtils.createHeaderV2(headerV2, appName, topic, logger), overrideHeadersMap);
         logger.debug("Created header address {}:{} [{}:{}]", appName, topic, id(headerV2), id(eventHeader));
         return getPrefixHeader(eventHeader,
                 (pair) -> getHeaderInfo(pair, topic, appName),
@@ -488,8 +489,8 @@ public class EventClientBase {
      * @return Single of HeaderInfo
      */
     protected Single<HeaderInfo> createHeaderInfoUsingAlteredPrefixKey(String topic, String appName, String eventName) {
-        HeadersInternalRequestHeaderV2 eventHeaderForPrefix = utils.createHeaderV2(header, appName, topic);
-        HeadersInternalRequestHeaderV2 eventHeader = utils.createHeaderV2(header, appName, eventName);
+        HeadersInternalRequestHeaderV2 eventHeaderForPrefix = EventUtils.createHeaderV2(header, appName, topic, logger);
+        HeadersInternalRequestHeaderV2 eventHeader = EventUtils.createHeaderV2(header, appName, eventName, logger);
         logger.debug("Created header using altered key {}:{} [{}:{}]", appName, topic, id(header), id(eventHeader));
         return getPrefixHeader(eventHeaderForPrefix,
                 (pair) -> getAlteredHeaderInfo(pair, eventHeader, topic, appName, eventName),
@@ -607,7 +608,7 @@ public class EventClientBase {
 
         // Set ownerId in new header to Prometheus ID to bypass region check of prefix lookup for NOS call
         HeadersInternalRequestHeaderV2 modifiedHeader =
-                utils.createHeaderV2(headerV2, NETWORK_ADMIN_APP_NAME, GET_TL_REGION_EVENT_NAME);
+                EventUtils.createHeaderV2(headerV2, NETWORK_ADMIN_APP_NAME, GET_TL_REGION_EVENT_NAME, logger);
         modifiedHeader.getContext().setOwnerId(GlobalConstants.PROMETHEUS_OWNER_ID);
 
         return sendRx(GET_TL_REGION_EVENT_NAME, NETWORK_ADMIN_APP_NAME, request,

@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.polyglot;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
@@ -69,6 +68,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
      * @param importsDirectory - Node Modules directory
      */
     public RestrictedFileSystem(ContextLogger logger, Path rootDirectory, Path importsDirectory) {
+        rootDirectory = rootDirectory.toAbsolutePath();
+        importsDirectory = importsDirectory.toAbsolutePath();
+
         this.logger = logger;
         this.rootDirectory = rootDirectory;
         this.importsDirectory = importsDirectory;
@@ -78,9 +80,22 @@ public class RestrictedFileSystem implements CachedFileSystem {
         this.cacheDirectory = rootDirectory.resolveSibling(cacheDirName);
 
         if (!importsDirectory.toFile().exists()) {
-            Try.run(() -> Files.createDirectories(importsDirectory))
-                    .onFailure(ex -> logger.warn("Failed to create directory [" + importsDirectory + "]", ex));
+            try {
+                Files.createDirectories(importsDirectory);
+            } catch (IOException ex) {
+                logger.warn("Failed to create directory [" + importsDirectory + "]", ex);
+            }
         }
+    }
+
+    /**
+     * Get the root directory.
+     *
+     * @return Root directory
+     */
+    @Override
+    public Path getRootDirectory() {
+        return rootDirectory;
     }
 
     /**
@@ -175,8 +190,8 @@ public class RestrictedFileSystem implements CachedFileSystem {
      */
     @Override
     public Path parsePath(String path) {
-        Path parsedPath = Path.of(path);
-        if (parsedPath.isAbsolute() || StringUtils.isEmpty(path)) {
+        Path parsedPath = StringUtils.isEmpty(path) ? rootDirectory : Path.of(path);
+        if (parsedPath.isAbsolute()) {
             return getRealPath(parsedPath);
         } else if (path.startsWith(".")) {
             return rootDirectory.resolve(parsedPath);
@@ -292,7 +307,7 @@ public class RestrictedFileSystem implements CachedFileSystem {
     @Override
     public DirectoryStream<Path> newDirectoryStream(Path dir,
                                                     DirectoryStream.Filter<? super Path> filter) throws IOException {
-        return Files.newDirectoryStream(dir, filter);
+        return FILE_SYSTEM_PROVIDER.newDirectoryStream(dir, filter);
     }
 
     /**

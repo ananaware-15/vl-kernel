@@ -558,10 +558,12 @@ public class MPFS3Helper {
 
         return Single.fromCallable(Timer::start).flatMapCompletable(sample ->
                 mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
-                        .doOnSuccess(contentLength -> {
+                        .doOnEvent((resp, ex) -> {
                             if (isMultiRegion) {
                                 sample.stop(multiRegionStaticCopyTimer);
                             }
+                        })
+                        .doOnSuccess(contentLength -> {
                             logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
                                     contentLength, logger);
                             logger.debug("Increasing total message size from {} by {} for message {}",

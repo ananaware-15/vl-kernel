@@ -226,7 +226,6 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         // Create elasticsearch indices
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MUTABLE,  "http://localhost:9200", shouldPushISMPolicyAndUltrawarmEnabled);
         ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.WRITE_ONCE, false, "http://localhost:9200", shouldPushISMPolicyAndUltrawarmEnabled);
-        ElasticsearchIndexUtils.createIndexAndAliases(restHighLevelClient, ESIndexTypeEnum.MAT, false, "http://localhost:9200/", shouldPushISMPolicyAndUltrawarmEnabled);
 
         String mutableIndexName = BaseElasticsearchClient.getIndexByType(ESIndexTypeEnum.MUTABLE);
         GetIndexRequest mutableIndexGetRequest = new GetIndexRequest(mutableIndexName);

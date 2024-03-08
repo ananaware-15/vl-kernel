@@ -71,7 +71,6 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
-import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -143,7 +142,6 @@ public class OffsetTrackerTest {
         doNothing().when(kafkaConsumer).incrementS3ThrottlingExceptionCounter();
         doNothing().when(kafkaConsumer).pausePartitions();
         when(kafkaConsumer.setOffsetAndResumeConsumer()).thenReturn(Completable.complete());
-        when(kafkaConsumer.checkOffsetsForResume()).thenReturn(Completable.complete());
         TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
                 .withBatchMaxSize(3).withBatchIntervalMillisec(1000)
@@ -311,7 +309,6 @@ public class OffsetTrackerTest {
 
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(1)).preCommitHook(any(), anyList());
-        verify(kafkaConsumer, atLeastOnce()).checkOffsetsForResume();
         verify(kafkaConsumer, times(1)).setOffsetAndResumeConsumer();
         assertFalse(offsetTracker.isBackPressurePaused());
 
@@ -338,7 +335,6 @@ public class OffsetTrackerTest {
         assertEquals(0, offsetTracker.getBatchSizeCounter());
         assertEquals(8, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
-        verify(kafkaConsumer, atLeast(2)).checkOffsetsForResume();
         verify(kafkaConsumer, times(2)).setOffsetAndResumeConsumer();
         assertFalse(offsetTracker.isBackPressurePaused());
     }

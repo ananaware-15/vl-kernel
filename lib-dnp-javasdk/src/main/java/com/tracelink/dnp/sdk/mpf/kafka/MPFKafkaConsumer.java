@@ -1068,10 +1068,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     if (consumerIsNull) {
                         return startPoll(true);
                     } else if (isConsumerPaused.getAndSet(false)) {
-                        return checkOffsetsForResume()
-                                .andThen(Completable.defer(this::setOffsetAndResumeConsumer));
+                        return setOffsetAndResumeConsumer();
                     } else {
                         return Completable.complete();
+                    }
+                });
+    }
+
+    /**
+     * Makes call to set offset and resume consumer and resumes the consumer in case of exception.
+     *
+     * @return Completable
+     */
+    protected Completable setOffsetAndResumeConsumer() {
+        return checkOffsetsForResume()
+                .andThen(Completable.defer(this::seekToPreviousPosition))
+                .observeOn(Schedulers.io())
+                .doOnComplete(() -> {
+                    // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
+                    if (!isConsumerPaused.get() && (config.isBatchProcessingEnabled() || !isProcessing())
+                            && !isMessageConsumptionPausedForBackPressure() && !shuttingDown) {
+                        resumeKafkaConsumer();
                     }
                 });
     }
@@ -1081,7 +1098,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      *
      * @return Completable
      */
-    protected Completable checkOffsetsForResume() {
+    private Completable checkOffsetsForResume() {
         if (partitionOffsetMapForResume.isEmpty()) {
             return Completable.complete();
         }
@@ -1091,7 +1108,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             long currentOffset = partitionOffsetMapForResume.get(partition);
                             if (beginningOffset > currentOffset) {
                                 contextLogger.warn("Offset {} is no longer valid for partition {}. Will resume at "
-                                                + " the beginning offset {} for the partition.",
+                                                + "the beginning offset {} for the partition.",
                                         currentOffset, partition, beginningOffset);
                                 partitionOffsetMapForResume.put(partition, beginningOffset);
                             }
@@ -1100,24 +1117,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             contextLogger.warn("Failed to find beginning offset for partition " + partition, err);
                             return partitionOffsetMapForResume.get(partition);
                         }))
-                .observeOn(Schedulers.io())
                 .ignoreElements();
-    }
-
-    /**
-     * Makes call to set offset and resume consumer and resumes the consumer in case of exception.
-     *
-     * @return Completable
-     */
-    protected Completable setOffsetAndResumeConsumer() {
-        return seekToPreviousPosition()
-                .doOnComplete(() -> {
-                    // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
-                    if (!isConsumerPaused.get() && (config.isBatchProcessingEnabled() || !isProcessing())
-                            && !isMessageConsumptionPausedForBackPressure() && !shuttingDown) {
-                        resumeKafkaConsumer();
-                    }
-                });
     }
 
     /**

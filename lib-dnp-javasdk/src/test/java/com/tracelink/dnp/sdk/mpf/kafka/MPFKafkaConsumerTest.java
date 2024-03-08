@@ -727,8 +727,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .doOnComplete(() -> when(offsetTracker.isBackPressurePaused()).thenReturn(false))
                 .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.setOffsetAndResumeConsumer()))
                 .test()
-                .assertResult()
-                .awaitCount(1);
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
         verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
         // Resumed from backpressure, but not from pipeline pause
         verify(kafkaConsumer, times(0)).resume();
@@ -759,8 +759,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedMpfKafkaConsumer.resumeMessageConsumption()
                 .test()
-                .assertResult()
-                .awaitCount(1);
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
     }
 
     @Test

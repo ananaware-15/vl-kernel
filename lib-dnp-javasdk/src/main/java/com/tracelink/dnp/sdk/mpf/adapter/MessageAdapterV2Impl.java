@@ -16,6 +16,8 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
@@ -250,8 +252,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
-//                outgoingMessage.getContext().getHeaders().setStack(null);
-//                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
+                copyHeadersClearStackAndToken(outgoingMessage);
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             }
@@ -264,6 +265,40 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                             return topic;
                         }))
                 .map(topic -> getKafkaOutboundMessageWrapper(outgoingMessageAndIsForDLQ.getLeft(), topic)));
+    }
+
+    /**
+     * Copying the headers and header context to nullify the stack and authZ token
+     *
+     * @param outgoingMessage Message to nullify the stack and authZ token
+     */
+    private void copyHeadersClearStackAndToken(Message outgoingMessage) {
+        HeadersInternalRequestHeaderV2 currentHeaders = outgoingMessage.getContext().getHeaders();
+        HeaderContextV2 currentHeaderContext = outgoingMessage.getContext().getHeaders().getContext();
+        outgoingMessage.getContext().setHeaders(new HeadersInternalRequestHeaderV2()
+                .withEventName(currentHeaders.getEventName())
+                .withCorrelationId(currentHeaders.getCorrelationId())
+                .withLicensePlate(currentHeaders.getLicensePlate())
+                .withLocalizationCode(currentHeaders.getLocalizationCode())
+                .withDataspace(currentHeaders.getDataspace())
+                .withFromMethod(currentHeaders.getFromMethod())
+                .withIsMock(currentHeaders.getIsMock())
+                .withStack(null)
+                .withSpanId(currentHeaders.getSpanId())
+                .withContextualOwner(currentHeaders.getContextualOwner())
+                .withProcessNetworkId(currentHeaders.getProcessNetworkId())
+                .withServiceId(currentHeaders.getServiceId())
+                .withPartnerNetworkNodeId(currentHeaders.getPartnerNetworkNodeId())
+                .withBusinessObjectTypeId(currentHeaders.getBusinessObjectTypeId())
+                .withApiTokenKey(currentHeaders.getApiTokenKey())
+                .withApiTokenSecret(currentHeaders.getApiTokenSecret())
+                .withContext(new HeaderContextV2()
+                        .withPublisher(currentHeaderContext.getPublisher())
+                        .withTimestamp(currentHeaderContext.getTimestamp())
+                        .withOwnerId(currentHeaderContext.getOwnerId())
+                        .withEventId(currentHeaderContext.getEventId())
+                        .withAuthzToken(null)
+                        .withPayloadUri(currentHeaderContext.getPayloadUri())));
     }
 
     /**

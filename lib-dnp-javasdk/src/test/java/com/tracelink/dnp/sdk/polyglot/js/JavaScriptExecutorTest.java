@@ -77,6 +77,12 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
     }
 
     @Test
+    public void test() {
+        Value val = Value.asValue(false);
+        System.out.println(String.valueOf(val.asBoolean()));
+    }
+
+    @Test
     public void testSimple() {
         PolyglotSource source = createCachedSource("simple.js");
         PolyglotExecutor executor = createExecutor();

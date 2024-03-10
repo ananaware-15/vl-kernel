@@ -107,6 +107,28 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        String functionName,
                                        Object... functionArgs) {
 
+        return executeEntityCustomReturn(entity, dnpContext, timeoutMs, functionName,
+                entity.getResponseType(), functionArgs)
+                .map(entity::decodeResponse);
+    }
+
+    /**
+     * Execute the given entity and decode to given class.
+     *
+     * @param entity       - Entity to execute
+     * @param dnpContext   - DNP context
+     * @param timeoutMs    - Execution timeout
+     * @param functionName - Name of function to execute
+     * @param functionArgs - Function arguments
+     * @return execution result as the given response type
+     */
+    @Override
+    public <T> Single<String> executeEntityCustomReturn(ApplicationEntity<T> entity,
+                                       DnpGuestContext dnpContext,
+                                       long timeoutMs,
+                                       String functionName,
+                                       Object... functionArgs) {
+
         Timer.Sample sample = Timer.start();
         PolyglotSource source = entity.buildSource(fileSystem);
         return Try.ofNullable(runners.get(entity.getLanguage()))
@@ -118,7 +140,6 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     }
                     return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
                 })
-                .map(entity::decodeResponse)
                 .doOnEvent((ign, ex) -> {
                     Map<String, String> tags = Map.of(
                             "source", source.getName(),

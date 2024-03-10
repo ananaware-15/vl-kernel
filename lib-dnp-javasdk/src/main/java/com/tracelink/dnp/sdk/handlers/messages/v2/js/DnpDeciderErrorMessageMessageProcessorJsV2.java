@@ -9,12 +9,18 @@ package com.tracelink.dnp.sdk.handlers.messages.v2.js;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
+import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderErrorMessageProcessorRxV2;
+import com.tracelink.dnp.sdk.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
@@ -25,6 +31,7 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
+import java.util.Optional;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_JS_TAG;
 
@@ -34,6 +41,18 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_T
  */
 public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderErrorMessageProcessorV2
         implements DnpMessageProcessorJsV2 {
+
+    // JavaScript use default retry function name
+    public static final String USE_DEFAULT_FUNCTION = "useDefaultRetry";
+
+    // JavaScript pre-processing function name
+    public static final String PRE_PROCESS_FUNCTION = "preProcessErrorMessage";
+
+    // JavaScript create timer name function name
+    public static final String TIMER_NAME_FUNCTION = "createTimerName";
+
+    // JavaScript calculate wait interval function name
+    public static final String WAIT_INTERVAL_SEC_FUNCTION = "calculateWaitIntervalSecs";
 
     private final JavaScriptHandlerEntity<TLDeciderReturnV2> entity;
 
@@ -73,9 +92,12 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 mpfIntermediateMessage.getContextLogger(), mpfIntermediateMessage,
                 mpfIntermediateMessage.getDecodedPayload())
                 .flatMap(verifyResult -> {
+                    DnpContextJs jsContext = (DnpContextJs) mpfIntermediateMessage.getContext();
+                    MPFMessageJs payloadWrapper = new SingleMessageImplJs(mpfIntermediateMessage, payload);
                     Timer.Sample sample = Timer.start();
-                    return processMessage((DnpContextJs) mpfIntermediateMessage.getContext(),
-                                    new SingleMessageImplJs(mpfIntermediateMessage, payload))
+                    return preProcessErrorMessage(jsContext, payloadWrapper)
+                            .andThen(Single.defer(() ->
+                                    handleErrMessage(jsContext, mpfIntermediateMessage, payload)))
                             .doOnEvent((ign, ex) -> sample.stop(createMessageHandlerTimer(mpfIntermediateMessage,
                                     MESSAGE_HANDLER_TYPE_ERROR_TIMER_TAG_VALUE,
                                     MESSAGE_HANDLER_CODE_TYPE_JS_TAG)))
@@ -85,14 +107,106 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 });
     }
 
-    @Override
-    public Completable preCommitHook(DnpContextRx dnpContextRx,
-                                     List<Pair<String, String>> messageProcessingIdTypePairs) {
-        return Completable.complete();
+    private <T extends TLObject> Single<TLDefaultMpfErrorHandler> getDefaultErrorHandler(
+            DnpContextJs context,
+            MPFMessageJs jsMessage,
+            SingleMessage<EnvironmentManagerMpfErrorPayloadV2> errMessage,
+            SingleMessage<T> singleMessage) {
+        return Single.zip(createTimerName(context, jsMessage),
+                calculateWaitIntervalSecs(context, jsMessage,
+                        errMessage.getPayload().getData().getCurrentRetryCount(),
+                        singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds()),
+                TLDefaultMpfErrorHandler::new);
+    }
+
+    <T extends TLObject> Single<TLDeciderReturnV2> handleErrMessage(DnpContextJs context,
+                                                                 MPFIntermediateMessageV2 mpfIntermediateMessage,
+                                                                 T payload) {
+        SingleMessage<T> singleMessage = buildSingleMessage(mpfIntermediateMessage, payload);
+        MPFMessageJs jsMessage = new SingleMessageImplJs(mpfIntermediateMessage, payload);
+        return DnpDeciderErrorMessageProcessorRxV2.getSingleErrorMessage(singleMessage, mpfIntermediateMessage)
+                .flatMap(errMessage -> getDefaultErrorHandler(context, jsMessage, errMessage, singleMessage)
+                        .flatMap(defaultMpfErrorHandler -> useDefaultRetry(context, jsMessage,
+                                errMessage, defaultMpfErrorHandler)
+                                .flatMap(useDefault -> {
+                                    if (useDefault) {
+                                        return defaultMpfErrorHandler.processMessage((DnpContextRx) context, errMessage)
+                                                .onErrorResumeNext(err -> {
+                                                    context.log().error("Default error handler returned an error. "
+                                                            + "Passing control to custom error handler", err);
+                                                    return processMessage(context, jsMessage);
+                                                });
+                                    } else {
+                                        return processMessage(context, jsMessage);
+                                    }
+                                })
+                        ));
+
     }
 
     private Single<TLDeciderReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
+
+    private Single<Boolean> useDefaultRetry(DnpContextJs context, MPFMessageJs payloadWrapper,
+                                            SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleMessage,
+                                            TLDefaultMpfErrorHandler defaultMpfErrorHandler) {
+        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), USE_DEFAULT_FUNCTION,
+                        context, payloadWrapper)
+                .map(Boolean::valueOf)
+                .onErrorReturn(ex -> {
+                    if ((ex instanceof UnsupportedOperationException)) {
+                        context.log().debug("useDefaultRetry override is not provided. Using default method.");
+                    } else {
+                        context.log().error("Error invoking useDefaultRetry override: {}", ex);
+                    }
+                    return defaultMpfErrorHandler.useDefaultRetry((DnpContextRx) context, singleMessage);
+                });
+
+    }
+
+    private Single<Long> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
+                                                   int currentRetryCount, long parkBackOffInSeconds) {
+        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), WAIT_INTERVAL_SEC_FUNCTION,
+                        context, payloadWrapper, currentRetryCount, parkBackOffInSeconds)
+                .map(Long::valueOf)
+                .onErrorReturn(ex -> {
+                    if ((ex instanceof UnsupportedOperationException)) {
+                        context.log().debug("calculateWaitIntervalSecs override is not provided. "
+                                + "Using default method.");
+                    } else {
+                        context.log().error("Error invoking calculateWaitIntervalSecs override: {}", ex);
+                    }
+                    return null;
+                });
+    }
+
+    private Single<String> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), TIMER_NAME_FUNCTION,
+                        context, payloadWrapper)
+                .onErrorReturn(ex -> {
+                    if ((ex instanceof UnsupportedOperationException)) {
+                        context.log().debug("createTimerName override is not provided. "
+                                + "Using default method.");
+                    } else {
+                        context.log().error("Error invoking createTimerName override: {}", ex);
+                    }
+                    return null;
+                });
+    }
+
+    private Completable preProcessErrorMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), PRE_PROCESS_FUNCTION,
+                        context, payloadWrapper)
+                .ignoreElement()
+                .doOnError(ex -> {
+                    if (!(ex instanceof UnsupportedOperationException)) {
+                        context.log().error("An error occurred during JS preProcessErrorMessage invocation: "
+                                + ex);
+                    }
+                })
+                .onErrorComplete();
+    }
+
 }

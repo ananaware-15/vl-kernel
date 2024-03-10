@@ -25,6 +25,23 @@ public interface ApplicationCoordinator extends Closeable {
                                 Object... functionArgs);
 
     /**
+     * Execute the given entity and decode to given class.
+     *
+     * @param entity       - Entity to execute
+     * @param dnpContext   - DNP context
+     * @param timeoutMs    - Execution timeout
+     * @param functionName - Name of function to execute
+     * @param functionArgs - Function arguments
+     * @param <T>          - Entity type
+     * @return execution result as the given response type
+     */
+    <T> Single<String> executeEntityCustomReturn(ApplicationEntity<T> entity,
+                                       DnpGuestContext dnpContext,
+                                       long timeoutMs,
+                                       String functionName,
+                                       Object... functionArgs);
+
+    /**
      * Execute the NOOP function for the given entity.
      *
      * @param entity     - Entity to execute

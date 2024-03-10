@@ -98,7 +98,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
      * @param messageV2     Intermediate message to build from
      * @return Single of SingleMessage of error payload
      */
-    private Single<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> getSingleErrorMessage(
+    public static Single<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> getSingleErrorMessage(
             SingleMessage singleMessage,
             MPFIntermediateMessageV2 messageV2) {
         return Single.fromCallable(() -> singleMessage.getPayload() instanceof EnvironmentManagerMpfErrorPayloadV2)

@@ -58,6 +58,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         this.metricRegistry = builder.getMetricRegistry();
 
         Arrays.stream(Language.values())
+                .filter(Language::isExecutable)
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
 
         appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);

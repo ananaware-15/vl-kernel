@@ -13,4 +13,8 @@ public enum Language {
     public String id() {
         return id;
     }
+
+    public static boolean isExecutable(Language language) {
+        return (language != null) && (language != None);
+    }
 }

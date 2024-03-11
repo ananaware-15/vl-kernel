@@ -176,9 +176,11 @@ public class ElasticsearchMappingCache {
                     ElasticSearchCacheEntry localCacheEntry =
                             esMappingAndMappingFieldsMap.getOrDefault(subTypeCacheKey, new ElasticSearchCacheEntry());
                     String esMappingFromRedisWithoutTopLevel = SchemasRepo.removeTopLevelFields(esMappingFromRedis);
-
+                    String esMappingFromRedisWithBaseTypeAsRoot =
+                            getEsSubtypeMappingWithBaseTypeAtRoot(esMappingFromRedisWithoutTopLevel,
+                                    baseSchemaId, appName, subTypeName);
                     ElasticSearchCacheEntry redisCacheEntry =
-                            this.parseESMappingForSubtype(esMappingFromRedisWithoutTopLevel,
+                            this.parseESMappingForSubtype(esMappingFromRedisWithBaseTypeAsRoot,
                                     subTypeName, baseSchemaId).getRight();
 
                     if (isDeltaDetected(redisCacheEntry.getEsMapping(),
@@ -209,6 +211,29 @@ public class ElasticsearchMappingCache {
                     contextLogger.error("OS_SUBTYPE: Error occurred when processing subtype request", err);
                     evictCacheEntryOnError(subTypeCacheKey, contextLogger);
                 });
+    }
+
+    private String getEsSubtypeMappingWithBaseTypeAtRoot(String esSubTypeMappingWithSubTypeAtRoot,
+                                                         String baseType,
+                                                         String appName,
+                                                         String subType) throws JsonProcessingException {
+        ObjectMapper mapper = Json.IMPL.getMapper();
+        JsonNode outputRoot = mapper.readTree(esSubTypeMappingWithSubTypeAtRoot);
+        JsonNode outputProperties = outputRoot.get("properties");
+
+        String subTypeNameToSearch = appName + ":" + subType;
+
+        if (outputProperties.has(subTypeNameToSearch)) {
+            ObjectNode objectNodeProperties = (ObjectNode) outputProperties;
+            objectNodeProperties.put(baseType,
+                    objectNodeProperties.get(subTypeNameToSearch));
+
+            if (objectNodeProperties.has(baseType)) {
+                objectNodeProperties.remove(subTypeNameToSearch);
+            }
+        }
+
+        return outputRoot.toString();
     }
 
 
@@ -421,7 +446,7 @@ public class ElasticsearchMappingCache {
                             mappingFields, outputProperties.get(currentNode.getKey()), subtypeName);
                 }
             }
-            String finalMapping = outputRoot.toString().replace(schemaName, baseSchemaId);
+            String finalMapping = outputRoot.toString();
             return Pair.of(schemaName, new ElasticSearchCacheEntry(finalMapping, mappingFields));
         } catch (JsonProcessingException e) {
             throw new RuntimeException("Error while parsing the ES Mapping", e);

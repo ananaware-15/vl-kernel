@@ -34,12 +34,12 @@ public abstract class BaseWorldviewClient {
     public static final String OBJECT_TYPE = "objectType";
     public static final String SCHEMA_ID = "schemaId";
     public static final String SUBTYPE = "subType";
-    public static final String TL_NULL_VALUE = "TL_NULL_VALUE";
     public static final String SCHEMA_IDS = "schemaIds";
     public static final String ID = "id";
     public static final String TIEBREAKER_ID = "tiebreakerId";
     public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String APP_NAME = "appName";
+    public static final String CUSTOM_ATTRIBUTE_PREFIX = "ext_";
     public static final String DATASPACE = "dataspace";
     public static final String DATA_NODE = "data";
     public static final String DATA_VERSION = "dataVersion";

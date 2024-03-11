@@ -969,8 +969,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                              ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient) {
         // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
-        contextLogger.debug("OS_SUBTYPE: About to load schema in cache and "
-                + "apply strip off logic irrespective of apiversion");
+        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
             return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
@@ -999,7 +998,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffFalseAttributesFromPayload(payloadJson,
                             indexedFieldSet, null,
-                            payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE));
                 })
                 .map(JsonObject::toString);
@@ -1016,7 +1014,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
                                                                  String parentField,
-                                                                 String baseType, String subtypeName) {
+                                                                 String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         Map<String, Pair<String, String>> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
@@ -1026,7 +1024,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
                         absoluteField,
-                        baseType,
                         subtypeName);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
@@ -1035,7 +1032,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
-                                baseType,
                                 subtypeName);
                     }
                 }
@@ -1046,21 +1042,41 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     String currentValueOfField = jsonObject.getString(field);
                     jsonObject.putNull(field);
 
-                    //perform subtype level handling now
-                    storedFields.forEach(sf -> {
-                        if (sf.endsWith(subtypeName + "_" + field)) {
-                            String[] splitFields = sf.split("\\.");
+                    /***
+                     * Custom Attributes from payload will always end up here,
+                     * Since the stored field set is created from es mapping which
+                     * has the custom attribute with process network id.
+                     * But the payload custom attribute does not have that!
+                     */
+                    if (field != null
+                            && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                        try {
+                            String absoluteFieldWithoutLeafAttr =
+                                    absoluteField.split("\\." + field)[0];
 
-                            //This gets us leaf node of the es mapping which contains the correct
-                            //custom attribute name along with process network id. 
-                            String customAttrAsPerESMapping =
-                                    splitFields[splitFields.length - 1];
-                            subTypeFieldModifications
-                                    .put(customAttrAsPerESMapping,
-                                    Pair.of(field,
-                                            currentValueOfField));
+                            storedFields
+                                    .stream()
+                                    .filter(sf ->
+                                            sf.startsWith(absoluteFieldWithoutLeafAttr)
+                                                    && sf.endsWith(subtypeName + "_" + field))
+                                    .findFirst()
+                                    .ifPresent(foundSubtype -> {
+                                        String[] storedFieldSplits = foundSubtype.split("\\.");
+
+                                        //This gets us leaf node of the es mapping which contains the correct
+                                        //custom attribute name along with process network id.
+                                        String customAttrAsPerESMapping =
+                                                storedFieldSplits[storedFieldSplits.length - 1];
+                                        subTypeFieldModifications
+                                                .put(customAttrAsPerESMapping,
+                                                        Pair.of(field,
+                                                                currentValueOfField));
+                                    });
+                        } catch (Exception ex) {
+                            throw new RuntimeException(String.format("Something went wrong while performing "
+                                    + "payload strip off on field: %s", field), ex);
                         }
-                    });
+                    }
                 }
             }
         }

@@ -94,7 +94,7 @@ public class EventUtils {
      * @return Internal header
      */
     public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader) {
-        return createHeaderV2(existingHeader, null, null, defaultLogger);
+        return createHeaderV2(existingHeader, null, null);
     }
 
     /**
@@ -103,11 +103,24 @@ public class EventUtils {
      * @param topic          - existing topic
      * @param appName        - Name of app to send message
      * @param existingHeader - existing header to build new header from
-     * @param defaultLogger  - logger
      * @return Internal header
      */
+    public HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
+                                                         String appName, String topic) {
+        return createHeaderV2(existingHeader, appName, topic, defaultLogger);
+    }
+
+    /**
+     * Static function for creating the headers
+     *
+     * @param existingHeader - existing header to build new header from
+     * @param appName        - name of the app to send message
+     * @param topic          - existing topic
+     * @param logger         - Context logger
+     * @return new internal header
+     */
     public static HeadersInternalRequestHeaderV2 createHeaderV2(HeadersInternalRequestHeaderV2 existingHeader,
-                                                         String appName, String topic, ContextLogger defaultLogger) {
+                                                                String appName, String topic, ContextLogger logger) {
         String authz = defaultIfEmpty(existingHeader.getContext().getAuthzToken(), "Authz");
         String fromEvent = defaultIfEmpty(existingHeader.getEventName(),
                 defaultIfEmpty((String) existingHeader.getAdditionalProperties().get(HEADER_MESSAGE_TYPE_KEY),
@@ -118,7 +131,7 @@ public class EventUtils {
 
         return Json.convertValue(existingHeader, HeadersInternalRequestHeaderV2.class)
                 .onSuccess(hdr -> {
-                    defaultLogger.debug("Successfully made deep copy of internal header");
+                    logger.debug("Successfully made deep copy of internal header");
                     // TODO Discussion to be done on handling the AUTHZ Token
                     hdr.getContext()
                             .withAuthzToken(authz)
@@ -131,7 +144,7 @@ public class EventUtils {
                             .withIsMock(false);
                 })
                 .getOrElseGet(ex -> {
-                    defaultLogger.warn(String.format(
+                    logger.warn(String.format(
                             "Failed to make deep copy of internal header %s, making shallow copy instead",
                             existingHeader), ex);
                     // TODO Discussion to be done on handling the AUTHZ Token

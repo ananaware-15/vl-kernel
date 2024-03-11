@@ -37,13 +37,17 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -337,15 +341,17 @@ public class MessageUtils {
      *
      * @param stack  Stack for the new message
      * @param header Headers for the message being created
+     * @param logger Context logger
      * @return The new Message
      */
-    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header) {
+    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header,
+                                           ContextLogger logger) {
         return new Message()
                 .withSchemaVersion("2")
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
                 .withContext(new MessageContext()
-                        .withHeaders(header)
+                        .withHeaders(EventUtils.createHeaderV2(header, null, null, logger))
                         .withPublishingOwnerId(header.getContext().getOwnerId()))
                 .withS3Details(new MessageS3Detail()
                         .withSubscribingApps(new ArrayList<>())
@@ -384,7 +390,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message message = MessageUtils.createNewMessage(stack, header)
+        Message message = MessageUtils.createNewMessage(stack, header, logger)
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
@@ -507,7 +513,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message newMessage = MessageUtils.createNewMessage(stack, header);
+        Message newMessage = MessageUtils.createNewMessage(stack, header, logger);
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)

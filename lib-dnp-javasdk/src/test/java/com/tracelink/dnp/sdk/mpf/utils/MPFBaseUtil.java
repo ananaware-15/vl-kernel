@@ -132,6 +132,7 @@ public class MPFBaseUtil {
     public static final String OWNER_ID_2 = "ownerId2";
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
+    public static final String PROCESS_NETWORK_ID = "processNetworkId";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String AUTHZ_TOKEN_2 = "authzToken2";
     public static final String PUBLISHER = "publisher";

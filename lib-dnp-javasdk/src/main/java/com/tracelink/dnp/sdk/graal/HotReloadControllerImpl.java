@@ -6,6 +6,7 @@ import com.tracelink.dnp.sdk.polyglot.AdaptFileResult;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.FileAdapter;
 import com.tracelink.dnp.sdk.polyglot.FileAdapterFactory;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
@@ -178,7 +179,7 @@ public class HotReloadControllerImpl implements HotReloadController {
     private Single<String> verifyCode(Path path, String contents) {
         // Get file adapter based on file type
         FileAdapter fileAdapter = FileAdapterFactory.getAdapterForFile(path);
-        if (fileAdapter == null) {
+        if (fileAdapter == null || fileAdapter.getLanguage() == Language.None) {
             return Single.just(contents);
         } else {
             File tempFile = new File(path.getParent() + "/__temp__" + path.getFileName());

@@ -107,8 +107,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        String functionName,
                                        Object... functionArgs) {
 
-        return executeEntityCustomReturn(entity, dnpContext, timeoutMs, functionName,
-                entity.getResponseType(), functionArgs)
+        return executeEntityCustomReturn(entity, dnpContext, timeoutMs, functionName, functionArgs)
                 .map(entity::decodeResponse);
     }
 

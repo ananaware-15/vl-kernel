@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
@@ -39,7 +40,9 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
@@ -1030,5 +1033,29 @@ public class MessageUtils {
     public static boolean isMessageFlowClass(MPFMessageClass messageClass) {
         return MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
                 || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
+    }
+
+    /**
+     * Get a SingleMessage with statically defined error payload.
+     *
+     * @param singleMessage Generic SingleMessage to build from
+     * @param messageV2     Intermediate message to build from
+     * @return Single of SingleMessage of error payload
+     */
+    public static Single<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> getSingleErrorMessage(
+            SingleMessage singleMessage,
+            MPFIntermediateMessageV2 messageV2) {
+        return Single.fromCallable(() -> singleMessage.getPayload() instanceof EnvironmentManagerMpfErrorPayloadV2)
+                .flatMap(isLatestPayload -> {
+                    SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage;
+                    if (isLatestPayload) {
+                        singleErrorMessage = (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>) singleMessage;
+                        return Single.just(singleErrorMessage);
+                    } else {
+                        return Json.convertValue(singleMessage.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class)
+                                .toSingle()
+                                .map(updatedPayload -> new SingleMessageImpl<>(messageV2, updatedPayload));
+                    }
+                });
     }
 }

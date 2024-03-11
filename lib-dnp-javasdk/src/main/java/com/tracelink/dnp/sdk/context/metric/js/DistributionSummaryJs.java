@@ -4,7 +4,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.micrometer.core.instrument.DistributionSummary;
 import org.graalvm.polyglot.HostAccess;
 
@@ -15,8 +15,8 @@ public class DistributionSummaryJs extends MeterJs {
 
     private final DistributionSummary delegate;
 
-    DistributionSummaryJs(DistributionSummary delegate, JsWrapper jsWrapper) {
-        super(delegate, jsWrapper);
+    DistributionSummaryJs(DistributionSummary delegate, PolyglotInterop interop) {
+        super(delegate, interop);
         this.delegate = delegate;
     }
 

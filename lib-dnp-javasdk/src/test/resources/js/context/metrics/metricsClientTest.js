@@ -38,8 +38,13 @@ function testCounterWithIncrements(context, event) {
     for (let i = 0; i < event.numIncrements; i++) {
             counter.increment(1)
     }
+
+    let measurements = counter.measure();
     return {
-        'count': counter.count()
+        'count': counter.count(),
+        'measurements': measurements,
+        'measurements0_statistic': measurements[0].statistic,
+        'measurements0_value': measurements[0].value
     };
 }
 

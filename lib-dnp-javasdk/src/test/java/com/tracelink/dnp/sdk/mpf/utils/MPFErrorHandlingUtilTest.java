@@ -23,8 +23,7 @@ import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -37,11 +36,11 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
+import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.reactivex.Completable;
 import io.reactivex.Single;
-import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -143,6 +142,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
 
     @AfterClass
     public static void after() {
+        VertxHelper.close();
         System.out.println("*************************************************************");
         System.out.printf("**** End Test %s%n", MPFErrorHandlingUtilTest.class);
         System.out.println("*************************************************************");
@@ -208,7 +208,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFPayloadScanner payloadScanner = mock(MPFPayloadScanner.class);
         when(payloadScanner.getPreSignedUrlFields(any(), any())).thenReturn(Single.just(Collections.emptyList()));
         when(MPFPayloadScanner.getInstance()).thenReturn(payloadScanner);
-        VertxUtils.getInstance().init(Vertx.vertx());
+        VertxUtils.getInstance().init(VertxHelper.getVertx());
     }
 
     @Test
@@ -250,7 +250,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(intermediateMessageV2.getMessage().getPayload()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -278,7 +278,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .getErrorMessage()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -305,7 +305,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .getErrorMessage()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -380,7 +380,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(intermediateMessageV2.getMessage().getPayload()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -503,7 +503,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(intermediateMessageV2.getMessage().getPayload()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(decodeOutboundAppS3Message(((Message) val.get(0)).getPayload()).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -586,7 +586,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(message.getPayloadSchemaName()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -629,7 +629,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(message.getPayloadSchemaName()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
@@ -900,7 +900,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(parentDeciderMessage.getContext()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(responseMessage.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(responseMessage.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(responseMessage.getMessageType())
@@ -948,7 +948,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals(parentDeciderMessage.getContext()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(responseMessage.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(responseMessage.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(responseMessage.getMessageType())
@@ -1415,7 +1415,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                                EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                                EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
                 .assertValue(message -> message.getS3MessageFile().equals(failedMessage.getS3MessageFile()))
                 .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
@@ -1441,9 +1441,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.FACT)
                 .assertValue(message -> message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> FACT_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
                 .assertValue(message -> message.getS3MessageKey().equals(multiRegionFactMessage.getS3MessageKey()))
                 .assertValue(message -> message.getS3MessageFile().equals(multiRegionFactMessage.getS3MessageFile()))
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionFactMessage.getMessageProcessingId()))
@@ -1467,7 +1467,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> message.getMessageClass() == MPFMessageClass.ERROR_RESPONSE)
                 .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
@@ -1493,9 +1493,9 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> OTHER_REGION.equals(message.getOriginatingTLRegion()))
                 .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> ACTIVITY_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
                 .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())
@@ -1516,12 +1516,12 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> {
                     Data errorPayloadData = Json.decodeValue(message.getPayload(),
-                                    EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                                    EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                             && errorPayloadData.getExceptionClass().equals(RetryableException.class.getCanonicalName());
                 })
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> message.getS3MessageKey().equals(failedMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(failedMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > failedMessage.getMessagePublishedTime())
@@ -1547,14 +1547,14 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                 .assertValue(message -> !message.getMessageError().isRetryableError())
                 .assertValue(message -> {
                     Data errorPayloadData = Json.decodeValue(message.getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getInitiatingMessageType().equals(MPF_DECIDER_ERROR_MESSAGE_TYPE)
                             && errorPayloadData.getExceptionClass().equals(RetryableException.class.getCanonicalName());
                 })
                 .assertValue(message -> Objects.isNull(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload()))
                 .assertValue(message -> MPF_DECIDER_ERROR_MESSAGE_TYPE.equals(Json.decodeValue(message.getPayload(),
-                        EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingMessageType()))
+                        EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingMessageType()))
                 .assertValue(message -> message.getS3MessageKey().equals(multiRegionMessage.getS3MessageKey()))
                 .assertValue(message -> message.getMessageProcessingId().equals(multiRegionMessage.getMessageProcessingId()))
                 .assertValue(message -> message.getMessagePublishedTime() > multiRegionMessage.getMessagePublishedTime())

@@ -224,12 +224,7 @@ public class DnpContextImpl implements DnpContext {
     }
 
     private boolean excludeTldbForApp(Headers headers) {
-        boolean exclude = getExcludeTldbForApps().contains(headers.event().appName());
-        if (exclude) {
-            logger.info("DnpContext - app {} found in list of apps to skip worldview client",
-                    headers.event().appName());
-        }
-        return exclude;
+        return getExcludeTldbForApps().contains(headers.event().appName());
     }
 
     private Single<MemcachedClientImpl> getMemcached(

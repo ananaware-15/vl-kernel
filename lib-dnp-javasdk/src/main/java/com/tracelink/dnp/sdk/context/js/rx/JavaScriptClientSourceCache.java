@@ -1,22 +1,14 @@
 package com.tracelink.dnp.sdk.context.js.rx;
 
 import com.google.common.collect.Maps;
-import com.tracelink.dnp.sdk.graal.ESModuleIO;
-import com.tracelink.dnp.sdk.graal.GraalSource;
 import com.tracelink.dnp.utils.functional.Try;
-import org.apache.commons.lang3.tuple.Pair;
 
-import java.util.Collections;
 import java.util.NoSuchElementException;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
-
-import static com.tracelink.dnp.sdk.graal.ESModuleIO.adaptSource;
-import static com.tracelink.dnp.sdk.utils.JsUtils.CODE_NAME;
 
 public class JavaScriptClientSourceCache {
 
-    private final ConcurrentMap<String, CacheEntry> sourceCache = Maps.newConcurrentMap();
+    private final ConcurrentMap<String, SnippetEntity> sourceCache = Maps.newConcurrentMap();
 
     public JavaScriptClientSourceCache() {
     }
@@ -31,26 +23,7 @@ public class JavaScriptClientSourceCache {
      * @return The cache ID
      */
     public String cacheSourceCode(String cacheId, String sourceCode, String functionName) {
-        sourceCache.compute(cacheId, (cid, existingEntry) -> {
-            var code = adaptSource(sourceCode, Collections.singletonList(functionName))
-                    .map(ESModuleIO.AdaptSourceResult::getCharacters)
-                    .orElse("");
-
-            GraalSource existingSource = Optional.ofNullable(existingEntry)
-                    .map(CacheEntry::getSource)
-                    .orElse(null);
-
-            GraalSource newSource = GraalSource.builder()
-                    .withName(CODE_NAME)
-                    .withCharacters(code)
-                    .withCached(true)
-                    .withInternal(true)
-                    .build(existingSource);
-
-            CacheEntry cacheEntry = Optional.ofNullable(existingEntry).orElse(new CacheEntry());
-            return cacheEntry.withFunctionName(functionName).withSource(newSource);
-        });
-
+        sourceCache.compute(cacheId, (cid, existingEntry) -> createEntity(sourceCode, functionName));
         return cacheId;
     }
 
@@ -58,11 +31,10 @@ public class JavaScriptClientSourceCache {
      * Get the source from the cache.
      *
      * @param cacheId - Cache ID
-     * @return Pair of Graal Source and the name of the function entry point
+     * @return The SnippetEntity corresponding to the cache ID
      */
-    public Pair<GraalSource, String> getFromCache(String cacheId) {
+    public SnippetEntity getFromCache(String cacheId) {
         return Try.ofNullable(sourceCache.get(cacheId))
-                .map(entry -> Pair.of(entry.getSource(), entry.getFunctionName()))
                 .orElseThrow(ex -> new NoSuchElementException("cacheId not found"));
     }
 
@@ -90,26 +62,7 @@ public class JavaScriptClientSourceCache {
         return sourceCache.size();
     }
 
-    private static class CacheEntry {
-        private GraalSource source;
-        private String functionName;
-
-        public GraalSource getSource() {
-            return source;
-        }
-
-        public CacheEntry withSource(GraalSource source) {
-            this.source = source;
-            return this;
-        }
-
-        public String getFunctionName() {
-            return functionName;
-        }
-
-        public CacheEntry withFunctionName(String functionName) {
-            this.functionName = functionName;
-            return this;
-        }
+    private static SnippetEntity createEntity(String sourceCode, String functionName) {
+        return new JavaScriptSnippetEntity(sourceCode, functionName);
     }
 }

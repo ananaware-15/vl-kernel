@@ -73,9 +73,11 @@ public class LockClientJsTest extends JsTestBase {
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
+                    assertThat(res.containsKey("is-error"), is(true));
                     assertThat(res.containsKey("error-name"), is(true));
                     assertThat(res.containsKey("error"), is(true));
-                    assertThat(res.getString("error-name"), is("Error"));
+                    assertThat(res.getBoolean("is-error"), is(true));
+                    assertThat(res.getString("error-name"), is("java.util.concurrent.TimeoutException"));
                     assertThat(res.getString("error"), startsWith("Timeout waiting for lock "));
                     return res;
                 })
@@ -127,9 +129,11 @@ public class LockClientJsTest extends JsTestBase {
                 .flatMap(event -> jsEntity.asyncExecute(event))
                 .flatMap(json -> JsonObject.fromJson(json).toSingle())
                 .map(res -> {
+                    assertThat(res.containsKey("is-error"), is(true));
                     assertThat(res.containsKey("error-name"), is(true));
                     assertThat(res.containsKey("error"), is(true));
-                    assertThat(res.getString("error-name"), is("Error"));
+                    assertThat(res.getBoolean("is-error"), is(true));
+                    assertThat(res.getString("error-name"), is("java.util.concurrent.TimeoutException"));
                     assertThat(res.getString("error"), startsWith("Timeout waiting for lock "));
                     return res;
                 })

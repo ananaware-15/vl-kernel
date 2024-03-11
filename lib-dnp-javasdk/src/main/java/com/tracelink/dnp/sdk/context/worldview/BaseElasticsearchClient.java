@@ -14,7 +14,6 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
 import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
-import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchMappingCache;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
@@ -1003,17 +1002,9 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                             payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE));
                 })
-                .map(jsonObject -> insertSubTypeFieldForBaseTypeDocuments(jsonObject))
                 .map(JsonObject::toString);
     }
 
-    private JsonObject insertSubTypeFieldForBaseTypeDocuments(JsonObject jsonObject) {
-        String subTypeValue = jsonObject.getString(SUBTYPE);
-        if (subTypeValue == null) {
-            jsonObject.put(SUBTYPE, TL_NULL_VALUE);
-        }
-        return jsonObject;
-    }
 
     /**
      * To strips off the fields from the payload whose store property in ES Mapping set as false.
@@ -1027,7 +1018,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                                  String parentField,
                                                                  String baseType, String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        Map<String, String> subTypeFieldModifications = new HashMap<>();
+        Map<String, Pair<String, String>> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
             String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
@@ -1057,12 +1048,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
                     //perform subtype level handling now
                     storedFields.forEach(sf -> {
-                        if (sf.contains(baseType + ".")
-                                && sf.contains(subtypeName)
-                                && sf.endsWith(field)) {
-                            String pnSubtypeAndAttr =
-                                    sf.split(baseType + ".")[1];
-                            subTypeFieldModifications.put(pnSubtypeAndAttr, currentValueOfField);
+                        if (sf.endsWith(subtypeName + "_" + field)) {
+                            String[] splitFields = sf.split("\\.");
+
+                            //This gets us leaf node of the es mapping which contains the correct
+                            //custom attribute name along with process network id. 
+                            String customAttrAsPerESMapping =
+                                    splitFields[splitFields.length - 1];
+                            subTypeFieldModifications
+                                    .put(customAttrAsPerESMapping,
+                                    Pair.of(field,
+                                            currentValueOfField));
                         }
                     });
                 }
@@ -1074,11 +1070,17 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         //so do the modifications out of the loop.
         subTypeFieldModifications.entrySet()
                 .stream().forEach(entry -> {
-                    if (jsonObject.getString(entry.getKey()) == null) {
-                        jsonObject.put(entry.getKey(), entry.getValue());
-                    }
+                    Pair<String, String> fieldToRemoveAndActualValue =
+                            entry.getValue();
+                    //We don't want the null valued attribute in the req payload.
+                    //Unnecessarily increasing size & clutter in the req payload.
+                    jsonObject.remove(fieldToRemoveAndActualValue
+                            .getLeft());
+                    jsonObject
+                            .put(entry.getKey(),
+                                    fieldToRemoveAndActualValue
+                                            .getRight());
                 });
         return jsonObject;
     }
-
 }

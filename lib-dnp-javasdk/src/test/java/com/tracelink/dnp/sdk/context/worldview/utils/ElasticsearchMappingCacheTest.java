@@ -67,7 +67,7 @@ public class ElasticsearchMappingCacheTest {
                     Mockito.verify(schemasRepo, Mockito.times(1))
                             .getESMappingsForApp(appName);
                     assertTrue(entry.getEsMapping().isEmpty());
-                    assertTrue(entry.getStoredFieldsSet().isEmpty());
+                    assertTrue(entry.getMappingFieldsSet().isEmpty());
                     return entry;
                 }).subscribe();
     }
@@ -81,7 +81,8 @@ public class ElasticsearchMappingCacheTest {
         String appName = "testApp";
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-        Set<String> expectedIndexedFields = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
+        Set<String> expectedStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
+        Set<String> expectedMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "dataVersion", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime").collect(Collectors.toSet());
 
         when(SchemasRepo.getInstance(null, contextLogger))
                 .thenReturn(schemasRepo);
@@ -94,8 +95,21 @@ public class ElasticsearchMappingCacheTest {
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
                             .getESMappingsForApp(appName);
-                    assertEquals(expectedIndexedFields.size(), entry.getStoredFieldsSet().size());
-                    assertEquals(expectedIndexedFields, entry.getStoredFieldsSet());
+
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+
+                    assertEquals(expectedMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedStoredFieldSet, storedFieldSet);
                     return entry;
                 }).subscribe();
 
@@ -105,8 +119,19 @@ public class ElasticsearchMappingCacheTest {
                 .map(entry -> {
                     Mockito.verify(schemasRepo, Mockito.times(1))
                             .getESMappingsForApp(appName);
-                    assertEquals(expectedIndexedFields.size(), entry.getStoredFieldsSet().size());
-                    assertEquals(expectedIndexedFields, entry.getStoredFieldsSet());
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertEquals(expectedMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedStoredFieldSet, storedFieldSet);
                     return entry;
                 }).subscribe();
     }

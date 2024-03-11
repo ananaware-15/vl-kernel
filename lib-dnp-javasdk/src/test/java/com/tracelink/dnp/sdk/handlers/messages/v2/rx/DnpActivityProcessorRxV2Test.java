@@ -268,6 +268,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(activityMessageHandlerRx))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         redisClient = RedisClientHolder.getInstance(vertx);
         dnpActivityProcessorRx = new DnpActivityProcessorRxV2(messageProcessorBuilder);
@@ -281,6 +282,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .withModuleContext(moduleContext)
                         .withLicensePlate("lp")
                         .withScanRecord(createScanRecord(disableTranslateActivityMessageHandlerRx))
+                        .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
         disableTranslateDnpActivityProcessorRx = new DnpActivityProcessorRxV2(disableMessageProcessorBuilder);
         disableTranslateDnpActivityProcessorRx = spy(disableTranslateDnpActivityProcessorRx);

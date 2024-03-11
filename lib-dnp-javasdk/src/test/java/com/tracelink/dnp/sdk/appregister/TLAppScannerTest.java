@@ -4,7 +4,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.AnnotationProcessor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.schedulers.Schedulers;
 import org.junit.Before;
@@ -166,7 +166,7 @@ public class TLAppScannerTest {
         String dir;
         ModuleType moduleType;
         if (subPackage.equals("js")) {
-            dir = JsUtils.getJarResourceFullPath("js/module1");
+            dir = TestUtils.getJarResourceFullPath("js/module1");
             moduleType = ModuleType.JAVASCRIPT;
         } else {
             String baseDir = Path.of("./src/test/java").toAbsolutePath().normalize().toString();

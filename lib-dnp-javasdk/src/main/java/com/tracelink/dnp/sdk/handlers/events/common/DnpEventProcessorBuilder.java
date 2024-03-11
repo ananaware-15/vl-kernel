@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.appregister.ScanRecord;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.generic.DnpEventProcessorGeneric;
@@ -16,7 +15,7 @@ import com.tracelink.dnp.sdk.handlers.events.js.DnpEventProcessorJs;
 import com.tracelink.dnp.sdk.handlers.events.proxy.DnpProxyEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.moduledef.EventHandler;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
@@ -27,7 +26,6 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 import static java.util.Objects.isNull;
 
@@ -40,7 +38,6 @@ public class DnpEventProcessorBuilder {
     private DnpEventHandler eventHandler;
     private DnpEventHandlerRx eventHandlerRx;
     private EventHandler jsHandlerInfo;
-    private Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
     private ModuleContext moduleContext;
     private VaultKeyLoader vaultKeyLoader;
     private Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
@@ -48,6 +45,7 @@ public class DnpEventProcessorBuilder {
     private PolicyVerifier policyVerifier;
     private PrefixLookupManager prefixLookupManagerVertex;
     private ScanRecord scanRecord;
+    private ApplicationCoordinator applicationCoordinator;
 
     /**
      * Construct a new builder for the given event handler.
@@ -115,12 +113,6 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
-    public DnpEventProcessorBuilder withJsContextPoolSupplier(
-            Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-        this.jsContextPoolSupplier = poolSupplier;
-        return this;
-    }
-
     public DnpEventProcessorBuilder withVaultKeyLoader(VaultKeyLoader vaultKeyLoader) {
         this.vaultKeyLoader = vaultKeyLoader;
         return this;
@@ -152,6 +144,11 @@ public class DnpEventProcessorBuilder {
         return this;
     }
 
+    public DnpEventProcessorBuilder withApplicationCoordinator(ApplicationCoordinator coordinator) {
+        this.applicationCoordinator = coordinator;
+        return this;
+    }
+
     public Vertx getVertx() {
         return vertx;
     }
@@ -174,10 +171,6 @@ public class DnpEventProcessorBuilder {
 
     public EventHandler getJsHandlerInfo() {
         return jsHandlerInfo;
-    }
-
-    public Function<String, GenericReferencedObjectPool<GraalContext>> getJsContextPoolSupplier() {
-        return jsContextPoolSupplier;
     }
 
     public ModuleContext getModuleContext() {
@@ -206,6 +199,10 @@ public class DnpEventProcessorBuilder {
 
     public ScanRecord getScanRecord() {
         return scanRecord;
+    }
+
+    public ApplicationCoordinator getApplicationCoordinator() {
+        return applicationCoordinator;
     }
 
     /**
@@ -336,8 +333,8 @@ public class DnpEventProcessorBuilder {
             if (isNull(jsHandlerInfo)) {
                 throw new IllegalArgumentException("Builder missing required components: [jsHandlerInfo]");
             }
-            if (isNull(jsContextPoolSupplier)) {
-                throw new IllegalArgumentException("Builder missing required components: [jsContextPoolSupplier]");
+            if (isNull(applicationCoordinator)) {
+                throw new IllegalArgumentException("Builder missing required components: [applicationCoordinator]");
             }
         });
     }

@@ -7,6 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -15,6 +16,9 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.junit.AfterClass;
@@ -30,6 +34,7 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
@@ -46,7 +51,6 @@ import static org.junit.Assert.fail;
 
 /**
  * Test class for the messagewrapper package
- *
  * Create 13APR2023
  *
  * @author Alex STucki
@@ -189,6 +193,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
                 .withPartitionKey("pgKey")
                 .withFailOnInvalidPartitionGroup(true);
         message.setPartitionGroupConfiguration(pgConfig);
+        message.setStack(Collections.emptyList());
         long mockPresignedUrlFileSize = 1029033;
         long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
         // Adjust for length of totalMessageSize field
@@ -223,6 +228,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
         assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());
         assertEquals(pgConfig, payloadWrapper.getPartitionGroupConfiguration());
+        assertFalse(payloadWrapper.hasCaller());
 
         payloadWrapper.updateMessageFlowState(new TLMessageFlowState().withCurrentBaseState("base")
                 .withCurrentSubState("sub"));
@@ -254,7 +260,41 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void payloadWrapperRequestWithCallerTest() {
+        Message message = MPFBaseUtil.createMockV2Message(null);
+        HelloRequest payload = new HelloRequest();
+        message.setPayload(Json.encode(payload));
+        message.setStack(List.of(new MessageStackEntry()));
+        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, payload);
+        assertTrue(payloadWrapper.hasCaller());
+    }
+
+    @Test
+    public void payloadWrapperResponseWithCallerTest() {
+        Message message = MPFBaseUtil.createMockDeciderResponseMessage(null);
+        HelloRequest payload = new HelloRequest();
+        message.setPayload(Json.encode(payload));
+        message.setStack(List.of(new MessageStackEntry(), new MessageStackEntry()));
+        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, payload);
+        assertTrue(payloadWrapper.hasCaller());
+    }
+
+    @Test
+    public void payloadWrapperResponseNoCallerTest() {
+        Message message = MPFBaseUtil.createMockDeciderResponseMessage(null);
+        HelloRequest payload = new HelloRequest();
+        message.setPayload(Json.encode(payload));
+        message.setStack(List.of(new MessageStackEntry()));
+        PayloadWrapper<HelloRequest> payloadWrapper = new PayloadWrapperImpl(message, payload);
+        assertFalse(payloadWrapper.hasCaller());
+    }
+
+    @Test
     public void payloadWrapperJsTest() {
+        PolyglotInterop interop = PolyglotInterop.builder()
+                .withLanguage(Language.JavaScript)
+                .withLogger(UnitTestUtils.createUnitTestLogger(getClass()))
+                .build();
         Message message = MPFBaseUtil.createMockV2Message(null);
         GenericTLObject payload = new GenericTLObject();
         message.setPayload(Json.encode(payload));
@@ -269,12 +309,11 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
         message.setTotalMessageSize(totalMessageSize);
 
-        PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, new GenericTLObject());
+        PayloadWrapperImplJs payloadWrapper = new PayloadWrapperImplJs(message, new GenericTLObject(), interop);
 
         long expectedTotalMessagePayloadSize = message.getPayload().length() + mockPresignedUrlFileSize;
         assertEquals(message.getTotalMessageSize(), payloadWrapper.getTotalMessageSize());
         assertEquals(expectedTotalMessagePayloadSize, payloadWrapper.getTotalMessagePayloadSize());
-
         assertNotNull(payloadWrapper.getPayload());
         assertEquals(DECIDER_MESSAGE_TYPE, payloadWrapper.getMessageType());
         assertNull(payloadWrapper.getStepName());

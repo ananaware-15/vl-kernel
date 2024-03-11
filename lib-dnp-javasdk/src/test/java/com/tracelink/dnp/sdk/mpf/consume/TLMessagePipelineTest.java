@@ -47,7 +47,6 @@ import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.CircuitBreakerTransitionMessage;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
-import com.tracelink.dnp.sdk.utils.ContextPoolHelper;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -281,7 +280,7 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
                 Single.just(Pair.of("ownerId", PREFIX)));
 
         MPFContextReqsCarrier contextReqs = new MPFContextReqsCarrier(TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER, prefixLookupManager,
-                mock(PolicyVerifier.class), ContextPoolHelper::getGraalContextPoolForHandler);
+                mock(PolicyVerifier.class), null);
 
         mpfKafkaConsumer = mock(MPFKafkaConsumer.class);
         when(mpfKafkaConsumer.startPoll(anyBoolean())).thenReturn(Completable.complete());

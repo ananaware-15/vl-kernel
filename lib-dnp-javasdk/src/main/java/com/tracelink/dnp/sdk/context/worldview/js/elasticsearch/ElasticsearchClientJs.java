@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.context.worldview.js.elasticsearch;
 
-import com.github.jknack.handlebars.internal.lang3.tuple.Pair;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
@@ -8,9 +7,8 @@ import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.context.js.JsPromise;
-import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.js.Promise;
 import io.reactivex.Single;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
@@ -21,9 +19,9 @@ import java.util.List;
 public class ElasticsearchClientJs {
 
     private final ElasticsearchClientRx delegate;
-    private final JsJava jsJava;
+    private final PolyglotInterop jsJava;
 
-    public ElasticsearchClientJs(ElasticsearchClientRx delegate, JsJava jsJava) {
+    public ElasticsearchClientJs(ElasticsearchClientRx delegate, PolyglotInterop jsJava) {
         this.delegate = delegate;
         this.jsJava = jsJava;
     }
@@ -44,7 +42,7 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for index action"))
     @HostAccess.Export
@@ -52,7 +50,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.index(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -75,7 +73,7 @@ public class ElasticsearchClientJs {
                             name = "esApiVersion",
                             description = "Elasticsearch api version")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for index action"))
     @HostAccess.Export
@@ -84,7 +82,7 @@ public class ElasticsearchClientJs {
         ESApiVersionEnum apiVersion = JsESApiVersion.convert(esApiVersion);
         var result = delegate.index(indexType, payload, apiVersion)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -103,7 +101,7 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for update action"))
     @HostAccess.Export
@@ -111,7 +109,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.update(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -134,7 +132,7 @@ public class ElasticsearchClientJs {
                             name = "esApiVersion",
                             description = "Elasticsearch api version")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for update action"))
     @HostAccess.Export
@@ -143,7 +141,7 @@ public class ElasticsearchClientJs {
         ESApiVersionEnum apiVersion = JsESApiVersion.convert(esApiVersion);
         var result = delegate.update(indexType, payload, apiVersion)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -162,7 +160,7 @@ public class ElasticsearchClientJs {
                             name = "payload",
                             description = "A list of documents to be indexed")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for create action"))
     @HostAccess.Export
@@ -170,7 +168,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.create(indexType, payload)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -193,7 +191,7 @@ public class ElasticsearchClientJs {
                             name = "esApiVersion",
                             description = "Elasticsearch api version")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for create action"))
     @HostAccess.Export
@@ -202,7 +200,7 @@ public class ElasticsearchClientJs {
         ESApiVersionEnum apiVersion = JsESApiVersion.convert(esApiVersion);
         var result = delegate.create(indexType, payload, apiVersion)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
     }
 
     /**
@@ -221,7 +219,7 @@ public class ElasticsearchClientJs {
                             name = "keys",
                             description = "A list of document ids")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsBulkResponse.class,
                     description = "Bulk response for delete action"))
     @HostAccess.Export
@@ -229,7 +227,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.delete(indexType, keys)
                 .map(JsBulkResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
 
     }
 
@@ -249,7 +247,7 @@ public class ElasticsearchClientJs {
                             name = "keys",
                             description = "A list of document ids")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsMultiGetResponse.class,
                     description = "MultiGet response for get action"))
     @HostAccess.Export
@@ -257,7 +255,7 @@ public class ElasticsearchClientJs {
         ESIndexTypeEnum indexType = JsESIndexType.convert(esIndexType);
         var result = delegate.get(indexType, keys)
                 .map(JsMultiGetResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseJson(result);
+        return jsJava.toAsyncObject(result);
 
     }
 
@@ -278,7 +276,7 @@ public class ElasticsearchClientJs {
                             name = "queryObject",
                             description = "Query objects contains search parameters")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
@@ -287,7 +285,7 @@ public class ElasticsearchClientJs {
         var result = delegate.search(indexType,
                 JsQueryObject.toQueryObject(queryObject))
                 .map(JsSearchResponse::fromElasticsearchResponse);
-        return jsJava.toPromiseElasticsearchSearchResultJson(result);
+        return jsJava.toAsyncElasticsearchSearchResult(result);
 
     }
 
@@ -302,7 +300,6 @@ public class ElasticsearchClientJs {
      * @param toDocumentCreationUTCTimestampInMS   The ending time of the document creation in UTC timestamp in
      *                                             Milliseconds format for date range filtering.
      * @return A Single representing the search results within the specified date range.
-     * @throws BadRequestException BadRequestException
      */
     @JsFunction(description = "Searches for documents within a specified document creation date range in the "
             + "Elasticsearch index of the given type.",
@@ -322,7 +319,7 @@ public class ElasticsearchClientJs {
                             description = "The ending time of the document creation in UTC timestamp in Milliseconds "
                                     + "format for date range filtering.")
             },
-            returnType = @JsReturnType(type = JsPromise.class,
+            returnType = @JsReturnType(type = Promise.class,
                     genericType = JsSearchResponse.class,
                     description = "Search response for search action"))
     @HostAccess.Export
@@ -337,6 +334,6 @@ public class ElasticsearchClientJs {
                                 fromDocumentCreationUTCTimestampInMS,
                                 toDocumentCreationUTCTimestampInMS)
                         .map(JsSearchResponse::fromElasticsearchResponse));
-        return jsJava.toPromiseElasticsearchSearchResultJson(result);
+        return jsJava.toAsyncElasticsearchSearchResult(result);
     }
 }

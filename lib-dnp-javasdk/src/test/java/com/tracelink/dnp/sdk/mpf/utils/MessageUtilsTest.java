@@ -601,12 +601,15 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
     public void testCreateMessageWithUniqueHeaders() {
         List<MessageStackEntry> stackEntries = List.of();
         HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setStack(new HashMap<>());
         Message messageOne = MessageUtils.createNewMessage(stackEntries, header, contextLogger);
         Message messageTwo = MessageUtils.createNewMessage(stackEntries, header, contextLogger);
         messageOne.getContext().getHeaders().getContext().setAuthzToken(null);
         messageOne.getContext().getHeaders().setLicensePlate(null);
+        messageOne.getContext().getHeaders().setStack(null);
 
         assertNotEquals(messageOne.getContext().getHeaders().getContext().getAuthzToken(), messageTwo.getContext().getHeaders().getContext().getAuthzToken());
         assertNotEquals(messageOne.getContext().getHeaders().getLicensePlate(), messageTwo.getContext().getHeaders().getLicensePlate());
+        assertNotEquals(messageOne.getContext().getHeaders().getStack(), messageTwo.getContext().getHeaders().getStack());
     }
 }

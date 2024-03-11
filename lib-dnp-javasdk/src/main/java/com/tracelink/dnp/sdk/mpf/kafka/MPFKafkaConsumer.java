@@ -419,6 +419,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             messagePipeline.getPipelineManager().getVertx().cancelTimer(healthCheckTimerId);
             messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             shuttingDown = true;
+            Optional.ofNullable(offsetTracker).ifPresent(OffsetTracker::disableTimeBasedBatching);
         }).andThen(Completable.defer(() -> {
             if (isPodShuttingDown() || !isProcessing()) {
                 return stop();

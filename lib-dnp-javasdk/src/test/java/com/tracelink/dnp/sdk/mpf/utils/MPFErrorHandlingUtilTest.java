@@ -333,7 +333,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .getErrorMessage()))
                 .assertValue(val -> {
                     Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
-                            EnvironmentManagerMpfErrorPayloadV1.class).get().getData();
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
                     return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
                             && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
                             && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())

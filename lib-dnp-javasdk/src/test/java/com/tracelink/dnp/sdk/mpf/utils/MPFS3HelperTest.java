@@ -34,14 +34,19 @@ import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.exceptions.CompositeException;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
+import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -49,6 +54,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -78,6 +84,12 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.VERSION_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderResponseMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.PARTITION_BY_DATASPACE;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_S3_STATIC_COPY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MULTIREGION_S3_TRANSFER_COPY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_GENERATEPRESIGNEDURL_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_PAYLOAD_COPY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_READ_REQUEST_LATENCY_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.S3_WRITE_REQUEST_LATENCY_TIMER;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -110,6 +122,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
     private static final String MOCK_DEPLOYMENT_ID = "mockDeploymentId";
     private static final String MOCK_MODULE_NAME = "ammodule";
+    private static final String MOCK_MANIFEST_ID = "ammanfiestId";
     private static final String MOCK_PROVIDER = "tracelink";
     private static final String MOCK_BUILD_NAME = "ambuild";
     private static final String MOCK_APPLICATION_NAME = "application-manager";
@@ -137,8 +150,12 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static ModuleContext moduleContext;
     private static ContextLogger contextLogger;
     private static MPFS3Client mpfs3Client;
+    private static MPFS3Helper mpfs3Helper;
     private static MPFS3Helper spiedMpfs3Helper;
     private static Vertx vertx;
+    private Map<String, Long> timerCounts = new HashMap<>();
+    private DefaultMetricRegistry defaultMetricRegistry;
+
 
     @BeforeClass
     public static void before() {
@@ -194,13 +211,26 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(ResponseBytes.fromByteArray(GetObjectResponse.builder().build(), getMockMaybeBytes().blockingGet())));
         when(mpfs3Client.getObjectAttributes(anyString(), eq(S3TypeEnum.STATIC))).thenReturn(getMockSingleGetObjectAttributesResponse());
         whenNew(MPFS3Client.class).withAnyArguments().thenReturn(mpfs3Client);
-        MPFS3Helper mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext);
+        mpfs3Helper = new MPFS3Helper(contextLogger, moduleContext);
         when(mpfs3Client.copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any()))
                 .thenReturn(getMockSingleCopyObjectResponse());
         when(mpfs3Client.copyObjectFromUriAndGetContentLength(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString()))
                 .thenReturn(Single.just(1L));
         Whitebox.setInternalState(mpfs3Client, "transferBucketName", TRANSFER_BUCKET_NAME);
         spiedMpfs3Helper = spy(mpfs3Helper);
+        defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        Timer s3ReadRequestTimer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), S3_READ_REQUEST_LATENCY_TIMER);
+        Timer s3WriteMetricTimer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), S3_WRITE_REQUEST_LATENCY_TIMER);
+        Timer s3CopyPayloadTimer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), S3_PAYLOAD_COPY_TIMER);
+        Timer s3GeneratePresignedUrlTimer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), S3_GENERATEPRESIGNEDURL_TIMER);
+        Timer multiRegionStaticCopyTimer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), MULTIREGION_S3_STATIC_COPY_TIMER);
+        Timer multiRegionTransferCopyTimer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), MULTIREGION_S3_TRANSFER_COPY_TIMER);
+        timerCounts.put(S3_READ_REQUEST_LATENCY_TIMER, s3ReadRequestTimer.count());
+        timerCounts.put(S3_WRITE_REQUEST_LATENCY_TIMER, s3WriteMetricTimer.count());
+        timerCounts.put(S3_PAYLOAD_COPY_TIMER, s3CopyPayloadTimer.count());
+        timerCounts.put(S3_GENERATEPRESIGNEDURL_TIMER, s3GeneratePresignedUrlTimer.count());
+        timerCounts.put(MULTIREGION_S3_STATIC_COPY_TIMER, multiRegionStaticCopyTimer.count());
+        timerCounts.put(MULTIREGION_S3_TRANSFER_COPY_TIMER, multiRegionTransferCopyTimer.count());
     }
 
     @Test
@@ -329,6 +359,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
 
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -355,7 +386,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertError(CompositeException.class);
         assertTrue(didS3OpFinish.get());
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
-
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(S3_PAYLOAD_COPY_TIMER) > 0);
     }
 
     @Test
@@ -385,6 +417,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
 
         verify(mpfs3Client, times(37)).copyObjectFromUriAndGetContentLength(any(S3TypeEnum.class), anyString(),
                 any(S3TypeEnum.class), anyString());
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) > 0);
     }
 
     @Test
@@ -420,6 +454,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(mpfs3Client, times(37))
                 .copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
     }
 
     @Test
@@ -445,6 +480,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -465,6 +501,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .awaitCount(1)
                 .assertNoErrors();
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
     }
 
     @Test
@@ -488,6 +525,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -510,6 +548,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -534,6 +573,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -562,6 +602,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
 
     }
 
@@ -595,6 +636,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString());
         verify(mpfs3Client, times(37)).copyObjectFromUriAndGetContentLength(eq(S3TypeEnum.STATIC),
                 anyString(), eq(S3TypeEnum.TRANSFER), anyString());
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) > 0);
     }
 
     /**
@@ -630,6 +673,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     /**
@@ -652,6 +696,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 message, contextLogger)
             .test()
             .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -670,6 +715,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, contextLogger)
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -690,6 +736,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(mpfs3Client, never()).copyPresignedUrl(anyString(), anyString(), anyString());
         verify(mpfs3Client, never()).copyObjectFromUri(eq(S3TypeEnum.STATIC),
                 anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -709,6 +756,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
         verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
                 eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
     }
 
     @Test
@@ -727,6 +775,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     private void compareUris(String updatedPayloadString, boolean isResponse, String destinationS3Key,
@@ -831,6 +880,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                         message, contextLogger)
                 .test()
                 .assertFailure(IllegalArgumentException.class);
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -857,6 +907,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 })
                 .test()
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
     }
 
     @Test
@@ -876,6 +927,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Pre-signed url field %s does not "
                                 + "contain a valid url for message with id %s.", fieldName, message.getMessageProcessingId()));
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -895,6 +947,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
     @Test
     public void testInvalidPresignedUrlBypassFailure_multiRegionResponse() {
@@ -911,6 +964,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+        assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
     }
 
     @Test
@@ -989,6 +1043,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                     return Json.decodeValue(updatedPayloadString, PresignedUrlTestClass.class).get()
                             .equals(MPFBaseUtil.createMockTlObjectWithPresignedUrls(MOCK_PRESIGNED_URL));
                 });
+        assertTrue(calculateCount(S3_GENERATEPRESIGNEDURL_TIMER) > 0);
     }
 
     @Test
@@ -1195,6 +1250,8 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertValue(km -> km.equals(MessageKeyUtils.determineS3MessageKey(message)));
         verify(mpfs3Client, times(1)).putObjectAsBytes(ArgumentMatchers.contains(message.getMessageProcessingId()), any(), eq(S3TypeEnum.STATIC));
         assertEquals(expectedVersionId, message.getS3VersionId());
+        assertTrue(calculateCount(S3_WRITE_REQUEST_LATENCY_TIMER) > 0L);
+        assertTrue(calculateCount(S3_READ_REQUEST_LATENCY_TIMER) == 0L);
     }
 
     @Test
@@ -1203,9 +1260,15 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         when(mpfs3Client.readV2MessageFromS3(anyString(), anyString(), any(ContextLogger.class)))
                 .thenReturn(Single.just(createMockGetObjectResponse(Json.encode(message).get(), VERSION_ID)));
         spiedMpfs3Helper.getMPFMessageFromS3(MessageKeyUtils.determineS3MessageKey(message), VERSION_ID, contextLogger)
-                .test().awaitCount(1).assertNoErrors();
+                .delay(1, TimeUnit.SECONDS)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors()
+                .assertValue(response -> !response.isBlank());
         verify(mpfs3Client, times(1)).readV2MessageFromS3(eq(MessageKeyUtils.determineS3MessageKey(message)),
                 eq(VERSION_ID), any(ContextLogger.class));
+        assertTrue(calculateCount(S3_READ_REQUEST_LATENCY_TIMER) > 0L);
+        assertTrue(calculateCount(S3_WRITE_REQUEST_LATENCY_TIMER) == 0L);
     }
 
     /**************
@@ -1221,6 +1284,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             moduleConfigMap.put("initialOwner", MOCK_INITIAL_OWNER);
             defaultConfigMap.put("deploymentId", MOCK_DEPLOYMENT_ID);
             defaultConfigMap.put("moduleName", MOCK_MODULE_NAME);
+            defaultConfigMap.put("manifestId", MOCK_MANIFEST_ID);
             defaultConfigMap.put("provider", MOCK_PROVIDER);
             defaultConfigMap.put("buildName", MOCK_BUILD_NAME);
             defaultConfigMap.put("appName", MOCK_APPLICATION_NAME);
@@ -1414,5 +1478,15 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     private static final String MOCK_MPF_TRANSFER_PRESIGNED_URL_URI = "mpf-system/6b/dataspace=default/ownerid=00000000-0000-0000-"
             + "0000-000000000000/mpf-test%3Asimple-decider-messageService-PROCESS-6b6f4b10-cfd6-11ed-8542-9bd9d3de21ba-"
             + "data-testPresignedUrl";
+
+    private long calculateCount(String timerName) {
+        defaultMetricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        Timer timer = MetricTestUtils.setupTimer(defaultMetricRegistry, mpfs3Helper.getClass().getName(), timerName);
+        Long currentCount = timerCounts.get(timerName);
+        Long newCount = timer.count() == currentCount ? 0L
+                : timer.count();
+        timerCounts.put(timerName, newCount);
+        return newCount;
+    }
 }
 

@@ -61,7 +61,7 @@ public class MPFS3Helper {
     public static final String S3_CLASS_SEPARATOR = "-";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
-    private final Timer s3ReadMetricTimer;
+    private static Timer s3ReadMetricTimer;
     private final Timer s3WriteMetricTimer;
     private static Timer s3CopyPayloadTimer = null;
     private final Timer s3GeneratePresignedUrlTimer;
@@ -94,8 +94,8 @@ public class MPFS3Helper {
 
         //Metrics
         DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        s3ReadMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_READ_REQUEST_LATENCY_TIMER);
-        s3WriteMetricTimer = metricRegistry.timer(MPFKafkaConsumer.class, S3_WRITE_REQUEST_LATENCY_TIMER);
+        s3ReadMetricTimer = metricRegistry.timer(this.getClass(), S3_READ_REQUEST_LATENCY_TIMER);
+        s3WriteMetricTimer = metricRegistry.timer(this.getClass(), S3_WRITE_REQUEST_LATENCY_TIMER);
         s3CopyPayloadTimer = metricRegistry.timer(this.getClass(), S3_PAYLOAD_COPY_TIMER);
         s3GeneratePresignedUrlTimer = metricRegistry.timer(this.getClass(), S3_GENERATEPRESIGNEDURL_TIMER);
         multiRegionStaticCopyTimer = metricRegistry.timer(this.getClass(), MULTIREGION_S3_STATIC_COPY_TIMER);
@@ -556,30 +556,28 @@ public class MPFS3Helper {
                 + fieldNames.get(0) + "] with URI: " + finalKey);
         payload.put(fieldNames.get(0), finalKey);
 
-        return Single.fromCallable(Timer::start).flatMapCompletable(sample ->
+        return isMultiRegion ? Single.fromCallable(Timer::start).flatMapCompletable(sample ->
                 mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
-                        .doOnEvent((resp, ex) -> {
-                            if (isMultiRegion) {
-                                sample.stop(multiRegionStaticCopyTimer);
-                            }
-                        })
+                        .doOnEvent((resp, ex) -> sample.stop(multiRegionStaticCopyTimer))
                         .doOnSuccess(contentLength -> {
                             logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
                                     contentLength, logger);
-                            logger.debug("Increasing total message size from {} by {} for message {}",
+                            logger.debug("Increasing total message size from {} by {} for multi-region message {}",
                                     message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                             message.increaseTotalMessageSize(contentLength);
                         })
-                        .flatMapCompletable(contentLength -> {
-                            if (isMultiRegion) {
-                                return mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey, S3TypeEnum.TRANSFER,
-                                                finalKey, contextLogger).doOnSuccess(cl ->
-                                        logCopySuccess(fieldPathKey, message.getS3MessageKey(),
-                                                true, finalKey, contentLength, logger)).ignoreElement();
-                            } else {
-                                return Completable.complete();
-                            }
-                        }));
+                        .flatMapCompletable(contentLength -> mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey,
+                                S3TypeEnum.TRANSFER, finalKey, contextLogger).doOnSuccess(cl ->
+                                logCopySuccess(fieldPathKey, message.getS3MessageKey(), true, finalKey,
+                                        contentLength, logger)).ignoreElement()))
+                : mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
+                .doOnSuccess(contentLength -> {
+                    logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,
+                            contentLength, logger);
+                    logger.debug("Increasing total message size from {} by {} for message {}",
+                            message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
+                    message.increaseTotalMessageSize(contentLength);
+                }).ignoreElement();
     }
 
     /**

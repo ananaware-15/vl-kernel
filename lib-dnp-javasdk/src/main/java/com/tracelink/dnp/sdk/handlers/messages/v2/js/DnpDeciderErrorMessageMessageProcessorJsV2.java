@@ -178,10 +178,19 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
 
+    /**
+     * Determine whether to use the default retry behaviour from calling the custom error handler override
+     *
+     * @param context                   DNP context JS
+     * @param payloadWrapper            JS message to handle
+     * @param singleMessage             SingleMessage to use in the default error handler
+     * @param defaultMpfErrorHandler    Default error handler to use the default behaviour in case of an error
+     * @return single of boolean whether to use the default retry behaviour
+     */
     private Single<Boolean> useDefaultRetry(DnpContextJs context, MPFMessageJs payloadWrapper,
                                             SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleMessage,
                                             TLDefaultMpfErrorHandler defaultMpfErrorHandler) {
-        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), USE_DEFAULT_FUNCTION,
+        return coordinator.executeEntityCustomReturn(entity, context, 0, USE_DEFAULT_FUNCTION,
                         context, payloadWrapper)
                 .map(Boolean::valueOf)
                 .onErrorReturn(ex -> {
@@ -202,11 +211,11 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param payloadWrapper        js error message
      * @param currentRetryCount     Current retry count to calculate wait interval
      * @param parkBackOffInSeconds  park back off in seconds to calculate wait interval
-     * @return wait interval in seconds
+     * @return Single of optional of wait interval in seconds
      */
     private Single<Optional<Long>> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
                                                    int currentRetryCount, long parkBackOffInSeconds) {
-        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), WAIT_INTERVAL_SEC_FUNCTION,
+        return coordinator.executeEntityCustomReturn(entity, context, 0, WAIT_INTERVAL_SEC_FUNCTION,
                         context, payloadWrapper, currentRetryCount, parkBackOffInSeconds)
                 .map(stringResponse -> Optional.of(Long.valueOf(stringResponse)))
                 .onErrorReturn(ex -> {
@@ -225,10 +234,10 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      *
      * @param context           DNP context JS
      * @param payloadWrapper    js error message
-     * @return timer name
+     * @return single of optional of timer name
      */
     private Single<Optional<String>> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
-        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), TIMER_NAME_FUNCTION,
+        return coordinator.executeEntityCustomReturn(entity, context, 0, TIMER_NAME_FUNCTION,
                         context, payloadWrapper)
                 .map(Optional::of)
                 .onErrorReturn(ex -> {
@@ -250,16 +259,15 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @return Completable
      */
     private Completable preProcessErrorMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
-        return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), PRE_PROCESS_FUNCTION,
+        return coordinator.executeEntityCustomReturn(entity, context, 0, PRE_PROCESS_FUNCTION,
                         context, payloadWrapper)
                 .ignoreElement()
-                .doOnError(ex -> {
+                .onErrorComplete(ex -> {
                     if (!(ex instanceof UnsupportedOperationException)) {
-                        context.log().error("An error occurred during JS preProcessErrorMessage invocation: "
-                                + ex);
+                        context.log().error("An error occurred during JS preProcessErrorMessage invocation: {}", ex);
                     }
-                })
-                .onErrorComplete();
+                    return true;
+                });
     }
 
 }

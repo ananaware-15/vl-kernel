@@ -27,6 +27,8 @@ import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
+import java.util.Optional;
+
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_JS_TAG;
 
 /**
@@ -119,7 +121,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 calculateWaitIntervalSecs(context, jsMessage,
                         errMessage.getPayload().getData().getCurrentRetryCount(),
                         singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds()),
-                TLDefaultMpfErrorHandler::new);
+                        (timerName, waitInterval) -> new TLDefaultMpfErrorHandler(timerName.orElse(null), waitInterval.orElse(null)));
     }
 
     /**
@@ -142,7 +144,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                                 errMessage, defaultMpfErrorHandler)
                                 .flatMap(useDefault -> {
                                     if (useDefault) {
-                                        return defaultMpfErrorHandler.processMessage((DnpContextRx) context, errMessage)
+                                        return defaultMpfErrorHandler.processMessage(context.contextRx(), errMessage)
                                                 .onErrorResumeNext(err -> {
                                                     context.log().error("Default error handler returned an error. "
                                                             + "Passing control to custom error handler", err);
@@ -188,7 +190,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                     } else {
                         context.log().error("Error invoking useDefaultRetry override: {}", ex);
                     }
-                    return defaultMpfErrorHandler.useDefaultRetry((DnpContextRx) context, singleMessage);
+                    return defaultMpfErrorHandler.useDefaultRetry(context.contextRx(), singleMessage);
                 });
 
     }
@@ -202,11 +204,11 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param parkBackOffInSeconds  park back off in seconds to calculate wait interval
      * @return wait interval in seconds
      */
-    private Single<Long> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
+    private Single<Optional<Long>> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
                                                    int currentRetryCount, long parkBackOffInSeconds) {
         return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), WAIT_INTERVAL_SEC_FUNCTION,
                         context, payloadWrapper, currentRetryCount, parkBackOffInSeconds)
-                .map(Long::valueOf)
+                .map(stringResponse -> Optional.of(Long.valueOf(stringResponse)))
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
                         context.log().debug("calculateWaitIntervalSecs override is not provided. "
@@ -214,7 +216,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                     } else {
                         context.log().error("Error invoking calculateWaitIntervalSecs override: {}", ex);
                     }
-                    return null;
+                    return Optional.empty();
                 });
     }
 
@@ -225,9 +227,10 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param payloadWrapper    js error message
      * @return timer name
      */
-    private Single<String> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
+    private Single<Optional<String>> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
         return coordinator.executeEntityCustomReturn(entity, context, getExecuteTimeout(), TIMER_NAME_FUNCTION,
                         context, payloadWrapper)
+                .map(Optional::of)
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
                         context.log().debug("createTimerName override is not provided. "
@@ -235,7 +238,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                     } else {
                         context.log().error("Error invoking createTimerName override: {}", ex);
                     }
-                    return null;
+                    return Optional.empty();
                 });
     }
 

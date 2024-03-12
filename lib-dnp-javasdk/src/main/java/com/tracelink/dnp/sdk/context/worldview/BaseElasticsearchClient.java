@@ -1051,27 +1051,39 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (field != null
                             && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
                         try {
-                            String absoluteFieldWithoutLeafAttr =
+                            String absoluteFieldFromPayloadWithoutLeafAttr =
                                     absoluteField.split("\\." + field)[0];
 
                             storedFields
                                     .stream()
-                                    .filter(sf ->
-                                            sf.startsWith(absoluteFieldWithoutLeafAttr)
-                                                    && sf.endsWith(subtypeName + "_" + field))
-                                    .findFirst()
-                                    .ifPresent(foundSubtype -> {
-                                        String[] storedFieldSplits = foundSubtype.split("\\.");
-
-                                        //This gets us leaf node of the es mapping which contains the correct
-                                        //custom attribute name along with process network id.
-                                        String customAttrAsPerESMapping =
+                                    .filter(sf -> sf.endsWith(field))
+                                    .map(storedFieldFromEsMapping -> {
+                                        /***
+                                         * The above filter ensures that storedFieldFromEsMapping
+                                         * should contain the "." we require below and also
+                                         * is required for optimizing performance.
+                                         */
+                                        String[] storedFieldSplits =
+                                                storedFieldFromEsMapping.split("\\.");
+                                        String leafAttributeFromEsMapping =
                                                 storedFieldSplits[storedFieldSplits.length - 1];
-                                        subTypeFieldModifications
-                                                .put(customAttrAsPerESMapping,
+                                        String pathTillLeafNodeInEsMapping =
+                                                storedFieldFromEsMapping
+                                                        .split("\\." + leafAttributeFromEsMapping)[0];
+                                        
+                                        return Pair.of(pathTillLeafNodeInEsMapping,
+                                                leafAttributeFromEsMapping);
+                                    })
+                                    .filter((pair) ->
+                                            pair.getLeft()
+                                                    .equals(absoluteFieldFromPayloadWithoutLeafAttr)
+                                                    && pair.getRight()
+                                                    .endsWith(subtypeName + "_" + field))
+                                    .findFirst()
+                                    .ifPresent(foundSubtype -> subTypeFieldModifications
+                                                .put(foundSubtype.getRight(),
                                                         Pair.of(field,
-                                                                currentValueOfField));
-                                    });
+                                                                currentValueOfField)));
                         } catch (Exception ex) {
                             throw new RuntimeException(String.format("Something went wrong while performing "
                                     + "payload strip off on field: %s", field), ex);

@@ -566,10 +566,12 @@ public class MPFS3Helper {
                                     message.getTotalMessageSize(), contentLength, message.getS3MessageKey());
                             message.increaseTotalMessageSize(contentLength);
                         })
-                        .flatMapCompletable(contentLength -> mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC, localKey,
-                                S3TypeEnum.TRANSFER, finalKey, contextLogger).doOnSuccess(cl ->
-                                logCopySuccess(fieldPathKey, message.getS3MessageKey(), true, finalKey,
-                                        contentLength, logger)).ignoreElement()))
+                        .flatMapCompletable(contentLength -> Single.fromCallable(Timer::start)
+                                .flatMapCompletable(transferSample -> mpfs3Client.copyObjectFromUri(S3TypeEnum.STATIC,
+                                        localKey, S3TypeEnum.TRANSFER, finalKey, contextLogger)
+                                        .doOnEvent((resp, ex) -> transferSample.stop(multiRegionTransferCopyTimer))
+                                        .doOnSuccess(cl -> logCopySuccess(fieldPathKey, message.getS3MessageKey(),
+                                                true, finalKey, contentLength, logger)).ignoreElement())))
                 : mpfs3Client.copyPresignedUrl(presSignedUrl, localKey, message.getContext().getPublishingOwnerId())
                 .doOnSuccess(contentLength -> {
                     logCopySuccess(fieldPathKey, message.getS3MessageKey(), false, localKey,

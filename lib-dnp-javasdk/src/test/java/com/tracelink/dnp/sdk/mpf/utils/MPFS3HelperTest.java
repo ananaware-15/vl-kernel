@@ -387,6 +387,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         assertTrue(didS3OpFinish.get());
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) == 0);
         assertTrue(calculateCount(S3_PAYLOAD_COPY_TIMER) > 0);
     }
 
@@ -455,6 +456,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(), eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) > 0);
     }
 
     @Test
@@ -502,6 +504,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertNoErrors();
         verify(mpfs3Client, times(37)).copyPresignedUrl(anyString(), anyString(), anyString());
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) > 0);
     }
 
     @Test
@@ -674,6 +677,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) == 0);
     }
 
     /**
@@ -697,6 +701,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
             .test()
             .assertNoErrors();
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) == 0);
     }
 
     @Test
@@ -757,6 +762,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
         verify(mpfs3Client, times(37)).copyObjectFromUri(eq(S3TypeEnum.STATIC), anyString(),
                 eq(S3TypeEnum.TRANSFER), anyString(), any(ContextLogger.class));
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) > 0);
     }
 
     @Test
@@ -908,6 +914,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) > 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) > 0);
     }
 
     @Test
@@ -928,6 +935,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
                 .assertFailureAndMessage(MPFBadRequestException.class, String.format("Pre-signed url field %s does not "
                                 + "contain a valid url for message with id %s.", fieldName, message.getMessageProcessingId()));
         assertTrue(calculateCount(MULTIREGION_S3_STATIC_COPY_TIMER) == 0);
+        assertTrue(calculateCount(MULTIREGION_S3_TRANSFER_COPY_TIMER) == 0);
     }
 
     @Test

@@ -58,6 +58,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         this.metricRegistry = builder.getMetricRegistry();
 
         Arrays.stream(Language.values())
+                .filter(Language::isExecutable)
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
 
         appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
@@ -155,7 +156,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         return Try.ofNullable(runners.get(source.getLanguage()))
                 .mapException(ex -> new BadRequestException("Cannot evaluate language [" + source.getLanguage() + "]"))
                 .toSingle()
-                .flatMapCompletable(runner -> runner.evaluate(source));
+                .flatMapCompletable(runner -> runner.verifySource(source));
     }
 
     /**
@@ -271,12 +272,12 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             }
         }
 
-        Completable evaluate(PolyglotSource source) {
+        Completable verifySource(PolyglotSource source) {
             GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(source.getName());
             return pool.borrowObject()
                     .flatMap(ref -> Try.success(ref)
                             .map(ReferencedObject::data)
-                            .map(ctx -> ctx.eval(source))
+                            .map(ctx -> ctx.parse(source))
                             .andFinally(ref::release))
                     .toCompletable();
         }

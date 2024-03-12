@@ -7,7 +7,6 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.js;
 
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -121,7 +120,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 calculateWaitIntervalSecs(context, jsMessage,
                         errMessage.getPayload().getData().getCurrentRetryCount(),
                         singleMessage.getPayloadWrapper().getRetryConfiguration().getParkBackOffInSeconds()),
-                        (timerName, waitInterval) -> new TLDefaultMpfErrorHandler(timerName.orElse(null), waitInterval.orElse(null)));
+                (timerName, waitInterval) -> new TLDefaultMpfErrorHandler(timerName.orElse(null),
+                        waitInterval.orElse(null)));
     }
 
     /**

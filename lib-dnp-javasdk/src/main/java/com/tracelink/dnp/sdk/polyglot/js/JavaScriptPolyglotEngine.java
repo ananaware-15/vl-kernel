@@ -121,7 +121,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                 JSContextOptions.INTL_402_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.ESM_EVAL_RETURNS_EXPORTS_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.COMMONJS_REQUIRE_NAME, Boolean.TRUE.toString(),
-                JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getImportDirectory().toString()
+                JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getRootDirectory().toString()
         );
 
         return super.createContextBuilder()
@@ -194,6 +194,21 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         @HostAccess.Export
         public PrintStream err() {
             return System.err;
+        }
+
+        @HostAccess.Export
+        public String getenv(String prop) {
+            return System.getenv(prop);
+        }
+
+        @HostAccess.Export
+        public String getProperty(String prop) {
+            return System.getProperty(prop);
+        }
+
+        @HostAccess.Export
+        public String setProperty(String prop, String value) {
+            return System.setProperty(prop, value);
         }
     }
 }

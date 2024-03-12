@@ -35,6 +35,9 @@ async function handleEvent(context, event) {
         case 'putUnmodeledObjectAsBytes':
             return await putUnmodeledObjectAsBytes(s3, event);
 
+        case 'getAndPutUnmodeledObjectAsBytes':
+            return await getAndPutUnmodeledObjectAsBytes(s3, event);
+
         case 'putString':
             return await putString(s3, event);
 
@@ -202,6 +205,11 @@ async function putUnmodeledObjectAsBytes(s3, event) {
         'dataToStore': String.fromCharCode.apply(null, bufView),
         's3Options': event.s3Options
     };
+}
+
+async function getAndPutUnmodeledObjectAsBytes(s3, event) {
+  return s3.getUnmodeledObjectAsBytes(event.s3Type, event.key)
+      .then(bytes => s3.putUnmodeledObjectAsBytes(event.s3Type, event.key, bytes));
 }
 
 async function putString(s3, event) {

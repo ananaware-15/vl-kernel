@@ -18,7 +18,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoaderImpl;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -882,7 +882,7 @@ public class MPFS3HelperTest extends MPFTestBaseHelper {
     public void testInvalidPresignedUrlBypassFailure_errorResponse() {
         Message message = MPFBaseUtil.createMockErrorMessage(contextLogger);
         GenericTLObject genericPayload = Json.IMPL.decodeValueRelaxed(Json.IMPL.decodeValueRelaxed(
-                        message.getPayload(), EnvironmentManagerMpfErrorPayloadV1.class).get().getData().getInitiatingPayload(),
+                        message.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class).get().getData().getInitiatingPayload(),
                 GenericTLObject.class).get();
         String fieldName = "field1";
         genericPayload.put(fieldName, "invalidPresignedUrl");

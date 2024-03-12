@@ -384,6 +384,9 @@ public class RestrictedFileSystem implements CachedFileSystem {
         try {
             // Get file adapter based on file type
             FileAdapter fileAdapter = FileAdapterFactory.getAdapterForFile(path);
+            if (fileAdapter instanceof UncachedFileAdapter) {
+                return new CachedFile(path, defaultExports);
+            }
 
             String fileContents = Files.readString(path, StandardCharsets.UTF_8);
             AdaptFileResult adaptFileResult = (fileAdapter != null)

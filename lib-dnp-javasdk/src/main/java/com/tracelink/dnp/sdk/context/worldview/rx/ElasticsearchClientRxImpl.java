@@ -82,6 +82,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -1007,13 +1008,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             }
 
                             String existingSubType = (String) oldDoc.get("subType");
-                            if (existingSubType != null && !existingSubType.equals(requestedSubType)) {
-                                throw new InternalException("Invalid subtype: "
+                            if (!Objects.equals(existingSubType, requestedSubType)) {
+                                throw new InternalException("Invalid subtype: \""
                                         + requestedSubType
-                                        + " must be same as previous. For doc Id: "
+                                        + "\" must be same as previous. For doc Id: "
                                         + payloadJson.getString("id"));
                             }
-
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));
                             docMap.put(CREATED_BY_USER_ID, getUserId());

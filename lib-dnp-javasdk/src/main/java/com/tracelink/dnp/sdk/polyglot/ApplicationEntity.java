@@ -88,15 +88,6 @@ public class ApplicationEntity<T> {
     }
 
     /**
-     * Gets response type.
-     *
-     * @return the response type
-     */
-    public Class<T> getResponseType() {
-        return responseType;
-    }
-
-    /**
      * Build the Source object for this entity.
      *
      * @param fileSystem - The file system to use

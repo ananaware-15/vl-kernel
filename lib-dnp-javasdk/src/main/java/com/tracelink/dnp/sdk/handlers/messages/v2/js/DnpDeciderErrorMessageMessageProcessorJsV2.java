@@ -187,10 +187,10 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param defaultMpfErrorHandler    Default error handler to use the default behaviour in case of an error
      * @return single of boolean whether to use the default retry behaviour
      */
-    private Single<Boolean> useDefaultRetry(DnpContextJs context, MPFMessageJs payloadWrapper,
+    public Single<Boolean> useDefaultRetry(DnpContextJs context, MPFMessageJs payloadWrapper,
                                             SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleMessage,
                                             TLDefaultMpfErrorHandler defaultMpfErrorHandler) {
-        return coordinator.executeEntityCustomReturn(entity, context, 0, USE_DEFAULT_FUNCTION,
+        return coordinator.executeEntityUndecoded(entity, context, 0, USE_DEFAULT_FUNCTION,
                         context, payloadWrapper)
                 .map(Boolean::valueOf)
                 .onErrorReturn(ex -> {
@@ -213,10 +213,10 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param parkBackOffInSeconds  park back off in seconds to calculate wait interval
      * @return Single of optional of wait interval in seconds
      */
-    private Single<Optional<Long>> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
+    public Single<Optional<Long>> calculateWaitIntervalSecs(DnpContextJs context, MPFMessageJs payloadWrapper,
                                                    int currentRetryCount, long parkBackOffInSeconds) {
-        return coordinator.executeEntityCustomReturn(entity, context, 0, WAIT_INTERVAL_SEC_FUNCTION,
-                        context, payloadWrapper, currentRetryCount, parkBackOffInSeconds)
+        return coordinator.executeEntityUndecoded(entity, context, 0, WAIT_INTERVAL_SEC_FUNCTION,
+                        payloadWrapper, currentRetryCount, parkBackOffInSeconds)
                 .map(stringResponse -> Optional.of(Long.valueOf(stringResponse)))
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
@@ -236,9 +236,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param payloadWrapper    js error message
      * @return single of optional of timer name
      */
-    private Single<Optional<String>> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
-        return coordinator.executeEntityCustomReturn(entity, context, 0, TIMER_NAME_FUNCTION,
-                        context, payloadWrapper)
+    public Single<Optional<String>> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        return coordinator.executeEntityUndecoded(entity, context, 0, TIMER_NAME_FUNCTION, payloadWrapper)
                 .map(Optional::of)
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
@@ -258,8 +257,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      * @param payloadWrapper    js error message
      * @return Completable
      */
-    private Completable preProcessErrorMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
-        return coordinator.executeEntityCustomReturn(entity, context, 0, PRE_PROCESS_FUNCTION,
+    public Completable preProcessErrorMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
+        return coordinator.executeEntityUndecoded(entity, context, 0, PRE_PROCESS_FUNCTION,
                         context, payloadWrapper)
                 .ignoreElement()
                 .onErrorComplete(ex -> {

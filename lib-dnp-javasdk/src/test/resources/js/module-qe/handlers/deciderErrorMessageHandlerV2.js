@@ -32,3 +32,59 @@ function handleMessage(context, singleMessage) {
     console.log('***** ABOUT TO RETURN FROM JS: ' + JSON.stringify(response));
     return response;
 }
+
+/**
+ * Determine whether to use the default error retry or not.
+ *
+ * @param {*} context - DNP context
+ * @param {*} singleMessage - Error message to handle
+ */
+function useDefaultRetry(context, errorMessage) {
+    console.log('***** In js custom error handler useDefaultRetry');
+    console.log('***** errorMessage payloadWrapper hasCaller(): '+ errorMessage.getPayloadWrapper().hasCaller())
+    return errorMessage.getPayloadWrapper().hasCaller();
+}
+
+/**
+ * preProcessing error message
+ *
+ * @param {*} context - DNP context
+ * @param {*} singleMessage - Error message to handle
+ */
+function preProcessErrorMessage(context, errorMessage) {
+    console.log('***** In js custom error handler preProcessErrorMessage()');
+    console.log('***** Not returning anything.')
+}
+
+/**
+ * create a special name for the timer in default error retry
+ *
+ * @param {*} singleMessage - Error message to handle
+ */
+function createTimerName(errorMessage) {
+    let timerName = "timerName_" + errorMessage.getPayloadWrapper().getMessageType();
+    timerName = timerName.replaceAll(":", "_");
+    console.log('***** In js custom error handler createTimerName()');
+    console.log('***** timerName is: ' + timerName)
+    return timerName;
+}
+
+/**
+ * Determine whether to use the default error retry or not.
+ *
+ * @param {*} singleMessage - Error message to handle
+ * @param {*} currentRetryCount - current count of the message being retried
+ * @param {*} parkBackOffInSeconds - retry configuration parkBackOffInSeconds
+ */
+function calculateWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffInSeconds) {
+    console.log('***** In js custom error handler calculateWaitIntervalSecs()');
+    return currentRetryCount + parkBackOffInSeconds;
+}
+
+module.exports = {
+  handleMessage: handleMessage,
+  useDefaultRetry: useDefaultRetry,
+  preProcessErrorMessage: preProcessErrorMessage,
+  createTimerName: createTimerName,
+  calculateWaitIntervalSecs: calculateWaitIntervalSecs
+};

@@ -92,7 +92,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     /**
-     * Execute the given entity.
+     * Execute the given entity and decode to class specified on the entity
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context
@@ -108,26 +108,26 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        String functionName,
                                        Object... functionArgs) {
 
-        return executeEntityCustomReturn(entity, dnpContext, timeoutMs, functionName, functionArgs)
+        return executeEntityUndecoded(entity, dnpContext, timeoutMs, functionName, functionArgs)
                 .map(entity::decodeResponse);
     }
 
     /**
-     * Execute the given entity and decode to given class.
+     * Execute the given entity
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context
      * @param timeoutMs    - Execution timeout
      * @param functionName - Name of function to execute
      * @param functionArgs - Function arguments
-     * @return execution result as the given response type
+     * @return string of the execution result
      */
     @Override
-    public <T> Single<String> executeEntityCustomReturn(ApplicationEntity<T> entity,
-                                       DnpGuestContext dnpContext,
-                                       long timeoutMs,
-                                       String functionName,
-                                       Object... functionArgs) {
+    public <T> Single<String> executeEntityUndecoded(ApplicationEntity<T> entity,
+                                                     DnpGuestContext dnpContext,
+                                                     long timeoutMs,
+                                                     String functionName,
+                                                     Object... functionArgs) {
 
         Timer.Sample sample = Timer.start();
         PolyglotSource source = entity.buildSource(fileSystem);

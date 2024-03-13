@@ -35,11 +35,11 @@ public interface ApplicationCoordinator extends Closeable {
      * @param <T>          - Entity type
      * @return execution result as the given response type
      */
-    <T> Single<String> executeEntityCustomReturn(ApplicationEntity<T> entity,
-                                       DnpGuestContext dnpContext,
-                                       long timeoutMs,
-                                       String functionName,
-                                       Object... functionArgs);
+    <T> Single<String> executeEntityUndecoded(ApplicationEntity<T> entity,
+                                              DnpGuestContext dnpContext,
+                                              long timeoutMs,
+                                              String functionName,
+                                              Object... functionArgs);
 
     /**
      * Execute the NOOP function for the given entity.

@@ -269,6 +269,17 @@ public class PayloadWrapperImplJs {
         return interop.toGuestObject(partitionGroupConfiguration);
     }
 
+    @JsFunction(description = "Determine if the message has a caller",
+                parameters = {},
+                returnType = @JsReturnType(type = boolean.class,
+                description = "Whether the message has a caller"))
+    @HostAccess.Export
+    public boolean hasCaller() {
+        return message.getMessageClass().isRequest
+                ? !message.getStack().isEmpty()
+                : message.getStack().size() > 1;
+    }
+
     /**
      * This would not compile without a javadoc comment.
      *

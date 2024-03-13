@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -968,7 +969,6 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                              ESIndexTypeEnum indexType,
                                                              ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient) {
-        // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
         contextLogger.debug("WV ES API version : {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
@@ -992,12 +992,13 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                             .map(mappingFields -> mappingFields.getLeft())
                                             .collect(Collectors.toSet());
                                 })
-                        .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
+                        .switchIfEmpty(Single.error(new SchemaValidationException("The ES Mapping for the object "
+                                + "you are attempting to index is incorrectly set or none of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
-                .map(indexedFieldSet -> {
+                .map(fieldSet -> {
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
-                    return stripOffFalseAttributesFromPayload(payloadJson,
-                            indexedFieldSet, null,
+                    return stripOffAttributesFromPayload(payloadJson,
+                            fieldSet, null,
                             payloadJson.getString(SUBTYPE));
                 })
                 .map(JsonObject::toString);
@@ -1005,24 +1006,24 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
 
     /**
-     * To strips off the fields from the payload whose store property in ES Mapping set as false.
-     *
+     * For V2: To strip off the fields from the payload whose store property in ES Mapping set as false.
+     * For V1: To strip off the fields from the payload which are not correctly set in ES Mapping.
      * @param jsonObject   The JSON object to be validated
      * @param storedFields The set of stored fields
      * @param parentField  The name of the parent field, if any.
      * @return The validated JSON object with false attributes removed.
      */
-    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
-                                                                 String parentField,
-                                                                 String subtypeName) {
+    private static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
+                                                            String parentField,
+                                                            String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
-        Map<String, Pair<String, String>> subTypeFieldModifications = new HashMap<>();
+        Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
             String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
-                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
+                stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
                         absoluteField,
                         subtypeName);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
@@ -1030,7 +1031,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
-                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
+                        stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
                                 subtypeName);
                     }
@@ -1039,7 +1040,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
                 if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
-                    String currentValueOfField = jsonObject.getString(field);
+                    Object currentValueOfField = jsonObject.getValue(field);
                     jsonObject.putNull(field);
 
                     /***
@@ -1085,7 +1086,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                                                         Pair.of(field,
                                                                 currentValueOfField)));
                         } catch (Exception ex) {
-                            throw new RuntimeException(String.format("Something went wrong while performing "
+                            throw new InternalException(String.format("Something went wrong while performing "
                                     + "payload strip off on field: %s", field), ex);
                         }
                     }
@@ -1098,7 +1099,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         //so do the modifications out of the loop.
         subTypeFieldModifications.entrySet()
                 .stream().forEach(entry -> {
-                    Pair<String, String> fieldToRemoveAndActualValue =
+                    Pair<String, Object> fieldToRemoveAndActualValue =
                             entry.getValue();
                     //We don't want the null valued attribute in the req payload.
                     //Unnecessarily increasing size & clutter in the req payload.

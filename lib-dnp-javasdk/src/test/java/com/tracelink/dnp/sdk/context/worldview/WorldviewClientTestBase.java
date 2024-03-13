@@ -213,18 +213,18 @@ public class WorldviewClientTestBase {
 
         assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum, successCount + errorCount, currentCounterValue - previousCounterValue),
                 successCount + errorCount, currentCounterValue - previousCounterValue, 0D);
-        assertTrue(currentTimerValue >= previousTimerValue);
+        assertTrue(currentTimerValue > previousTimerValue);
 
         if (successCount > 0) {
             assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum + "_SUCCESS", successCount, currentSuccessCounterValue - previousSuccessCounterValue),
                     successCount, currentSuccessCounterValue - previousSuccessCounterValue, 0D);
-            assertTrue(currentSuccessTimerValue >= previousSuccessTimerValue);
+            assertTrue(currentSuccessTimerValue > previousSuccessTimerValue);
         }
 
         if (errorCount > 0) {
             assertEquals(String.format("%s: expected:%f, actual:%f", metricsEnum + "_FAIL", errorCount, currentFailureCounterValue - previousFailureCounterValue),
                     errorCount, currentFailureCounterValue - previousFailureCounterValue, 0D);
-            assertTrue(currentFailureTimerValue >= previousFailureTimerValue);
+            assertTrue(currentFailureTimerValue > previousFailureTimerValue);
         }
     }
 

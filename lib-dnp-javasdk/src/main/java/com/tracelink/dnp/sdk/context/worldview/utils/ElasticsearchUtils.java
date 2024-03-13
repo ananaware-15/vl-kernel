@@ -2,17 +2,11 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
-import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.common.util.DbUtils;
-import com.tracelink.wv.utils.schema.Schema;
-import com.tracelink.wv.utils.schema.SchemaValidator;
-import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
@@ -38,13 +32,11 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
 
 public class ElasticsearchUtils {
-    private static ConcurrentHashMap<String, Boolean> schemaVsSubTypeExistenceMap = new ConcurrentHashMap();
 
     /**
      * Load Elasticsearch mapping from schema repo or local path into Elasticsearch server

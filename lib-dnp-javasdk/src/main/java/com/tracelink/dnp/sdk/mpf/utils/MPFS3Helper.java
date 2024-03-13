@@ -61,12 +61,12 @@ public class MPFS3Helper {
     public static final String S3_CLASS_SEPARATOR = "-";
     private final ContextLogger contextLogger;
     private final ModuleContext moduleContext;
-    private static Timer s3ReadMetricTimer;
+    private final Timer s3ReadMetricTimer;
     private final Timer s3WriteMetricTimer;
-    private static Timer s3CopyPayloadTimer = null;
+    private final Timer s3CopyPayloadTimer;
     private final Timer s3GeneratePresignedUrlTimer;
-    protected static Timer multiRegionStaticCopyTimer = null;
-    protected static Timer multiRegionTransferCopyTimer = null;
+    protected final Timer multiRegionStaticCopyTimer;
+    protected final Timer multiRegionTransferCopyTimer;
     private final MPFS3Client mpfs3Client;
     static final String PRESIGNED_URL_COPY_FAILED =
             "Error occurred during copy of presignedUrl field [%s] of payload with schema name %s";

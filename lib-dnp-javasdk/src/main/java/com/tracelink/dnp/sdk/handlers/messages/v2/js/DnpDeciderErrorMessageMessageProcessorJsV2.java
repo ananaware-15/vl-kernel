@@ -197,7 +197,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                     if ((ex instanceof UnsupportedOperationException)) {
                         context.log().debug("useDefaultRetry override is not provided. Using default method.");
                     } else {
-                        context.log().error("Error invoking useDefaultRetry override: {}", ex);
+                        context.log().error("Error invoking useDefaultRetry override: ", ex);
                     }
                     return defaultMpfErrorHandler.useDefaultRetry(context.contextRx(), singleMessage);
                 });
@@ -223,7 +223,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                         context.log().debug("calculateWaitIntervalSecs override is not provided. "
                                 + "Using default method.");
                     } else {
-                        context.log().error("Error invoking calculateWaitIntervalSecs override: {}", ex);
+                        context.log().error("Error invoking calculateWaitIntervalSecs override: ", ex);
                     }
                     return Optional.empty();
                 });
@@ -244,7 +244,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                         context.log().debug("createTimerName override is not provided. "
                                 + "Using default method.");
                     } else {
-                        context.log().error("Error invoking createTimerName override: {}", ex);
+                        context.log().error("Error invoking createTimerName override: ", ex);
                     }
                     return Optional.empty();
                 });
@@ -263,7 +263,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .ignoreElement()
                 .onErrorComplete(ex -> {
                     if (!(ex instanceof UnsupportedOperationException)) {
-                        context.log().error("An error occurred during JS preProcessErrorMessage invocation: {}", ex);
+                        context.log().error("An error occurred during JS preProcessErrorMessage invocation: ", ex);
                     }
                     return true;
                 });

@@ -923,9 +923,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
 
         return Observable.fromIterable(payload)
-                .map(jsonObj -> {
-                    SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, jsonObj);
-                    return jsonObj;
+                .flatMapSingle(jsonObj -> {
+                    return SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger,
+                                    schemaValidator, null, jsonObj)
+                            .andThen(Single.just(jsonObj));
                 })
                 .flatMapSingle(currentPayload -> validatePayloadAgainstESMapping(currentPayload, apiVersion))
                 .flatMapSingle(input -> validateDoc(input, opType))

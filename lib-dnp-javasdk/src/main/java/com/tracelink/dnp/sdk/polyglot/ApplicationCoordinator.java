@@ -8,7 +8,7 @@ import java.io.Closeable;
 public interface ApplicationCoordinator extends Closeable {
 
     /**
-     * Execute the given entity.
+     * Execute the given entity and decode to given class.
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context
@@ -25,7 +25,7 @@ public interface ApplicationCoordinator extends Closeable {
                                 Object... functionArgs);
 
     /**
-     * Execute the given entity and decode to given class.
+     * Execute the given entity.
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context

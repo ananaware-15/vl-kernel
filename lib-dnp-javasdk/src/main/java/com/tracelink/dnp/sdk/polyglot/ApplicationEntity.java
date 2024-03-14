@@ -22,8 +22,6 @@ public class ApplicationEntity<T> {
     private final Path sourceFile;
     private final List<String> defaultExports;
     private final Class<T> responseType;
-    private String cacheId;
-    private PolyglotSource polyglotSource;
 
     static {
         registerTLObjectDeserializer();
@@ -95,16 +93,11 @@ public class ApplicationEntity<T> {
      */
     public PolyglotSource buildSource(CachedFileSystem fileSystem) {
         CachedFile cacheFile = fileSystem.cacheFile(sourceFile, defaultExports);
-        if (!cacheFile.getId().equals(cacheId)) {
-            polyglotSource = PolyglotSource.builder()
-                    .withLanguage(language)
-                    .withPath(cacheFile.getPath())
-                    .withExports(cacheFile.getExports())
-                    .build();
-            cacheId = cacheFile.getId();
-        }
-
-        return polyglotSource;
+        return PolyglotSource.builder()
+                .withLanguage(language)
+                .withPath(cacheFile.getPath())
+                .withExports(cacheFile.getExports())
+                .build();
     }
 
     /**

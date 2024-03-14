@@ -38,16 +38,16 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
         implements DnpMessageProcessorJsV2 {
 
     // JavaScript use default retry function name
-    public static final String USE_DEFAULT_FUNCTION = "useDefaultRetry";
+    private static final String USE_DEFAULT_FUNCTION = "useDefaultRetry";
 
     // JavaScript pre-processing function name
-    public static final String PRE_PROCESS_FUNCTION = "preProcessErrorMessage";
+    private static final String PRE_PROCESS_FUNCTION = "preProcessErrorMessage";
 
     // JavaScript create timer name function name
-    public static final String TIMER_NAME_FUNCTION = "createTimerName";
+    private static final String TIMER_NAME_FUNCTION = "createTimerName";
 
     // JavaScript calculate wait interval function name
-    public static final String WAIT_INTERVAL_SEC_FUNCTION = "calculateWaitIntervalSecs";
+    private static final String WAIT_INTERVAL_SEC_FUNCTION = "calculateWaitIntervalSecs";
 
     private final JavaScriptHandlerEntity<TLDeciderReturnV2> entity;
 
@@ -196,7 +196,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
                         context.log().debug("useDefaultRetry override is not provided. Using default method "
-                                + "or has a wrong return type. Exception: {}", ex);
+                                + "or has a wrong return type. Exception: ", ex);
                     } else {
                         context.log().error("Error invoking useDefaultRetry override: ", ex);
                     }
@@ -222,7 +222,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
                         context.log().debug("calculateWaitIntervalSecs override is not provided "
-                                + "or has a wrong return type. Using default method. Exception: {}", ex);
+                                + "or has a wrong return type. Using default method. Exception: ", ex);
                     } else {
                         context.log().error("Error invoking calculateWaitIntervalSecs override: ", ex);
                     }
@@ -243,7 +243,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
                         context.log().debug("createTimerName override is not provided or has a wrong return type. "
-                                + "Using default method. Exception: {}", ex);
+                                + "Using default method. Exception: ", ex);
                     } else {
                         context.log().error("Error invoking createTimerName override: ", ex);
                     }

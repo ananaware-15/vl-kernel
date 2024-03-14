@@ -195,7 +195,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .map(Boolean::valueOf)
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
-                        context.log().debug("useDefaultRetry override is not provided. Using default method.");
+                        context.log().debug("useDefaultRetry override is not provided. Using default method "
+                                + "or has a wrong return type. Exception: {}", ex);
                     } else {
                         context.log().error("Error invoking useDefaultRetry override: ", ex);
                     }
@@ -220,8 +221,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .map(stringResponse -> Optional.of(Long.valueOf(stringResponse)))
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
-                        context.log().debug("calculateWaitIntervalSecs override is not provided. "
-                                + "Using default method.");
+                        context.log().debug("calculateWaitIntervalSecs override is not provided "
+                                + "or has a wrong return type. Using default method. Exception: {}", ex);
                     } else {
                         context.log().error("Error invoking calculateWaitIntervalSecs override: ", ex);
                     }
@@ -241,8 +242,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 .map(Optional::of)
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
-                        context.log().debug("createTimerName override is not provided. "
-                                + "Using default method.");
+                        context.log().debug("createTimerName override is not provided or has a wrong return type. "
+                                + "Using default method. Exception: {}", ex);
                     } else {
                         context.log().error("Error invoking createTimerName override: ", ex);
                     }

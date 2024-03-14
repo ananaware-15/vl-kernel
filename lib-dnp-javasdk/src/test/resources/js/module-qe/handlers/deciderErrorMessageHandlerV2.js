@@ -82,9 +82,9 @@ function calculateWaitIntervalSecs(errorMessage, currentRetryCount, parkBackOffI
 }
 
 module.exports = {
-  handleMessage: handleMessage,
-  useDefaultRetry: useDefaultRetry,
-  preProcessErrorMessage: preProcessErrorMessage,
-  createTimerName: createTimerName,
-  calculateWaitIntervalSecs: calculateWaitIntervalSecs
+  handleMessage,
+  useDefaultRetry,
+  preProcessErrorMessage,
+  createTimerName,
+  calculateWaitIntervalSecs
 };

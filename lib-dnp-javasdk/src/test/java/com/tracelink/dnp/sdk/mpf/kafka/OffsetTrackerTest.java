@@ -40,6 +40,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -144,7 +145,7 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.setOffsetAndResumeConsumer()).thenReturn(Completable.complete());
         TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
-                .withBatchMaxSize(3).withBatchIntervalMillisec(1000)
+                .withBatchMaxSize(3).withBatchIntervalMillisec(2000)
                 .withTrackerPauseSize(2));
 
         deleteCaptor = ArgumentCaptor.forClass(List.class);
@@ -288,6 +289,25 @@ public class OffsetTrackerTest {
     }
 
     @Test
+    public void batchProcessRecursiveCommitFailure() {
+        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
+        when(kafkaConsumer.consumerCommit(commitCaptor.capture()))
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.error(new CommitFailedException()));
+
+        var batch1 = getMockKafkaConsumerRecordsV2(0,6);
+
+        var subscriber = Observable.fromIterable(batch1)
+                .observeOn(Schedulers.io())
+                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertError(CommitFailedException.class);
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+    }
+
+    @Test
     public void batchProcessBackPressureTest() {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
 
@@ -424,10 +444,6 @@ public class OffsetTrackerTest {
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
-        assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(3)).preCommitHook(any(), anyList());
-        verify(processor2, times(2)).preCommitHook(any(), anyList());
-        assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);

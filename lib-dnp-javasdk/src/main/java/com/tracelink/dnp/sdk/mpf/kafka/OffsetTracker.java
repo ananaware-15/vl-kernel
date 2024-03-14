@@ -468,12 +468,16 @@ public class OffsetTracker {
                 }).doOnEvent(ign -> pausePartitionsLock.release())
                         .doOnDispose(pausePartitionsLock::release))
                 )
-                .andThen(Completable.fromCallable(() -> {
+                .andThen(Completable.defer(() -> {
                     if (batchSizeCounter.get() >= batchMaxSize) {
-                        contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
-                                Thread.currentThread().getName());
-                        return wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
-                                EXECUTE_PRECOMMITHOOK_TIMER).subscribe();
+                        return Completable.fromAction(() ->
+                                        contextLogger.debug("MPF_BATCH: Recursive call on Thread {}",
+                                                Thread.currentThread().getName()))
+                                // Switch IO thread and if lock not acquired, slow recursion down
+                                .delay(isLockAcquired(lockGuid) ? 0 : 1, TimeUnit.SECONDS, Schedulers.io())
+                                .andThen(Completable.defer(() -> wrapInMetricsCompletable(
+                                        executePreCommitHookAndCommitRecords(lockGuid, isSizeBased),
+                                        EXECUTE_PRECOMMITHOOK_TIMER)));
                     } else {
                         return Completable.complete();
                     }
@@ -649,6 +653,16 @@ public class OffsetTracker {
                 return PRE_COMMIT_HOOK_LOCK.add(lockGuid);
             }
         }
+    }
+
+    /**
+     * Determine if the preCommitHook lock is currently acquired by the given lockGuid.
+     *
+     * @param lockGuid UUID that may have acquired the preCommitHook lock
+     * @return True if lockGuid currently has acquired the preCommitHook lock. False, otherwise.
+     */
+    private boolean isLockAcquired(String lockGuid) {
+        return PRE_COMMIT_HOOK_LOCK.contains(lockGuid);
     }
 
     private boolean releaseLock(String lockGuid) {

@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClientTest;
@@ -15,6 +16,9 @@ import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.schema.Schema;
+import com.tracelink.wv.utils.schema.SchemaValidator;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.http.HttpHost;
@@ -55,13 +59,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyInt;
 
 @Ignore
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({ClientFactory.class, AwsHub.class, AwsClientConfigRegistry.class, ElasticsearchClientFactory.class,
-        ElasticsearchUtils.class, RestHighLevelClient.class})
+        ElasticsearchUtils.class, RestHighLevelClient.class, SubTypeUtils.class})
 public class ElasticsearchUtilsTest {
 
     private static final Vertx vertx = Vertx.vertx();
@@ -69,6 +74,9 @@ public class ElasticsearchUtilsTest {
     private static RestHighLevelClient restHighLevelClient;
     private static ContextLogger contextLogger;
     private static ElasticsearchContainer container;
+    private static final String SCHEMA_JSON_TEST = ResourceUtils.loadResource("schemas/opus/new/wv.dnp-user-schema-subtype-not-supported.v1.json");
+    private static final String SCHEMA_JSON_TEST_SUBTYPE = ResourceUtils.loadResource("schemas/opus/new/wv.dnp-user-schema-subtype.v1.json");
+
 
     @BeforeClass
     public static void startContainers() {
@@ -194,5 +202,44 @@ public class ElasticsearchUtilsTest {
             assert(exception.getMessage().contains("Cannot initialize Elasticsearch mappings"));
             throw exception;
         }
+    }
+
+    @Test
+    public void testvalidateSubtypeFieldAgainstESSchema() throws Exception {
+        String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
+        SchemaValidator schemaValidator = PowerMockito.mock(SchemaValidator.class);
+        String schema = SCHEMA_JSON_TEST_SUBTYPE;
+        Schema schema1 = PowerMockito.mock(Schema.class);
+        PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
+        PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+                .test().assertNoErrors().awaitCount(1);
+    }
+
+    @Test
+    public void testvalidateSubtypeFieldAgainstESSchemaCachedValue() throws Exception {
+        String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
+        SchemaValidator schemaValidator = PowerMockito.mock(SchemaValidator.class);
+        String schema = SCHEMA_JSON_TEST_SUBTYPE;
+        Schema schema1 = PowerMockito.mock(Schema.class);
+        PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
+        PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+                .test().assertNoErrors().awaitCount(1);
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+        .test().assertNoErrors().awaitCount(1);
+    }
+
+    @Test
+    public void testvalidateSubtypeFieldAgainstESSchemaErrorScenario() throws Exception {
+        String payload = "{ \"id\": \"Test 2222\", \"schemaId\": \"tlqe-jswvtestapp:tlqeESJSDnpUser1\", \"subType\": \"ooo\",\"currentSubState\": \"trueSubState\", \"currentBaseState\": \"trueState\", \"schemaVersion\": 3, \"dataVersion\": 1, \"objectType\": \"tlqe-jswvtestapp:tlqeESJSDnpUser\", \"tlqe-jswvtestapp:tlqeESJSDnpUser\": { \"tlqeESNotes\": \"testNote\", \"tlqeESBranch\" : \"BBKS-Test\", \"tlqeESUsername\" : \"testsdf23s23df\" } }";
+        SchemaValidator schemaValidator = PowerMockito.mock(SchemaValidator.class);
+        String schema = SCHEMA_JSON_TEST;
+        Schema schema1 = PowerMockito.mock(Schema.class);
+        PowerMockito.when(schemaValidator.getSchema(anyString(), anyInt())).thenReturn(schema1);
+        PowerMockito.when(schema1.getSchemaContent()).thenReturn(schema);
+        SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger, schemaValidator, null, payload)
+            .test()
+            .assertError(err -> err.getCause().getMessage().equals("Error: schema doesn't support subType. Primary Key: tlqe-jswvtestapp:tlqeESJSDnpUser1#3"));
     }
 }

@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.Guid;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -922,6 +924,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
 
         return Observable.fromIterable(payload)
+                .flatMapSingle(jsonObj -> {
+                    return SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger,
+                                    schemaValidator, null, jsonObj)
+                            .andThen(Single.just(jsonObj));
+                })
                 .flatMapSingle(currentPayload ->
                         validatePayloadAgainstESMapping(currentPayload, indexType, this.restHighLevelClient))
                 .flatMapSingle(input -> validateDoc(input, opType))

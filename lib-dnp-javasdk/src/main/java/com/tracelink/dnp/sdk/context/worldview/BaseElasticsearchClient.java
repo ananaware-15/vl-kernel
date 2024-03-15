@@ -2,6 +2,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.solution.SolutionClient;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
@@ -16,6 +17,7 @@ import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationRes
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchValidationException;
+import com.tracelink.dnp.sdk.exceptions.InternalException;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -965,60 +967,149 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     protected Single<String> validatePayloadAgainstESMapping(String payload,
                                                              ESIndexTypeEnum indexType,
+                                                             ESApiVersionEnum apiVersion,
                                                              RestHighLevelClient restHighLevelClient) {
-        // Strip off logic will now apply irrespective for V1 and V2 (irrespective of version)
-        contextLogger.debug("OS_SUBTYPE: About to load schema in cache and "
-                + "apply strip off logic irrespective of apiversion");
+        contextLogger.debug("WV ES API version : {}", apiVersion.toString());
         return Single.fromCallable(() -> {
             JsonObject payloadJson = JsonObject.fromJson(payload).get();
             return Pair.of(payloadJson.getString(SCHEMA_ID), payloadJson.getString(SUBTYPE));
         })
                 .onErrorResumeNext(e -> Single.error(new BadRequestException("Could not translate payload to json")))
-                .flatMap((baseSchemaIdAndSubTypeName) -> ElasticsearchUtils.getESMappingStoredFieldSet(
+                .flatMap((baseSchemaIdAndSubTypeName) ->
+                        ElasticsearchUtils.getESMappingFieldSet(
                                 application, baseSchemaIdAndSubTypeName.getLeft(),
                                 baseSchemaIdAndSubTypeName.getRight(), getSolutionId(),
                                 contextLogger, this.redisClient.init(), indexType, restHighLevelClient)
-                        .switchIfEmpty(Single.error(new SchemaValidationException("None of store attributes "
+                                .map(mappingFieldSet -> {
+                                    if (apiVersion == ESApiVersionEnum.V2) {
+                                        return mappingFieldSet.stream()
+                                                .filter(storeAndNonStoreFields ->
+                                                        storeAndNonStoreFields.getRight() == true)
+                                                .map(storedFields -> storedFields.getLeft())
+                                                .collect(Collectors.toSet());
+                                    }
+                                    return mappingFieldSet.stream()
+                                            .map(mappingFields -> mappingFields.getLeft())
+                                            .collect(Collectors.toSet());
+                                })
+                        .switchIfEmpty(Single.error(new SchemaValidationException("The ES Mapping for the object "
+                                + "you are attempting to index is incorrectly set or none of store attributes "
                                 + "are set to true. No data in the payload will be stored."))))
-                .map(indexedFieldSet -> stripOffFalseAttributesFromPayload(JsonObject.fromJson(payload).get(),
-                        indexedFieldSet, null))
+                .map(fieldSet -> {
+                    JsonObject payloadJson = JsonObject.fromJson(payload).get();
+                    return stripOffAttributesFromPayload(payloadJson,
+                            fieldSet, null,
+                            payloadJson.getString(SUBTYPE));
+                })
                 .map(JsonObject::toString);
     }
 
+
     /**
-     * To strips off the fields from the payload whose store property in ES Mapping set as false.
-     *
+     * For V2: To strip off the fields from the payload whose store property in ES Mapping set as false.
+     * For V1: To strip off the fields from the payload which are not correctly set in ES Mapping.
      * @param jsonObject   The JSON object to be validated
      * @param storedFields The set of stored fields
      * @param parentField  The name of the parent field, if any.
      * @return The validated JSON object with false attributes removed.
      */
-    private static JsonObject stripOffFalseAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
-                                                                 String parentField) {
+    private static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
+                                                            String parentField,
+                                                            String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
+        Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
         while (fieldIterator.hasNext()) {
             String field = fieldIterator.next();
             String absoluteField = parentField != null && !parentField.isEmpty() ? parentField + "." + field : field;
             // This field is valid, recursively validate any nested objects
             if (jsonObject.getValue(field) instanceof JsonObject) {
-                stripOffFalseAttributesFromPayload(jsonObject.getJsonObject(field), storedFields, absoluteField);
+                stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
+                        absoluteField,
+                        subtypeName);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
                 JsonArray jsonArray = jsonObject.getJsonArray(field);
                 for (int i = 0; i < jsonArray.size(); i++) {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
-                        stripOffFalseAttributesFromPayload(jsonArray.getJsonObject(i), storedFields, absoluteField);
+                        stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
+                                absoluteField,
+                                subtypeName);
                     }
                 }
             } else {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
                 if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                    Object currentValueOfField = jsonObject.getValue(field);
                     jsonObject.putNull(field);
+
+                    /***
+                     * Custom Attributes from payload will always end up here,
+                     * Since the stored field set is created from es mapping which
+                     * has the custom attribute with process network id.
+                     * But the payload custom attribute does not have that!
+                     */
+                    if (field != null
+                            && field.startsWith(CUSTOM_ATTRIBUTE_PREFIX)) {
+                        try {
+                            String absoluteFieldFromPayloadWithoutLeafAttr =
+                                    absoluteField.split("\\." + field)[0];
+
+                            storedFields
+                                    .stream()
+                                    .filter(sf -> sf.endsWith(field))
+                                    .map(storedFieldFromEsMapping -> {
+                                        /***
+                                         * The above filter ensures that storedFieldFromEsMapping
+                                         * should contain the "." we require below and also
+                                         * is required for optimizing performance.
+                                         */
+                                        String[] storedFieldSplits =
+                                                storedFieldFromEsMapping.split("\\.");
+                                        String leafAttributeFromEsMapping =
+                                                storedFieldSplits[storedFieldSplits.length - 1];
+                                        String pathTillLeafNodeInEsMapping =
+                                                storedFieldFromEsMapping
+                                                        .split("\\." + leafAttributeFromEsMapping)[0];
+                                        
+                                        return Pair.of(pathTillLeafNodeInEsMapping,
+                                                leafAttributeFromEsMapping);
+                                    })
+                                    .filter((pair) ->
+                                            pair.getLeft()
+                                                    .equals(absoluteFieldFromPayloadWithoutLeafAttr)
+                                                    && pair.getRight()
+                                                    .endsWith(subtypeName + "_" + field))
+                                    .findFirst()
+                                    .ifPresent(foundSubtype -> subTypeFieldModifications
+                                                .put(foundSubtype.getRight(),
+                                                        Pair.of(field,
+                                                                currentValueOfField)));
+                        } catch (Exception ex) {
+                            throw new InternalException(String.format("Something went wrong while performing "
+                                    + "payload strip off on field: %s", field), ex);
+                        }
+                    }
                 }
             }
         }
+        //We cant modify the json object while iterating over it.
+        //And because we are inside a nested jsonobject its
+        //not as easy to switch between an input and output json object.
+        //so do the modifications out of the loop.
+        subTypeFieldModifications.entrySet()
+                .stream().forEach(entry -> {
+                    Pair<String, Object> fieldToRemoveAndActualValue =
+                            entry.getValue();
+                    //We don't want the null valued attribute in the req payload.
+                    //Unnecessarily increasing size & clutter in the req payload.
+                    jsonObject.remove(fieldToRemoveAndActualValue
+                            .getLeft());
+                    jsonObject
+                            .put(entry.getKey(),
+                                    fieldToRemoveAndActualValue
+                                            .getRight());
+                });
         return jsonObject;
     }
-
 }

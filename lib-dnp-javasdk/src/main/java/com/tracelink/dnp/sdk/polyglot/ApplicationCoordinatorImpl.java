@@ -92,7 +92,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     /**
-     * Execute the given entity.
+     * Execute the given entity and decode to class specified on the entity
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context
@@ -108,6 +108,27 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        String functionName,
                                        Object... functionArgs) {
 
+        return executeEntityUndecoded(entity, dnpContext, timeoutMs, functionName, functionArgs)
+                .map(entity::decodeResponse);
+    }
+
+    /**
+     * Execute the given entity
+     *
+     * @param entity       - Entity to execute
+     * @param dnpContext   - DNP context
+     * @param timeoutMs    - Execution timeout
+     * @param functionName - Name of function to execute
+     * @param functionArgs - Function arguments
+     * @return string of the execution result
+     */
+    @Override
+    public <T> Single<String> executeEntityUndecoded(ApplicationEntity<T> entity,
+                                                     DnpGuestContext dnpContext,
+                                                     long timeoutMs,
+                                                     String functionName,
+                                                     Object... functionArgs) {
+
         Timer.Sample sample = Timer.start();
         PolyglotSource source = entity.buildSource(fileSystem);
         return Try.ofNullable(runners.get(entity.getLanguage()))
@@ -119,7 +140,6 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     }
                     return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
                 })
-                .map(entity::decodeResponse)
                 .doOnEvent((ign, ex) -> {
                     Map<String, String> tags = Map.of(
                             "source", source.getName(),

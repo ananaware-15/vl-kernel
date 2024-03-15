@@ -56,9 +56,9 @@ public class TLDefaultMpfErrorHandler implements
      * @param timerName     Name to use for retry timer.
      * @param waitInterval  Wait interval to use for retry
      */
-    public TLDefaultMpfErrorHandler(String timerName, long waitInterval) {
+    public TLDefaultMpfErrorHandler(String timerName, Long waitInterval) {
         this.timerName = Optional.ofNullable(timerName);
-        this.waitInterval = Optional.of(waitInterval);
+        this.waitInterval = Optional.ofNullable(waitInterval);
     }
 
     /**

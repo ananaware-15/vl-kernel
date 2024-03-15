@@ -8,7 +8,7 @@ import java.io.Closeable;
 public interface ApplicationCoordinator extends Closeable {
 
     /**
-     * Execute the given entity.
+     * Execute the given entity and decode to given class.
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context
@@ -23,6 +23,23 @@ public interface ApplicationCoordinator extends Closeable {
                                 long timeoutMs,
                                 String functionName,
                                 Object... functionArgs);
+
+    /**
+     * Execute the given entity.
+     *
+     * @param entity       - Entity to execute
+     * @param dnpContext   - DNP context
+     * @param timeoutMs    - Execution timeout
+     * @param functionName - Name of function to execute
+     * @param functionArgs - Function arguments
+     * @param <T>          - Entity type
+     * @return execution result as the given response type
+     */
+    <T> Single<String> executeEntityUndecoded(ApplicationEntity<T> entity,
+                                              DnpGuestContext dnpContext,
+                                              long timeoutMs,
+                                              String functionName,
+                                              Object... functionArgs);
 
     /**
      * Execute the NOOP function for the given entity.

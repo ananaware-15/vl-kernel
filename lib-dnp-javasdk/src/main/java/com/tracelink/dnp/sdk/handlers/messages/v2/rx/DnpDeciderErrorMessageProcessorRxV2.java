@@ -21,6 +21,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
+import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
@@ -68,7 +69,7 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                     SingleMessage<T> singleMessage = buildSingleMessage(mpfIntermediateMessage, payload);
                     TLErrorMessageHandlerRxV2<MPFMessage<T>> errorHandler =
                             (TLErrorMessageHandlerRxV2<MPFMessage<T>>) messageHandlerRx;
-                    return getSingleErrorMessage(singleMessage, mpfIntermediateMessage)
+                    return MessageUtils.getSingleErrorMessage(singleMessage, mpfIntermediateMessage)
                             .flatMap(singleErrorMessage -> preProcessErrorMessage(dnpContextRx, singleMessage,
                                     errorHandler)
                                     .andThen(Single.defer(() -> handleErrorMessage(dnpContextRx, singleErrorMessage,
@@ -89,30 +90,6 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
                 }).flatMap(response -> Objects.isNull(response)
                         ? Single.error(new MPFBadRequestException("TL Decider Error return is empty"))
                         : Single.just(response));
-    }
-
-    /**
-     * Get a SingleMessage with statically defined error payload.
-     *
-     * @param singleMessage Generic SingleMessage to build from
-     * @param messageV2     Intermediate message to build from
-     * @return Single of SingleMessage of error payload
-     */
-    private Single<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> getSingleErrorMessage(
-            SingleMessage singleMessage,
-            MPFIntermediateMessageV2 messageV2) {
-        return Single.fromCallable(() -> singleMessage.getPayload() instanceof EnvironmentManagerMpfErrorPayloadV2)
-                .flatMap(isLatestPayload -> {
-                    SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage;
-                    if (isLatestPayload) {
-                        singleErrorMessage = (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>) singleMessage;
-                        return Single.just(singleErrorMessage);
-                    } else {
-                        return Json.convertValue(singleMessage.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class)
-                                .toSingle()
-                                .map(updatedPayload -> new SingleMessageImpl<>(messageV2, updatedPayload));
-                    }
-                });
     }
 
     /**

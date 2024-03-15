@@ -164,9 +164,9 @@ public class SchemasRepoTest {
         String dnpSubtypeMappingWithTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
         String dnpSubtypeMappingWithoutTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeWithoutTopLevel.mapping.json");
 
+        ObjectMapper mapper = new ObjectMapper();
         Single.just(SchemasRepo.removeTopLevelFields(dnpSubtypeMappingWithTopLevel))
                 .map(mappingToCheck -> {
-                    ObjectMapper mapper = new ObjectMapper();
                     JsonNode differenceInJsons = JsonDiff.asJson(mapper.readTree(mappingToCheck),
                             mapper.readTree(dnpSubtypeMappingWithoutTopLevel));
                     assertTrue(differenceInJsons.isEmpty());
@@ -183,7 +183,7 @@ public class SchemasRepoTest {
         TestUtils.sleep(RandomUtils.nextInt(10, 500));
         return schemasRepo.appendSchemasForApp(appName, schemasMap)
                 .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
-    }
+
 
     private ModuleContext createModuleContext(String moduleName) {
         return ModuleContext.builder()

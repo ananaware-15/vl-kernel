@@ -166,27 +166,16 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
             // extract the j.n.ByteBuffer
             return buffer.as(ByteBuffer.class);
         } else {
-            if (arrayBuffer.hasArrayElements()) {
-                // TODO: Remove this block when TL-29686 is fixed
-                int size = (int) arrayBuffer.getArraySize();
+            if (arrayBuffer.hasMember("buffer")) {
+                arrayBuffer = arrayBuffer.getMember("buffer");
+            }
+            if (arrayBuffer.hasBufferElements()) {
+                int size = (int) arrayBuffer.getBufferSize();
                 ByteBuffer buffer = ByteBuffer.allocate(size);
-                for (int i = 0; i < size; ++i) {
-                    Value element = arrayBuffer.getArrayElement(i);
-                    buffer.put(i, element.asByte());
+                for (int i = 0; i < size; i++) {
+                    buffer.put(i, arrayBuffer.readBufferByte(i));
                 }
                 return buffer;
-            } else {
-                if (arrayBuffer.hasMember("buffer")) {
-                    arrayBuffer = arrayBuffer.getMember("buffer");
-                }
-                if (arrayBuffer.hasBufferElements()) {
-                    int size = (int) arrayBuffer.getBufferSize();
-                    ByteBuffer buffer = ByteBuffer.allocate(size);
-                    for (int i = 0; i < size; i++) {
-                        buffer.put(i, arrayBuffer.readBufferByte(i));
-                    }
-                    return buffer;
-                }
             }
         }
 

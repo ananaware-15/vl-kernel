@@ -5,7 +5,6 @@ import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 
 import java.nio.ByteBuffer;
@@ -100,7 +99,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testInt16Array() {
         short[] test = { 0x0, 0x1, 0x0FFF, 0x7FFF };
         Object clone = executeAndClone("Int16Array.from(" + Arrays.toString(test) + ")");
@@ -112,7 +110,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testUint16Array() {
         short[] test = { 0x0, 0x1, 0x0FFF, 0x7FFF, (short) 0x8000, (short) 0xFFFF };
         Object clone = executeAndClone("Uint16Array.from(" + Arrays.toString(test) + ")");
@@ -124,7 +121,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testInt32Array() {
         int[] test = { 0x0, 0x1, 0x0FFFFFFF, 0x5A5AA5A5, 0x7FFFFFFF };
         Object clone = executeAndClone("Int32Array.from(" + Arrays.toString(test) + ")");
@@ -136,7 +132,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testUint32Array() {
         int[] test = { 0x0, 0x1, 0x0FFFFFFF, 0x7FFFFFFF, (int) 0x80000000, (int) 0xA5A55A5A, (int) 0xFFFFFFFF };
         Object clone = executeAndClone("Uint32Array.from(" + Arrays.toString(test) + ")");
@@ -148,7 +143,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testFloat32Array() {
         float[] test = { 0.0f, 1.0f, Float.MIN_VALUE, Float.MAX_VALUE };
         Object clone = executeAndClone("Float32Array.from(" + Arrays.toString(test) + ")");
@@ -160,7 +154,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testFloat64Array() {
         double[] test = { 0.0, 1.0, Double.MIN_VALUE, Double.MAX_VALUE };
         Object clone = executeAndClone("Float64Array.from(" + Arrays.toString(test) + ")");
@@ -172,7 +165,6 @@ public class JavaScriptStructuredCloneTest {
     }
 
     @Test
-    @Ignore     // TODO: Remove @Ignore when TL-29686 is fixed
     public void testBigInt64Array() {
         long[] test = { 0, 1, Long.MIN_VALUE, Long.MAX_VALUE };
         String values = Arrays.stream(test).mapToObj(i -> i + "n").collect(Collectors.joining(","));

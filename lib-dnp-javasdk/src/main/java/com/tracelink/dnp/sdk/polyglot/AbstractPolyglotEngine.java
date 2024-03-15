@@ -238,7 +238,14 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                         byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && v.hasArrayElements(),
-                        v -> (byte[]) structuredClone.cloneObject(v))
+                        v -> {
+                            byte[] bytes = new byte[(int) v.getArraySize()];
+                            for (int i = 0; i < v.getArraySize(); ++i) {
+                                Value element = v.getArrayElement(i);
+                                bytes[i] = element.asByte();
+                            }
+                            return bytes;
+                        })
 
                 // map native polyglot String to S3TypeEnum enum
                 .targetTypeMapping(

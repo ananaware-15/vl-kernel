@@ -183,7 +183,7 @@ public class SchemasRepoTest {
         TestUtils.sleep(RandomUtils.nextInt(10, 500));
         return schemasRepo.appendSchemasForApp(appName, schemasMap)
                 .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
-
+    }
 
     private ModuleContext createModuleContext(String moduleName) {
         return ModuleContext.builder()

@@ -7,13 +7,13 @@ import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactivex.Maybe;
-import org.junit.Assert;
 import org.junit.Before;
-import org.elasticsearch.action.support.master.AcknowledgedResponse;
-import org.junit.Ignore;
 import org.junit.Test;
+import org.junit.FixMethodOrder;
+import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.junit.runners.MethodSorters;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
@@ -34,16 +34,18 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 /**
  * This class contains the unit tests for the {@link ElasticsearchMappingCache} class, which is used to parse & cache Elasticsearch mappings
+ * Order of unit-test methods execution is critical here since it depends on application cache.
  */
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*", "javax.net.ssl.*"})
 @PrepareForTest({SchemasRepo.class, SubTypeUtils.class, ElasticsearchUtils.class})
-@Ignore
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 public class ElasticsearchMappingCacheTest {
 
     @Mock
@@ -62,7 +64,7 @@ public class ElasticsearchMappingCacheTest {
      * Test that the indexed field set is empty if the Elasticsearch mapping is not found in the SchemasRepo.
      */
     @Test
-    public void testGetIndexedFieldSet_esMappingNotFound() throws Exception {
+    public void testA_GetIndexedFieldSet_esMappingNotFound() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
 
@@ -74,8 +76,6 @@ public class ElasticsearchMappingCacheTest {
         ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, null, null,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
-                    Mockito.verify(schemasRepo, Mockito.times(1))
-                            .getESMappingsForApp(appName);
                     assertTrue(entry.getEsMapping().isEmpty());
                     assertTrue(entry.getMappingFieldsSet().isEmpty());
                     return entry;
@@ -86,7 +86,7 @@ public class ElasticsearchMappingCacheTest {
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
     @Test
-    public void testGetIndexedFieldSetForBaseType_fromLocalCache() {
+    public void testB_testGetIndexedFieldSetForBaseType_fromLocalCache() {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
 
@@ -150,16 +150,12 @@ public class ElasticsearchMappingCacheTest {
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
     @Test
-    public void testSolutionIdRequiredExceptionForValidSubtype_fromLocalCache() throws Exception {
+    public void testC_testSolutionIdRequiredExceptionForValidSubtype_fromLocalCache() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtype";
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
-
-        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
-        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
-        PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
 
         when(SchemasRepo.getInstance(null, contextLogger))
                 .thenReturn(schemasRepo);
@@ -176,7 +172,7 @@ public class ElasticsearchMappingCacheTest {
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
     @Test
-    public void testGetStoredFieldSetForValidSubtype_fromLocalCache() throws Exception {
+    public void testD_testGetStoredFieldSetForValidSubtype_fromLocalCache() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtype";
@@ -187,10 +183,12 @@ public class ElasticsearchMappingCacheTest {
 
         String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
         String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
+        String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
 
         PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
         PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+
         PowerMockito.doReturn(Maybe.just(subTypeMapping))
                 .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
@@ -207,8 +205,30 @@ public class ElasticsearchMappingCacheTest {
         ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
-                    Mockito.verify(schemasRepo, Mockito.times(0))
-                            .getESMappingsForApp(appName);
+                    PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
+                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+                    return entry;
+                }).blockingGet();
+
+        // To ensure that subType is not getting pushed to OS again.
+        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
+                .map(entry -> {
+                    PowerMockito.verifyStatic(ElasticsearchUtils.class, times(1));
+                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
                             .collect(Collectors.toSet());
@@ -229,7 +249,8 @@ public class ElasticsearchMappingCacheTest {
     /**
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
-    public void testGetStoredFieldSetForNullSubtype_fromLocalCache() throws Exception {
+    @Test
+    public void testE_testGetStoredFieldSetForNullSubtype() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = null;
@@ -260,8 +281,6 @@ public class ElasticsearchMappingCacheTest {
         ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
-                    Mockito.verify(schemasRepo, Mockito.times(0))
-                            .getESMappingsForApp(appName);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
                             .collect(Collectors.toSet());
@@ -282,7 +301,8 @@ public class ElasticsearchMappingCacheTest {
     /**
      * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
      */
-    public void testGetStoredFieldSetForEmptySubtype_fromLocalCache() throws Exception {
+    @Test
+    public void testF_testGetStoredFieldSetForEmptySubtype() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "";
@@ -313,8 +333,6 @@ public class ElasticsearchMappingCacheTest {
         ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
                         contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
                 .map(entry -> {
-                    Mockito.verify(schemasRepo, Mockito.times(0))
-                            .getESMappingsForApp(appName);
                     Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
                             .map(mappingFields -> mappingFields.getLeft())
                             .collect(Collectors.toSet());

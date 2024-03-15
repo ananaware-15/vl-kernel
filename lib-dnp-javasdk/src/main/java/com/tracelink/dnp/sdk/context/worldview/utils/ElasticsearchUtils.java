@@ -164,7 +164,7 @@ public class ElasticsearchUtils {
             return response;
         }).getOrElseGet(ex -> {
             contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchInitializationException(ex.getMessage(), ex);
+            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
         });
     }
 

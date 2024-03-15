@@ -218,6 +218,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                                                    int currentRetryCount, long parkBackOffInSeconds) {
         return coordinator.executeEntityUndecoded(entity, context, 0, WAIT_INTERVAL_SEC_FUNCTION,
                         payloadWrapper, currentRetryCount, parkBackOffInSeconds)
+                .doOnSuccess(response -> context.log().debug("Value returned from calculateWaitIntervalSecs "
+                        + "override: {}", response))
                 .map(stringResponse -> Optional.of(Long.valueOf(stringResponse)))
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {
@@ -239,6 +241,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
      */
     public Single<Optional<String>> createTimerName(DnpContextJs context, MPFMessageJs payloadWrapper) {
         return coordinator.executeEntityUndecoded(entity, context, 0, TIMER_NAME_FUNCTION, payloadWrapper)
+                .doOnSuccess(response -> context.log().debug("Value returned from createTimer "
+                        + "override: {}", response))
                 .map(Optional::of)
                 .onErrorReturn(ex -> {
                     if ((ex instanceof UnsupportedOperationException)) {

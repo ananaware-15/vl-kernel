@@ -29,7 +29,7 @@ import com.tracelink.dnp.api.messages.TLNotificationMessageReturn;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.circuitbreaker.registry.ModuleCircuitBreakerRegistry;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
@@ -41,8 +41,8 @@ import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.module.ModuleStartupMonitor;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
@@ -123,9 +123,9 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
         PowerMockito.doReturn(Completable.complete()).when(vertical, "onStartup");
 
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
-                JsUtils.class,
+                TestUtils.class,
                 "JS_DIRECTORY",
-                JsUtils.getJarResourceFullPath("js"),
+                TestUtils.getJarResourceFullPath("js"),
                 true)
         ).onFailure(ex -> fail(ex.getMessage()));
 
@@ -207,7 +207,7 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
 
         infoMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> infoArg = ArgumentCaptor.forClass(Object.class);
-        Mockito.verify(contextLogger).info(infoMsg.capture(), infoArg.capture());
+        Mockito.verify(contextLogger, Mockito.atLeastOnce()).info(infoMsg.capture(), infoArg.capture());
         assertThat(infoMsg.getValue(), is("Application module onStartup complete, took {} ms"));
         assertThat((Long) infoArg.getValue(), is(greaterThan(0L)));
 
@@ -394,10 +394,10 @@ public class TLApplicationVerticleTest extends ContextTestHelper {
     }
 
     public static class TlDeciderErrorTestRx implements
-            TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV1>> {
+            TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
         @Override
         public Single<TLDeciderReturnV2> processMessage(DnpContextRx dnpContextRx,
-                                                        SingleMessage<EnvironmentManagerMpfErrorPayloadV1> message) {
+                                                        SingleMessage<EnvironmentManagerMpfErrorPayloadV2> message) {
             return null;
         }
     }

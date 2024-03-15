@@ -1,7 +1,9 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
+import com.tracelink.dnp.sdk.polyglot.ApplicationEntitySet;
+import com.tracelink.dnp.sdk.polyglot.ContextPoolType;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.ContextPoolCreatedMessage;
@@ -14,26 +16,25 @@ import io.reactivex.Observable;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.List;
-import java.util.function.Function;
-
 public class DebugControllerImpl {
 
     private final DnpContextJs context;
-    private final List<JsEntity> jsEntities;
+    private final ApplicationCoordinator coordinator;
+    private final ApplicationEntitySet appEntities;
     private final VerticleMessenger messenger;
-    private final Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
     private final String appConfigSubId;
     private final String poolCreateSubId;
+    private final String invalCacheSubId;
     private JsContextOptions currentContextOptions = null;
 
     private DebugControllerImpl(Builder builder) {
         this.context = builder.context;
-        this.jsEntities = builder.jsEntities;
+        this.coordinator = builder.coordinator;
+        this.appEntities = builder.appEntities;
         this.messenger = builder.messenger;
-        this.poolSupplier = builder.poolSupplier;
         this.appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
         this.poolCreateSubId = messenger.subscribe(VerticleTopic.CONTEXT_POOL_CREATED, this::onPoolCreate);
+        this.invalCacheSubId = messenger.subscribe(VerticleTopic.FILE_CACHED_INVALIDATED, this::onFileCacheInvalidated);
 
         processConfigChange(builder.config);
     }
@@ -44,6 +45,7 @@ public class DebugControllerImpl {
     public void shutdown() {
         messenger.unsubscribe(appConfigSubId);
         messenger.unsubscribe(poolCreateSubId);
+        messenger.unsubscribe(invalCacheSubId);
     }
 
     /**
@@ -76,20 +78,24 @@ public class DebugControllerImpl {
         return Maybe.just(data)
                 .map(ContextPoolCreatedMessage::fromData)
                 .filter(message -> message.getPoolType() == ContextPoolType.DEBUG)
-                .flatMapCompletable(this::processPoolCreate)
+                .flatMapCompletable(ign -> performNOOPs());
+    }
+
+    private Completable onFileCacheInvalidated(JsonObject data) {
+        return performNOOPs();
+    }
+
+    private Completable performNOOPs() {
+        return Observable.fromIterable(currentContextOptions.getHandlers())
+                .map(this::performNOOPs)
+                .flatMapCompletable(Completable::mergeArrayDelayError)
                 .onErrorComplete();
     }
 
-    private Completable processPoolCreate(ContextPoolCreatedMessage message) {
-        return Observable.fromIterable(currentContextOptions.getHandlers())
-                .map(this::performNOOPs)
-                .flatMapCompletable(Completable::mergeArray);
-    }
-
     private Completable[] performNOOPs(String name) {
-        return jsEntities.stream()
+        return appEntities.stream()
                 .filter(entity -> StringUtils.equals(entity.getName(), name))
-                .map(entity -> entity.performNOOP(poolSupplier.apply(entity.getName()), context))
+                .map(entity -> coordinator.executeNOOP(entity, context))
                 .toArray(Completable[]::new);
     }
 
@@ -100,9 +106,9 @@ public class DebugControllerImpl {
     public static class Builder {
         private DnpContextJs context;
         private JsonObject config;
-        private List<JsEntity> jsEntities;
+        private ApplicationCoordinator coordinator;
+        private ApplicationEntitySet appEntities;
         private VerticleMessenger messenger;
-        private Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier;
 
         public Builder withContext(DnpContextJs context) {
             this.context = context;
@@ -114,18 +120,18 @@ public class DebugControllerImpl {
             return this;
         }
 
-        public Builder withJsEntities(List<JsEntity> jsEntities) {
-            this.jsEntities = jsEntities;
+        public Builder withCoordinator(ApplicationCoordinator coordinator) {
+            this.coordinator = coordinator;
+            return this;
+        }
+
+        public Builder withAppEntities(ApplicationEntitySet appEntities) {
+            this.appEntities = appEntities;
             return this;
         }
 
         public Builder withMessenger(VerticleMessenger messenger) {
             this.messenger = messenger;
-            return this;
-        }
-
-        public Builder withPoolSupplier(Function<String, GenericReferencedObjectPool<GraalContext>> poolSupplier) {
-            this.poolSupplier = poolSupplier;
             return this;
         }
 
@@ -136,9 +142,9 @@ public class DebugControllerImpl {
          */
         public Try<DebugControllerImpl> build() {
             return Try.of(() -> {
-                if (!ObjectUtils.allNotNull(context, jsEntities, messenger, poolSupplier)) {
+                if (!ObjectUtils.allNotNull(context, coordinator, appEntities, messenger)) {
                     throw new IllegalArgumentException(
-                            "context, jsEntities, messenger and poolSupplier are all required");
+                            "context, coordinator, appEntities, messenger are all required");
                 }
 
                 return new DebugControllerImpl(this);

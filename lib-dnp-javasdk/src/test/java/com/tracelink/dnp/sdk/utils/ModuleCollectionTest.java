@@ -1,8 +1,14 @@
 package com.tracelink.dnp.sdk.utils;
 
+import com.tracelink.dnp.adminutils.test.UnitTestUtils;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
+import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.cache.ContextCacheRepo;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
+import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -80,6 +86,17 @@ public class ModuleCollectionTest {
     }
 
     @Test
+    public void testGetItemByInterface() {
+        DnpGuestContext guestContext = new MyTestContext();
+        ModuleCollection.addItems(moduleContext, guestContext);
+
+        // Get from collection
+        DnpGuestContext dnpGuestContext = ModuleCollection.getItem(moduleContext, DnpGuestContext.class);
+        assertThat(dnpGuestContext, is(notNullValue()));
+        assertThat(dnpGuestContext.log(), is(guestContext.log()));
+    }
+
+    @Test
     public void testRemoveAll() {
         // Add a few items to the collection
         ModuleCollection.addItems(moduleContext, verticleMessenger, new ContextCacheRepo());
@@ -97,5 +114,28 @@ public class ModuleCollectionTest {
         // Try get again
         messenger = ModuleCollection.getItem(moduleContext, VerticleMessenger.class);
         assertThat(messenger, is(nullValue()));
+    }
+
+    private static class MyTestContext implements DnpGuestContext {
+        private final ContextLogger logger;
+
+        MyTestContext() {
+            this.logger = UnitTestUtils.createUnitTestLogger(getClass());
+        }
+
+        @Override
+        public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
+            return this;
+        }
+
+        @Override
+        public ConfigurationClient config() {
+            return null;
+        }
+
+        @Override
+        public ContextLogger log() {
+            return logger;
+        }
     }
 }

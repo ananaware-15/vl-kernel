@@ -27,8 +27,8 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.Data;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -132,6 +132,7 @@ public class MPFBaseUtil {
     public static final String OWNER_ID_2 = "ownerId2";
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
+    public static final String PROCESS_NETWORK_ID = "processNetworkId";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String AUTHZ_TOKEN_2 = "authzToken2";
     public static final String PUBLISHER = "publisher";
@@ -494,11 +495,12 @@ public class MPFBaseUtil {
                         .withHeaders(createMockHeadersInternalRequestHeaderV2())
                         .withPublishingOwnerId(OWNER_ID))
                 .withPayloadSchemaName("environment-manager:mpfErrorPayload:v2")
-                .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+                .withPayload(Json.encode(new EnvironmentManagerMpfErrorPayloadV2()
                         .withData(new Data()
                                 .withMessageProcessingStartedTime(Instant.now().getEpochSecond())
                                 .withMessageProcessingId(message.getMessageProcessingId())
                                 .withInitiatingMessageType(DECIDER_MESSAGE_TYPE)
+                                .withCurrentRetryCount(3)
                                 .withInitiatingPayload(Json.encode(new MessagePayload().withId("id")).get()))).get())
                 .withRetrialConfiguration(new MessageRetrialConfiguration()
                         .withParkBackOffInSeconds(EnvironmentUtils.getDefaultParkMessageBackoffSeconds())
@@ -530,7 +532,7 @@ public class MPFBaseUtil {
     public static String createMockNestedErrorPayload(int numNestedErrorPayloads, String finalInitiatingPayload,
                                                       String finalInitiatingMessageType) {
         boolean isNestedErrorPayloadNext = numNestedErrorPayloads > 0;
-        return Json.encode(new EnvironmentManagerMpfErrorPayloadV1()
+        return Json.encode(new EnvironmentManagerMpfErrorPayloadV2()
                 .withData(new Data()
                         .withInitiatingMessageType(isNestedErrorPayloadNext
                                 ? MPF_DECIDER_ERROR_MESSAGE_TYPE : finalInitiatingMessageType)
@@ -572,7 +574,7 @@ public class MPFBaseUtil {
      * @return InitiatingPayload at the specified level of nesting in the given error payload.
      */
     public static String getNestedInitiatingPayload(int numNestedErrorPayloads, String errorPayloadString) {
-        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV1.class).get()
+        String initiatingPayload = Json.decodeValue(errorPayloadString, EnvironmentManagerMpfErrorPayloadV2.class).get()
                 .getData().getInitiatingPayload();
         return numNestedErrorPayloads > 0
                 ? getNestedInitiatingPayload(numNestedErrorPayloads - 1, initiatingPayload)
@@ -882,7 +884,8 @@ public class MPFBaseUtil {
                 .withDataspace(DATASPACE)
                 .withContext(new HeaderContextV2()
                         .withAppName(APP_NAME)
-                        .withOwnerId(OWNER_ID))
+                        .withOwnerId(OWNER_ID)
+                        .withAuthzToken("a".repeat(100)))
                 .withLicensePlate(LICENSE_PLATE)
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)

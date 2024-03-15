@@ -64,11 +64,20 @@ public class PolyglotContextImplTest extends PolyglotTestBase {
     }
 
     @Test
+    public void testParse() {
+        PolyglotSource source = createSource(rootDirectory.resolve("main.js"));
+        Value parse = polyglotContext.parse(source);
+        assertThat(parse, is(notNullValue()));
+        assertThat(parse.isNull(), is(false));
+    }
+
+    @Test
     public void testEval() {
         PolyglotSource source = createSource(rootDirectory.resolve("main.js"));
         Value eval = polyglotContext.eval(source);
         assertThat(eval, is(notNullValue()));
         assertThat(eval.isNull(), is(false));
+        assertThat(eval.hasMember("main"), is(true));
 
         // Clear the current output buffer
         testOutput.reset();

@@ -9,7 +9,6 @@ import org.graalvm.polyglot.Value;
 
 import java.nio.ByteBuffer;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -167,16 +166,27 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
             // extract the j.n.ByteBuffer
             return buffer.as(ByteBuffer.class);
         } else {
-            if (arrayBuffer.hasMember("buffer")) {
-                arrayBuffer = arrayBuffer.getMember("buffer");
-            }
-            if (arrayBuffer.hasBufferElements()) {
-                int size = (int) arrayBuffer.getBufferSize();
+            if (arrayBuffer.hasArrayElements()) {
+                // TODO: Remove this block when TL-29686 is fixed
+                int size = (int) arrayBuffer.getArraySize();
                 ByteBuffer buffer = ByteBuffer.allocate(size);
-                for (int i = 0; i < size; i++) {
-                    buffer.put(i, arrayBuffer.readBufferByte(i));
+                for (int i = 0; i < size; ++i) {
+                    Value element = arrayBuffer.getArrayElement(i);
+                    buffer.put(i, element.asByte());
                 }
                 return buffer;
+            } else {
+                if (arrayBuffer.hasMember("buffer")) {
+                    arrayBuffer = arrayBuffer.getMember("buffer");
+                }
+                if (arrayBuffer.hasBufferElements()) {
+                    int size = (int) arrayBuffer.getBufferSize();
+                    ByteBuffer buffer = ByteBuffer.allocate(size);
+                    for (int i = 0; i < size; i++) {
+                        buffer.put(i, arrayBuffer.readBufferByte(i));
+                    }
+                    return buffer;
+                }
             }
         }
 
@@ -186,19 +196,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
     private static byte[] extractTypedArray(Value typedArray) {
         ByteBuffer buffer = extractArrayBuffer(typedArray);
         if (buffer != null) {
-            int offset = Optional.ofNullable(typedArray.getMember("byteOffset"))
-                    .map(Value::asInt).orElse(buffer.position());
-            int length = Optional.ofNullable(typedArray.getMember("byteLength"))
-                    .map(Value::asInt).orElse(buffer.limit());
-
-            if (buffer.position() != offset || buffer.limit() != length) {
-                buffer
-                        // reset read index
-                        .position(offset)
-                        // reset the capacity
-                        .limit(length);
-            }
-
+            int length = buffer.limit();
             byte[] bytes = new byte[length];
             buffer.get(bytes, 0, length);
             return bytes;

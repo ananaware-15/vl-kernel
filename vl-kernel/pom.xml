@@ -30,7 +30,7 @@
             -XX:+UseContainerSupport -XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=$JVM_MAX_HEAP_PERCENT \
             -Xlog:gc*=info,safepoint=info:file=/tmp/gc.log:time,uptime:filecount=10,filesize=20m \
             -XX:G1HeapRegionSize=2m -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=400 \
-            -XX:G1ReservePercent=12 -XX:InitiatingHeapOccupancyPercent=40 -XX:CompressedClassSpaceSize=256m \
+            -XX:G1ReservePercent=10 -XX:CompressedClassSpaceSize=256m \
             -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:+UseJVMCICompiler \
             --module-path=$COMPILER_HOME/graal-sdk.jar:$COMPILER_HOME/truffle-api.jar \
             --upgrade-module-path=$COMPILER_HOME/compiler.jar:$COMPILER_HOME/compiler-management.jar \

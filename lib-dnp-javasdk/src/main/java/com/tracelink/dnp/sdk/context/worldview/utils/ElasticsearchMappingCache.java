@@ -128,7 +128,7 @@ public class ElasticsearchMappingCache {
      * @param contextLogger       Instance to log messages
      * @param rcl                 Redis Client to query subtype mappings from SMDM Customization Table.
      * @param indexType           The index type for which this ES request is being processed.
-     * @param restHighLevelClient ES client to later push the mapping to opensearch.
+     * @param esClient ES client to later push the mapping to opensearch.
      * @return Returns cached base and subtype mappings
      */
     public Maybe<ElasticSearchCacheEntry> getBaseOrSubTypeCacheEntryAndPushMappingToOS(String appName,
@@ -138,7 +138,7 @@ public class ElasticsearchMappingCache {
                                                                                        ContextLogger contextLogger,
                                                                                        Single<TLRedisClient> rcl,
                                                                                        ESIndexTypeEnum indexType,
-                                                                                       RestHighLevelClient restHighLevelClient) {
+                                                                                       RestHighLevelClient esClient) {
         return getBaseTypeCacheEntry(appName, baseSchemaId, indexType, contextLogger)
                 .flatMap(baseTypeCacheEntry -> {
                     if (isABaseTypeRequest(subTypeName)) {
@@ -146,7 +146,7 @@ public class ElasticsearchMappingCache {
                     } else {
                         return getSubTypeCacheEntryPushMappingToOSOnDelta(appName, baseSchemaId,
                                 subTypeName, solutionId, contextLogger,
-                                rcl, indexType, baseTypeCacheEntry, restHighLevelClient);
+                                rcl, indexType, baseTypeCacheEntry, esClient);
                     }
                 });
     }
@@ -158,8 +158,8 @@ public class ElasticsearchMappingCache {
                                                                                       ContextLogger contextLogger,
                                                                                       Single<TLRedisClient> rcl,
                                                                                       ESIndexTypeEnum indexType,
-                                                                                      ElasticSearchCacheEntry baseTypeCacheEntry,
-                                                                                      RestHighLevelClient restHighLevelClient) {
+                                                                                      ElasticSearchCacheEntry baseEntry,
+                                                                                      RestHighLevelClient esClient) {
         if (StringUtils.isEmpty(solutionId)) {
             return Maybe.error(new BadRequestException("SolutionId is required to process subType requests"));
         }
@@ -183,7 +183,7 @@ public class ElasticsearchMappingCache {
                     String esMappingFromRedisWithoutTopLevel = SchemasRepo.removeTopLevelFields(esMappingFromRedis);
 
                     ElasticSearchCacheEntry redisCacheEntry =
-                            this.parseESMappingForSubtype(esMappingFromRedisWithoutTopLevel,
+                            this.parseESMappingForSubtypeReturnOnlyCustAttr(esMappingFromRedisWithoutTopLevel,
                                     subTypeName, baseSchemaId).getRight();
 
                     if (isDeltaDetected(redisCacheEntry.getEsMapping(),
@@ -194,7 +194,7 @@ public class ElasticsearchMappingCache {
                                 localCacheEntry.getEsMapping(),
                                 redisCacheEntry.getEsMapping());
                         redisCacheEntry.storedFieldsSet
-                                .addAll(baseTypeCacheEntry.getStoredFieldsSet());
+                                .addAll(baseEntry.getStoredFieldsSet());
 
                         esMappingAndStoredFieldsMap.put(subTypeCacheKey, redisCacheEntry);
                         contextLogger.debug("OS_SUBTYPE: Pushing the updated mapping to"
@@ -203,7 +203,7 @@ public class ElasticsearchMappingCache {
 
                         ElasticsearchUtils
                                 .makeMappingRequest(indexType, redisCacheEntry.getEsMapping(),
-                                        restHighLevelClient, contextLogger);
+                                        esClient, contextLogger);
                     } else {
                         contextLogger.debug("OS_SUBTYPE: No Delta Detected for subTypeName: {}",
                                 subTypeName);

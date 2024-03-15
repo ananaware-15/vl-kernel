@@ -6,6 +6,7 @@
 
 package com.tracelink.dnp.sdk.mpf.kafka;
 
+import com.google.common.collect.Lists;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
@@ -262,8 +263,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -273,8 +275,9 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -303,8 +306,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertError(CommitFailedException.class);
@@ -320,12 +324,11 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
                 .toList() // wait for all records to be appended before executing to trigger backPressure
                 .doOnSuccess(ign -> assertTrue(offsetTracker.isBackPressurePaused()))
                 .doOnSuccess(ign -> verify(kafkaConsumer, times(1)).pausePartitions())
-                .flattenAsObservable(i -> i)
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -338,12 +341,11 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
                 .toList() // wait for all records to be appended before executing to trigger backPressure
                 .doOnSuccess(ign -> assertTrue(offsetTracker.isBackPressurePaused()))
                 .doOnSuccess(ign -> verify(kafkaConsumer, times(2)).pausePartitions())
-                .flattenAsObservable(i -> i)
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -373,8 +375,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -384,8 +387,9 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -429,8 +433,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), oneHandlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, oneHandlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -442,8 +447,9 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), twoHandlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, twoHandlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -501,8 +507,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), oneHandlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, oneHandlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -514,8 +521,9 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), twoHandlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, twoHandlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -568,8 +576,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), oneHandlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, oneHandlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
@@ -584,8 +593,9 @@ public class OffsetTrackerTest {
 
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), twoHandlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, twoHandlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         subscriber.assertError(SqsException.class);
@@ -643,6 +653,19 @@ public class OffsetTrackerTest {
         recordTriples.forEach(recordTriple -> recordTriple.getLeft().getDelegate().record().headers()
                 .remove(MESSAGE_ID_HEADER)
                 .add(MESSAGE_ID_HEADER, messageId.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    /**
+     * Executes the given batch in the reverse order that it's given.
+     *
+     * @param batch Batch of records to execute
+     * @return Completable
+     */
+    private Completable executeBatchInReverse(List<Triple<KafkaConsumerRecord<String, String>, String, String>> batch,
+                                              Map<TLMessageProcessor, MPFPayloadBase> handlerMap) {
+        return Observable.fromIterable(Lists.reverse(batch))
+                .concatMapCompletable(record -> executeBatch(record.getLeft(), handlerMap,
+                        Pair.of(record.getMiddle(), record.getRight())));
     }
 
     private Completable executeBatch(KafkaConsumerRecord<String, String> consumerRecord,

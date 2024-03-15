@@ -62,6 +62,7 @@ import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Route;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
+import io.vertx.reactivex.ext.web.handler.BodyHandler;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -175,6 +176,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .subscribe(this::onStartupComplete, this::onStartupError);
 
         router = Router.router(vertx);
+        router.route().handler(BodyHandler.create());
 
         // TODO Needs to be revisited, this is a simple health check to start
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
@@ -376,6 +378,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
+        return Completable.complete();
+    }
+
+    @Override
+    public Completable initialize() {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "kernelLogger",
                     "prometheus", TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);

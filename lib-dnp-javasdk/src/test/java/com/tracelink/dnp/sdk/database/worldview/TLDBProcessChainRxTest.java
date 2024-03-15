@@ -390,9 +390,9 @@ public class TLDBProcessChainRxTest {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
-        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel_subType.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema_st:v1.json");
         Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
@@ -402,11 +402,11 @@ public class TLDBProcessChainRxTest {
         customization.setBaseSchema(true);
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
-        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "wv:dnp-user-schema_st", null), customization);
         mockTLCustomizationCache(map);
 
-        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
-        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type_negative.json");
+        data = data.replaceFirst("\"id\": \"xxx2\",", "");
         try {
             WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
         } catch(Exception e){

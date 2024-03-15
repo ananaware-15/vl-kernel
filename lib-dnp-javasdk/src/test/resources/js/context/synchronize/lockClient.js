@@ -29,6 +29,7 @@ async function testAcquire(context, event) {
     } catch (ex) {
         logger.error('Failed to acquire lock', ex);
         return {
+            'is-error': (ex instanceof Error),
             'error-name': ex.name,
             'error': ex.message
         };
@@ -51,6 +52,7 @@ function testAcquirePromise(context, event) {
         .catch((ex) => {
             logger.error('Failed to acquire lock', ex);
             return {
+                'is-error': (ex instanceof Error),
                 'error-name': ex.name,
                 'error': ex.message
             };

@@ -6,7 +6,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
 import com.tracelink.dnp.sdk.models.moduledef.OpusModuleDefinition;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.OpusModuleDefinitionUtils;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.Yaml;
@@ -52,9 +52,15 @@ class JsDefinitionReader extends OpusDefinitionReader {
     }
 
     private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt, ContextLogger logger) {
-        return JsUtils.loadModuleDefinition(deployedAt)
+        return loadModuleDefinition(deployedAt)
                 .onSuccess(def -> logger.trace("JavaScript module definition: {}", Json.encode(def).orElse("")))
                 .onFailure(ex -> logger.error("Failed to read application definition file " + OPUS_MODULE_DEF_YML, ex));
+    }
+
+    private static Try<OpusModuleDefinition> loadModuleDefinition(String deployedAt) {
+        return OpusModuleDefinitionUtils.loadModuleDefinition(deployedAt,
+                OPUS_MODULE_DEF_YML,
+                Yaml.IMPL::decodeValueRelaxed);
     }
 
     private Single<List<ScanRecord>> findProxyEventHandlersFromFile() {

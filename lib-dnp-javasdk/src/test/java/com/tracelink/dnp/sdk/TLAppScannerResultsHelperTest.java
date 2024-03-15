@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.appregister.TLAppScannerResults;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
-import com.tracelink.dnp.sdk.utils.JsUtils;
+import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.schedulers.Schedulers;
 import org.junit.Before;
@@ -103,7 +103,7 @@ public class TLAppScannerResultsHelperTest {
     }
 
     private ModuleContext createModuleContextJs() {
-        String jsDir = JsUtils.getJarResourceFullPath("js/module1");
+        String jsDir = TestUtils.getJarResourceFullPath("js/module1");
         return ModuleContext.builder().withModuleType(ModuleType.JAVASCRIPT.name()).withDeployedAt(jsDir).build();
     }
 }

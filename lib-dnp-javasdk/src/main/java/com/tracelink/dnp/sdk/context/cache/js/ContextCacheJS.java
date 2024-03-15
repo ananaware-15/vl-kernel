@@ -8,7 +8,7 @@ import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.cache.SdkContextCache;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.js.JsAny;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.utils.functional.Try;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.ObjectUtils;
@@ -24,11 +24,11 @@ import java.util.stream.Collectors;
 public class ContextCacheJS<K> implements SdkContextCache<K, CacheEntry<?>> {
 
     private final Cache<K, CacheEntry<?>> cache;
-    private final JsWrapper jsWrapper;
+    private final PolyglotInterop interop;
 
-    ContextCacheJS(Cache<K, CacheEntry<?>> cache) {
+    ContextCacheJS(Cache<K, CacheEntry<?>> cache, PolyglotInterop interop) {
         this.cache = cache;
-        this.jsWrapper = new JsWrapper();
+        this.interop = interop;
     }
 
     /**
@@ -100,9 +100,9 @@ public class ContextCacheJS<K> implements SdkContextCache<K, CacheEntry<?>> {
                 .map(val -> val.as(Object.class))
                 .getOrElseGet(ex -> null);
         if (valObj instanceof JsonObject) {
-            cache.put(key, new JsonObjectCacheEntry((JsonObject) valObj, jsWrapper));
+            cache.put(key, new JsonObjectCacheEntry((JsonObject) valObj, interop));
         } else if (valObj instanceof Map) {
-            cache.put(key, new JsonObjectCacheEntry(JsonObject.mapFrom(valObj), jsWrapper));
+            cache.put(key, new JsonObjectCacheEntry(JsonObject.mapFrom(valObj), interop));
         } else {
             cache.put(key, new CacheEntry<>(value));
         }

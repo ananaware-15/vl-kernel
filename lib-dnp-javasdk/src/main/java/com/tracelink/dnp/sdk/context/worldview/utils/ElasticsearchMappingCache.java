@@ -293,7 +293,7 @@ public class ElasticsearchMappingCache {
      * @param esMappingFromLocalCache The mapping we fetched from local cache.
      * @return True if there is delta, False if there is no delta.
      */
-    private static Boolean isDeltaDetected(String esMappingFromRedis, String esMappingFromLocalCache) {
+    private static boolean isDeltaDetected(String esMappingFromRedis, String esMappingFromLocalCache) {
         return !esMappingFromRedis.equals(esMappingFromLocalCache);
     }
 

@@ -82,6 +82,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -987,6 +988,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         docMap.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                         String targetIndex = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
 
+                        JsonObject payloadJson = JsonObject.fromJson(s.getInputToValidate()).get();
+                        String requestedSubType = payloadJson.getString("subType");
+
                         // For an existing data, instead of the write alias we need to know which index the they're from
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
@@ -1001,6 +1005,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             // if the existing document already contains CREATED_BY_USER_ID, use the same
                             if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
                                 docMap.put(CREATED_BY_USER_ID, oldDoc.get(CREATED_BY_USER_ID));
+                            }
+
+                            String existingSubType = (String) oldDoc.get("subType");
+                            if (!Objects.equals(existingSubType, requestedSubType)) {
+                                throw new InternalException("Invalid subtype: \""
+                                        + requestedSubType
+                                        + "\" must be same as previous. For doc Id: "
+                                        + payloadJson.getString("id"));
                             }
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));

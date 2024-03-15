@@ -1,0 +1,110 @@
+{
+  "properties": {
+    "tlqe:ext_dnpHikeSubtype": {
+      "properties": {
+        "fkPartnerNetworkNodeId": {
+          "type": "text",
+          "index": true,
+          "store": true
+        },
+        "fkProcessNetworkId": {
+          "type": "text",
+          "index": false,
+          "store": false
+        },
+        "name": {
+          "properties": {
+            "local": {
+              "type": "text",
+              "index": true,
+              "store": true
+            },
+            "translations": {
+              "type": "nested",
+              "properties": {
+                "language": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                },
+                "value": {
+                  "type": "text",
+                  "index": true,
+                  "store": true
+                }
+              }
+            }
+          }
+        },
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1": {
+          "index": true,
+          "store": true,
+          "type": "text"
+        },
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2": {
+          "index": true,
+          "store": false,
+          "type": "text"
+        },
+        "address": {
+          "type": "text",
+          "index": false,
+          "store": true
+        },
+        "notes": {
+          "properties": {
+            "level": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3": {
+              "index": true,
+              "store": true,
+              "type": "text"
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4": {
+              "index": true,
+              "store": false,
+              "type": "text"
+            },
+            "height": {
+              "properties": {
+                "conversion": {
+                  "type": "text",
+                  "index": false,
+                  "store": false
+                },
+                "value": {
+                  "type": "text",
+                  "fields": {
+                    "keyword": {
+                      "type": "keyword"
+                    }
+                  },
+                  "index": true,
+                  "store": true
+                }
+              }
+            },
+            "safetyMeasures": {
+              "type": "text",
+              "fields": {
+                "keyword": {
+                  "type": "keyword"
+                }
+              },
+              "index": true,
+              "store": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

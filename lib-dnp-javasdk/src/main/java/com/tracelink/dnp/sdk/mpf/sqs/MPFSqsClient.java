@@ -57,6 +57,7 @@ import software.amazon.awssdk.services.sqs.model.SqsException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
@@ -357,10 +359,15 @@ public class MPFSqsClient {
         }
         List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()
                 .map(record -> {
-                    metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
-                                    new String(record.getDelegate().record().headers()
-                                            .lastHeader(RECEIVE_COUNT_HEADER).value()))))
-                            .increment();
+                    if (Arrays.stream(record.getDelegate().record().headers().toArray())
+                            .noneMatch(header -> SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER.equals(header.key()))) {
+                        metricRegistry.counter(SQS_MESSAGE_SUCCESS_COUNTER, List.of(Pair.of(SQS_MESSAGE_RETRY_COUNT_TAG,
+                                        new String(record.getDelegate().record().headers()
+                                                .lastHeader(RECEIVE_COUNT_HEADER).value()))))
+                                .increment();
+                    } else {
+                        metricRegistry.counter(SQS_MESSAGE_ERROR_COUNTER).increment();
+                    }
                     DeleteMessageBatchRequestEntry.Builder builder = DeleteMessageBatchRequestEntry.builder();
                     record.getDelegate().record().headers()
                             .forEach(header -> {

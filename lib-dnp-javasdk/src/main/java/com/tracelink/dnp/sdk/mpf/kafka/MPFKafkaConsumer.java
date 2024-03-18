@@ -60,6 +60,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -501,6 +502,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             if (err instanceof MPFMessageTooLargeException
                                     || err instanceof MPFMaxWaitCyclesExceededException) {
                                 contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
+                                mpfSqsMessages.stream().peek(sqsMessage -> sqsMessage.getDelegate().record().headers()
+                                        .add(SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString()
+                                                .getBytes(StandardCharsets.UTF_8)));
                                 return messagePipeline.getPipelineManager().getMpfSqsClient()
                                         .sendMessageBatchToSqs(mpfSqsMessages, true)
                                         .andThen(Single.just(mpfSqsMessages));

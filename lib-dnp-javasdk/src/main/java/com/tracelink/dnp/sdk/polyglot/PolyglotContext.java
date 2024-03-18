@@ -40,6 +40,15 @@ public interface PolyglotContext extends Cancelable {
     void close(boolean cancelIfExecuting);
 
     /**
+     * Parses but does not evaluate a given source by using the language specified in the source and
+     * returns a value that can be executed.
+     *
+     * @param source - The source to parse
+     * @return The parse result
+     */
+    Value parse(PolyglotSource source);
+
+    /**
      * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
      *
      * @param source - The source to evaluate

@@ -100,14 +100,21 @@ async function handleEvent(context, event) {
 
         case 'copyPresignedUrlObject':
             return await copyPresignedUrlObject(s3, event);
+
         case 'putUnmodeledObjectAsBase64Encoded':
             return await putUnmodeledObjectAsBase64Encoded(s3, event);
+
         case 'updateUnmodeledObjectAsBase64Encoded':
             return await updateUnmodeledObjectAsBase64Encoded(s3, event);
+
         case 'getUnmodeledObjectAsBase64Encoded':
-            return await getUnmodeledObjectAsBase64Encoded(s3,event);
+            return await getUnmodeledObjectAsBase64Encoded(s3, event);
+
         case 'getPresignedObjectBase64Encoded':
-            return getPresignedObjectBase64Encoded(s3,event);
+            return getPresignedObjectBase64Encoded(s3, event);
+
+        case 'testIncorrectGetAndPut':
+            return await testIncorrectGetAndPut(s3, event);
 
         default:
             throw new Error('Invalid event type: ' + event.type);
@@ -610,3 +617,25 @@ function base64Decode(str) {
     }
     return decoded.join('');
 };
+
+// TODO: Remove when TL-29686 is fixed
+async function testIncorrectGetAndPut(s3, event) {
+    const str = "Hello from JavaScript!";
+    const buffer = stringToArrayBuffer(str);
+    let put = await s3.putUnmodeledObjectAsBytes(event.s3Type, event.key, buffer);
+    let get = await s3.getUnmodeledObjectAsBytes(event.s3Type, event.key);
+    return {
+        'put': JSON.stringify(put),
+        'getArray.contentAsString': String.fromCharCode.apply(null, new Uint8Array(get)),
+        'get.contentLength': get.byteLength
+    };
+}
+
+function stringToArrayBuffer (str) {
+  const buf = new ArrayBuffer(str.length * 2) // 2 bytes for each char
+  const bufView = new Uint16Array(buf)
+  for (let i = 0, strLen = str.length; i < strLen; i++) {
+    bufView[i] = str.charCodeAt(i)
+  }
+  return bufView
+}

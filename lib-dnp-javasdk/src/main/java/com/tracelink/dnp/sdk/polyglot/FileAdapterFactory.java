@@ -5,7 +5,7 @@ import com.tracelink.dnp.sdk.polyglot.js.JavaScriptFileAdapter;
 import org.apache.commons.io.FilenameUtils;
 
 import java.nio.file.Path;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 public class FileAdapterFactory {
 
     private static final List<Supplier<FileAdapter>> FILE_ADAPTER_FACTORIES =
-            Collections.singletonList(JavaScriptFileAdapter::new);
+            Arrays.asList(JavaScriptFileAdapter::new, UncachedFileAdapter::new);
 
     private static final Map<String, FileAdapter> FILE_ADAPTERS;
 

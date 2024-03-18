@@ -4,8 +4,6 @@ import com.google.common.base.Stopwatch;
 import com.tracelink.dnp.adminutils.test.UnitTestUtils;
 import com.tracelink.dnp.adminutils.test.annotations.HostExport;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ResourceUtils;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
@@ -30,7 +28,9 @@ public class PolyglotInteropTest extends PolyglotTestBase {
         System.out.println("***** Running performance comparison...");
 
         // Run each language once to prime GraalVM
-        Arrays.stream(Language.values()).forEach(this::testPerformance);
+        Arrays.stream(Language.values())
+                .filter(Language::isExecutable)
+                .forEach(this::testPerformance);
 
         // Run tests again and display results
         System.out.printf(">> %20s : %s\n", Language.JavaScript, testPerformance(Language.JavaScript));

@@ -86,6 +86,10 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                 .flatMap(val -> {
                     if (val.isString()) {
                         return Try.of(val::asString);
+                    } else if (val.isBoolean()) {
+                        return Try.of(() -> String.valueOf(val.asBoolean()));
+                    } else if (val.isNumber()) {
+                        return Try.of(() -> String.valueOf(val.asLong()));
                     }
                     return Try.of(() -> val.as(Map.class)).flatMap(Json::encode);
                 })

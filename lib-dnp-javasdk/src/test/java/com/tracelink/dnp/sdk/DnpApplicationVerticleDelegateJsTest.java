@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
+import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.sdk.appregister.TLAppScanner;
 import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
@@ -552,7 +553,8 @@ public class DnpApplicationVerticleDelegateJsTest extends JsVertxTestBase {
         Mockito.when(jsonSchemaManager.validateJson(any(), anyString(), anyString(), anyString(), any())).thenReturn(Completable.complete());
         MPFIntermediateMessageV2 message = new MPFIntermediateMessageV2(createMockDeciderMessage(contextLogger));
         message.setContextReqs(createMPFContextReqsCarrier());
-        message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\"}");
+        message.getMessage().setPayload("{\"id\":\"test-ID\",\"name\":\"test-name\",\"data\":{\"currentRetryCount\":3,\"messageProcessingId\":\"123456789\",\"initiatingMessageType\":\"app-name:decider:v1\",\"contextVariables\":[],\"errorArgs\":[]}}");
+        message.getMessage().setRetrialConfiguration(new MessageRetrialConfiguration().withParkBackOffInSeconds(12345L).withMaxRetryCount(4));
         Map<String, String> contextVariables = new HashMap<>();
         contextVariables.put("var1", "val1");
         message.getMessage().setContextVariables(contextVariables);

@@ -307,7 +307,8 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
                 .withPartitionKey("pgKey")
                 .withFailOnInvalidPartitionGroup(true);
         message.setPartitionGroupConfiguration(pgConfig);
-        long mockPresignedUrlFileSize = 4020340;
+        message.setStack(List.of());
+        long mockPresignedUrlFileSize = 4020344;
         long totalMessageSize = Json.encode(message).length() + mockPresignedUrlFileSize;
         // Adjust for length of totalMessageSize field
         totalMessageSize += String.valueOf(totalMessageSize).length() - 1;
@@ -333,6 +334,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertNotNull(payloadWrapper.getCurrentMessageFlowState());
         assertFalse(payloadWrapper.isPaused());
         assertNotNull(payloadWrapper.getRetryConfiguration());
+        assertFalse(payloadWrapper.hasCaller());
         assertEquals(2, payloadWrapper.getConsumedFromPartition());
         assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
         assertEquals(PARTITION_GROUP_NAME, payloadWrapper.getPublishedToPartitionGroup());

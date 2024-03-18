@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Maybe;
+import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -62,9 +64,9 @@ public class ElasticsearchUtils {
     /**
      * Get Elasticsearch mappings from both SchemaRepo and elasticsearch/mappings if exists
      *
-     * @param vertx             Vertx instance
-     * @param appName           Application name
-     * @param contextLogger     contextLogger
+     * @param vertx            Vertx instance
+     * @param appName          Application name
+     * @param contextLogger    contextLogger
      * @return List of elasticsearch mapping files content
      */
     public static List<String> getElasticsearchMapping(Vertx vertx, String appName, ContextLogger contextLogger) {
@@ -77,19 +79,40 @@ public class ElasticsearchUtils {
     }
 
     /**
-     * Retrieves the Elasticsearch mapping stored field set for a given schema Id and application name.
+     * Retrieves the Elasticsearch mapping stored field set for a given schema Id, subTypeName and application name.
      *
-     * @param schemaId      the schema ID
-     * @param appName       the application name associated with the mapping
-     * @param contextLogger the logger to be used for logging
+     * @param appName       The Name of the application
+     * @param baseSchemaId  schemaId sent in the request
+     * @param solutionId    solutionId from the application running on this kernel
+     * @param subTypeName   Subtype sent in the request
+     * @param contextLogger Instance to log messages
+     * @param rcl Redis Client to query SMDM Customization Table
+     * @param indexType The index type for which this ES request is being processed.
+     * @param restHighLevelClient ES client to later push the mapping to opensearch.
      * @return a {@code Maybe} object representing the stored field set for the mapping, or an empty
      */
-    public static Maybe<Set<String>> getESMappingStoredFieldSet(String schemaId, String appName,
-                                                                ContextLogger contextLogger) {
-        return ElasticsearchMappingCache.getStoredFieldSet(schemaId, appName, contextLogger);
+    public static Maybe<Set<Pair<String, Boolean>>> getESMappingFieldSet(String appName, String baseSchemaId,
+                                                                String subTypeName, String solutionId,
+                                                                ContextLogger contextLogger,
+                                                                Single<TLRedisClient> rcl,
+                                                                ESIndexTypeEnum indexType,
+                                                                RestHighLevelClient restHighLevelClient) {
+        return ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, baseSchemaId,
+                subTypeName, solutionId, contextLogger, rcl, indexType, restHighLevelClient)
+                .map(localCacheEntry -> localCacheEntry.getMappingFieldsSet());
     }
 
-    private static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
+
+    /***
+     * This method will push the mapping to the specified indextype in opensearch. Then check if template exists
+     * for that particular index and updates the mapping in the template too.
+     * @param type Index to which the mapping should be pushed.
+     * @param mapping The ES Mapping to be pushed.
+     * @param restHighLevelClient The ES Client used to push the mapping.
+     * @param contextLogger Logger.
+     * @return Response.
+     */
+    public static AcknowledgedResponse makeMappingRequest(ESIndexTypeEnum type,
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {

@@ -194,7 +194,6 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
                 : message.getStack().size() > 1;
     }
 
-
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {
         TLMessageFlowState state = message.getMessageFlow();

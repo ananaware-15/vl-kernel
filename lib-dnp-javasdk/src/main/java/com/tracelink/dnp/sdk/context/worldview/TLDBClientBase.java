@@ -294,6 +294,16 @@ public abstract class TLDBClientBase {
                                         Map<String, List<PipelineRequestContext>> contextMap,
                                         Map<String, PipelineRequestContext> primaryKeyMap) throws Exception {
 
+        long payloadSizeKb = calculatePayloadSizeKB(jsons);
+        if (payloadSizeKb > getMaxPayloadSizeKb()) {
+            contextLogger.error("Payload size reached the limit. Current payload size: {}Kb, "
+                    + "maximum payload size: {}Kb", payloadSizeKb, getMaxPayloadSizeKb());
+            throw new WvDbException(WvDbException.Code.VALIDATION_ERROR, "Payload size is too large.");
+        }
+        if (payloadSizeKb > getWarnPayloadSizeKb()) {
+            contextLogger.warn("Large payload. Current payload size: {}Kb, "
+                    + "warnings are thrown for payloads that reach: {}Kb", payloadSizeKb, getWarnPayloadSizeKb());
+        }
         List<JsonNode> jsonNodes = ProcessChainUtils.convertToJsonNode(jsons);
         for (JsonNode jsonNode : jsonNodes) {
             contextLogger.debug("ProcessorChain-updateRequest: processing jsonNode: {}", jsonNode);

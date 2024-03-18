@@ -64,6 +64,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -1127,6 +1128,38 @@ public class S3ClientJsTest extends JsTestBase {
                     assertEquals(good.get("eTag"), "my-tag");
                 })
                 .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test   // TODO: Remove when TL-29686 is fixed
+    public void testIncorrectGetAndPut() {
+        AtomicReference<Byte[]> putBytes = new AtomicReference<>();
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3Client.putUnmodeledObjectAsBytes(any(), anyString(), any(), any())).thenAnswer(inv -> {
+            byte[] bytes = inv.getArgument(2);
+            Byte[] byteObject = ArrayUtils.toObject(bytes);
+            putBytes.set(byteObject);
+            return Single.just(putObjectResponse);
+        });
+        PowerMockito.when(s3Client.getUnmodeledObjectAsBytes(any(), anyString(), any())).thenAnswer(inv -> {
+            return Maybe.fromCallable(() -> ArrayUtils.toPrimitive(putBytes.get()));
+        });
+
+        String event = createEventWithData("testIncorrectGetAndPut", myTestData);
+        jsEntity.asyncExecute(event)
+                .doOnSuccess(resp -> {
+                    assertThat(resp, is(not(emptyOrNullString())));
+                    var result = respToMap(resp);
+                    System.out.println(result);
+                    assertThat(result.get("getArray.contentAsString"), is("Hello from JavaScript!"));
+                    assertThat(result.get("get.contentLength"), is(22));
+                    var put = respToMap(result.get("put").toString());
+                    assertThat(put.get("versionId"), is(putObjectResponse.versionId()));
+                    assertThat(put.get("eTag"), is(putObjectResponse.eTag()));
+                    assertThat(put.get("expiration"), is(putObjectResponse.expiration()));
+                })
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();

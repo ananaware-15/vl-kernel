@@ -58,6 +58,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         this.metricRegistry = builder.getMetricRegistry();
 
         Arrays.stream(Language.values())
+                .filter(Language::isExecutable)
                 .forEach(lang -> runners.put(lang, new EntityRunner(lang, builder)));
 
         appConfigSubId = messenger.subscribe(VerticleTopic.APP_CONFIG_CHANGE, this::onConfigChange);
@@ -91,7 +92,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
     }
 
     /**
-     * Execute the given entity.
+     * Execute the given entity and decode to class specified on the entity
      *
      * @param entity       - Entity to execute
      * @param dnpContext   - DNP context
@@ -107,6 +108,27 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                                        String functionName,
                                        Object... functionArgs) {
 
+        return executeEntityUndecoded(entity, dnpContext, timeoutMs, functionName, functionArgs)
+                .map(entity::decodeResponse);
+    }
+
+    /**
+     * Execute the given entity
+     *
+     * @param entity       - Entity to execute
+     * @param dnpContext   - DNP context
+     * @param timeoutMs    - Execution timeout
+     * @param functionName - Name of function to execute
+     * @param functionArgs - Function arguments
+     * @return string of the execution result
+     */
+    @Override
+    public <T> Single<String> executeEntityUndecoded(ApplicationEntity<T> entity,
+                                                     DnpGuestContext dnpContext,
+                                                     long timeoutMs,
+                                                     String functionName,
+                                                     Object... functionArgs) {
+
         Timer.Sample sample = Timer.start();
         PolyglotSource source = entity.buildSource(fileSystem);
         return Try.ofNullable(runners.get(entity.getLanguage()))
@@ -118,7 +140,6 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
                     }
                     return runner.execute(entity.getName(), dnpContext, source, timeoutMs, functionName, functionArgs);
                 })
-                .map(entity::decodeResponse)
                 .doOnEvent((ign, ex) -> {
                     Map<String, String> tags = Map.of(
                             "source", source.getName(),
@@ -155,7 +176,7 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
         return Try.ofNullable(runners.get(source.getLanguage()))
                 .mapException(ex -> new BadRequestException("Cannot evaluate language [" + source.getLanguage() + "]"))
                 .toSingle()
-                .flatMapCompletable(runner -> runner.evaluate(source));
+                .flatMapCompletable(runner -> runner.verifySource(source));
     }
 
     /**
@@ -271,12 +292,12 @@ public class ApplicationCoordinatorImpl implements ApplicationCoordinator {
             }
         }
 
-        Completable evaluate(PolyglotSource source) {
+        Completable verifySource(PolyglotSource source) {
             GenericReferencedObjectPool<PolyglotContext> pool = getPoolForHandler(source.getName());
             return pool.borrowObject()
                     .flatMap(ref -> Try.success(ref)
                             .map(ReferencedObject::data)
-                            .map(ctx -> ctx.eval(source))
+                            .map(ctx -> ctx.parse(source))
                             .andFinally(ref::release))
                     .toCompletable();
         }

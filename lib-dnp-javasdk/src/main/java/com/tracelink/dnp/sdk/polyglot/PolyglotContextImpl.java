@@ -158,8 +158,7 @@ public class PolyglotContextImpl implements PolyglotContext {
         }).andFinally(context::leave).andFinally(() -> {
             Map<String, String> tags = Map.of(
                     "name", source.getName(),
-                    "language", source.getLanguage().name(),
-                    "functionName", functionName);
+                    "language", source.getLanguage().name());
             Timer timer = metricRegistry.timer(METRIC_PREFIX + "execute", tags);
             sample.stop(timer);
         });

@@ -132,8 +132,7 @@ public abstract class AbstractPolyglotExecutor implements PolyglotExecutor {
         } finally {
             Map<String, String> tags = Map.of(
                     "source", source.getName(),
-                    "language", source.getLanguage().name(),
-                    "functionName", functionName);
+                    "language", source.getLanguage().name());
             Timer timer = metricRegistry.timer(METRIC_PREFIX + "convertArgs", tags);
             sample.stop(timer);
         }

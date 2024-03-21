@@ -1149,10 +1149,10 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
                     withThrottlingErrors.addAll(getMockKafkaConsumerRecords(logger));
                     withThrottlingErrors.addAll(getMockKafkaConsumerRecords(logger));
                     withThrottlingErrors.addAll(getMockKafkaConsumerRecordsWithReceiveCount(logger, "2"));
-                    expandedMessages.addAll(withThrottlingErrors.stream()
-                            .peek(record -> record.getDelegate().record().headers().add(
+                    withThrottlingErrors.forEach(record -> record.getDelegate().record().headers().add(
                                     SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString().getBytes(StandardCharsets.UTF_8)
-                            )).collect(Collectors.toList()));
+                            ));
+                    expandedMessages.addAll(withThrottlingErrors);
                     return mpfSqsClient.deleteSqsMessages(expandedMessages);
                 })
                 .test().assertNoErrors();

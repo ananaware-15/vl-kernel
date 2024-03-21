@@ -361,18 +361,6 @@ public class WorldviewWorkflowHelper {
     }
 
     /**
-     * Determine if an object is a workflow object based on the value of workflow type and version
-     * @param typeAndVersion Workflow type and version
-     * @return boolean
-     */
-    public static boolean isWorkflowObject(@NotNull Pair<String, String> typeAndVersion) {
-        return !StringUtils.contains(typeAndVersion.getLeft(), WORKFLOW_DIRECTORY_NONE)
-                && !StringUtils.isEmpty(typeAndVersion.getRight());
-
-    }
-
-
-    /**
      * Fetches workflow data from Redis and validates the transition.
      *
      * @param newObject    object being saved

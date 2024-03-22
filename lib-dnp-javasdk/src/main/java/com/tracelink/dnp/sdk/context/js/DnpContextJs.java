@@ -22,6 +22,7 @@ import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.synchronize.js.SynchronizationClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
+import com.tracelink.dnp.sdk.context.translate.js.TranslateClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
@@ -64,7 +65,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
     private final SynchronizationClientJs synchronizationClient;
-    private final TranslateClient translateClient;
+    private final TranslateClientJs translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
 
@@ -88,7 +89,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.transportClient = new TransportClientJs(delegate.transport(), jsInteropDelegate);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
-        this.translateClient = delegate.translate();
+        this.translateClient = new TranslateClientJs(delegate.translate());
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -285,10 +286,10 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
     @JsFunction(description = "Returns the Translate client.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = TranslateClientImpl.class,
+                    type = TranslateClientJs.class,
                     description = "The translate client instance."))
     @HostAccess.Export
-    public TranslateClient translate() {
+    public TranslateClientJs translate() {
         return translateClient;
     }
 

@@ -38,6 +38,8 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
+import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -122,6 +124,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECORDS;
@@ -413,6 +416,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
+
+        mpfSqsClient = mock(MPFSqsClient.class);
+        when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
+        when(mpfSqsClient.changeMessageVisibilityBatch(any())).thenReturn(Completable.complete());
+        when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
 
         mockStatic(RedisClientHolder.class);
         redisClient = PowerMockito.mock(RedisClient.class);
@@ -1474,6 +1482,32 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
     }
 
+    @Test
+    public void processSqsMessageThrottlingErrorTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+                .thenReturn(Single.just(true))
+                .thenReturn(Single.just(true));
+
+        spiedMpfKafkaConsumer.processSqsMessages(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
+                .doOnError(err -> System.out.println("Error"))
+                .doOnSuccess(x -> System.out.println(Json.encode(x)))
+                .test()
+                .awaitCount(2, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.stream()
+                        .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                .anyMatch(header -> SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER.equals(header.key()))));
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+    }
+
     private KafkaConsumerRecord<String, String> createMockKafkaConsumerRecord() {
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
@@ -1495,11 +1529,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
-        when(mpfSqsClient.changeMessageVisibilityBatch(any())).thenReturn(Completable.complete());
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
-        when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
 
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
@@ -1541,11 +1571,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageTooBigForAllocationErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
-        when(mpfSqsClient.changeMessageVisibilityBatch(any())).thenReturn(Completable.complete());
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
-        when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
@@ -1590,11 +1616,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageWaitCyclesErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-        mpfSqsClient = mock(MPFSqsClient.class);
-        when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
-        when(mpfSqsClient.changeMessageVisibilityBatch(any())).thenReturn(Completable.complete());
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
-        when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
 
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();

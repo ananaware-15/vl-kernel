@@ -81,6 +81,7 @@ import software.amazon.awssdk.services.sqs.model.SetQueueAttributesRequest;
 import software.amazon.awssdk.services.sqs.model.SetQueueAttributesResponse;
 import software.amazon.awssdk.services.sqs.model.SqsException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -93,6 +94,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIPT_HANDLE_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
@@ -102,6 +104,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockKafkaConsumerRe
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_RETRY_COUNT_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.SQS_MESSAGE_SUCCESS_COUNTER;
+import static java.lang.Boolean.TRUE;
 import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -1120,6 +1123,51 @@ public class MPFSqsClientTest extends MPFTestBaseHelper {
         verify(oneRetrySqsSuccessCounter, times(15)).increment();
         verify(twoRetrySqsSuccessCounter, times(1)).increment();
         verify(threeRetrySqsSuccessCounter, times(2)).increment();
+    }
+
+    @Test
+    public void testDeleteManySqsMessagesSuccessSomeThrottlingError() {
+        List<KafkaConsumerRecord<String, String>> records = getMockKafkaConsumerRecordsWithReceiveCount(logger, "1");
+
+        ArgumentCaptor<DeleteMessageBatchRequest> deleteBatchCaptor =
+                ArgumentCaptor.forClass(DeleteMessageBatchRequest.class);
+        when(sqsClient.deleteMessageBatch(deleteBatchCaptor.capture()))
+                .thenReturn(CompletableFuture.completedFuture(DeleteMessageBatchResponse.builder().build()));
+
+        mpfSqsClient.defineSqsQueues(List.of(getDefaultMessagePipelineConfig()))
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        int numMessages = 15;
+        Observable.fromIterable(records).repeat(numMessages).toList()
+                .flatMapCompletable(expandedMessages -> {
+                    expandedMessages.addAll(getMockKafkaConsumerRecordsWithReceiveCount(logger, "2"));
+                    expandedMessages.addAll(getMockKafkaConsumerRecordsWithReceiveCount(logger, "3"));
+                    expandedMessages.addAll(getMockKafkaConsumerRecordsWithReceiveCount(logger, "3"));
+                    List<KafkaConsumerRecord<String, String>> withThrottlingErrors = new java.util.ArrayList<>(getMockKafkaConsumerRecords(logger));
+                    withThrottlingErrors.addAll(getMockKafkaConsumerRecords(logger));
+                    withThrottlingErrors.addAll(getMockKafkaConsumerRecords(logger));
+                    withThrottlingErrors.addAll(getMockKafkaConsumerRecordsWithReceiveCount(logger, "2"));
+                    withThrottlingErrors.forEach(record -> record.getDelegate().record().headers().add(
+                                    SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString().getBytes(StandardCharsets.UTF_8)
+                            ));
+                    expandedMessages.addAll(withThrottlingErrors);
+                    return mpfSqsClient.deleteSqsMessages(expandedMessages);
+                })
+                .test().assertNoErrors();
+
+        List<DeleteMessageBatchRequest> filteredCaptor = deleteBatchCaptor.getAllValues().stream()
+                .filter(deleteRequest -> deleteRequest.queueUrl().equals(mockQueueUrl))
+                .collect(Collectors.toList());
+        assertEquals(3, filteredCaptor.size());
+        assertEquals(10, filteredCaptor.get(0).entries().size());
+        assertEquals(10, filteredCaptor.get(1).entries().size());
+        assertEquals(2, filteredCaptor.get(2).entries().size());
+        verify(oneRetrySqsSuccessCounter, times(15)).increment();
+        verify(twoRetrySqsSuccessCounter, times(1)).increment();
+        verify(threeRetrySqsSuccessCounter, times(2)).increment();
+        verify(sqsErrorCounter, times(4)).increment();
     }
 
     @Test

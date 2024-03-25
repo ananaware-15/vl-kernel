@@ -590,8 +590,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             || err instanceof MPFMaxWaitCyclesExceededException) {
                         contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
                         mpfSqsMessages.forEach(sqsMessage -> sqsMessage.getDelegate().record().headers()
-                                        .add(SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString()
-                                                .getBytes(StandardCharsets.UTF_8)));return messagePipeline.getPipelineManager().getMpfSqsClient()
+                                .add(SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString()
+                                        .getBytes(StandardCharsets.UTF_8)));
+                        return messagePipeline.getPipelineManager().getMpfSqsClient()
                                 .sendMessageBatchToSqs(mpfSqsMessages, true)
                                 .andThen(Single.defer(() -> Single.just(mpfSqsMessages)));
                     } else {

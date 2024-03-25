@@ -241,6 +241,8 @@ public class OffsetTracker {
         // This null pointer check is to handle the case when postMessageProcessing is called from a fallback.
         // If the consumerRecord has already been processed in the actual flow, it may not exist in the tracker.
         if (currentMessageTracker == null) {
+            contextLogger.debug("moveCommitPointerLock end postMessageProcessing");
+            moveCommitPointerLock.unlock();
             return Completable.complete();
         }
 

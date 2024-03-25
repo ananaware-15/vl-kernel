@@ -196,6 +196,17 @@ public class OffsetTrackerTest {
     }
 
     @Test
+    public void postMessageProcessNullTracker() {
+        offsetTracker.postMessageProcessing(MPFControllerTest.getMockKafkaConsumerRecordV2(), true)
+                .observeOn(Schedulers.io())
+                .andThen(Completable.defer(() ->
+                        offsetTracker.postMessageProcessing(MPFControllerTest.getMockKafkaConsumerRecordV2())))
+                .test()
+                .awaitCount(1)
+                .assertResult();
+    }
+
+    @Test
     public void singleMessageProcess() {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
 

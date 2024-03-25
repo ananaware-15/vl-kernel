@@ -64,6 +64,7 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
@@ -574,6 +575,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         return Single.fromCallable(config::isBatchProcessingEnabled)
                 .flatMap(isBatchProcessingEnabled -> {
+                    contextLogger.debug("Processing SQS messages");
                     if (isBatchProcessingEnabled) {
                         return batchProcessSqsMessage(mpfSqsMessages);
                     }
@@ -587,7 +589,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     if (err instanceof MPFMessageTooLargeException
                             || err instanceof MPFMaxWaitCyclesExceededException) {
                         contextLogger.error("SQS Message Processing Error, sending batch to SQS DLQ", err);
-                        return messagePipeline.getPipelineManager().getMpfSqsClient()
+                        mpfSqsMessages.forEach(sqsMessage -> sqsMessage.getDelegate().record().headers()
+                                        .add(SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER, TRUE.toString()
+                                                .getBytes(StandardCharsets.UTF_8)));return messagePipeline.getPipelineManager().getMpfSqsClient()
                                 .sendMessageBatchToSqs(mpfSqsMessages, true)
                                 .andThen(Single.defer(() -> Single.just(mpfSqsMessages)));
                     } else {
@@ -611,7 +615,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Single<List<KafkaConsumerRecord<String, String>>> batchProcessSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
-        contextLogger.debug("Processing SQS messages");
         return Observable.fromIterable(mpfSqsMessages)
                 .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)

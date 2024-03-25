@@ -198,6 +198,8 @@ public class TLMessagePipelineManager {
             pipeline.get().pollSqsOnce().flatMapCompletable(pollSizes -> {
                 if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
                     return resumeKafkaPollingIfNeeded();
+                } else {
+                    consecutiveEmptyPollResponses.set(0);
                 }
                 return Completable.complete();
             }).doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))

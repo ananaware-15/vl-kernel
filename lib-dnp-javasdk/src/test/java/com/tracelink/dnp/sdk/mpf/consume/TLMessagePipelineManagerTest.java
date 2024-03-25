@@ -18,10 +18,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
-import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -45,6 +46,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -80,6 +82,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private TLMessagePipeline mockPipeline2;
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private MPFSqsClient mpfSqsClient;
+    private Vertx vertx;
 
     @BeforeClass
     public static void before() {
@@ -99,7 +102,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
 
-        Vertx vertx = VERTX;
+        vertx = spy(VERTX);
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
@@ -455,6 +458,51 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
         verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
         assertEquals(0, emptyPollCount.get());
+    }
+
+    @Test
+    public void resumeKafkaPollingAfterNonEmptyPollTest() {
+        doReturn(1L).when(vertx).setTimer(anyLong(), any());
+        final int timeToAdvance = 1;
+        TestScheduler testScheduler = new TestScheduler();
+        RxJavaPlugins.setIoSchedulerHandler(s -> testScheduler);
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.pollSqs();
+        testScheduler.advanceTimeBy(timeToAdvance, TimeUnit.SECONDS);
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        when(mockPipeline.pollSqsOnce())
+                .thenReturn(Single.just(List.of(1)))
+                .thenReturn(Single.just(List.of(0)));
+
+        tlMessagePipelineManager.pollSqs();
+        testScheduler.advanceTimeBy(timeToAdvance, TimeUnit.SECONDS);
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqs();
+        testScheduler.advanceTimeBy(timeToAdvance, TimeUnit.SECONDS);
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqs();
+        testScheduler.advanceTimeBy(timeToAdvance, TimeUnit.SECONDS);
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqs();
+        testScheduler.advanceTimeBy(timeToAdvance, TimeUnit.SECONDS);
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+
+        RxJavaPlugins.reset();
     }
 
     @Test

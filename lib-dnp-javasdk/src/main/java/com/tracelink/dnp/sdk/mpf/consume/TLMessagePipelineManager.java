@@ -195,19 +195,34 @@ public class TLMessagePipelineManager {
     protected void pollSqs() {
         Optional<TLMessagePipeline> pipeline = messagePipelines.values().stream().findFirst();
         if (MPFMessagePipelineManagerRegistry.getInstance().messageConsumptionEnabled() && pipeline.isPresent()) {
-            pipeline.get().pollSqsOnce().flatMapCompletable(pollSizes -> {
-                if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
-                    return resumeKafkaPollingIfNeeded();
-                } else {
-                    consecutiveEmptyPollResponses.set(0);
-                }
-                return Completable.complete();
-            }).doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
+            pollSqsAndResume(pipeline.get())
+                    .doFinally(() -> vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs()))
                     .subscribeOn(Schedulers.io())
                     .subscribe();
         } else {
             vertx.setTimer(mpfSqsConfig.getMpfSqsPollIntervalInMs(), timerId -> pollSqs());
         }
+    }
+
+    /**
+     * Poll SQS. If no messages try to resume. If consumed max number of messages, poll again.
+     *
+     * @param pipeline Message pipeline polling SQS
+     * @return Completable once next poll will be after a delay.
+     */
+    protected Completable pollSqsAndResume(TLMessagePipeline pipeline) {
+        return pipeline.pollSqsOnce().flatMapCompletable(pollSizes -> {
+            if (pollSizes.stream().allMatch(pollSize -> pollSize == 0)) {
+                return resumeKafkaPollingIfNeeded();
+            } else {
+                consecutiveEmptyPollResponses.set(0);
+                if (pollSizes.stream().allMatch(pollSize ->
+                        pollSize >= pipeline.getMaxNumberSqsMessages())) {
+                    return pollSqsAndResume(pipeline);
+                }
+            }
+            return Completable.complete();
+        });
     }
 
     /**

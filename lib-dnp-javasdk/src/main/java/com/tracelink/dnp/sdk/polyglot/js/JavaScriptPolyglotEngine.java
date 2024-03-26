@@ -17,6 +17,7 @@ import org.graalvm.polyglot.Value;
 
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -99,13 +100,20 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         final Source arrayBuffer = Source.create(LANG.id(), "ArrayBuffer");
 
         return super.createHostAccessBuilder()
-                // map native buffer to Vert.x Buffer
+                // map guest typed array buffer to byte array
                 .targetTypeMapping(
                         Value.class,
                         byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && Context.getCurrent().eval(arrayBuffer).isMetaInstance(v),
-                        v -> (byte[]) structuredClone.cloneObject(v))
+                        v -> ((ByteBuffer) structuredClone.cloneObject(v)).array())
+                // map guest typed array buffer to ByteBuffer
+                .targetTypeMapping(
+                        Value.class,
+                        ByteBuffer.class,
+                        // ensure that the type really matches
+                        v -> isScriptObject(v) && Context.getCurrent().eval(arrayBuffer).isMetaInstance(v),
+                        v -> ((ByteBuffer) structuredClone.cloneObject(v)))
                 // map native Error Object to Throwable
                 .targetTypeMapping(
                         Value.class,

@@ -162,16 +162,30 @@ public class SchemasRepo implements TLCache {
      * @return List of Json Schemas as strings
      */
     public List<String> getESMappingsForApp(String appName) {
-        //Removing top level fields from mapping. Top level fields will be sent now through OSM.
-        // Jira for this change TL-21169
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toList())
-                .stream().map(val -> val.isEmpty() ? new JsonObject() : JsonObject.fromJson(val).get())
-                .map(property -> property.containsKey("properties") ? property.getJsonObject("properties").stream()
-                        .filter(entry -> entry.getKey().contains(":")).collect(Collectors.toList())
+                .stream().map(SchemasRepo::removeTopLevelFields).collect(Collectors.toList());
+
+    }
+
+    /***
+     * This function removes the top level fields from the es mapping.
+     * @param esMapping esMapping that is sourced from jar(for base type) or redis(for subtype)
+     * @return Returns the mapping without the top level fields.
+     */
+    public static String removeTopLevelFields(String esMapping) {
+        //Removing top level fields from mapping. Top level fields will be sent now through OSM.
+        // Jira for this change TL-21169
+        return List.of(esMapping.isEmpty() ? new JsonObject() :
+                        JsonObject.fromJson(esMapping).get())
+                .stream().map(property -> property.containsKey("properties")
+                        ? property.getJsonObject("properties").stream()
+                        .filter(entry ->
+                                entry.getKey().contains(":"))
+                                .collect(Collectors.toList())
                         .stream().map(entry -> {
                             ObjectMapper mapper = Json.IMPL.getMapper();
                             Map<String, Object> map = new HashMap<>();
@@ -185,8 +199,8 @@ public class SchemasRepo implements TLCache {
                             mappingNode.put("properties", schemaNode);
                             JsonNode jsonNode = mapper.valueToTree(mappingNode);
                             return jsonNode != null ? jsonNode.toString() : "";
-                        }).findFirst().orElse("") : "").collect(Collectors.toList());
-
+                        }).findFirst().orElse("") : "")
+                .findFirst().orElse("");
     }
 
     /**

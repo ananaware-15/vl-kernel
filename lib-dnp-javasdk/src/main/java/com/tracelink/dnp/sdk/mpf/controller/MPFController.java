@@ -13,6 +13,7 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.exceptions.MPFInternalServerErrorException;
+import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -567,8 +568,10 @@ public class MPFController {
                         }
                     }
                     if (messageProcessorOptional.isEmpty()) {
-                        messageAdapter.getMessageLogger().info("Message handler {} not found, "
-                                + "the message is not for this app?", messageHandlerFQN);
+                        String log = "Message handler " + messageHandlerFQN
+                                + " not found, is the message intended for this app?";
+                        messageAdapter.getMessageLogger().info(log);
+                        throw new NotFoundException(log);
                     }
                     return Pair.of(messageProcessorOptional, messageHandlerFQN.getValue());
                 })

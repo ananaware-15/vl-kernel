@@ -8,6 +8,7 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import com.google.common.collect.Sets;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
@@ -23,6 +24,7 @@ import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
+import io.vertx.core.json.Json;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.map.LinkedMap;
@@ -237,6 +239,14 @@ public class OffsetTracker {
         contextLogger.debug("moveCommitPointerLock start postMessageProcessing");
         var currentMessageTracker = tracker.get(consumerRecord);
         var previousMessageTracker = tracker.previousKey(consumerRecord);
+
+        if (currentMessageTracker == null && tracker.containsKey(consumerRecord)) {
+            // Create a message tracker that will likely be skipped to avoid blocking the rest of the tracker.
+            Message message = Json.decodeValue(consumerRecord.value(), Message.class);
+            updateRecordWithMessageId(consumerRecord,
+                    Pair.of(message.getMessageProcessingId(), message.getMessageType()));
+            currentMessageTracker = tracker.get(consumerRecord);
+        }
 
         // This null pointer check is to handle the case when postMessageProcessing is called from a fallback.
         // If the consumerRecord has already been processed in the actual flow, it may not exist in the tracker.

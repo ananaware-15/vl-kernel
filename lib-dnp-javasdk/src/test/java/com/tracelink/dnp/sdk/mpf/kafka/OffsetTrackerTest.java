@@ -266,6 +266,62 @@ public class OffsetTrackerTest {
     }
 
     @Test
+    public void singleMessageFallbackProcess() {
+        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
+
+        // Fallback that was added to tracker
+        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMap(record -> offsetTracker.setHandlers(record, Map.of()))
+                .flatMapCompletable(procAndPayload ->
+                        offsetTracker.postMessageProcessing(recordTriple0.getLeft(), true))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        // Fallback that was never added to tracker
+        var recordTriple1 = getMockKafkaConsumerRecordsV2(1,1).get(0);
+        subscriber = offsetTracker.setHandlers(recordTriple1.getLeft(), Map.of())
+                .flatMapCompletable(procAndPayload ->
+                        offsetTracker.postMessageProcessing(recordTriple1.getLeft(), true))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        var recordTriples = getMockKafkaConsumerRecordsV2(2,2);
+        var recordTriple2 = recordTriples.get(0);
+        var recordTriple3 = recordTriples.get(1);
+        subscriber = offsetTracker.appendRecord(recordTriple2.getLeft())
+                .flatMap(record -> offsetTracker.appendRecord(recordTriple3.getLeft()))
+                .flatMapCompletable(rec -> executeBatch(recordTriple3.getLeft(), handlerMap, Pair.of(recordTriple3.getMiddle(), recordTriple3.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        // commit pointer still at recordTriple1 since recordTriple2 is yet processed
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        // commit pointer will be moved to recordTriple3 when recordTriple2 is processed since recordTriple3 has been processed before
+        subscriber = executeBatch(recordTriple2.getLeft(), handlerMap, Pair.of(recordTriple2.getMiddle(), recordTriple2.getRight()))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertNull(offsetTracker.getCommitPointer());
+        assertEquals(0, offsetTracker.getBatchSizeCounter());
+
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+        verify(processor2, times(1)).preCommitHook(any(), anyList());
+    }
+
+    @Test
     public void batchProcess() {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
 

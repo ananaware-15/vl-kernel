@@ -1554,6 +1554,28 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
     }
 
+    @Test
+    public void batchProcessSqsMessageThrottlingErrorTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+                .thenReturn(Single.just(true))
+                .thenReturn(Single.just(true));
+
+        spiedBatchMpfKafkaConsumer.processSqsMessages(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
+                .test()
+                .awaitCount(2, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.size() == 0);
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+    }
+
     private KafkaConsumerRecord<String, String> createMockKafkaConsumerRecord() {
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();

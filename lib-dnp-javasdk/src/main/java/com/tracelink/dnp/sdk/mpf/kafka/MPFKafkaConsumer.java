@@ -594,7 +594,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                         .getBytes(StandardCharsets.UTF_8)));
                         return messagePipeline.getPipelineManager().getMpfSqsClient()
                                 .sendMessageBatchToSqs(mpfSqsMessages, true)
-                                .andThen(Single.defer(() -> Single.just(mpfSqsMessages)));
+                                .andThen(Single.defer(() -> Single.fromCallable(() ->
+                                        // When batch processing is enabled, delete at batch level
+                                        config.isBatchProcessingEnabled() ? List.of() : mpfSqsMessages)));
                     } else {
                         contextLogger.error("SQS Message Processing Error, updating message visibility", err);
                         return Observable.fromIterable(mpfSqsMessages)

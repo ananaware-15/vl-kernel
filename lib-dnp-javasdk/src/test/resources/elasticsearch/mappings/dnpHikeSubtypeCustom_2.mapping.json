@@ -81,7 +81,7 @@
       "index": false,
       "store": false
     },
-    "tlqe:ext_dnpHikeSubtypeCustom_2": {
+    "tlqe:dnpHike": {
       "properties": {
         "fkPartnerNetworkNodeId": {
           "type": "text",

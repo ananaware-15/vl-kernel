@@ -350,4 +350,154 @@ public class ElasticsearchMappingCacheTest {
                 }).blockingGet();
 
     }
+
+    /**
+     * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
+     */
+    @Test
+    public void testG_testGetStoredFieldSetForValidSubtype_fromLocalCache() throws Exception {
+        String schemaId = "tlqe:dnpHike";
+        String appName = "tlqe";
+        String subTypeName = "ext_dnpHikeSubtypeCustom_1";
+        String solutionId = "testSolutionId";
+
+        Set<String> expectedSubtypeStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute1", "ownerId", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_customAttribute3", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.startDate", "tlqe:dnpHike.ext_membershipDetails.endDate").collect(Collectors.toSet());
+        Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute2", "dataVersion", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_customAttribute4", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.endDate", "tlqe:dnpHike.ext_membershipDetails.startDate", "tlqe:dnpHike.ext_membershipDetails.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_1_ext_CustomAttribute12").collect(Collectors.toSet());
+        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_1.mapping.json");
+        String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+
+        PowerMockito.doReturn(new AcknowledgedResponse(true))
+                .when(ElasticsearchUtils.class, "makeMappingRequest",
+                        any(), anyString(), any(), any());
+
+
+        when(SchemasRepo.getInstance(null, contextLogger))
+                .thenReturn(schemasRepo);
+        when(schemasRepo.getESMappingsForApp(appName))
+                .thenReturn(Collections.singletonList(dnpHikeMapping));
+        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
+                .map(entry -> {
+                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+                    return entry;
+                }).blockingGet();
+
+        // To ensure that subType is not getting pushed to OS again.
+        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
+                .map(entry -> {
+                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+                    return entry;
+                }).blockingGet();
+    }
+
+    /**
+     * Test retrieving an indexed field set from the SchemasRepo and parse it and cache it for future use.
+     */
+    @Test
+    public void testH_testGetStoredFieldSetForValidSubtype_fromLocalCache() throws Exception {
+        String schemaId = "tlqe:dnpHike";
+        String appName = "tlqe";
+        String subTypeName = "ext_dnpHikeSubtypeCustom_2";
+        String solutionId = "testSolutionId";
+
+        Set<String> expectedSubtypeStoredFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "appName", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute1", "ownerId", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_customAttribute3", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.std_attr_typedef.startDate").collect(Collectors.toSet());
+        Set<String> expectedSubtypeMappingFieldSet = Stream.of("tlqe:dnpHike.fkPartnerNetworkNodeId", "tlqe:dnpHike.name.translations.value", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute1", "tlqe:dnpHike.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute2", "dataVersion", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_customAttribute3", "tlqe:dnpHike.notes.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_customAttribute4", "objectTypeSchemaVersion", "schemaVersion", "id", "lastUpdatedByUserId", "lastUpdatedDateTime", "createdByUserId", "appName", "ownerId", "tlqe:dnpHike.notes.safetyMeasures", "objectType", "tlqe:dnpHike.notes.level", "dataspace", "tlqe:dnpHike.fkProcessNetworkId", "tlqe:dnpHike.notes.height.conversion", "tlqe:dnpHike.notes.height.value", "schemaId", "tlqe:dnpHike.name.translations.language", "contextualOwnerId", "tiebreakerId", "tlqe:dnpHike.address", "tlqe:dnpHike.name.local", "creationDateTime", "tlqe:dnpHike.ext_membershipDetails.std_attr_typedef.startDate", "tlqe:dnpHike.ext_membershipDetails.std_attr_typedef.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute_new", "tlqe:dnpHike.ext_membershipDetails.e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_2_ext_CustomAttribute12", "tlqe:dnpHike.ext_membershipDetails.standrad_att_leaf").collect(Collectors.toSet());
+        String dnpHikeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHike.mapping.json");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeCustom_2.mapping.json");
+        String subTypeMappingWithFinalCustomFields = "{\"properties\":{\"tlqe:dnpHike\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute1\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_CustomAttribute2\":{\"index\":true,\"store\":false,\"type\":\"text\"},\"notes\":{\"properties\":{\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute3\":{\"index\":true,\"store\":true,\"type\":\"text\"},\"e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtype_ext_customAttribute4\":{\"index\":true,\"store\":false,\"type\":\"text\"}}}}}}}";
+
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(SchemasRepo.class, InvocationOnMock::callRealMethod);
+        PowerMockito.mockStatic(ElasticsearchUtils.class, InvocationOnMock::callRealMethod);
+
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+
+        PowerMockito.doReturn(new AcknowledgedResponse(true))
+                .when(ElasticsearchUtils.class, "makeMappingRequest",
+                        any(), anyString(), any(), any());
+
+
+        when(SchemasRepo.getInstance(null, contextLogger))
+                .thenReturn(schemasRepo);
+        when(schemasRepo.getESMappingsForApp(appName))
+                .thenReturn(Collections.singletonList(dnpHikeMapping));
+        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
+                .map(entry -> {
+                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+                    return entry;
+                }).blockingGet();
+
+        // To ensure that subType is not getting pushed to OS again.
+        ElasticsearchMappingCache.getElasticsearchMappingCacheEntry(appName, schemaId, subTypeName, solutionId,
+                        contextLogger, null, ESIndexTypeEnum.MUTABLE, null)
+                .map(entry -> {
+                    ElasticsearchUtils.makeMappingRequest(ESIndexTypeEnum.MUTABLE, subTypeMappingWithFinalCustomFields, null, contextLogger);
+                    Set<String> mappingFieldSet = entry.getMappingFieldsSet().stream()
+                            .map(mappingFields -> mappingFields.getLeft())
+                            .collect(Collectors.toSet());
+                    Set<String> storedFieldSet = entry.getMappingFieldsSet().stream()
+                            .filter(storeAndNonStoreFields ->
+                                    storeAndNonStoreFields.getRight() == true)
+                            .map(storedFields -> storedFields.getLeft())
+                            .collect(Collectors.toSet());
+                    assertEquals(expectedSubtypeMappingFieldSet.size(), mappingFieldSet.size());
+                    assertEquals(expectedSubtypeMappingFieldSet, mappingFieldSet);
+
+                    assertEquals(expectedSubtypeStoredFieldSet.size(), storedFieldSet.size());
+                    assertEquals(expectedSubtypeStoredFieldSet, storedFieldSet);
+                    return entry;
+                }).blockingGet();
+    }
 }

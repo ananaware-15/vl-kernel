@@ -482,7 +482,7 @@ public class ElasticsearchMappingCache {
             String fieldName = currentNode.getKey();
             String currentNestedFieldName = parentFieldName + "." + fieldName;
             if (nestedFieldProps.has("store")) {
-                if (!currentNode.getKey().contains("_" + subtypeName + "_")) {
+                if (!currentNode.getKey().contains("_" + subtypeName + "_") && !parentFieldName.contains("ext")) {
                     ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
                     outputNestedPropsON.remove(currentNode.getKey());
                 } else {

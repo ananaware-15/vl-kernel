@@ -663,8 +663,8 @@ public class MPFErrorHandlingUtil {
         TranslateClient translateClient = null;
         if (context instanceof DnpContextRx) {
             translateClient = ((DnpContextRx) context).translate();
-        } else if (context instanceof  DnpContextJs) {
-            translateClient = ((DnpContextJs) context).translate();
+        } else if (context instanceof DnpContextJs) {
+            translateClient = ((DnpContextJs) context).contextRx().translate();
         }
         return translateClient;
     }

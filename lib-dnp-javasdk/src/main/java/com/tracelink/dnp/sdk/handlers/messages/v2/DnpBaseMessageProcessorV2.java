@@ -775,7 +775,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return mpfIntermediateMessage.getContext() instanceof DnpContextRx
                 ? Single.just(((DnpContextRx) mpfIntermediateMessage.getContext()).translate())
-                : Single.just(((DnpContextJs) mpfIntermediateMessage.getContext()).translate());
+                : Single.just(((DnpContextJs) mpfIntermediateMessage.getContext()).contextRx().translate());
     }
 
     /**

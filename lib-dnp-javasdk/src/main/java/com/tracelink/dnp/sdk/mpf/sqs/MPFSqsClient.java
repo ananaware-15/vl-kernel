@@ -168,7 +168,7 @@ public class MPFSqsClient {
     public Completable sendMessageBatchToSqs(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords,
                                              boolean forDlq) {
         String queueUrl = forDlq ? sqsDlqUrl : sqsQueueUrl;
-        if (PropertiesUtils.isLocal()) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
             return Completable.complete();
         }
         if (StringUtils.isBlank(queueUrl)) {
@@ -245,6 +245,9 @@ public class MPFSqsClient {
      * @return Completable
      */
     public Completable changeMessageVisibilityBatch(List<KafkaConsumerRecord<String, String>> kafkaConsumerRecords) {
+        if (PropertiesUtils.isLocal() || CollectionUtils.isEmpty(kafkaConsumerRecords)) {
+            return Completable.complete();
+        }
         return Observable.fromIterable(kafkaConsumerRecords)
                 .map(record -> {
                     int initialDelay = Integer.parseInt(new String(record.getDelegate().record().headers()
@@ -281,9 +284,8 @@ public class MPFSqsClient {
                         getLogger().debug(() -> "Successfully updated visibility timeout for "
                                 + kafkaConsumerRecords.size() + " messages in SQS");
                     } else {
-                        getLogger().warn("Failed to update visibility timeout for {} of {}"
-                                + " messages in SQS. Errors: {}",
-                                failures.size(), kafkaConsumerRecords.size(), failures);
+                        getLogger().warn("Failed to update visibility timeout for {} of {} messages in SQS. "
+                                + "Errors: {}", failures.size(), kafkaConsumerRecords.size(), failures);
                     }
                 })
                 .doOnError(err -> getLogger().warn("Failed to update message visibility timeout in SQS", err))
@@ -354,7 +356,9 @@ public class MPFSqsClient {
      */
     public Completable deleteSqsMessages(List<KafkaConsumerRecord<String, String>> recordsToDelete) {
         if (recordsToDelete.isEmpty()) {
-            getLogger().warn("No messages to delete from SQS");
+            if (!Optional.ofNullable(getMessagePipelineConfig().getIsBatchProcessingEnabled()).orElse(false)) {
+                getLogger().warn("No messages to delete from SQS");
+            }
             return Completable.complete();
         }
         List<DeleteMessageBatchRequestEntry> entries = recordsToDelete.stream()

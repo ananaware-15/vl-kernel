@@ -188,6 +188,7 @@ public class MPFBaseUtil {
     public static final int MESSAGE_TYPE_VERSION = 1;
     public static final String CONSUMER_GROUP_NAME = "ConsumerGroupName";
     public static final int PARTITION = 0;
+    public static final long OFFSET = 0L;
     public static final String KEY = "key";
     public static final String KAFKA_ERROR_THROWN = "Kafka error thrown";
     public static final String MPF_DELIMITER = ":";

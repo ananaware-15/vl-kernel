@@ -208,7 +208,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFPayloadScanner payloadScanner = mock(MPFPayloadScanner.class);
         when(payloadScanner.getPreSignedUrlFields(any(), any())).thenReturn(Single.just(Collections.emptyList()));
         when(MPFPayloadScanner.getInstance()).thenReturn(payloadScanner);
-        VertxUtils.getInstance().init(VertxHelper.getVertx());
+        VertxUtils.getInstance().init(VERTX);
     }
 
     @Test

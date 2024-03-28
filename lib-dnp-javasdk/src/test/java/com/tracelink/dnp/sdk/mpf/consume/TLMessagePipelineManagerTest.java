@@ -45,7 +45,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Matchers.eq;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -80,6 +80,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     private MPFMessagePipelineManagerRegistry pipelineManagerRegistry;
     private MPFSqsClient mpfSqsClient;
 
+    private static final int MAX_SQS_POLL = 10;
+
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
@@ -98,7 +100,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
 
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = VERTX;
 
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
@@ -137,9 +139,12 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         when(mockPipeline.pollSqsOnce()).thenReturn(Single.just(Collections.emptyList()));
         when(mockPipeline.getName()).thenReturn("Pipeline-one");
         when(mockPipeline.getConfig()).thenReturn(new ActionFetchAppMessageInfoMessagePipelineTypeDef()
-                .withMessagePipelineName("Pipeline-one").withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
+                .withMessagePipelineName("Pipeline-one")
+                .withConsumerMaxPollRecords(15)
+                .withMpfSqsConfiguration(new MpfSqsConfigurationTypeDefinition()
                         .withMpfSqsPollIntervalInMs(1000L)
                         .withMpfSqsResumeAfterEmptyPolls(3)));
+        when(mockPipeline.getMaxNumberSqsMessages()).thenReturn(MAX_SQS_POLL);
         when(mockPipeline.resumeAllConsumers(any())).thenReturn(Completable.complete());
         when(mockPipeline.pauseAllConsumers(any())).thenReturn(Completable.complete());
         mockPipeline2 = mock(TLMessagePipeline.class);
@@ -454,6 +459,53 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
         tlMessagePipelineManager.resumeKafkaPollingIfNeeded().test().assertNoErrors();
         verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
         assertEquals(0, emptyPollCount.get());
+    }
+
+    @Test
+    public void resumeKafkaPollingAfterNonEmptyPollTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+
+        AtomicInteger emptyPollCount = Whitebox.getInternalState(tlMessagePipelineManager,
+                "consecutiveEmptyPollResponses");
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        when(mockPipeline.pollSqsOnce())
+                .thenReturn(Single.just(List.of(1)))
+                .thenReturn(Single.just(List.of(0)));
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(1, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, never()).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(2, emptyPollCount.get());
+
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(1)).resumeAllConsumers(eq(TLMessagePipeline.PauseType.SQS_POLL));
+        assertEquals(0, emptyPollCount.get());
+    }
+
+    @Test
+    public void pollImmediatelyAfterMaxPollTest() {
+        tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
+        when(mockPipeline.pollSqsOnce())
+                .thenReturn(Single.just(List.of(MAX_SQS_POLL, MAX_SQS_POLL)))
+                .thenReturn(Single.just(List.of(MAX_SQS_POLL, MAX_SQS_POLL)))
+                .thenReturn(Single.just(List.of(MAX_SQS_POLL, MAX_SQS_POLL - 1)));
+
+        tlMessagePipelineManager.pausePipelinesForSqsProcessing().test().assertNoErrors();
+        tlMessagePipelineManager.pollSqsAndResume(mockPipeline).test().awaitCount(1).assertResult();
+        verify(mockPipeline, times(3)).pollSqsOnce();
     }
 
     @Test

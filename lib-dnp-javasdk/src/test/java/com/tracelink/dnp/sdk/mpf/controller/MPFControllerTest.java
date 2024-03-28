@@ -50,7 +50,6 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLMessageFlowRuntimeHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
@@ -72,12 +71,14 @@ import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sm.VaultClient;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
+import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -141,8 +142,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2MessageJso
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
-import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -374,7 +373,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         init();
-        Vertx vertx = Vertx.vertx();
+        Vertx vertx = VERTX;
 
         offsetTracker = mock(OffsetTracker.class);
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
@@ -599,14 +598,13 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-        incrementS3ThrottlingErrorCountAndValidateMetric();
     }
 
     @Test
     public void processConsumerRecordProcessMessageAnotherS3ThrottlingException() {
         doReturn(Single.error(getMockS3ThrottlingException()))
                 .when(adapterV2).processMessage(any(MPFPayloadBase.class), any(TLMessageProcessor.class));
-        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordWithSqsHeadersV2(Json.encode(createMockV2Message(contextLogger)), 5).recordAt(0);
+        KafkaConsumerRecord<String, String> record = getMockKafkaConsumerRecordWithSqsHeadersV2(Json.encode(createMockV2Message(contextLogger)), 5);
         spiedController.processConsumerRecord(record, adapterV2)
                 .test()
                 .awaitCount(1)
@@ -617,7 +615,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-        incrementS3ThrottlingErrorCountAndValidateMetric();
     }
 
     @Test
@@ -634,7 +631,6 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
-        incrementS3ThrottlingErrorCountAndValidateMetric();
     }
 
     @Test
@@ -722,16 +718,17 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecordWithBatchProcessing(record, adapterV2, offsetTracker)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertError(S3Exception.class);
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
         verify(adapterV2, times(2)).getMessage();
         verify(adapterV2).retrievePayload();
-        verify(adapterV2).updateAndReturnMessageForError(any(Throwable.class));
-        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2).uploadMessagesToS3(anyList());
-        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+        verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());
     }
 
     @Test
@@ -741,7 +738,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         spiedController.processConsumerRecordWithBatchProcessing(record, adapterV2, offsetTracker)
                 .test()
                 .awaitCount(1)
-                .assertResult(true);
+                .assertError(S3Exception.class);
 
         verify(offsetTracker).updateRecordWithMessageId(any(KafkaConsumerRecord.class), any(Pair.class));
         verify(adapterV2, times(2)).getMessage();
@@ -750,6 +747,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         verify(adapterV2, never()).uploadMessagesToS3(anyList());
         verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
+        verify(offsetTracker, never()).postMessageProcessing(any(KafkaConsumerRecord.class), anyBoolean());
     }
 
     @Test
@@ -1029,43 +1027,32 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         return getMockKafkaConsumerRecords().recordAt(0);
     }
 
-    public static KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordV2(String messageString,
+    public static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2(String messageString,
                                                                                      long offset) {
-        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, KEY,
                 messageString);
-        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
-        consumerRecordList.add(consumerRecord);
-        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
-        consumerRecordsMap.put(topicPartition, consumerRecordList);
-        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
-                new KafkaConsumerRecordsImpl<>(consumerRecords);
-        return new KafkaConsumerRecords<>(records);
+        return new KafkaConsumerRecord<>(new KafkaConsumerRecordImpl<>(consumerRecord));
     }
 
-    public static KafkaConsumerRecords<String, String> getMockKafkaConsumerRecordWithSqsHeadersV2(String messageString,
-                                                                                    long offset) {
-        TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
+    public static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordWithSqsHeadersV2(
+            String messageString, long offset) {
+        return getMockKafkaConsumerRecordWithSqsHeadersV2(messageString, offset, 2, 5);
+    }
+
+    public static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordWithSqsHeadersV2(
+            String messageString, long offset, int initialDelay, int receiveCount) {
         ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, offset, KEY,
                 messageString);
         consumerRecord.headers().add(RECEIPT_HANDLE_HEADER, "receiptHandle".getBytes(StandardCharsets.UTF_8));
-        consumerRecord.headers().add(INITIAL_DELAY_HEADER, "2".getBytes(StandardCharsets.UTF_8));
-        consumerRecord.headers().add(RECEIVE_COUNT_HEADER, "5".getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(INITIAL_DELAY_HEADER, String.valueOf(initialDelay).getBytes(StandardCharsets.UTF_8));
+        consumerRecord.headers().add(RECEIVE_COUNT_HEADER, String.valueOf(receiveCount).getBytes(StandardCharsets.UTF_8));
         consumerRecord.headers().add(QUEUE_URL_HEADER, "queueUrl".getBytes(StandardCharsets.UTF_8));
-        consumerRecord.headers().add(MESSAGE_ID_HEADER, "messageId".getBytes(StandardCharsets.UTF_8));
-        List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
-        consumerRecordList.add(consumerRecord);
-        Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
-        consumerRecordsMap.put(topicPartition, consumerRecordList);
-        ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
-        io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
-                new KafkaConsumerRecordsImpl<>(consumerRecords);
-        return new KafkaConsumerRecords<>(records);
+        consumerRecord.headers().add(MESSAGE_ID_HEADER, DnpUtils.uuid().getBytes());
+        return new KafkaConsumerRecord<>(new KafkaConsumerRecordImpl<>(consumerRecord));
     }
 
     private static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2(String encodedMessage) {
-        return getMockKafkaConsumerRecordV2(encodedMessage, 0L).recordAt(0);
+        return getMockKafkaConsumerRecordV2(encodedMessage, 0L);
     }
 
     public static KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordV2() {
@@ -1082,10 +1069,5 @@ public class MPFControllerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordMessageFlow() {
         return getMockKafkaConsumerRecordV2(Json.encode(createMockMessageFlowMessage(contextLogger)));
-    }
-
-    private void incrementS3ThrottlingErrorCountAndValidateMetric() {
-        assertEquals(++s3ThrottlingErrorCount, (int) DefaultMetricRegistry.instance(moduleContext)
-                .counter(MPFController.class, MESSAGE_S3_THROTTLING_ERROR_COUNTER).count(), 0.0);
     }
 }

@@ -109,9 +109,11 @@ public class TLMessagePipeline {
 
         // Set the DEPLOYMENT pause to 1 and sets areConsumersPaused to true since the pipeline is created after the
         // pause is normally invoked. This will only affect the initial startup when a pod is first started/restarted.
-        this.areConsumersPaused = true;
-        activePauseTypes.add(PauseType.START);
-        activePauseTypes.add(PauseType.SQS_POLL);
+        this.areConsumersPaused = !PropertiesUtils.isLocal();
+        if (!PropertiesUtils.isLocal()) {
+            activePauseTypes.add(PauseType.START);
+            activePauseTypes.add(PauseType.SQS_POLL);
+        }
         this.throttlingOptOuts = createThrottlingOptOuts(config);
 
         if (Objects.isNull(config.getMpfSqsConfiguration())) {
@@ -149,7 +151,8 @@ public class TLMessagePipeline {
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
                 .withConsumerGroupName(this.name)
                 .withTopicsToPoll(kafkaTopics)
-                .withDeadletterQueueTopicName(deadletterQueueTopicName);
+                .withDeadletterQueueTopicName(deadletterQueueTopicName)
+                .withBatchProcessingEnabled(config.getIsBatchProcessingEnabled());
     }
 
     private ContextLogger getLogger() {
@@ -199,8 +202,8 @@ public class TLMessagePipeline {
         if (PropertiesUtils.isLocal()) {
             return Single.just(0);
         }
-        if (!activePauseTypes.isEmpty() && activePauseTypes.stream()
-                .anyMatch(type -> type != PauseType.SQS_POLL)) {
+        if (!activePauseTypes.isEmpty() && activePauseTypes.stream().anyMatch(type -> type != PauseType.SQS_POLL)
+                || consumer.isMessageConsumptionPausedForBackPressure()) {
             return Single.just(-1);
         }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())
@@ -372,7 +375,7 @@ public class TLMessagePipeline {
         activePauseTypes
                 .forEach(pt -> {
                     if (pt == pauseType) {
-                        getLogger().debug(() -> "Resuming message consumption for app "
+                        getLogger().info(() -> "Resuming message consumption for app "
                                 + pipelineManager.getModuleContext().getAppName()
                                 + " after pause for " + pauseType.name());
                     }

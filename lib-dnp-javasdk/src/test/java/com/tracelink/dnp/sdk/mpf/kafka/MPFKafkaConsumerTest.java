@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -14,12 +14,7 @@ import com.tracelink.dnp.api.annotation.TLMessageHandler;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.MemcachedClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
-import com.tracelink.dnp.api.context.worldview.rx.TLDBClientRx;
 import com.tracelink.dnp.api.exceptions.MPFException;
-import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.handlers.messages.rx.TLDeciderMessageHandlerRx;
 import com.tracelink.dnp.api.messages.TLDeciderMessageReturn;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -27,11 +22,7 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
-import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.TLLauncher;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
-import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
-import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
@@ -47,27 +38,24 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.controller.MPFControllerTest;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
+import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
-import com.tracelink.dnp.sm.VaultClient;
+import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
-import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.TestScheduler;
-import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
-import io.vertx.core.impl.future.FailedFuture;
-import io.vertx.core.impl.future.SucceededFuture;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
@@ -93,7 +81,6 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
@@ -131,9 +118,9 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_MAX_POLL_RECO
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CONSUMER_POLL_INTERVAL_MS;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KAFKA_ERROR_THROWN;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MAX_MESSAGE_PROCESSING_TIME_IN_MINS;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OFFSET;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
@@ -161,12 +148,11 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.powermock.api.mockito.PowerMockito.doThrow;
-import static org.powermock.api.mockito.PowerMockito.mock;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 import static org.powermock.api.mockito.PowerMockito.spy;
 import static org.powermock.api.mockito.PowerMockito.whenNew;
@@ -182,57 +168,39 @@ import static org.powermock.api.mockito.PowerMockito.whenNew;
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
-@PrepareForTest({MPFKafkaConsumer.class, WorldviewClientRxImpl.class, ClassLoader.class, TimerClientRxImpl.class,
-        TransportClientRxImpl.class, KafkaConsumer.class, SMClientRxFactory.class, JsonSchemaManager.class,
-        MPFController.class, MPFKafkaProducer.class, TLAuthzTokenFactory.class, LivenessManager.class,
-        TLLauncher.class, RedisClientHolder.class, Instant.class, MessageUtils.class})
+@PrepareForTest({MPFKafkaConsumer.class, ClassLoader.class, KafkaConsumer.class, JsonSchemaManager.class,
+        MPFKafkaProducer.class, LivenessManager.class, TLLauncher.class, RedisClientHolder.class, Instant.class,
+        MessageUtils.class, PropertiesUtils.class})
 public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Rule
     public TestName name = new TestName();
 
-    private static final String PREFIX = "prefix";
     public static final int TIME_TO_SLEEP = 5000;
 
-    private static ContextLogger contextLogger;
+    private ContextLogger contextLogger;
 
-    private static KafkaConsumer<String, String> kafkaConsumer;
-    private static io.vertx.kafka.client.consumer.KafkaConsumer<String, String> kafkaConsumerDelegate;
+    private KafkaConsumer<String, String> kafkaConsumer;
+    private io.vertx.kafka.client.consumer.KafkaConsumer<String, String> kafkaConsumerDelegate;
     private TLMessagePipelineManager spiedPipelineManager;
     private TLMessagePipeline messagePipeline;
     private MPFSqsClient mpfSqsClient;
-    private static MPFKafkaConsumer mpfKafkaConsumer;
-    private static MPFKafkaConsumer spiedMpfKafkaConsumer;
-    private static MPFController controller;
+    private MPFKafkaConsumer mpfKafkaConsumer;
+    private MPFKafkaConsumer spiedMpfKafkaConsumer;
+    private MPFKafkaConsumer spiedBatchMpfKafkaConsumer;
+    private MPFController controller;
+    private OffsetTracker offsetTracker;
     private LivenessManager livenessManager;
     private LivenessStatus livenessStatus;
     private static TestScheduler testScheduler;
     private static Vertx vertx;
     private static volatile AtomicInteger numHealthCheckFailures;
     private AtomicReference<Handler<Long>> healthCheckHandler;
+    private AtomicReference<Handler<Long>> pausePollingHandler;
     private Clock clock;
     private static final long POLLING_INTERVAL_SEC = MAX_MESSAGE_PROCESSING_TIME_IN_MINS * 30;
     private static final long HEALTH_CHECK_TIMER_ID = 1L;
-
-    @Captor
-    ArgumentCaptor<Handler<AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>>>> assignmentCallbackCaptor =
-            ArgumentCaptor.forClass(Handler.class);
-    private static AsyncResult<Set<io.vertx.kafka.client.common.TopicPartition>> assignmentSuccessResponse;
-    private static Set<io.vertx.kafka.client.common.TopicPartition> assignmentSuccessResult;
-
-    @Captor
-    ArgumentCaptor<Handler<AsyncResult<OffsetAndMetadata>>> committedCallbackCaptor =
-            ArgumentCaptor.forClass(Handler.class);
-    private static AsyncResult<OffsetAndMetadata> committedSuccessResponse;
-    private static final long COMMITTED_OFFSET = 2;
-
-    @Captor
-    ArgumentCaptor<Handler<AsyncResult<Void>>> seekCallbackCaptor = ArgumentCaptor.forClass(Handler.class);
-    private static AsyncResult<Void> seekSuccessResponse;
-
-    @Captor
-    ArgumentCaptor<io.vertx.kafka.client.common.TopicPartition> seekPartitionCaptor =
-            ArgumentCaptor.forClass(io.vertx.kafka.client.common.TopicPartition.class);
+    private static final long PAUSE_POLLING_TIMER_ID = 2L;
 
     @TLMessageHandler(
             messageType = "app1:decider-message-type:v1",
@@ -270,11 +238,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         init();
-        OffsetTracker offsetTracker = Mockito.mock(OffsetTracker.class);
+        offsetTracker = Mockito.mock(OffsetTracker.class);
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any());
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
+        doReturn(false).when(offsetTracker).isBackPressurePaused();
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
+        doAnswer(i -> Single.just(i.getArgument(0))).when(offsetTracker).appendRecord(any());
+        whenNew(OffsetTracker.class).withAnyArguments().thenReturn(offsetTracker);
+
         ClassLoader classLoader = mock(ClassLoader.class);
         Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
@@ -302,56 +274,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         contextLogger = UnitTestUtils.createUnitTestLogger(getClass());
 
-        TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
-        when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
-
-        TLAuthzTokenFactory tlAuthzTokenFactory = mock(TLAuthzTokenFactory.class);
-        when(tlAuthzTokenFactory.getTokenClient(any(DnpContextBuilder.class)))
-                .thenReturn(Single.just(tlAuthzTokenClient));
-
-        mockStatic(TLAuthzTokenFactory.class);
-        when(TLAuthzTokenFactory.getInstance()).thenReturn(tlAuthzTokenFactory);
-
-        TimerClientRxImpl timerClientRx = mock(TimerClientRxImpl.class);
-        mockStatic(TimerClientRxImpl.class);
-        whenNew(TimerClientRxImpl.class).withAnyArguments().thenReturn(timerClientRx);
-
-        TransportClientRxImpl transportClientRx = mock(TransportClientRxImpl.class);
-        EventClientRxImpl eventClientRx = mock(EventClientRxImpl.class);
-        when(transportClientRx.events()).thenReturn(eventClientRx);
-        mockStatic(TransportClientRxImpl.class);
-        whenNew(TransportClientRxImpl.class).withAnyArguments().thenReturn(transportClientRx);
-
-        VaultClient vaultClient = mock(VaultClient.class);
-        mockStatic(SMClientRxFactory.class);
-        when(SMClientRxFactory.getInstance(any(), any(), any())).thenReturn(Maybe.just(vaultClient));
-        when(vaultClient.initialize()).thenReturn(Completable.complete());
-
-        WorldviewClientRxImpl worldviewClientRxImpl = mock(WorldviewClientRxImpl.class);
-
-        WorldviewClientRxImpl.WALRxClientBuilder walRxClientBuilder = mock(WorldviewClientRxImpl.WALRxClientBuilder.class);
-        when(walRxClientBuilder.withTLDB(any(TLDBClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.withMemcached(any(MemcachedClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.withS3(any(S3ClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.withElasticsearch(any(ElasticsearchClientRx.class))).thenReturn(walRxClientBuilder);
-        when(walRxClientBuilder.build()).thenReturn(worldviewClientRxImpl);
-
-        mockStatic(WorldviewClientRxImpl.class);
-        when(WorldviewClientRxImpl.builder()).thenReturn(walRxClientBuilder);
-
-        PrefixLookupManager prefixLookupManager = mock(PrefixLookupManager.class);
-        when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
-                anyString(), any())).thenReturn(
-                Single.just(Pair.of("ownerId", PREFIX)));
-        when(prefixLookupManager.resolveTlRegionPrefixViaRedis(any(), any()))
-                .thenReturn(Single.error(new NotFoundException("Route for different region not found.")));
-        when(prefixLookupManager.resolvePrefix(any(), any()))
-                .thenAnswer(inv -> {
-                    HeadersInternalRequestHeaderV2 hdr = inv.getArgument(0);
-                    String appName = hdr.getContext().getAppName();
-                    return Single.just(Pair.of(hdr, appName + ":"));
-                });
-
         Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable = Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()));
 
         mockStatic(MPFKafkaProducer.class);
@@ -360,8 +282,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         Mockito.when(kafProducer.createKafkaProducer(anyString())).thenReturn(Completable.complete());
         PowerMockito.doNothing().when(MPFKafkaProducer.class, "init", any(Vertx.class), any(ModuleContext.class));
 
-        mockStatic(MPFController.class);
         controller = mock(MPFController.class);
+        when(controller.wrapInMetricsCompletable(any(Completable.class), any())).thenReturn(Completable.complete());
 
         KafkaConsumer mockKafkaConsumer = mock(KafkaConsumer.class);
         kafkaConsumer = mockKafkaConsumer;
@@ -373,6 +295,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.rxSubscribe(anySet())).thenReturn(Completable.complete());
         when(kafkaConsumer.rxClose()).thenReturn(Completable.complete());
         when(kafkaConsumer.rxCommit()).thenReturn(Completable.complete());
+        when(kafkaConsumer.rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong()))
+                .thenReturn(Completable.complete());
+        when(kafkaConsumer.rxBeginningOffsets(any(io.vertx.kafka.client.common.TopicPartition.class)))
+                .thenReturn(Single.just(0L));
         when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
         when(kafkaConsumerDelegate.commit(anyMap())).thenReturn(Future.succeededFuture());
 
@@ -389,16 +315,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         mockStatic(TLLauncher.class);
         when(TLLauncher.isShutdownInProgress()).thenReturn(false);
 
-        assignmentSuccessResult = new HashSet<>();
-        assignmentSuccessResult.add(new io.vertx.kafka.client.common.TopicPartition(TOPIC,0));
-        assignmentSuccessResult.add(new io.vertx.kafka.client.common.TopicPartition(TOPIC, 1));
-        assignmentSuccessResponse = new SucceededFuture<>(assignmentSuccessResult);
-
-        OffsetAndMetadata committedSuccessResult = new OffsetAndMetadata(COMMITTED_OFFSET, "");
-        committedSuccessResponse = new SucceededFuture<>(committedSuccessResult);
-
-        seekSuccessResponse = new SucceededFuture<>(null);
-
         Set<String> topicsToPoll = new HashSet<>(Collections.singletonList(TOPIC));
         MPFKafkaConfig consumerConfig = new MPFKafkaConfig()
                 .withConsumerGroupName(CONSUMER_GROUP_NAME)
@@ -410,6 +326,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         vertx = mock(Vertx.class);
         spiedPipelineManager = spy(new TLMessagePipelineManager(moduleContext, vertx, handlerRegistry));
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+        doReturn(Completable.complete()).when(spiedPipelineManager).handleSqsRateLimitError(anyList());
         when(spiedPipelineManager.isPausedForSqsProcessing()).thenReturn(false);
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
@@ -417,21 +334,36 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
+        MPFKafkaConfig batchConsumerConfig = new MPFKafkaConfig()
+                .withConsumerGroupName(CONSUMER_GROUP_NAME)
+                .withConsumerMaxPollRecords(CONSUMER_MAX_POLL_RECORDS)
+                .withConsumerPollIntervalMs(CONSUMER_POLL_INTERVAL_MS)
+                .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
+                .withTopicsToPoll(topicsToPoll)
+                .withBatchProcessingEnabled(true);
+        MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller);
+        spiedBatchMpfKafkaConsumer = spy(batchMpfKafkaConsumer);
+
         mpfSqsClient = mock(MPFSqsClient.class);
         when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
         when(mpfSqsClient.changeMessageVisibilityBatch(any())).thenReturn(Completable.complete());
         when(spiedPipelineManager.getMpfSqsClient()).thenReturn(mpfSqsClient);
 
         mockStatic(RedisClientHolder.class);
-        redisClient = PowerMockito.mock(RedisClient.class);
+        redisClient = mock(RedisClient.class);
         when(RedisClientHolder.getInstance(any())).thenReturn(redisClient);
         when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));
 
         healthCheckHandler = new AtomicReference<>();
+        pausePollingHandler = new AtomicReference<>();
         doAnswer(invocation -> {
-            healthCheckHandler.compareAndSet(null, invocation.getArgument(1));
-            return HEALTH_CHECK_TIMER_ID;
+            if (!healthCheckHandler.compareAndSet(null, invocation.getArgument(1))) {
+                pausePollingHandler.compareAndSet(null, invocation.getArgument(1));
+                return PAUSE_POLLING_TIMER_ID;
+            } else {
+                return HEALTH_CHECK_TIMER_ID;
+            }
         }).when(vertx).setPeriodic(anyLong(), any());
         doAnswer(invocation -> {
             Handler<Long> handler = invocation.getArgument(1);
@@ -639,6 +571,16 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll().test().assertResult().awaitCount(1);
     }
 
+    @Test
+    public void isMessageConsumptionPausedForBackPressureTest() {
+        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
+        assertFalse(spiedMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+        assertTrue(spiedBatchMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+        when(offsetTracker.isBackPressurePaused()).thenReturn(false);
+        assertFalse(spiedMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+        assertFalse(spiedBatchMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
+    }
+
     @Ignore // TODO TL-6297 - Fix flaky unit test
     @Test
     public void resumeKafkaConsumerWhileProcessingTest() {
@@ -665,152 +607,155 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void setKafkaOffsetsSuccessTest() {
+    public void resumeNoSeekTest() {
         resumeKafkaConsumer();
-        callCommittedSuccessfully();
-
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .seek(seekPartitionCaptor.capture(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
-        Handler<AsyncResult<Void>> handler = seekCallbackCaptor.getValue();
-        handler.handle(seekSuccessResponse);
-        verify(kafkaConsumer, never()).resume();
-        handler.handle(seekSuccessResponse);
-        verify(kafkaConsumer, times(1)).resume();
-
-        assertTrue(assignmentSuccessResult.containsAll(seekPartitionCaptor.getAllValues()));
-    }
-
-    @Test
-    public void setKafkaOffsetsFailureTest_assignmentException() {
-        when(kafkaConsumer.assignment(any()))
-                .thenThrow(new RuntimeException(KAFKA_ERROR_THROWN));
-        resumeKafkaConsumer();
+        verify(kafkaConsumer, never()).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_assignmentNull() {
-        resumeKafkaConsumer();
-        verify(kafkaConsumer, times(1)).assignment(assignmentCallbackCaptor.capture());
-        assignmentCallbackCaptor.getValue().handle(new FailedFuture<>("Failed assignment"));
+    public void resumeWithSeekTest() {
+        KafkaConsumerRecords<String, String> mockKafkaRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration());
+        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockKafkaRecords));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(1))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_assignmentFailed() {
-        resumeKafkaConsumer();
-        verify(kafkaConsumer, times(1)).assignment(assignmentCallbackCaptor.capture());
-        assignmentCallbackCaptor.getValue().handle(new SucceededFuture<>(null));
+    public void resumeWithSeekToBeginningTest() {
+        io.vertx.kafka.client.common.TopicPartition topicPartition = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
+        long startingOffset1 = 3L;
+        long beginningOffset = 5L;
+        KafkaConsumerRecords<String, String> mockRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(),
+                false, TOPIC, PARTITION, startingOffset1, 5);
+        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockRecords));
+        when(kafkaConsumer.rxBeginningOffsets(eq(topicPartition))).thenReturn(Single.just(beginningOffset));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(1))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(beginningOffset));
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedExceptionSeekSuccess() {
-        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer).committed(any(), any());
-        resumeKafkaConsumer();
-        callAssignmentSuccessfully();
-        verify(kafkaConsumer, times(2))
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
-        seekCallbackCaptor.getAllValues().forEach(handler -> handler.handle(seekSuccessResponse));
+    public void resumeWithSeekMultiplePartitionsTest() {
+        io.vertx.kafka.client.common.TopicPartition topicPartition1 = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
+        long startingOffset1 = 3L;
+        KafkaConsumerRecords<String, String> mockRecords1 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(),
+                false, TOPIC, PARTITION, startingOffset1, 5);
+        io.vertx.kafka.client.common.TopicPartition topicPartition2 = new io.vertx.kafka.client.common.TopicPartition("topic2", 3);
+        long startingOffset2 = 5L;
+        KafkaConsumerRecords<String, String> mockRecords2 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(), false,
+                topicPartition2.getTopic(), topicPartition2.getPartition(), startingOffset2, 5);
+        io.vertx.kafka.client.common.TopicPartition topicPartition3 = new io.vertx.kafka.client.common.TopicPartition("topic2", 0);
+        KafkaConsumerRecords<String, String> mockRecords3 = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(), false,
+                topicPartition3.getTopic(), topicPartition3.getPartition(), startingOffset2, 5);
+
+        when(kafkaConsumer.rxPoll(eq(Duration.ZERO)))
+                .thenReturn(Single.just(mockRecords1))
+                .thenReturn(Single.just(mockRecords2))
+                .thenReturn(Single.just(mockRecords3));
+
+        when(kafkaConsumer.rxSeek(eq(topicPartition2), anyLong()))
+                .thenReturn(Completable.error(new Exception("Simulated error for seeking to revoked partition")));
+
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(3))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition1), eq(startingOffset1));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition2), eq(startingOffset2));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition3), anyLong());
+        verify(kafkaConsumer, times(3)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedAllNullSeekException() {
-        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer)
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
-        resumeKafkaConsumer();
-        callAssignmentSuccessfully();
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .committed(any(), committedCallbackCaptor.capture());
-        Handler<AsyncResult<OffsetAndMetadata>> committedHandler = committedCallbackCaptor.getValue();
-        committedHandler.handle(new SucceededFuture<>(null));
-        verify(kafkaConsumer, never()).resume();
-        verify(kafkaConsumer, times(1))
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
-        committedHandler.handle(new SucceededFuture<>(null));
-        verify(kafkaConsumer, times(2))
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), any());
+    public void resumeWithSeekBatchProcessingTest() {
+        KafkaConsumerRecords<String, String> mockKafkaRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration());
+        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockKafkaRecords));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedBatchMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(1))
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
         verify(kafkaConsumer, times(1)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedAllFailedSeekFailed() {
-        resumeKafkaConsumer();
-        callAssignmentSuccessfully();
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .committed(any(), committedCallbackCaptor.capture());
-        Handler<AsyncResult<OffsetAndMetadata>> committedHandler = committedCallbackCaptor.getValue();
-        committedHandler.handle(new FailedFuture<>("Committed failed"));
-        verify(kafkaConsumer, never()).resume();
-        committedHandler.handle(new FailedFuture<>("Committed failed"));
-        verify(kafkaConsumer, times(2))
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
-        Handler<AsyncResult<Void>> seekHandler = seekCallbackCaptor.getValue();
-        seekHandler.handle(new FailedFuture<>("Failed seek"));
-        verify(kafkaConsumer, never()).resume();
-        seekHandler.handle(new FailedFuture<>("Failed seek"));
-        verify(kafkaConsumer, times(1)).resume();
+    public void seekNoResumeBackPressureTest() {
+        KafkaConsumerRecords<String, String> mockKafkaRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration());
+        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockKafkaRecords));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
+        spiedBatchMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(1))
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
+        // Resumed from pipeline pause, but not from backpressure
+        verify(kafkaConsumer, times(0)).resume();
     }
 
     @Test
-    public void setKafkaOffsetsFailureTest_committedPartialNull() {
-        resumeKafkaConsumer();
-        callAssignmentSuccessfully();
-
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .committed(any(), committedCallbackCaptor.capture());
-        Handler<AsyncResult<OffsetAndMetadata>> committedHandler = committedCallbackCaptor.getValue();
-        committedHandler.handle(new SucceededFuture<>(null));
-        verify(kafkaConsumer, never()).resume();
-        committedHandler.handle(committedSuccessResponse);
-        verify(kafkaConsumer, times(1))
-                .seek(any(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
-        seekCallbackCaptor.getValue().handle(seekSuccessResponse);
-        verify(kafkaConsumer, times(1))
-                .seekToBeginning(any(io.vertx.kafka.client.common.TopicPartition.class), seekCallbackCaptor.capture());
-        seekCallbackCaptor.getValue().handle(seekSuccessResponse);
-        verify(kafkaConsumer, times(1)).resume();
+    public void seekNoResumePipelinePauseTest() {
+        KafkaConsumerRecords<String, String> mockKafkaRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration());
+        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockKafkaRecords));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
+        spiedBatchMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.pauseMessageConsumption()))
+                .doOnComplete(() -> pollWhilePaused(1))
+                .doOnComplete(() -> when(offsetTracker.isBackPressurePaused()).thenReturn(false))
+                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.setOffsetAndResumeConsumer()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
+        // Resumed from backpressure, but not from pipeline pause
+        verify(kafkaConsumer, times(0)).resume();
     }
 
-    @Test
-    public void setKafkaOffsetsFailureTest_seekException() {
-        doThrow(new RuntimeException(KAFKA_ERROR_THROWN)).when(kafkaConsumer).seek(any(), anyLong(), any());
-        resumeKafkaConsumer();
-        callCommittedSuccessfully();
-        verify(kafkaConsumer, times(1)).resume();
-    }
-
-    @Test
-    public void setKafkaOffsetsFailureTest_seekFailure() {
-        resumeKafkaConsumer();
-        callCommittedSuccessfully();
-
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .seek(seekPartitionCaptor.capture(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
-        Handler<AsyncResult<Void>> handler = seekCallbackCaptor.getValue();
-        handler.handle(new FailedFuture<>("Failed seek"));
-        verify(kafkaConsumer, never()).resume();
-        handler.handle(new FailedFuture<>("Failed seek"));
-        verify(kafkaConsumer, times(1)).resume();
-
-        assertTrue(assignmentSuccessResult.containsAll(seekPartitionCaptor.getAllValues()));
-    }
-
-    @Test
-    public void setKafkaOffsetsFailureTest_seekPartialFailure() {
-        resumeKafkaConsumer();
-        callCommittedSuccessfully();
-
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .seek(seekPartitionCaptor.capture(), eq(COMMITTED_OFFSET), seekCallbackCaptor.capture());
-        Handler<AsyncResult<Void>> handler = seekCallbackCaptor.getValue();
-        handler.handle(new FailedFuture<>("Failed seek"));
-        verify(kafkaConsumer, never()).resume();
-        handler.handle(seekSuccessResponse);
-        verify(kafkaConsumer, times(1)).resume();
-
-        assertTrue(assignmentSuccessResult.containsAll(seekPartitionCaptor.getAllValues()));
+    /**
+     * Mock triggering the periodic handler for the consumer polling while paused.
+     *
+     * @param numberPolls Number of times to trigger the poll handler.
+     */
+    private void pollWhilePaused(int numberPolls) {
+        for (int pollNum = 0; pollNum < numberPolls; pollNum++) {
+            pausePollingHandler.get().handle(PAUSE_POLLING_TIMER_ID);
+            testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.SECONDS);
+        }
     }
 
     private void resumeKafkaConsumer() {
@@ -826,20 +771,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         spiedMpfKafkaConsumer.resumeMessageConsumption()
                 .test()
-                .assertResult()
-                .awaitCount(1);
-    }
-
-    private void callAssignmentSuccessfully() {
-        verify(kafkaConsumer, times(1)).assignment(assignmentCallbackCaptor.capture());
-        assignmentCallbackCaptor.getValue().handle(assignmentSuccessResponse);
-    }
-
-    private void callCommittedSuccessfully() {
-        callAssignmentSuccessfully();
-        verify(kafkaConsumer, times(assignmentSuccessResult.size()))
-                .committed(any(), committedCallbackCaptor.capture());
-        committedCallbackCaptor.getAllValues().forEach(handler -> handler.handle(committedSuccessResponse));
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
     }
 
     @Test
@@ -920,6 +853,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(offsetTracker, times(0)).disableTimeBasedBatching();
     }
 
     @Test
@@ -964,6 +898,56 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+    }
+
+    @Test
+    public void testConsumerRecreateOnSqsException() {
+        when(controller.processConsumerRecord(any(), any()))
+                .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()));
+
+        when(spiedPipelineManager.handleSqsRateLimitError(anyList()))
+                .thenReturn(Completable.error(new Exception("SQS error")))
+                .thenReturn(Completable.complete());
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
+        verify(kafkaConsumer, times(1)).rxClose();
+        verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
+    }
+
+    @Test
+    public void testBatchConsumerRecreateOnSqsException() {
+        when(controller.processConsumerRecordWithBatchProcessing(any(), any(), any(OffsetTracker.class)))
+                .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()));
+
+        when(spiedPipelineManager.handleSqsRateLimitError(anyList()))
+                .thenReturn(Completable.error(new Exception("SQS error")))
+                .thenReturn(Completable.complete());
+
+        assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+
+        spiedBatchMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(kafkaConsumer, times(1)).rxClose();
+        verify(spiedBatchMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
+        verify(offsetTracker, times(1)).setHandlers(any(), eq(Map.of()));
+        verify(offsetTracker, times(1)).postMessageProcessing(any(), eq(true));
+        verify(offsetTracker, times(1)).disableTimeBasedBatching();
     }
 
     @Test
@@ -1435,6 +1419,68 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void sendSqsMessageSuccessTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable =
+                Observable.defer(() -> Observable.fromIterable(List.of(getMockKafkaConsumerRecord(),
+                        getMockKafkaConsumerRecord(), getMockKafkaConsumerRecord())));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+
+        when(controller.processConsumerRecord(any(), any()))
+                .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()))
+                .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()))
+                .thenReturn(Single.just(true));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> listCaptor = ArgumentCaptor.forClass(List.class);
+
+        verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
+        verify(kafkaConsumer, times(0)).rxClose();
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        verify(spiedPipelineManager, times(1)).handleSqsRateLimitError(listCaptor.capture());
+        assertEquals(1, listCaptor.getAllValues().size());
+        assertEquals(2, listCaptor.getValue().size());
+    }
+
+    @Test
+    public void sendSqsMessageSuccessBatchProcessingTest() {
+        assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+        Observable<KafkaConsumerRecord<String, String>> consumerRecordObservable =
+                Observable.defer(() -> Observable.fromIterable(List.of(getMockKafkaConsumerRecord(),
+                        getMockKafkaConsumerRecord(), getMockKafkaConsumerRecord())));
+        when(kafkaConsumer.toObservable()).thenReturn(consumerRecordObservable);
+
+        when(controller.processConsumerRecordWithBatchProcessing(any(), any(MessageAdapter.class),
+                any(OffsetTracker.class)))
+                .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()))
+                .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()))
+                .thenReturn(Single.just(true));
+
+        spiedBatchMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> listCaptor = ArgumentCaptor.forClass(List.class);
+
+        verify(kafkaConsumer, times(0)).rxClose();
+        verify(spiedBatchMpfKafkaConsumer, times(1)).startPoll(true);
+        verify(spiedPipelineManager, times(1)).handleSqsRateLimitError(listCaptor.capture());
+        assertEquals(1, listCaptor.getAllValues().size());
+        assertEquals(2, listCaptor.getValue().size());
+
+        // Post processing for successful message is done in controller
+        verify(offsetTracker, times(2)).setHandlers(any(), eq(Map.of()));
+        verify(offsetTracker, times(2)).postMessageProcessing(any(), eq(true));
+    }
+
+    @Test
     public void processSqsMessageSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -1508,6 +1554,28 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
     }
 
+    @Test
+    public void batchProcessSqsMessageThrottlingErrorTest() {
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
+        when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
+
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
+                .thenReturn(Single.just(true))
+                .thenReturn(Single.just(true));
+
+        spiedBatchMpfKafkaConsumer.processSqsMessages(List.of(createMockKafkaConsumerRecord(), createMockKafkaConsumerRecord()))
+                .test()
+                .awaitCount(2, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.size() == 0);
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+    }
+
     private KafkaConsumerRecord<String, String> createMockKafkaConsumerRecord() {
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
@@ -1524,6 +1592,63 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         io.vertx.kafka.client.consumer.KafkaConsumerRecords<String, String> records =
                 new KafkaConsumerRecordsImpl<>(consumerRecords);
         return new KafkaConsumerRecords<String, String>(records).recordAt(0);
+    }
+
+    @Test
+    public void batchProcessSqsMessageSuccessTest() {
+        assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecordWithBatchProcessing(any(), any(MessageAdapter.class),
+                any(OffsetTracker.class)))
+                .thenReturn(Single.just(false));
+
+        spiedBatchMpfKafkaConsumer.processSqsMessages(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
+                getMockKafkaConsumerRecordWithSqsHeadersV2()))
+                .test()
+                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.size() == 0);
+
+        verify(controller, times(2)).processConsumerRecordWithBatchProcessing(any(),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(offsetTracker, times(2)).appendRecord(any());
+        // Success post-processing done in controller
+        verify(offsetTracker, times(0)).postMessageProcessing(any(), eq(true));
+    }
+
+    @Test
+    public void batchProcessSqsMessageS3ErrorTest() {
+        assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class)))
+                .thenReturn(Single.error(S3Exception.builder().build()));
+
+        spiedBatchMpfKafkaConsumer.processSqsMessages(List.of(getMockKafkaConsumerRecordWithSqsHeadersV2(),
+                getMockKafkaConsumerRecordWithSqsHeadersV2()))
+                .test()
+                .awaitCount(1, () ->  testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS) , 1000)
+                .assertNoErrors()
+                .assertValue(processedRecords -> processedRecords.stream()
+                        .allMatch(record -> Arrays.stream(record.getDelegate().record().headers().toArray())
+                                .anyMatch(header -> S3_EXCEPTION_ENCOUNTERED_HEADER.equals(header.key()))))
+                .assertValue(processedRecords -> processedRecords.size() == 2);
+
+
+        verify(controller, times(2)).processConsumerRecordWithBatchProcessing(any(),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(kafkaConsumer, never()).toObservable();
+        verify(kafkaConsumer, never()).resume();
+        verify(kafkaConsumer, never()).pause();
+        verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(offsetTracker, times(2)).appendRecord(any());
+        verify(offsetTracker, times(2)).postMessageProcessing(any(), eq(true));
     }
 
     @Test
@@ -1547,7 +1672,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         KafkaConsumerRecord<String, String> mockKafkaConsumerRecord =
                 new KafkaConsumerRecords<String, String>(records).recordAt(0);
 
-        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyBoolean(), anyInt()))
+        when(spiedMpfKafkaConsumer.processRecords(anyList(), anyInt()))
                 .thenReturn(Single.error(S3Exception.builder().build()));
 
         spiedMpfKafkaConsumer.processSqsMessages(new ArrayList<>(Arrays.asList(mockKafkaConsumerRecord)))
@@ -1666,17 +1791,26 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig,
                                                                              boolean setPublishedToPartitionGroup) {
+        return getMockKafkaConsumerRecords(pgConfig, setPublishedToPartitionGroup, TOPIC, PARTITION, OFFSET, 1);
+    }
+
+    private KafkaConsumerRecords<String, String> getMockKafkaConsumerRecords(PartitionGroupConfiguration pgConfig,
+                                                                             boolean setPublishedToPartitionGroup,
+                                                                             String topic, int partition,
+                                                                             long startingOffset, int numRecords) {
         TopicPartition topicPartition = new TopicPartition(TOPIC, PARTITION);
         HeadersInternalRequestHeaderV2 headers = new HeadersInternalRequestHeaderV2().withLicensePlate("licensePlate");
         MessageContext messageContext = new MessageContext().withHeaders(headers);
         PartitionGroupConfiguration partitionGroupConfiguration = Optional.ofNullable(pgConfig)
                 .orElse(new PartitionGroupConfiguration());
         String key = Json.encode(partitionGroupConfiguration);
-        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(TOPIC, PARTITION, 0L, key,
-                Json.encode(createDeciderMessage(contextLogger, setPublishedToPartitionGroup).withContext(messageContext)
-                        .withTotalMessageSize(500L)));
         List<ConsumerRecord<String, String>> consumerRecordList = new ArrayList<>();
-        consumerRecordList.add(consumerRecord);
+        for (int i = 0; i < numRecords; i++) {
+            ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>(topic, partition, startingOffset + i, key,
+                    Json.encode(createDeciderMessage(contextLogger, setPublishedToPartitionGroup).withContext(messageContext)
+                            .withTotalMessageSize(500L)));
+            consumerRecordList.add(consumerRecord);
+        }
         Map<TopicPartition, List<ConsumerRecord<String, String>>> consumerRecordsMap = new HashMap<>();
         consumerRecordsMap.put(topicPartition, consumerRecordList);
         ConsumerRecords<String, String> consumerRecords = new ConsumerRecords<>(consumerRecordsMap);
@@ -1691,6 +1825,11 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecord(PartitionGroupConfiguration pgConfig) {
         return getMockKafkaConsumerRecords(pgConfig).recordAt(0);
+    }
+
+    private KafkaConsumerRecord<String, String> getMockKafkaConsumerRecordWithSqsHeadersV2() {
+        return MPFControllerTest.getMockKafkaConsumerRecordWithSqsHeadersV2(
+                Json.encode(createDeciderMessage(contextLogger, false)), 0L);
     }
 
     private Message createDeciderMessage(ContextLogger logger, boolean setPublishedToPartitionGroup) {

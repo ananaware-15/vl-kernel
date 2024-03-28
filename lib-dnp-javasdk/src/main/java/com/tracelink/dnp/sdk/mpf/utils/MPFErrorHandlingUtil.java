@@ -72,9 +72,9 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_FACT_ERROR_MESSAGE_TYPE = "environment-manager:mpf-notification-error-message:v1";
     public static final String IS_RETRYABLE_BY_DEFAULT = "isRetryableByDefault";
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
-    private static final Set<Class> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
-    private static String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
-    private static Set<Class> NON_RETRYABLE_EXCEPTIONS;
+    private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
+    private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
 
     public static String getErrorMessageTypeFQN(@Nonnull String appName) {
@@ -93,12 +93,10 @@ public class MPFErrorHandlingUtil {
     /**
      * Apply exponential backoff for encountered exceptions.
      *
-     * @param logger        ContextLogger
      * @param moduleContext Module Context to retrieve app config
      * @return Publisher to control retry
      */
-    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ContextLogger logger,
-                                                                                 ModuleContext moduleContext) {
+    public static Function<Flowable<Throwable>, Publisher<?>> mpfRetryFunctionV2(ModuleContext moduleContext) {
         return errors -> {
             ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                     .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
@@ -141,7 +139,7 @@ public class MPFErrorHandlingUtil {
      */
     private static boolean isExceptionInList(Throwable throwable, boolean checkNonRetryableList) {
         var exceptionFound = false;
-        Class clazz = throwable.getClass();
+        Class<?> clazz = throwable.getClass();
         while (clazz != null) {
             if (checkNonRetryableList) {
                 if (NON_RETRYABLE_EXCEPTIONS.contains(clazz)) {
@@ -178,7 +176,7 @@ public class MPFErrorHandlingUtil {
      *
      * @return Set of Exception Classes that should be retried when encountered.
      */
-    private static Set<Class> getRetryableExceptions() {
+    private static Set<Class<?>> getRetryableExceptions() {
         return EnvironmentUtils.getMpfRetryableExceptions().stream()
                 .map(MPFErrorHandlingUtil::getClassFromString)
                 .filter(Optional::isPresent)
@@ -200,7 +198,7 @@ public class MPFErrorHandlingUtil {
      *
      * @return Set of Exception Classes that should be retried when encountered.
      */
-    private static Set<Class> getNonRetryableExceptions(ModuleContext moduleContext) {
+    private static Set<Class<?>> getNonRetryableExceptions(ModuleContext moduleContext) {
         return Arrays.stream(split(MapUtils.getString(moduleContext.getConfigMap(),
                         MPF_NON_RETRYABLE_EXCEPTIONS, DEFAULT_NON_RETRYABLE_EXCEPTIONS), ","))
                 .map(MPFErrorHandlingUtil::getClassFromString)
@@ -215,8 +213,8 @@ public class MPFErrorHandlingUtil {
      * @param className Class name to get java Class from
      * @return Optional Class
      */
-    private static Optional<Class> getClassFromString(String className) {
-        Optional<Class> clazz = Optional.empty();
+    private static Optional<Class<?>> getClassFromString(String className) {
+        Optional<Class<?>> clazz = Optional.empty();
         try {
             clazz = Optional.of(Class.forName(className));
         } catch (ClassNotFoundException e) {

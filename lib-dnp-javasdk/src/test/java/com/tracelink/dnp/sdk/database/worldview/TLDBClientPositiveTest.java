@@ -30,6 +30,7 @@ import com.tracelink.dnp.sdk.database.worldview.util.TLDBTestUtils;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.wv.client.api.TLDatabaseRx;
 import com.tracelink.wv.client.result.ReadResultEntry;
@@ -47,6 +48,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.Mockito;
+import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
@@ -80,6 +82,8 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -88,7 +92,7 @@ import static org.mockito.Mockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PowerMockIgnore({"com.sun.org.apache.xerces.*", "javax.xml.*", "org.xml.*", "javax.management.*"})
-@PrepareForTest({Schedulers.class})
+@PrepareForTest({Schedulers.class, EnvironmentUtils.class})
 public class TLDBClientPositiveTest {
 
     private ContextLogger logger = DnpLoggerFactory.builder().createLogger("TLDBclientImplTest");
@@ -98,6 +102,8 @@ public class TLDBClientPositiveTest {
     private final String APP_NAME = "TLDBClientImplTest";
     private final String DATASPACE = "default";
     private final String DB_NAME = String.format("%s-%s-db", APP_NAME, DATASPACE);
+    private final long MAX_PAYLOAD_SIZE_KB = 500000L;
+    private final long WARN_PAYLOAD_SIZE_KB = 100L;
 
     private DbConfig dbConfig;
     private TLDBDelegator delegator;
@@ -367,6 +373,16 @@ public class TLDBClientPositiveTest {
         batch.create(generateRandomDnpUsers(10));
         BatchWriteResult result = client.batchWrite(batch, mockWriteContext()).get();
         assertTargetWriteResult(result, TLDatabaseRxPositiveTestImp.MOCKING_BATCH_WRITE_RESULT);
+    }
+
+    @Test
+    public void getMaxPayloadSizeTest() {
+        assertEquals(MAX_PAYLOAD_SIZE_KB, EnvironmentUtils.getMaxPayloadSizeKb());
+    }
+
+    @Test
+    public void getWarnPayloadSizeTest() {
+        assertEquals(WARN_PAYLOAD_SIZE_KB, EnvironmentUtils.getWarnPayloadSizeKb());
     }
 
     @Test

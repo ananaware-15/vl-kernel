@@ -1,12 +1,17 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.fabric8.zjsonpatch.JsonDiff;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomUtils;
@@ -152,6 +157,21 @@ public class SchemasRepoTest {
                 .blockingAwait();
 
         Mockito.verify(logger, Mockito.never()).error(anyString(), any(Throwable.class));
+    }
+
+    @Test
+    public void testRemoveTopLevelAttributes() {
+        String dnpSubtypeMappingWithTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
+        String dnpSubtypeMappingWithoutTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeWithoutTopLevel.mapping.json");
+
+        ObjectMapper mapper = new ObjectMapper();
+        Single.just(SchemasRepo.removeTopLevelFields(dnpSubtypeMappingWithTopLevel))
+                .map(mappingToCheck -> {
+                    JsonNode differenceInJsons = JsonDiff.asJson(mapper.readTree(mappingToCheck),
+                            mapper.readTree(dnpSubtypeMappingWithoutTopLevel));
+                    assertTrue(differenceInJsons.isEmpty());
+                    return mappingToCheck;
+                }).blockingGet();
     }
 
     private Completable appendSchemas(SchemasRepo schemasRepo, int idx) {

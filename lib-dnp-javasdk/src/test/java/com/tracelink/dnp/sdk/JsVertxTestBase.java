@@ -97,44 +97,6 @@ public class JsVertxTestBase extends JsTestBase {
         PowerMockito.when(tldbClientRx.setAccessControlContext(any(TLAuthzTokenClient.class), anyBoolean(), anySet())).thenReturn(tldbClientRx);
         PowerMockito.when(tldbClientRx.initProcessorChain()).thenReturn(tldbClientRx);
 
-        MPFConfigRetriever mpfConfigRetriever = Mockito.mock(MPFConfigRetriever.class);
-        when(mpfConfigRetriever.getConfigForAppMesssageInfo(anyString()))
-                .thenReturn(Maybe.just(MPFBaseUtil.getMockAppMessageInfo()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.DECIDER_RESPONSE_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getDeciderResponseMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.ACTIVITY_RESPONSE_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityResponseMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(MPFBaseUtil.FACT_V1_MESSAGE_TYPE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactV1MessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageType(
-                StringUtils.joinWith(COLON_DELIMITER, MPF_DECIDER_ERROR_MESSAGE_TYPE, ERROR_MESSAGE_TYPE_VERSION)))
-                .thenReturn(Single.just(MPFBaseUtil.getErrorDeciderMessageType()));
-
-        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.DECIDER_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getDeciderMessageService()));
-
-        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getActivityMessageService()));
-
-        when(mpfConfigRetriever.getConfigForMessageService(MPFBaseUtil.FACT_MESSAGE_SERVICE))
-                .thenReturn(Single.just(MPFBaseUtil.getFactMessageService()));
-
-        mockStatic(MPFConfigRetriever.class);
-        when(MPFConfigRetriever.getInstance()).thenReturn(mpfConfigRetriever);
-
         MPFPayloadScanner.init(moduleContext);
 
         @SuppressWarnings("unchecked")

@@ -73,8 +73,7 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                 .andFinally(() -> {
                     Map<String, String> tags = Map.of(
                             "source", source.getName(),
-                            "language", source.getLanguage().name(),
-                            "functionName", functionName);
+                            "language", source.getLanguage().name());
                     Timer timer = metricRegistry.timer(METRIC_PREFIX + "js.execute", tags);
                     sample.stop(timer);
                 });
@@ -86,6 +85,10 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                 .flatMap(val -> {
                     if (val.isString()) {
                         return Try.of(val::asString);
+                    } else if (val.isBoolean()) {
+                        return Try.of(() -> String.valueOf(val.asBoolean()));
+                    } else if (val.isNumber()) {
+                        return Try.of(() -> String.valueOf(val.asLong()));
                     }
                     return Try.of(() -> val.as(Map.class)).flatMap(Json::encode);
                 })

@@ -25,6 +25,7 @@ import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.TLLauncher;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -263,7 +264,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void getReady(RoutingContext routingContext) {
-        routingContext.response().setStatusCode(200).end("");
+        int code = isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503;
+        routingContext.response().setStatusCode(code).end("");
     }
 
     private void getAlive(RoutingContext routingContext) {

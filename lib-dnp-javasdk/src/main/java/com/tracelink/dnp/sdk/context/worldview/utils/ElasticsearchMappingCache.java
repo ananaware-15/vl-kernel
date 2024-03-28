@@ -464,6 +464,9 @@ public class ElasticsearchMappingCache {
 
     /**
      * Processes a nested field and adds the nested fields that are stored to the storedFields set.
+     * This method drops the base or standard attributes(attributes which don't contain subtype name).
+     * With the exception of CustomTypeDefs: CustomTypeDefs start with ext_, don't include subtypename
+     * and we expect even standard (non custom) attributes in that type def to be retained(and not dropped).
      *
      * @param parentFieldName  The name of the parent field of the nested field being processed
      * @param parentFieldProps The JSON properties of the parent field of the nested field being processed

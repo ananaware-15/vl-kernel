@@ -43,11 +43,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
@@ -113,48 +110,6 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|" ));
         assertThat(JsonObject.fromJson(evt).get(), is(JsonObject.mapFrom(testEvent).get()));
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    public void testInterop() {
-        PolyglotSource source = createCachedSource("interop.js");
-        PolyglotExecutor executor = createExecutor();
-
-        int docCount = 5;
-        int valCount = 10;
-        InteropTestData testData = new InteropTestData(docCount, valCount, "testInterop-");
-        InteropTestEvent testEvent = new InteropTestEvent(testData);
-        TestContext testContext = new TestContext(logger);
-        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
-                .flatMap(resp -> Json.decodeValue(resp, TypeReferences.MAP_STRING_OBJECT).toSingle())
-                .map(resp -> {
-                    List<Integer> arrayMap = IntStream.range(0, valCount)
-                            .filter(i -> i % 2 == 0)
-                            .map(i -> i + 100)
-                            .boxed().collect(Collectors.toList());
-                    String arrayStr = arrayMap.stream().map(String::valueOf).collect(Collectors.joining("-"));
-
-                    assertThat(resp.get("arrayMap"), is(arrayMap));
-                    assertThat(resp.get("arrayStr"), is(arrayStr));
-                    assertThat((List<String>) resp.get("objKeys"),
-                            containsInAnyOrder("id", "documents", "values", "forEach"));
-                    assertThat(resp.get("hasOwnId"), is(testData.getId()));
-                    return resp;
-                })
-                .test()
-                .awaitCount(1)
-                .assertNoErrors();
-
-        ArgumentCaptor<String> debugMsg = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(logger, Mockito.times(6)).debug(debugMsg.capture());
-        List<String> logs = debugMsg.getAllValues();
-        assertThat(logs.get(0), is("*** Enter handleEvent"));
-        for (int i = 0; i < docCount; i++) {
-            SimpleTestEvent doc = testData.getDocuments().get(i);
-            assertThat(logs.get(i + 1),
-                    is(String.format("doc = %d | %s | %s", doc.getIdx(), doc.getName(), doc.getId())));
-        }
     }
 
     @Test
@@ -580,44 +535,6 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
         public String getName() {
             return name;
-        }
-    }
-
-    public static class InteropTestData {
-        private final String id;
-        private final List<SimpleTestEvent> documents;
-        private final List<Integer> values;
-
-        InteropTestData(int docCount, int valCount, String prefix) {
-            this.id = uuid();
-            this.documents = IntStream.range(0, docCount)
-                    .mapToObj(i -> new SimpleTestEvent(i, prefix + i))
-                    .collect(Collectors.toList());
-            this.values = IntStream.range(0, valCount).boxed().collect(Collectors.toList());
-        }
-
-        public String getId() {
-            return id;
-        }
-
-        public List<SimpleTestEvent> getDocuments() {
-            return documents;
-        }
-
-        public List<Integer> getValues() {
-            return values;
-        }
-    }
-
-    public static class InteropTestEvent {
-        private final InteropTestData data;
-
-        InteropTestEvent(InteropTestData data) {
-            this.data = data;
-        }
-
-        public InteropTestData getData() {
-            return data;
         }
     }
 

@@ -115,6 +115,7 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         assertThat(JsonObject.fromJson(evt).get(), is(JsonObject.mapFrom(testEvent).get()));
     }
 
+    @SuppressWarnings("unchecked")
     @Test
     public void testInterop() {
         PolyglotSource source = createCachedSource("interop.js");
@@ -136,7 +137,8 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
 
                     assertThat(resp.get("arrayMap"), is(arrayMap));
                     assertThat(resp.get("arrayStr"), is(arrayStr));
-                    assertThat((List<String>) resp.get("objKeys"), containsInAnyOrder("id", "documents", "values"));
+                    assertThat((List<String>) resp.get("objKeys"),
+                            containsInAnyOrder("id", "documents", "values", "forEach"));
                     assertThat(resp.get("hasOwnId"), is(testData.getId()));
                     return resp;
                 })

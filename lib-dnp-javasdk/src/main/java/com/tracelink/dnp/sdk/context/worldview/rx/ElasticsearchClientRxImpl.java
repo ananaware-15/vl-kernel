@@ -41,6 +41,7 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
 import org.elasticsearch.action.DocWriteRequest;
@@ -342,7 +343,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(buildSearchSourceBuilder(indexType, queryObject, fromDate, toDate))
+                .andThen(buildSearchSourceBuilder(indexType,
+                        queryObject, fromDate, toDate, contextLogger))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
@@ -393,7 +395,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,
                                                                  long fromDate,
-                                                                 long toDate) {
+                                                                 long toDate,
+                                                                 ContextLogger contextLogger) {
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
@@ -409,6 +412,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
                 queryObject);
         // Build acl query builder
+
+        performCustomAttributeSubstitution(queryObject, contextLogger);
 
         return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
                 singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
@@ -453,6 +458,97 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     }
                     return searchSourceBuilder;
                 });
+    }
+
+
+
+    private String getSubTypeNameFromQueryStringQuery(String queryStringQuery) {
+        switch (StringUtils
+                .countMatches(queryStringQuery, SUBTYPE + ":")) {
+            case 1: return Arrays.stream(getClauses(queryStringQuery))
+                    .filter(clause -> StringUtils.isNotEmpty(clause)
+                            && StringUtils.trim(clause).startsWith(SUBTYPE + ":"))
+                    .findFirst()
+                    .map(subTypeClause -> {
+                        String[] splitSubtypeClause = subTypeClause.split(":");
+                        if (splitSubtypeClause.length == 2) {
+                            return Optional.ofNullable(StringUtils
+                                    .trimToNull(splitSubtypeClause[1]))
+                                    .orElse(QUERY_ALL_SUBTYPE);
+                        } else {
+                            return QUERY_ALL_SUBTYPE;
+                        }
+                    }).orElse(QUERY_ALL_SUBTYPE);
+            default: return QUERY_ALL_SUBTYPE;
+        }
+
+    }
+
+    //1. number of subtypes specified in the query string query.
+    //2. if multiple, use *.
+    //3. Else pass the subtype.
+
+    private void performCustomAttributeSubstitution(QueryObject queryObject,
+                                                    ContextLogger logger) {
+        String processNetworkIdToSubstitute =
+                dnpHeaderData.getProcessNetworkId();
+        //TODO: Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
+
+        String subTypeNameToSubstitute =
+                getSubTypeNameFromQueryStringQuery(queryObject
+                        .getQuery()
+                        .getQueryStringQuery());
+
+        Arrays.stream(getClauses(queryObject
+                        .getQuery()
+                        .getQueryStringQuery()))
+                .forEach(clause ->
+                        substituteCustomAttrInternal(clause,
+                            processNetworkIdToSubstitute,
+                            subTypeNameToSubstitute,
+                            logger));
+    }
+
+    private void substituteCustomAttrInternal(String stringFromQuery,
+                                              String processNetworkIdToSubstitute,
+                                              String subTypeNameToSubstitute,
+                                              ContextLogger contextLogger) {
+        String customAttrFromClause =
+                getCustomAttributeFromClause(stringFromQuery);
+        if (StringUtils.isNotEmpty(customAttrFromClause)) {
+            String attributeToSubstitute = processNetworkIdToSubstitute + "_"
+                    + subTypeNameToSubstitute + "_"
+                    + customAttrFromClause;
+            contextLogger.debug("OS_SUBTYPE: Query: Before Substitution {}",
+                    stringFromQuery);
+
+            stringFromQuery = stringFromQuery.replace(customAttrFromClause,
+                    attributeToSubstitute);
+
+            contextLogger.debug("OS_SUBTYPE: Query: After Substitution {}",
+                    stringFromQuery);
+        }
+    }
+
+    /***
+     * This regex match makes sure that:
+     * a. Subtype name which itself has an ext_ isnt considered an custom attribute name.
+     * b. CustomTypeDefs which also have an ext_ aren't going to be considered attribute names.
+     * Only left level custom attributes should be part of the output
+     *
+     * @param clause The clause from ES Query
+     * @return Returns valid attribute name if it exists.
+     *         Else returns empty string if the clause doesn't contain a custom attribute
+     */
+    private String getCustomAttributeFromClause(String clause) {
+        String regex = "\\.{1}(ext_){1}[\\w\\d]+[:\\s]+";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(clause);
+        String matchedCustAttr = matcher.find() ? matcher.group() : new String();
+
+        //Finally, The Dot, spaces and : are removed from
+        //the final attribute name if it exists.
+        return matchedCustAttr.replaceAll("[:\\.\\s]*", "");
     }
 
     private Single<RangeQueryBuilder> buildCreationDateTimeRangeQueryBuilder(long fromDate, long toDate) {

@@ -460,7 +460,7 @@ public class ElasticsearchMappingCacheTest {
     }
 
     /**
-     * Test retrieving an indexed field set consists of custom typedef containing non array custom typedef and standard attribute inside from the SchemasRepo and parse it and cache it for future use.
+     * Test retrieving an indexed field set consists of custom typedef containing non array custom typedef and standard attribute inside from the SchemasRepo, and parse it and cache it for future use.
      */
     @Test
     public void testGetStoredFieldSetForValidSubtype_fromLocalCache_WithNonArrayCustomTypeDefWithCustomAndStdAttributes() throws Exception {

@@ -127,7 +127,7 @@
           "store": false,
           "type": "text"
         },
-        "ext_membershipDetails": {
+        "ext_membershipDetails_1": {
           "properties": {
             "startDate": {
               "type": "text",

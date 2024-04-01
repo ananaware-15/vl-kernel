@@ -20,6 +20,7 @@ import org.graalvm.polyglot.PolyglotAccess;
 import org.graalvm.polyglot.Value;
 
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -232,13 +233,28 @@ public abstract class AbstractPolyglotEngine implements PolyglotEngine {
                         }, v -> v,
                         HostAccess.TargetMappingPrecedence.LOW)
 
-                // map native polyglot typed array to Vert.x Buffer
+                // map guest typed array buffer to byte array
                 .targetTypeMapping(
                         Value.class,
                         byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && v.hasArrayElements(),
-                        v -> (byte[]) structuredClone.cloneObject(v))
+                        v -> {
+                            byte[] bytes = new byte[(int) v.getArraySize()];
+                            for (int i = 0; i < v.getArraySize(); ++i) {
+                                Value element = v.getArrayElement(i);
+                                bytes[i] = element.asByte();
+                            }
+                            return bytes;
+                        })
+
+                // map guest typed array buffer to ByteBuffer
+                .targetTypeMapping(
+                        Value.class,
+                        ByteBuffer.class,
+                        // ensure that the type really matches
+                        v -> isScriptObject(v) && v.hasArrayElements(),
+                        v -> ((ByteBuffer) structuredClone.cloneObject(v)))
 
                 // map native polyglot String to S3TypeEnum enum
                 .targetTypeMapping(

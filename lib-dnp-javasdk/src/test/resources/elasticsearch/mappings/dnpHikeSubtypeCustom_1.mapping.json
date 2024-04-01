@@ -90,8 +90,8 @@
         },
         "fkProcessNetworkId": {
           "type": "text",
-          "index": false,
-          "store": false
+          "index": true,
+          "store": true
         },
         "name": {
           "properties": {

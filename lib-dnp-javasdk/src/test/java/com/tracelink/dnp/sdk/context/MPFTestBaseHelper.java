@@ -250,7 +250,7 @@ public class MPFTestBaseHelper {
                     , ignoreSolutionIdLookupException, logger
                     , events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
-        } else if(context instanceof DnpContext) {
+        } else if (context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
@@ -266,7 +266,9 @@ public class MPFTestBaseHelper {
                     ,DATASPACE
                     , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
-            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+            DnpContextRx mockContext = Mockito.mock(DnpContextRx.class);
+            Mockito.when(mockContext.translate()).thenReturn(translateClient);
+            Mockito.when(((DnpContextJs)context).contextRx()).thenReturn(mockContext);
         }
     }
 
@@ -347,9 +349,10 @@ public class MPFTestBaseHelper {
                     ,DATASPACE
                     , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
-            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+            DnpContextRx mockContext = Mockito.mock(DnpContextRx.class);
+            Mockito.when(mockContext.translate()).thenReturn(translateClient);
+            Mockito.when(((DnpContextJs)context).contextRx()).thenReturn(mockContext);
         }
-
     }
 
     static void initMocks() throws Exception {

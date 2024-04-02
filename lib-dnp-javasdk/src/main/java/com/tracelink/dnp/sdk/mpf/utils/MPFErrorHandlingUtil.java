@@ -17,8 +17,8 @@ import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
-import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.exceptions.NonRetryableException;
+import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -657,8 +657,8 @@ public class MPFErrorHandlingUtil {
         TranslateClient translateClient = null;
         if (context instanceof DnpContextRx) {
             translateClient = ((DnpContextRx) context).translate();
-        } else if (context instanceof  DnpContextJs) {
-            translateClient = ((DnpContextJs) context).translate();
+        } else if (context instanceof DnpContextJs) {
+            translateClient = ((DnpContextJs) context).contextRx().translate();
         }
         return translateClient;
     }

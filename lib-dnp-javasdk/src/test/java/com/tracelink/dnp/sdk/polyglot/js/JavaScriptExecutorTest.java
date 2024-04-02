@@ -5,6 +5,8 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.sdk.context.logging.js.ContextLoggerJs;
+import com.tracelink.dnp.sdk.polyglot.CancellationToken;
+import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
 import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotEngine;
@@ -19,20 +21,28 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.dnp.utils.parser.TypeReferences;
+import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.graalvm.polyglot.HostAccess;
+import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.mockito.internal.util.reflection.Whitebox;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -42,9 +52,11 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.lessThan;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.startsWith;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -291,6 +303,43 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
         assertThat(debugMsg.getValue(), startsWith("*** Enter handleEvent|"));
     }
 
+    @Test
+    public void testCancel() {
+        PolyglotSource source = createCachedSource("async-cancel.js");
+        PolyglotExecutor executor = createExecutor();
+
+        SimpleTestEvent testEvent = new SimpleTestEvent(1, "testCancel");
+        TestContext testContext = new TestContext(logger, context, testEvent);
+
+        AtomicReference<CancellationToken> tokenRef = new AtomicReference<>();
+        executor.execute(context, source, logger, 0, FUNC, testContext, testEvent)
+                .doOnError(Throwable::printStackTrace)
+                .doOnEvent((ign, ex) -> tokenRef.set(CancellationTokenSource.getToken()))
+                .test()
+                .awaitCount(1)
+                .assertError(PolyglotException.class);
+
+        CancellationToken token = tokenRef.get();
+        assertThat(token, is(notNullValue()));
+        assertThat(token.isCancelled(), is(true));
+        CompletableFuture<?> future = (CompletableFuture<?>) Whitebox.getInternalState(token, "future");
+        assertThat(future.isCompletedExceptionally(), is(true));
+        try {
+            future.join();
+            fail("future.join() should have thrown exception");
+        } catch (CompletionException cex) {
+            Throwable cause = cex.getCause();
+            assertThat(cause, is(instanceOf(PolyglotException.class)));
+            assertThat(cause.getMessage(), containsString("com.oracle.truffle.api.dsl.UnsupportedSpecializationException"));
+        }
+
+        ArgumentCaptor<String> errMsg = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Throwable> errEx = ArgumentCaptor.forClass(Throwable.class);
+        Mockito.verify(logger).error(errMsg.capture(), errEx.capture());
+        assertThat(errMsg.getValue(), is("Failed to resolve/reject JavaScript Promise"));
+        assertThat(errEx.getValue(), is(instanceOf(PolyglotException.class)));
+    }
+
     private void testAsyncSuccess(String filename) {
         PolyglotSource source = createCachedSource(filename);
         PolyglotExecutor executor = createExecutor();
@@ -439,6 +488,19 @@ public class JavaScriptExecutorTest extends PolyglotTestBase {
                     .toSingle();
 
             return context.getInterop().toAsyncObject(work.delay(500, TimeUnit.MILLISECONDS));
+        }
+
+        @HostAccess.Export
+        public Map<String, String> getMap() {
+            return Map.of("key", "value");
+        }
+
+        @HostAccess.Export
+        public Value sleep(long ms) {
+            Completable work = Completable.complete()
+                    .delay(ms, TimeUnit.MILLISECONDS)
+                    .observeOn(Schedulers.io());
+            return context.getInterop().toAsyncEmpty(work);
         }
     }
 

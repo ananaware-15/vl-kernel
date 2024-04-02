@@ -13,11 +13,11 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.sdk.context.cache.ContextCacheImpl;
 import com.tracelink.dnp.sdk.context.cache.InstanceCacheClientBase;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.models.js.JsCacheExpirationPolicy;
 import com.tracelink.dnp.sdk.models.js.JsTimeUnit;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 
@@ -30,14 +30,15 @@ import java.util.function.Function;
 @JsClass(displayName = "InstanceCacheClient")
 public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
-    private final JsWrapper jsWrapper = new JsWrapper();
-    private ReferencedObject<GraalContext> graalContextRef;
+    private final PolyglotInterop interop;
+    private ReferencedObject<? extends PolyglotContext> graalContextRef;
 
-    public InstanceCacheClientJS(ModuleContext moduleContext) {
+    public InstanceCacheClientJS(ModuleContext moduleContext, PolyglotInterop interop) {
         super(moduleContext, ModuleType.JAVASCRIPT);
+        this.interop = interop;
     }
 
-    public void init(ReferencedObject<GraalContext> graalContextRef) {
+    public void init(ReferencedObject<? extends PolyglotContext> graalContextRef) {
         this.graalContextRef = graalContextRef;
     }
 
@@ -57,7 +58,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
         }
 
         Cache<K, CacheEntry<?>> cache = CacheBuilder.newBuilder().build();
-        ContextCacheJS<K> contextCache = new ContextCacheJS<>(cache);
+        ContextCacheJS<K> contextCache = new ContextCacheJS<>(cache, interop);
         cacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;
@@ -90,7 +91,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
         LoadingCache<K, CacheEntry<?>> cache = CacheBuilder.newBuilder()
                 .build(CacheLoader.from(key -> loadValue(key, loadFunction)));
-        ContextLoadingCacheJS<K> contextCache = new ContextLoadingCacheJS<>(cache);
+        ContextLoadingCacheJS<K> contextCache = new ContextLoadingCacheJS<>(cache, interop);
         cacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;
@@ -208,7 +209,7 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
         CacheBuilder<K, CacheEntry<?>> builder = getExpiryCacheBuilder(size,
                 JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration, JsTimeUnit.convert(durationUnit));
-        ContextCacheJS<K> contextCache = new ContextCacheJS<>(builder.build());
+        ContextCacheJS<K> contextCache = new ContextCacheJS<>(builder.build(), interop);
         cacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;
@@ -268,8 +269,8 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
         CacheBuilder<K, CacheEntry<?>> builder = getExpiryCacheBuilder(size,
                 JsCacheExpirationPolicy.convert(cacheExpirationPolicy), duration, JsTimeUnit.convert(durationUnit));
-        ContextLoadingCacheJS<K> contextCache =
-                new ContextLoadingCacheJS<>(builder.build(CacheLoader.from(key -> loadValue(key, loadFunction))));
+        ContextLoadingCacheJS<K> contextCache = new ContextLoadingCacheJS<>(
+                builder.build(CacheLoader.from(key -> loadValue(key, loadFunction))), interop);
         cacheRepo.addCache(cacheName, contextCache);
 
         return contextCache;
@@ -312,9 +313,9 @@ public class InstanceCacheClientJS extends InstanceCacheClientBase {
 
         CacheEntry<?> result;
         if (value instanceof JsonObject) {
-            result = new JsonObjectCacheEntry((JsonObject) value, jsWrapper);
+            result = new JsonObjectCacheEntry((JsonObject) value, interop);
         } else if (value instanceof Map) {
-            result = new JsonObjectCacheEntry(JsonObject.mapFrom(value), jsWrapper);
+            result = new JsonObjectCacheEntry(JsonObject.mapFrom(value), interop);
         } else {
             result = new CacheEntry<>(value);
         }

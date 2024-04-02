@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.js;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.api.context.configuration.ConfigurationClient;
 import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -21,20 +22,37 @@ import com.tracelink.dnp.sdk.context.secret.js.SecretClientJs;
 import com.tracelink.dnp.sdk.context.synchronize.js.SynchronizationClientJs;
 import com.tracelink.dnp.sdk.context.timer.js.TimerClientJs;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
+import com.tracelink.dnp.sdk.context.translate.js.TranslateClientJs;
 import com.tracelink.dnp.sdk.context.transport.js.TransportClientJs;
 import com.tracelink.dnp.sdk.context.worldview.js.WorldviewClientJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
-import com.tracelink.dnp.sdk.graal.GraalSource;
+import com.tracelink.dnp.sdk.polyglot.DnpGuestContext;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
-import com.tracelink.dnp.sdk.utils.JsUtils;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
 import org.graalvm.polyglot.HostAccess;
 
-@JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
-public class DnpContextJs implements TLContext {
+import java.util.Arrays;
+import java.util.List;
 
-    private final JsJava jsJava;
-    private final JsWrapper jsWrapper;
+@JsClass(displayName = "OpusContext", description = "Interface to the OPUS clients.")
+@PolyglotHostObject
+public class DnpContextJs implements DnpGuestContext, TLContext {
+
+    private static final List<PolyglotSource> SOURCES_FOR_INITIALIZE = Arrays.asList(
+            PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withResource("/js/polyfill/console.js")
+                    .build(),
+            PolyglotSource.builder()
+                    .withLanguage(Language.JavaScript)
+                    .withResource("/js/polyfill/timer.js")
+                    .build()
+    );
+
+    private final JsInteropDelegate jsInteropDelegate;
     private final ConfigurationClientJs configuration;
     private final Headers headers;
     private final InstanceCacheClientJS instanceCacheClient;
@@ -47,10 +65,9 @@ public class DnpContextJs implements TLContext {
     private final WorldviewClientJs worldviewClient;
     private final SolutionClient solutionClient;
     private final SynchronizationClientJs synchronizationClient;
-    private final TranslateClient translateClient;
+    private final TranslateClientJs translateClient;
     private final ModuleContext moduleContext;
     private final DnpContextRx dnpContextRx;
-    private GraalContext context;
 
     /**
      * Construct DnpContextJs.
@@ -59,21 +76,20 @@ public class DnpContextJs implements TLContext {
      * @param moduleContext - Module context
      */
     public DnpContextJs(DnpContextRx delegate, ModuleContext moduleContext) {
-        this.jsJava = new JsJava();
-        this.jsWrapper = new JsWrapper();
-        this.configuration = new ConfigurationClientJs(delegate.configuration(), jsWrapper);
+        this.jsInteropDelegate = new JsInteropDelegate();
+        this.configuration = new ConfigurationClientJs(delegate.configuration(), jsInteropDelegate);
         this.headers = delegate.headers();
-        this.instanceCacheClient = new InstanceCacheClientJS(moduleContext);
+        this.instanceCacheClient = new InstanceCacheClientJS(moduleContext, jsInteropDelegate);
         this.logger = new ContextLoggerJs(delegate.log());
-        this.metricClient = new MetricClientJs(moduleContext, jsWrapper);
-        this.policyClient = new PolicyClientJs(delegate.policy(), jsJava);
-        this.secretClient = new SecretClientJs(delegate.secret(), jsJava);
-        this.synchronizationClient = new SynchronizationClientJs(delegate.synchronization(), jsJava);
+        this.metricClient = new MetricClientJs(moduleContext, jsInteropDelegate);
+        this.policyClient = new PolicyClientJs(delegate.policy(), jsInteropDelegate);
+        this.secretClient = new SecretClientJs(delegate.secret(), jsInteropDelegate);
+        this.synchronizationClient = new SynchronizationClientJs(delegate.synchronization(), jsInteropDelegate);
         this.timerClient = new TimerClientJs(delegate.timer());
-        this.transportClient = new TransportClientJs(delegate.transport(), jsJava);
-        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsJava);
+        this.transportClient = new TransportClientJs(delegate.transport(), jsInteropDelegate);
+        this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
-        this.translateClient = delegate.translate();
+        this.translateClient = new TranslateClientJs(delegate.translate());
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }
@@ -85,8 +101,7 @@ public class DnpContextJs implements TLContext {
      * @param logger    - Logger
      */
     public DnpContextJs(DnpContextJs contextJs, ContextLogger logger) {
-        this.jsJava = contextJs.jsJava;
-        this.jsWrapper = contextJs.jsWrapper;
+        this.jsInteropDelegate = contextJs.jsInteropDelegate;
         this.configuration = contextJs.configuration;
         this.headers = new HeadersImpl(contextJs.headers, logger);
         this.instanceCacheClient = contextJs.instanceCacheClient;
@@ -104,47 +119,34 @@ public class DnpContextJs implements TLContext {
         this.dnpContextRx = contextJs.dnpContextRx;
     }
 
-    /**
-     * Initialize the JS DNP Context.
-     *
-     * @param contextRef - Referenced GraalVM context
-     * @return The current instance, for chaining
-     */
-    public DnpContextJs init(ReferencedObject<GraalContext> contextRef) {
-        GraalContext context = contextRef.data();
+    @Override
+    public DnpGuestContext initialize(ReferencedObject<? extends PolyglotContext> contextRef) {
+        PolyglotContext context = contextRef.data();
         try {
             context.enter();
 
-            context.getBindings(JsUtils.LANG).putMember("log", logger);
-            context.getBindings(JsUtils.LANG).putMember("timer", timerClient);
+            context.getBindings().putMember("log", logger);
+            context.getBindings().putMember("timer", timerClient);
 
-            GraalSource consoleSource = GraalSource.builder()
-                    .withResource("/js/polyfill/console.js")
-                    .build();
-            context.uncachedEval(consoleSource);
+            SOURCES_FOR_INITIALIZE.forEach(context::eval);
 
-            GraalSource timerSource = GraalSource.builder()
-                    .withResource("/js/polyfill/timer.js")
-                    .build();
-            context.uncachedEval(timerSource);
-
-            this.jsJava.init(context, moduleContext, logger);
+            this.jsInteropDelegate.initialize(context.getInterop());
             this.timerClient.init(this, contextRef);
             this.instanceCacheClient.init(contextRef);
             this.synchronizationClient.init(contextRef);
-            this.context = context;
             return this;
         } finally {
             context.leave();
         }
     }
 
-    public GraalContext getContext() {
-        return context;
+    @Override
+    public ConfigurationClient config() {
+        return dnpContextRx.configuration();
     }
 
-    public JsWrapper getJsWrapper() {
-        return jsWrapper;
+    public PolyglotInterop getPolyglotInterop() {
+        return jsInteropDelegate;
     }
 
     @JsFunction(description = "Create a new context as a child of the current context.",
@@ -284,10 +286,10 @@ public class DnpContextJs implements TLContext {
     @JsFunction(description = "Returns the Translate client.",
             parameters = {},
             returnType = @JsReturnType(
-                    type = TranslateClientImpl.class,
+                    type = TranslateClientJs.class,
                     description = "The translate client instance."))
     @HostAccess.Export
-    public TranslateClient translate() {
+    public TranslateClientJs translate() {
         return translateClient;
     }
 

@@ -10,8 +10,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsParameter;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
-import com.tracelink.dnp.sdk.context.js.JsJava;
-import com.tracelink.dnp.sdk.graal.GraalContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.pool.ReferencedObject;
 import com.tracelink.dnp.utils.functional.Try;
 import org.apache.commons.lang3.StringUtils;
@@ -26,15 +26,15 @@ import java.util.stream.Collectors;
 public class SynchronizationClientJs {
 
     private final SynchronizationClientRx delegate;
-    private final JsJava jsJava;
-    private ReferencedObject<GraalContext> contextRef;
+    private final PolyglotInterop interop;
+    private ReferencedObject<? extends PolyglotContext> contextRef;
 
-    public SynchronizationClientJs(SynchronizationClientRx delegate, JsJava jsJava) {
+    public SynchronizationClientJs(SynchronizationClientRx delegate, PolyglotInterop interop) {
         this.delegate = delegate;
-        this.jsJava = jsJava;
+        this.interop = interop;
     }
 
-    public void init(ReferencedObject<GraalContext> contextRef) {
+    public void init(ReferencedObject<? extends PolyglotContext> contextRef) {
         this.contextRef = contextRef;
     }
 
@@ -87,7 +87,7 @@ public class SynchronizationClientJs {
     public LockClientJs lock(String lockName, String... lockUniqueness) {
         EnumSet<Uniqueness> uniqueness = convertUniqueness(lockUniqueness);
         LockClientRx client = delegate.lock(lockName, uniqueness);
-        return new LockClientJs(client, jsJava);
+        return new LockClientJs(client, interop);
     }
 
     private EnumSet<Uniqueness> convertUniqueness(String... uniquenessStr) {

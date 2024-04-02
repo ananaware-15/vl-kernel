@@ -10,6 +10,7 @@ import com.github.jknack.handlebars.internal.text.StringEscapeUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.mpf.AdminMessageOptions;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
+import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
@@ -67,6 +68,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PRESIGNED_URL_PAYLOAD_
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockHeadersInternalRequestHeaderV2;
 import static org.hamcrest.Matchers.is;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
@@ -593,5 +595,21 @@ public class MessageUtilsTest extends MPFTestBaseHelper{
             fail();
         } catch (Exception ignored) {
         }
+    }
+
+    @Test
+    public void testCreateMessageWithUniqueHeaders() {
+        List<MessageStackEntry> stackEntries = List.of();
+        HeadersInternalRequestHeaderV2 header = MPFBaseUtil.createMockHeadersInternalRequestHeaderV2();
+        header.setStack(new HashMap<>());
+        Message messageOne = MessageUtils.createNewMessage(stackEntries, header, contextLogger);
+        Message messageTwo = MessageUtils.createNewMessage(stackEntries, header, contextLogger);
+        messageOne.getContext().getHeaders().getContext().setAuthzToken(null);
+        messageOne.getContext().getHeaders().setLicensePlate(null);
+        messageOne.getContext().getHeaders().setStack(null);
+
+        assertNotEquals(messageOne.getContext().getHeaders().getContext().getAuthzToken(), messageTwo.getContext().getHeaders().getContext().getAuthzToken());
+        assertNotEquals(messageOne.getContext().getHeaders().getLicensePlate(), messageTwo.getContext().getHeaders().getLicensePlate());
+        assertNotEquals(messageOne.getContext().getHeaders().getStack(), messageTwo.getContext().getHeaders().getStack());
     }
 }

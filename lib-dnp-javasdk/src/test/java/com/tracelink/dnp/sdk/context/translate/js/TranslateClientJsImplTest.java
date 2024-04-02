@@ -76,7 +76,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
-        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
+        Whitebox.setInternalState(dnpContextJs, "translateClient", new TranslateClientJs(translateClient));
     }
 
     private void initTranslateTests(String v1, String v2, String v3, String v4) {
@@ -250,7 +250,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
-        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
+        Whitebox.setInternalState(dnpContextJs, "translateClient", new TranslateClientJs(translateClient));
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt default";

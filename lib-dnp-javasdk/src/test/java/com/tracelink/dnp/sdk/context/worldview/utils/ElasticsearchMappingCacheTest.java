@@ -355,7 +355,7 @@ public class ElasticsearchMappingCacheTest {
      * Test retrieving an indexed field set consists of custom typedef with custom and standard attribute inside from the SchemasRepo and parse it such that standard fields inside custom typedef should not be skipped and cache it for future use.
      */
     @Test
-    public void testGetStoredFieldSetForValidSubtype_fromLocalCache_WithSubTypeHavingCustomTypeDefWithStdAttributes() throws Exception {
+    public void testGetStoredFieldSetForValidSubtype_WithSubTypeHavingCustomTypeDefWithStdAttributes() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtypeCustom_1";
@@ -409,7 +409,7 @@ public class ElasticsearchMappingCacheTest {
      * Test retrieving an indexed field set consists of custom typedef with custom typedef and standard attribute inside  from the SchemasRepo and parse it and cache it for future use.
      */
     @Test
-    public void testGetStoredFieldSetForValidSubtype_fromLocalCache_WithSubTypeHavingStdTypeDefInsideCustomTypeDef() throws Exception {
+    public void testGetStoredFieldSetForValidSubtype_WithSubTypeHavingStdTypeDefInsideCustomTypeDef() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtypeCustom_2";
@@ -463,7 +463,7 @@ public class ElasticsearchMappingCacheTest {
      * Test retrieving an indexed field set consists of custom typedef containing non array custom typedef and standard attribute inside from the SchemasRepo, and parse it and cache it for future use.
      */
     @Test
-    public void testGetStoredFieldSetForValidSubtype_fromLocalCache_WithNonArrayCustomTypeDefWithCustomAndStdAttributes() throws Exception {
+    public void testGetStoredFieldSetForValidSubtype_WithNonArrayCustomTypeDefWithCustomAndStdAttributes() throws Exception {
         String schemaId = "tlqe:dnpHike";
         String appName = "tlqe";
         String subTypeName = "ext_dnpHikeSubtypeCustom_3";

@@ -106,11 +106,10 @@ public class OffsetTracker {
         contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}, trackerPauseSize: {}",
                 this.batchMaxSize, this.batchIntervalMillisec, this.trackerPauseSize);
 
-        // Use delay errors to keep time-based batch interval alive in case of error
         Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
                 .takeUntil(ign -> isShutdown)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
-                        false), EXECUTE_PRECOMMITHOOK_TIMER), true)
+                        false), EXECUTE_PRECOMMITHOOK_TIMER))
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }

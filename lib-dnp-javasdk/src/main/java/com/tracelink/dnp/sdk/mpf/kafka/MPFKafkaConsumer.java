@@ -577,6 +577,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })
+                                .doOnDispose(() -> {
+                                    Message message = ((Message) pair.getRight().getMessage());
+                                    MPFMessagePipelineManagerRegistry.getInstance()
+                                            .removeMessageFromQueue(getMemoryMapKey(message));
+                                })
                                 .subscribeOn(Schedulers.io())
                                 .map(hasProcessed -> pair.getLeft())).toList();
     }

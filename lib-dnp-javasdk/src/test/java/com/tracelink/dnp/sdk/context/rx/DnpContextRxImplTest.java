@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.rx;
 
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
@@ -8,6 +9,7 @@ import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.Before;
 import org.junit.Test;
@@ -23,6 +25,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 
 @RunWith(PowerMockRunner.class)
@@ -62,6 +65,14 @@ public class DnpContextRxImplTest extends ContextTestHelper {
 
         headers = Whitebox.getInternalState(messageClient, HeadersInternalRequestHeaderV2.class, MessageClientBase.class);
         assertThat(headers.getLicensePlate(), is(logger.getLicensePlate()));
+
+        MetricRegistry metricRegistry =
+                Whitebox.getInternalState(copy.transport().messages(), MetricRegistry.class, MessageClientBase.class);
+        assertNotNull(metricRegistry);
+
+        TLContext context =
+                Whitebox.getInternalState(copy.transport().messages(), TLContext.class, MessageClientBase.class);
+        assertNotNull(context);
     }
 
     @Test(expected = IllegalArgumentException.class)

@@ -104,12 +104,11 @@ public class ResourceCircuitBreakerMonitor {
             ContextLogger childLogger = logger.createChildLogger();
             synchronized (transitionMessages) {
                 CircuitBreakerTransitionMessage existing = transitionMessages.get(message.getCircuitBreakerName());
-                boolean notify = getSequenceNumber(message) > getSequenceNumber(existing);
-                childLogger.info("Circuit Breaker Transition [{}] : seq0:[{}] seq1:[{}] {}",
-                        notify, getSequenceNumber(existing), getSequenceNumber(message), data);
-                if (notify) {
+                boolean record = getSequenceNumber(message) > getSequenceNumber(existing);
+                childLogger.debug("Resource Circuit Breaker Transition [{}] : seq0:[{}] seq1:[{}] {}",
+                        record, getSequenceNumber(existing), getSequenceNumber(message), data);
+                if (record) {
                     transitionMessages.put(message.getCircuitBreakerName(), message);
-                    CircuitBreakerUtils.isOpenState(message.getCurrentState());
                 }
             }
         });

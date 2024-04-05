@@ -195,9 +195,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     @Override
     public Single<ReadResult> getOne(String key, ReadContext readContext) {
-        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).get().increment();
+        tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE).increment();
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_TIME)
-                .get()
                 .record(() -> dbRx.getOne(key, packContext(readContext)));
     }
 
@@ -575,7 +574,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                    .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                                    .TOTAL_GENERATED_FACT_MESSAGE).increment();
                                     String factId = context.getDataMeshFactMessage().getId();
 
                                     var messageType = ProcessChainUtils.getDatameshFactMessageType(
@@ -584,14 +583,14 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                                             .publishFact(messageType, context.getDataMeshFactMessage())
                                             .doOnError(e -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                        .TOTAL_FAILED_FACT_MESSAGE).get().increment();
+                                                        .TOTAL_FAILED_FACT_MESSAGE).increment();
                                                 contextPack.getContextLogger().error(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Failed to publish "
                                                                 + "fact message, factId: " + factId, e);
                                             })
                                             .doOnComplete(() -> {
                                                 tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                        .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
+                                                        .TOTAL_SUCCESS_FACT_MESSAGE).increment();
                                                 contextPack.getContextLogger().info(
                                                         "DATA_MESH_PUBLISH: TLDBClientRxImpl: Successfully "
                                                                 + "published fact message, factId: " + factId);
@@ -654,11 +653,11 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     protected void recordTimerMetricData(TLDBMetricRegistry.TLDBMetricsEnum metricEnum, Timer.Sample sample) {
-        long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum).get());
-        tldbMetricRegistry.getTimer(metricEnum).get().record(time, TimeUnit.NANOSECONDS);
+        long time = sample.stop(tldbMetricRegistry.getTimer(metricEnum));
+        tldbMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.NANOSECONDS);
     }
 
     protected void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
-        tldbMetricRegistry.getCounter(metricEnum).get().increment();
+        tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 }

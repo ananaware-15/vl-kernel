@@ -561,7 +561,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertResult()
                 .awaitCount(1);
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(3)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
     }
 
@@ -865,6 +865,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenThrow(new CommitFailedException())
+                .thenThrow(new CommitFailedException())
+                .thenThrow(new CommitFailedException())
                 .thenReturn(Future.succeededFuture());
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -879,7 +881,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(4)).commit(anyMap());
         verify(kafkaConsumer, times(2)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(vertx, times(2)).setPeriodic(anyLong(), any());
@@ -925,6 +927,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenThrow(new CommitFailedException())
+                .thenThrow(new CommitFailedException())
+                .thenThrow(new CommitFailedException())
                 .thenReturn(Future.succeededFuture());
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -936,7 +940,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(4)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
     }
@@ -946,6 +950,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
 
         when(kafkaConsumerDelegate.commit(anyMap()))
+                .thenReturn(Future.failedFuture(new CommitFailedException()))
+                .thenReturn(Future.failedFuture(new CommitFailedException()))
                 .thenReturn(Future.failedFuture(new CommitFailedException()))
                 .thenReturn(Future.succeededFuture());
 
@@ -958,7 +964,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(4)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
     }

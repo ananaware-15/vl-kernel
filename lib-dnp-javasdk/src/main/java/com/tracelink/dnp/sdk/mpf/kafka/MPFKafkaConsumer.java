@@ -94,6 +94,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
+    private final AtomicBoolean arePartitionsRevoked = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
     private final long healthCheckPollIntervalMs;
@@ -220,6 +221,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
+
+            kafkaConsumer.partitionsRevokedHandler(revokedPartitions -> arePartitionsRevoked.set(true));
+            kafkaConsumer.partitionsAssignedHandler(assignedPartitions -> arePartitionsRevoked.set(false));
 
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) -> {
@@ -774,6 +778,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                                 kafkaOffsetMetricTimer)
                                 .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
+                .retry((retryCount, err) -> !arePartitionsRevoked.get() && retryCount < 3)
                 .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err));
     }
 

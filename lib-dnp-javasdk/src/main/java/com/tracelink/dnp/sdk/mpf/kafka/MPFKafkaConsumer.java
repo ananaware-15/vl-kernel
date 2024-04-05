@@ -781,7 +781,12 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .retry((retryCount, err) -> !arePartitionsRevoked.get() && retryCount < 3)
                 .onErrorComplete(err -> {
                     contextLogger.error("Failed to commit offset. Reason: ", err);
-                    return arePartitionsRevoked.get();
+                    boolean shouldSwallowError = arePartitionsRevoked.get();
+                    if (shouldSwallowError) {
+                        contextLogger.info("The partitions are revoked and consumers are still re-balancing. "
+                                + "{} message(s) are not gonna me committed and will be reprocessed later.");
+                    }
+                    return shouldSwallowError;
                 });
     }
 

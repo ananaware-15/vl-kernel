@@ -1,13 +1,17 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
-import com.tracelink.dnp.sdk.utils.JsUtils;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.fabric8.zjsonpatch.JsonDiff;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomUtils;
@@ -27,15 +31,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
-import static org.junit.Assert.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 
 public class SchemasRepoTest {
     private final ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class));
@@ -102,9 +106,9 @@ public class SchemasRepoTest {
 
     private void loadJsSchemas() {
         Try.run(() -> FieldUtils.writeDeclaredStaticField(
-                JsUtils.class,
+                TestUtils.class,
                 "JS_DIRECTORY",
-                JsUtils.getJarResourceFullPath("js"),
+                TestUtils.getJarResourceFullPath("js"),
                 true)
         ).onFailure(ex -> fail(ex.getMessage()));
 
@@ -155,6 +159,21 @@ public class SchemasRepoTest {
         Mockito.verify(logger, Mockito.never()).error(anyString(), any(Throwable.class));
     }
 
+    @Test
+    public void testRemoveTopLevelAttributes() {
+        String dnpSubtypeMappingWithTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
+        String dnpSubtypeMappingWithoutTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeWithoutTopLevel.mapping.json");
+
+        ObjectMapper mapper = new ObjectMapper();
+        Single.just(SchemasRepo.removeTopLevelFields(dnpSubtypeMappingWithTopLevel))
+                .map(mappingToCheck -> {
+                    JsonNode differenceInJsons = JsonDiff.asJson(mapper.readTree(mappingToCheck),
+                            mapper.readTree(dnpSubtypeMappingWithoutTopLevel));
+                    assertTrue(differenceInJsons.isEmpty());
+                    return mappingToCheck;
+                }).blockingGet();
+    }
+
     private Completable appendSchemas(SchemasRepo schemasRepo, int idx) {
         Map<String, String> schemasMap = IntStream.range(0, 10)
                 .mapToObj(i -> String.format("%d:%d:test", idx, i))
@@ -171,7 +190,7 @@ public class SchemasRepoTest {
                 .withApplicationId(uuid())
                 .withAppName(appName)
                 .withModuleName(moduleName)
-                .withDeployedAt(JsUtils.JS_DIRECTORY + "/" + moduleName)
+                .withDeployedAt(TestUtils.JS_DIRECTORY + "/" + moduleName)
                 .build();
     }
 

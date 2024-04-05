@@ -27,20 +27,27 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
+import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
-import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv1.EnvironmentManagerMpfErrorPayloadV1;
+import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.messageservicemanager.timermessagepayloadv3.MessageServiceManagerTimerMessagePayloadV3;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
+import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.mpf.message.DNPMessageHeaderInternal;
+import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImpl;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
+import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -334,15 +341,17 @@ public class MessageUtils {
      *
      * @param stack  Stack for the new message
      * @param header Headers for the message being created
+     * @param logger Context logger
      * @return The new Message
      */
-    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header) {
+    public static Message createNewMessage(List<MessageStackEntry> stack, HeadersInternalRequestHeaderV2 header,
+                                           ContextLogger logger) {
         return new Message()
                 .withSchemaVersion("2")
                 .withStack(stack)
                 //.withMessageFlow(null) //TODO Replace this once MessageFlow is implemented
                 .withContext(new MessageContext()
-                        .withHeaders(header)
+                        .withHeaders(EventUtils.createHeaderV2(header, null, null, logger))
                         .withPublishingOwnerId(header.getContext().getOwnerId()))
                 .withS3Details(new MessageS3Detail()
                         .withSubscribingApps(new ArrayList<>())
@@ -381,7 +390,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message message = MessageUtils.createNewMessage(stack, header)
+        Message message = MessageUtils.createNewMessage(stack, header, logger)
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)
                 //All BaseMessageDetail setters below this line
@@ -504,7 +513,7 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        Message newMessage = MessageUtils.createNewMessage(stack, header);
+        Message newMessage = MessageUtils.createNewMessage(stack, header, logger);
         return newMessage.withS3Details(newMessage.getS3Details().withRequestDetails(messageRequestDetail))
                 .withS3MessageKey(s3MessageKey)
                 .withS3MessageFile(messageProcessingId)
@@ -850,7 +859,7 @@ public class MessageUtils {
     public static Single<Pair<GenericTLObject, String>> getNestedPayloadToUpdateForMessage(
             String payload, String payloadSchemaName) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                         getMessageType(errorPayload.getData().getInitiatingMessageType())
                                 .flatMap(messageType -> getNestedPayloadToUpdateForMessage(
@@ -906,7 +915,7 @@ public class MessageUtils {
                                                                String payloadSchemaName,
                                                                String updatedInnerPayload) {
         return payloadSchemaName.startsWith(ERROR_MESSAGE_PAYLOAD_SCHEMA)
-                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV1.class)
+                ? Json.IMPL.decodeValueRelaxed(payload, EnvironmentManagerMpfErrorPayloadV2.class)
                         .toSingle().flatMap(errorPayload ->
                                 getMessageType(
                                         errorPayload.getData().getInitiatingMessageType())
@@ -1030,5 +1039,29 @@ public class MessageUtils {
     public static boolean isMessageFlowClass(MPFMessageClass messageClass) {
         return MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
                 || MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass);
+    }
+
+    /**
+     * Get a SingleMessage with statically defined error payload.
+     *
+     * @param singleMessage Generic SingleMessage to build from
+     * @param messageV2     Intermediate message to build from
+     * @return Single of SingleMessage of error payload
+     */
+    public static Single<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> getSingleErrorMessage(
+            SingleMessage singleMessage,
+            MPFIntermediateMessageV2 messageV2) {
+        return Single.fromCallable(() -> singleMessage.getPayload() instanceof EnvironmentManagerMpfErrorPayloadV2)
+                .flatMap(isLatestPayload -> {
+                    SingleMessage<EnvironmentManagerMpfErrorPayloadV2> singleErrorMessage;
+                    if (isLatestPayload) {
+                        singleErrorMessage = (SingleMessage<EnvironmentManagerMpfErrorPayloadV2>) singleMessage;
+                        return Single.just(singleErrorMessage);
+                    } else {
+                        return Json.convertValue(singleMessage.getPayload(), EnvironmentManagerMpfErrorPayloadV2.class)
+                                .toSingle()
+                                .map(updatedPayload -> new SingleMessageImpl<>(messageV2, updatedPayload));
+                    }
+                });
     }
 }

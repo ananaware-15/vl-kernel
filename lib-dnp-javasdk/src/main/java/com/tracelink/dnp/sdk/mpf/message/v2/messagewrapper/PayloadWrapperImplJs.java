@@ -17,7 +17,8 @@ import com.tracelink.dnp.sdk.annotations.js.JsEnumValue;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
 import com.tracelink.dnp.sdk.annotations.js.JsReturnType;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
-import com.tracelink.dnp.sdk.utils.JsWrapper;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
+import com.tracelink.dnp.sdk.polyglot.annotations.PolyglotHostObject;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.lang3.StringUtils;
@@ -33,13 +34,15 @@ import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicT
  * Created by itopping on 13Dec2021
  */
 @JsClass(displayName = "PayloadWrapper")
+@PolyglotHostObject
 public class PayloadWrapperImplJs {
-    Message message;
-    PayloadWrapper.ResponseType responseType;
-    MessageErrorJs messageError;
-    GenericTLObject jsPayload;
-    long totalMessageSize;
-    long totalMessagePayloadSize;
+    private final Message message;
+    private final PayloadWrapper.ResponseType responseType;
+    private final MessageErrorJs messageError;
+    private final GenericTLObject jsPayload;
+    private final PolyglotInterop interop;
+    private long totalMessageSize;
+    private long totalMessagePayloadSize;
     PartitionGroupConfigurationJs partitionGroupConfiguration;
 
     /**
@@ -47,12 +50,14 @@ public class PayloadWrapperImplJs {
      *
      * @param message Message
      * @param payload Decoded payload for the message
+     * @param interop Polyglot interoperability
      */
-    public PayloadWrapperImplJs(Message message, TLObject payload) {
+    public PayloadWrapperImplJs(Message message, TLObject payload, PolyglotInterop interop) {
         this.message = message;
-        jsPayload = (GenericTLObject) payload;
-        responseType = PayloadWrapper.ResponseType.SUCCESS;
-        messageError = Objects.nonNull(message.getMessageError())
+        this.jsPayload = (GenericTLObject) payload;
+        this.interop = interop;
+        this.responseType = PayloadWrapper.ResponseType.SUCCESS;
+        this.messageError = Objects.nonNull(message.getMessageError())
                 ? new MessageErrorJs(message.getMessageError())
                 : new MessageErrorJs();
         estimateAndSetMessageSizes();
@@ -66,11 +71,16 @@ public class PayloadWrapperImplJs {
      * @param payload      Decoded payload for the message
      * @param responseType Type of the incoming response message
      * @param messageError Error for the incoming response message
+     * @param interop      Polyglot interoperability
      */
-    public PayloadWrapperImplJs(Message message, TLObject payload, PayloadWrapper.ResponseType responseType,
-                                MessageError messageError) {
+    public PayloadWrapperImplJs(Message message,
+                                TLObject payload,
+                                PayloadWrapper.ResponseType responseType,
+                                MessageError messageError,
+                                PolyglotInterop interop) {
         this.message = message;
-        jsPayload = (GenericTLObject) payload;
+        this.jsPayload = (GenericTLObject) payload;
+        this.interop = interop;
         this.responseType = responseType;
         this.messageError = Objects.nonNull(messageError)
                 ? new MessageErrorJs(messageError)
@@ -106,7 +116,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Payload"))
     @HostAccess.Export
     public Value getPayload() {
-        return new JsWrapper().wrapForJavaScript(jsPayload);
+        return interop.toGuestObject(jsPayload);
     }
 
     @JsFunction(description = "Get the message type for the message",
@@ -183,7 +193,7 @@ public class PayloadWrapperImplJs {
             returnType = @JsReturnType(type = MessageErrorJs.class, description = "Error details"))
     @HostAccess.Export
     public Value getMessageError() {
-        return new JsWrapper().wrapForJavaScript(messageError);
+        return interop.toGuestObject(messageError);
     }
 
     @JsFunction(description = "Get the PayloadSchemaName for a message",
@@ -256,7 +266,22 @@ public class PayloadWrapperImplJs {
             description = "Partition Group Config"))
     @HostAccess.Export
     public Value getPartitionGroupConfiguration() {
-        return new JsWrapper().wrapForJavaScript(partitionGroupConfiguration);
+        return interop.toGuestObject(partitionGroupConfiguration);
+    }
+
+    /**
+     * Determine if the message has a caller
+     *
+     * @return Whether the message has a caller
+     */
+    @JsFunction(description = "Determine if the message has a caller",
+            parameters = {},
+            returnType = @JsReturnType(type = boolean.class, description = "Whether the message has a caller"))
+    @HostAccess.Export
+    public boolean hasCaller() {
+        return message.getMessageClass().isRequest
+                ? !message.getStack().isEmpty()
+                : message.getStack().size() > 1;
     }
 
     /**
@@ -302,7 +327,7 @@ public class PayloadWrapperImplJs {
                     description = "Message Retrial Configuration"))
     @HostAccess.Export
     public Value getRetryConfiguration() {
-        return new JsWrapper().wrapForJavaScript(message.getRetrialConfiguration());
+        return interop.toGuestObject(message.getRetrialConfiguration());
     }
 
     @JsEnum(displayName = "ResponseType",

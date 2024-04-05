@@ -12,6 +12,8 @@ import com.tracelink.dnp.sdk.context.JsTestEntity;
 import com.tracelink.dnp.sdk.context.solution.SolutionIdCache;
 import com.tracelink.dnp.sdk.context.translate.TranslateClientImpl;
 import com.tracelink.dnp.sdk.models.HelloRequest;
+import com.tracelink.dnp.sdk.polyglot.Language;
+import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
@@ -22,6 +24,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -29,11 +33,19 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.emptyString;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -76,7 +88,9 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 EN_LANG, EN_LANG);
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
-        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
+
+        PolyglotInterop interop = buildPolyglotInterop();
+        Whitebox.setInternalState(dnpContextJs, "translateClient", new TranslateClientJs(translateClient, interop));
     }
 
     private void initTranslateTests(String v1, String v2, String v3, String v4) {
@@ -166,6 +180,24 @@ public class TranslateClientJsImplTest extends JsTestBase {
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
+
+        String[] expected = Arrays.asList(
+                String.format("**** %s => %s", k1, v1),
+                String.format("**** %s => %s", k2, v2)).toArray(String[]::new);
+        ArgumentCaptor<String> traceMsg = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(contextLogger, Mockito.times(3)).trace(traceMsg.capture());
+        List<String> msgs = traceMsg.getAllValues();
+
+        String[] stringifyLogParts = msgs.get(0).split("=");
+        assertThat(stringifyLogParts.length, is(2));
+        assertThat(stringifyLogParts[1], is(not(emptyString())));
+        assertThat(stringifyLogParts[1], is(containsString(k1)));
+        assertThat(stringifyLogParts[1], is(containsString(k2)));
+        assertThat(stringifyLogParts[1], is(containsString(v1)));
+        assertThat(stringifyLogParts[1], is(containsString(v2)));
+
+        List<String> forEachMsgs = msgs.stream().filter(str -> str.startsWith("****")).collect(Collectors.toList());
+        assertThat(forEachMsgs, containsInAnyOrder(expected));
     }
 
     @Test
@@ -249,8 +281,9 @@ public class TranslateClientJsImplTest extends JsTestBase {
         TranslateClientImpl translateClient = new TranslateClientImpl(dnpContextBuilder, "xyz",
                 DATASPACE, ignoreSolutionIdLookupException, dnpContext.transport().events(),
                 USER_TOKEN_LANGUAGE_DE, USER_TOKEN_LOCALE_DE);
+        PolyglotInterop interop = buildPolyglotInterop();
         Whitebox.setInternalState(translateClient, "redisClient", redisClient);
-        Whitebox.setInternalState(dnpContextJs, "translateClient", translateClient);
+        Whitebox.setInternalState(dnpContextJs, "translateClient", new TranslateClientJs(translateClient, interop));
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
         String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
         String v1 = "hello apt default";
@@ -1021,4 +1054,7 @@ public class TranslateClientJsImplTest extends JsTestBase {
         return jsTestEntity.asyncExecute(event);
     }
 
+    private PolyglotInterop buildPolyglotInterop() {
+        return PolyglotInterop.builder().withLanguage(Language.JavaScript).withLogger(contextLogger).build();
+    }
 }

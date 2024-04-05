@@ -38,7 +38,6 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
-import com.tracelink.dnp.sdk.graal.GraalContext;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -56,7 +55,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFPayloadScanner;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
-import com.tracelink.dnp.sdk.pool.GenericReferencedObjectPool;
+import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.EventUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
@@ -87,7 +86,6 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Function;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
@@ -118,7 +116,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Map<WVCacheConfigurationSettings, MemcachedClientDelegate> memcachedClientDelegateMap;
     protected final MessageHandlerType messageHandlerType;
     protected final MessageHandler jsMessageHandlerInfo;
-    protected final Function<String, GenericReferencedObjectPool<GraalContext>> jsContextPoolSupplier;
+    protected final ApplicationCoordinator coordinator;
     private TLMessageHandler tlMessageHandler;
 
     protected final Timer preProcessingTimer;
@@ -136,13 +134,24 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.messageHandlerType = builder.getMessageHandlerType();
         this.memcachedClientDelegateMap = builder.getMemcachedClientDelegateMap();
         this.jsMessageHandlerInfo = builder.getJsMessageHandlerInfo();
-        this.jsContextPoolSupplier = builder.getJsContextPoolSupplier();
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
         this.mapper = new ObjectMapper();
+        this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
+
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    protected long getExecuteTimeout() {
+        int maxMessageProcessingTimeInMins = pipelineManager.getMessagePipelines().stream()
+                .map(TLMessagePipeline::getConfig)
+                .map(ActionFetchAppMessageInfoMessagePipelineTypeDef::getMaxMessageProcessingTimeInMins)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(0);
+        return (long) maxMessageProcessingTimeInMins * 60 * 1000;     // Convert to milliseconds
     }
 
     protected void logMessage(ContextLogger logger, String messageServiceFromMessage,
@@ -297,7 +306,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMessage(mpfIntermediateMessage.getMessage())
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
-                .withJsContextPoolSupplier(mpfIntermediateMessage.getContextReqs().getPoolSupplier())
+                .withApplicationCoordinator(mpfIntermediateMessage.getContextReqs().getCoordinator())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()
                 .doOnSuccess(mpfIntermediateMessage::setContext)
@@ -329,7 +338,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(contextReqsCarrier.getPolicyVerifier())
                 .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
-                .withJsContextPoolSupplier(contextReqsCarrier.getPoolSupplier())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()
                 // Throw an error if context is not built
@@ -767,7 +775,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected Single<TranslateClient> getTranslateClient(MPFIntermediateMessageV2 mpfIntermediateMessage) {
         return mpfIntermediateMessage.getContext() instanceof DnpContextRx
                 ? Single.just(((DnpContextRx) mpfIntermediateMessage.getContext()).translate())
-                : Single.just(((DnpContextJs) mpfIntermediateMessage.getContext()).translate());
+                : Single.just(((DnpContextJs) mpfIntermediateMessage.getContext()).contextRx().translate());
     }
 
     /**

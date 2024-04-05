@@ -50,6 +50,9 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
         addCounter("returnedCount", builder.getModuleContext(), GenericObjectPool::getReturnedCount);
         addCounter("createdCount", builder.getModuleContext(), GenericObjectPool::getCreatedCount);
         addCounter("destroyedCount", builder.getModuleContext(), GenericObjectPool::getDestroyedCount);
+        addGauge("meanActiveTimeMs", builder.getModuleContext(), GenericObjectPool::getMeanActiveTimeMillis);
+        addGauge("meanBorrowWaitTimeMs", builder.getModuleContext(), GenericObjectPool::getMeanBorrowWaitTimeMillis);
+        addGauge("maxBorrowWaitTimeMs", builder.getModuleContext(), GenericObjectPool::getMaxBorrowWaitTimeMillis);
 
         logAlert(contextLogger, String.format("CREATED OBJECT POOL <%s> : %s : %s : %s",
                 builder.getType().getSimpleName(),
@@ -103,15 +106,23 @@ public class GenericReferencedObjectPoolImpl<T extends Cancelable> implements Ge
 
     @Override
     public Map<String, Object> getStats() {
-        return Map.of(
-                "numActive", objectPool.getNumActive(),
-                "numIdle", objectPool.getNumIdle(),
-                "numWaiters", objectPool.getNumWaiters(),
-                "borrowedCount", objectPool.getBorrowedCount(),
-                "returnedCount", objectPool.getReturnedCount(),
-                "createdCount", objectPool.getCreatedCount(),
-                "destroyedCount", objectPool.getDestroyedCount()
+        return Map.ofEntries(
+                Pair.of("numActive", objectPool.getNumActive()),
+                Pair.of("numIdle", objectPool.getNumIdle()),
+                Pair.of("numWaiters", objectPool.getNumWaiters()),
+                Pair.of("borrowedCount", objectPool.getBorrowedCount()),
+                Pair.of("returnedCount", objectPool.getReturnedCount()),
+                Pair.of("createdCount", objectPool.getCreatedCount()),
+                Pair.of("destroyedCount", objectPool.getDestroyedCount()),
+                Pair.of("meanActiveTimeMs", objectPool.getMeanActiveTimeMillis()),
+                Pair.of("meanBorrowWaitTimeMs", objectPool.getMeanBorrowWaitTimeMillis()),
+                Pair.of("maxBorrowWaitTimeMs", objectPool.getMaxBorrowWaitTimeMillis())
         );
+    }
+
+    @Override
+    public void close() {
+        objectPool.close();
     }
 
     void returnObject(ReferencedObjectImpl<T> obj) {

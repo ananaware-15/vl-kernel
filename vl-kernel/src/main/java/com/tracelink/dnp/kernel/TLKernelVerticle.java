@@ -25,6 +25,7 @@ import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.TLBaseVerticle;
 import com.tracelink.dnp.sdk.TLLauncher;
+import com.tracelink.dnp.sdk.circuitbreaker.monitor.ResourceCircuitBreakerMonitor;
 import com.tracelink.dnp.sdk.config.ModuleConfigMonitor;
 import com.tracelink.dnp.sdk.config.TLConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
@@ -61,6 +62,7 @@ import io.vertx.reactivex.ext.healthchecks.HealthChecks;
 import io.vertx.reactivex.ext.web.Route;
 import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
+import io.vertx.reactivex.ext.web.handler.BodyHandler;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -112,6 +114,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     private final ThreadPoolExecutor deployExecutor;
     private final Scheduler deployScheduler;
     private final AtomicReference<String> runtimeStartupCompleteMsg = new AtomicReference<>(StringUtils.EMPTY);
+    private final AtomicBoolean isStarted = new AtomicBoolean(false);
 
     /**
      * Construct TLKernelVerticle.
@@ -133,8 +136,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Completable.complete();
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Override
     protected Completable onStartup() {
+        isStarted.set(false);
 
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "kernelLogger",
@@ -167,11 +172,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 })
                 .filter(ign -> Objects.nonNull(deploymentConfig))
                 .flatMapCompletable(this::publishStartupMessage)
-                .doFinally(() -> TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT"))
                 .subscribeOn(Schedulers.io())
-                .subscribe();
+                .subscribe(this::onStartupComplete, this::onStartupError);
 
         router = Router.router(vertx);
+        router.route().handler(BodyHandler.create());
 
         // TODO Needs to be revisited, this is a simple health check to start
         HealthCheckHandler healthCheckHandler = HealthCheckHandler.createWithHealthChecks(HealthChecks.create(vertx));
@@ -183,9 +188,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
-        router.get("/alive").handler(this::getAlive);
-
+        router.get("/start").handler(this::getStart);
         router.get("/ready").handler(this::getReady);
+        router.get("/alive").handler(this::getAlive);
 
         router.get("/reset-cache").handler(this::resetWVcache);
 
@@ -221,11 +226,22 @@ public class TLKernelVerticle extends TLBaseVerticle {
         return Single.just(config);
     }
 
+    private void onStartupComplete() {
+        TitleBanner.logSection(kernelLogger, "DONE MODULE DEPLOYMENT");
+        isStarted.set(true);
+    }
+
+    private void onStartupError(Throwable ex) {
+        TitleBanner.logAlert(kernelLogger, "MODULE DEPLOYMENT FAILED");
+        kernelLogger.error("Error during module deployment", ex);
+    }
+
     @Override
     protected Completable onStop() {
         kernelLogger.info("shutdown of base verticle triggered");
-        // When a module is deployed locally with sdk
-        // When Deployed in the cluster  shutdown will get  triggered in vl-kernel
+        isStarted.set(false);
+
+        // When Deployed in the cluster shutdown will get triggered in vl-kernel
         List<String> applicationIds = deploymentConfig.getAppsConfig()
                 .getApps()
                 .stream()
@@ -235,20 +251,21 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .collect(Collectors.toList());
 
         if (applicationIds.isEmpty()) {
-            kernelLogger.info("Empty Application List! Time to shutdown node hazelcast connection");
-            // https://github.com/vert-x3/vertx-hazelcast/issues/38
             return vertx.rxClose()
-                    .doOnComplete(() -> {
-                        kernelLogger.info("Vertx instance has been closed");
-                        kernelLogger.info("ThreadHelper has been terminated");
-                    });
+                    .doOnComplete(() -> kernelLogger.info("Vertx instance has been closed"));
         } else {
             return Completable.complete();
         }
     }
 
+    private void getStart(RoutingContext routingContext) {
+        int code = isStarted.get() ? 200 : 503;
+        routingContext.response().setStatusCode(code).end("");
+    }
+
     private void getReady(RoutingContext routingContext) {
-        routingContext.response().setStatusCode(200).end("");
+        int code = isStarted.get() && ResourceCircuitBreakerMonitor.getInstance().isHealthy() ? 200 : 503;
+        routingContext.response().setStatusCode(code).end("");
     }
 
     private void getAlive(RoutingContext routingContext) {
@@ -361,6 +378,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     @Override
     public Completable registerConsumers() {
+        return Completable.complete();
+    }
+
+    @Override
+    public Completable initialize() {
         if (kernelLogger == null) {
             kernelLogger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "kernelLogger",
                     "prometheus", TLKernelVerticle.class, baseLogger.getLicensePlate(), moduleContext);

@@ -948,7 +948,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void testConsumerRecreateOnCommitFailedFuture() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
-
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenReturn(Future.failedFuture(new CommitFailedException()))
                 .thenReturn(Future.failedFuture(new CommitFailedException()))

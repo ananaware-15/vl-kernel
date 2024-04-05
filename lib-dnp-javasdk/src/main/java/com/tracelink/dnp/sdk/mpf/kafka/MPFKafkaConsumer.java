@@ -779,7 +779,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 kafkaOffsetMetricTimer)
                                 .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
                 .retry((retryCount, err) -> !arePartitionsRevoked.get() && retryCount < 3)
-                .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err));
+                .onErrorComplete(err -> {
+                    contextLogger.error("Failed to commit offset. Reason: ", err);
+                    return arePartitionsRevoked.get();
+                });
     }
 
     /**

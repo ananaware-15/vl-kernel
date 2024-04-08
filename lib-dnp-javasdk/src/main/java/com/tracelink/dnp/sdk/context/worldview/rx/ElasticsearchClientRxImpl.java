@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.ESLogicalOperatorEn
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
@@ -44,6 +45,7 @@ import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
+import org.elasticsearch.ElasticsearchStatusException;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
@@ -57,8 +59,10 @@ import org.elasticsearch.action.get.MultiGetResponse;
 import org.elasticsearch.action.index.IndexResponse;
 import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.action.search.SearchResponseSections;
 import org.elasticsearch.client.GetAliasesResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.MultiMatchQueryBuilder;
@@ -71,10 +75,15 @@ import org.elasticsearch.index.reindex.BulkByScrollResponse;
 import org.elasticsearch.index.reindex.DeleteByQueryRequest;
 import org.elasticsearch.index.query.Operator;
 import org.elasticsearch.index.shard.ShardId;
+import org.elasticsearch.search.SearchHit;
+import org.elasticsearch.search.SearchHits;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.fetch.subphase.FetchSourceContext;
+import org.elasticsearch.search.profile.SearchProfileShardResults;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -413,7 +422,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 queryObject);
         // Build acl query builder
 
-        performCustomAttributeSubstitution(queryObject, contextLogger);
+        try {
+            performCustomAttributeSubstitution(queryObject, contextLogger);
+        } catch (Exception e) {
+            return Single.error(e);
+        }
 
         return Single.zip(singleAclQueryBuilder, singleInnerBoolQueryBuilder,
                 singleTypeAheadQueryBuilder, singleDateRangeQueryBuilder,
@@ -484,29 +497,55 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     }
 
-    //1. number of subtypes specified in the query string query.
-    //2. if multiple, use *.
-    //3. Else pass the subtype.
-
+    /**
+     * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     *  1. number of subtypes specified in the query string query.
+     *  2. if multiple, use *.
+     *  3. Else pass the subtype.
+     * @param queryObject The object containing the query.
+     * @param logger The logger to record any errors or important information.
+     * @throws InternalServerErrorException If there is an internal server error.
+     */
     private void performCustomAttributeSubstitution(QueryObject queryObject,
-                                                    ContextLogger logger) {
+                                                    ContextLogger logger) throws InternalServerErrorException {
         String processNetworkIdToSubstitute =
                 dnpHeaderData.getProcessNetworkId();
-        //TODO: Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
+        //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
 
-        String subTypeNameToSubstitute =
-                getSubTypeNameFromQueryStringQuery(queryObject
-                        .getQuery()
-                        .getQueryStringQuery());
+        if (processNetworkIdToSubstitute.isBlank()) {
+            throw new InternalServerErrorException("processNetworkId to substitute for custom attribute is null");
+        }
 
-        Arrays.stream(getClauses(queryObject
-                        .getQuery()
-                        .getQueryStringQuery()))
-                .forEach(clause ->
-                        substituteCustomAttrInternal(clause,
-                            processNetworkIdToSubstitute,
-                            subTypeNameToSubstitute,
-                            logger));
+        if (queryObject.getQuery() != null) {
+            if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
+                String subTypeNameToSubstitute =
+                        getSubTypeNameFromQueryStringQuery(queryObject
+                                .getQuery()
+                                .getQueryStringQuery());
+                Arrays.stream(getClauses(queryObject
+                                .getQuery()
+                                .getQueryStringQuery()))
+                        .forEach(clause ->
+                                substituteCustomAttrInternal(clause,
+                                        processNetworkIdToSubstitute,
+                                        subTypeNameToSubstitute,
+                                        logger));
+            }
+
+        } else {
+            if (!isEmpty(queryObject.getQueryStringQuery())) {
+                String subTypeNameToSubstitute =
+                        getSubTypeNameFromQueryStringQuery(queryObject
+                                .getQueryStringQuery());
+                Arrays.stream(getClauses(queryObject
+                                .getQueryStringQuery()))
+                        .forEach(clause ->
+                                substituteCustomAttrInternal(clause,
+                                        processNetworkIdToSubstitute,
+                                        subTypeNameToSubstitute,
+                                        logger));
+            }
+        }
     }
 
     private void substituteCustomAttrInternal(String stringFromQuery,
@@ -734,7 +773,44 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
         return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
-                        error.getMessage(), error));
+                        error.getMessage(), error))
+                .map(searchResponse -> {
+                    List<SearchHit> searchHitList = Arrays.stream(searchResponse.getHits().getHits())
+                            .map(hit -> {
+                                String sourceAsString = hit.getSourceAsString();
+                                String regex = "[\\w\\d\\-]*(_ext_)[\\w\\d*]*";
+                                Pattern pattern = Pattern.compile(regex);
+                                Matcher matcher = pattern.matcher(sourceAsString);
+                                if (matcher.find()) {
+
+                                    sourceAsString = ElasticsearchUtils
+                                            .revertCustomAttributeSubstitution(sourceAsString);
+                                    Charset charset = Charset.forName("UTF-8");
+
+                                    ByteBuffer byteBuffer = charset.encode(sourceAsString);
+                                    BytesReference bytesReference = BytesReference.fromByteBuffer(byteBuffer);
+                                    hit = hit.sourceRef(bytesReference);
+                                }
+                                return hit;
+                            }).collect(Collectors.toList());
+
+                    SearchHit[] modifiedHits = searchHitList.toArray(new SearchHit[searchHitList.size()]);
+                    SearchHits searchHits = new SearchHits(modifiedHits, searchResponse.getHits().getTotalHits(),
+                            searchResponse.getHits().getMaxScore(),
+                            searchResponse.getHits().getSortFields(), searchResponse.getHits().getCollapseField(),
+                            searchResponse.getHits().getCollapseValues());
+                    SearchResponseSections searchResponseSections = new SearchResponseSections(searchHits,
+                            searchResponse.getAggregations(), searchResponse.getSuggest(),
+                            searchResponse.isTimedOut(), searchResponse.isTerminatedEarly(),
+                            new SearchProfileShardResults(searchResponse.getProfileResults()),
+                            searchResponse.getNumReducePhases());
+
+                    return new SearchResponse(searchResponseSections, searchResponse.getScrollId(),
+                            searchResponse.getTotalShards(), searchResponse.getSuccessfulShards(),
+                            searchResponse.getSkippedShards(), searchResponse.getTook().getMillis(),
+                            searchResponse.getShardFailures(), searchResponse.getClusters(), searchResponse.pointInTimeId());
+                });
+
     }
 
     /**
@@ -907,7 +983,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param input the input string
      * @return an array of clauses
      */
-    private static String[] getClauses(String input) {
+    public static String[] getClauses(String input) {
         String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(input);

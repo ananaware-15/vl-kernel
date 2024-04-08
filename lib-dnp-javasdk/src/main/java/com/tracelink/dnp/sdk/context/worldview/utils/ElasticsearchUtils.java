@@ -36,6 +36,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 public class ElasticsearchUtils {
@@ -221,5 +223,22 @@ public class ElasticsearchUtils {
                     )
                     .collect(Collectors.toList());
         });
+    }
+
+    /**
+     * This will remove the prefix like PN_ext_subTypeNAme of custom attribute
+     * from the provided source from search response
+     * @param source source String from search response
+     * @return modified source string
+     */
+    public static String revertCustomAttributeSubstitution(String source) {
+        String regex = "[\\w\\d\\-]*(_ext_)[\\w\\d*]*";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            source = source.replace(matcher.group(), matcher.group()
+                    .substring(matcher.group().lastIndexOf("_ext") + 1));
+        }
+        return source;
     }
 }

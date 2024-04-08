@@ -71,6 +71,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.atLeast;
@@ -140,7 +141,7 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.consumerCommit(commitCaptor.capture())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true)).thenReturn(Single.just(false));
         doNothing().when(kafkaConsumer).incrementS3ThrottlingExceptionCounter();
-        doNothing().when(kafkaConsumer).pausePartitions();
+        when(kafkaConsumer.pauseMessageConsumption(eq(true))).thenReturn(Completable.complete());
         when(kafkaConsumer.setOffsetAndResumeConsumer()).thenReturn(Completable.complete());
         TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
@@ -394,7 +395,7 @@ public class OffsetTrackerTest {
                 .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
                 .toList() // wait for all records to be appended before executing to trigger backPressure
                 .doOnSuccess(ign -> assertTrue(offsetTracker.isBackPressurePaused()))
-                .doOnSuccess(ign -> verify(kafkaConsumer, times(1)).pausePartitions())
+                .doOnSuccess(ign -> verify(kafkaConsumer, times(1)).pauseMessageConsumption(eq(true)))
                 .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
@@ -411,7 +412,7 @@ public class OffsetTrackerTest {
                 .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
                 .toList() // wait for all records to be appended before executing to trigger backPressure
                 .doOnSuccess(ign -> assertTrue(offsetTracker.isBackPressurePaused()))
-                .doOnSuccess(ign -> verify(kafkaConsumer, times(2)).pausePartitions())
+                .doOnSuccess(ign -> verify(kafkaConsumer, times(2)).pauseMessageConsumption(eq(true)))
                 .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();

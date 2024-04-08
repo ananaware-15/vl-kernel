@@ -103,8 +103,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
 
-    // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
+    // Describes whether the consumer is paused due to health check or deployment.
+    // Does not include pause for processing or backpressure.
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
+
+    private final AtomicInteger resumesInProgress = new AtomicInteger(0);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
@@ -241,6 +244,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
             kafkaConsumer = KafkaConsumer.create(messagePipeline.getPipelineManager().getVertx(), consumerConfigs);
             isConsumerClosed.set(false);
+            resumesInProgress.set(0);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
@@ -273,8 +277,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     + " isBackPressurePaused: " + isMessageConsumptionPausedForBackPressure()
                     + ", isConsumerPaused: " + isConsumerPaused.get()
                     + ", isProcessing: " + isProcessing());
-            return (isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessingEnabled()))
-                    || (isMessageConsumptionPausedForBackPressure());
+            return resumesInProgress.get() == 0
+                    && ((isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessingEnabled()))
+                    || (isMessageConsumptionPausedForBackPressure()));
         }).flatMapCompletable(shouldPoll -> {
             if (shouldPoll) {
                 return kafkaConsumer.rxPoll(Duration.ZERO)
@@ -939,9 +944,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (records == null || records.isEmpty()) {
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
-        } else if (isConsumerPaused.get()) {
-            contextLogger.warn("Messages were polled before the consumer was paused because of "
-                    + "HEALTH-CHECK/DEPLOYMENT. These messages will be re-polled when the consumer is resumed");
+        } else if (isConsumerPaused.get() || isMessageConsumptionPausedForBackPressure()) {
+            contextLogger.warn("{} messages were polled before the consumer was paused because of "
+                    + "HEALTH-CHECK/DEPLOYMENT{}. These messages will be re-polled when the consumer is resumed",
+                    records.size(), isBatchProcessing() ? "/BACKPRESSURE" : "");
             trackEarliestPolledOffsetsWhilePaused(records);
             return false;
         }
@@ -1040,12 +1046,27 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable pauseMessageConsumption() {
+        return pauseMessageConsumption(false);
+    }
+
+    /**
+     * Pauses message consumption until resumed with resumeMessageConsumption.
+     *
+     * @param isBackPressurePause True if consumer is being paused for backPressure. False if paused by the pipeline.
+     * @return Completable
+     */
+    public Completable pauseMessageConsumption(boolean isBackPressurePause) {
         return Completable.fromAction(() -> {
-            if (kafkaConsumer != null && !isConsumerPaused.getAndSet(true)) {
+            if (kafkaConsumer != null && (isBackPressurePause || !isConsumerPaused.getAndSet(true))) {
                 kafkaConsumer.pause();
-                contextLogger.debug(() -> "Kafka consumer paused for either a health check or deployment.");
+                contextLogger.debug(() -> "Kafka consumer paused for "
+                        + (isBackPressurePause ? "backPressure" : "either a health check or deployment."));
             }
-        });
+        }).andThen(Single.defer(() -> kafkaConsumer.rxAssignment()))
+                .flatMapCompletable(partitions -> kafkaConsumer.rxPause(partitions))
+                // Poll at the start of the pause in case consumer was already paused for processing
+                .andThen(Completable.defer(this::pollWhilePaused))
+                .observeOn(Schedulers.io());
     }
 
     /**
@@ -1088,16 +1109,28 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     protected Completable setOffsetAndResumeConsumer() {
-        return checkOffsetsForResume()
+        return Completable.fromAction(resumesInProgress::incrementAndGet)
+                .andThen(Completable.defer(this::checkOffsetsForResume))
                 .andThen(Completable.defer(this::seekToPreviousPosition))
-                .observeOn(Schedulers.io())
-                .doOnComplete(() -> {
+                .andThen(Single.defer(() -> Single.fromCallable(() -> {
                     // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
                     if (!isConsumerPaused.get() && (config.isBatchProcessingEnabled() || !isProcessing())
                             && !isMessageConsumptionPausedForBackPressure() && !shuttingDown) {
                         resumeKafkaConsumer();
+                        return true;
                     }
-                });
+                    return false;
+                })))
+                .flatMapCompletable(wasConsumerResumed -> {
+                    if (wasConsumerResumed) {
+                        return kafkaConsumer.rxPaused()
+                                .flatMapCompletable(partitions -> kafkaConsumer.rxResume(partitions));
+                    }
+                    return Completable.complete();
+                })
+                .doOnDispose(resumesInProgress::decrementAndGet)
+                .doOnEvent(err -> resumesInProgress.decrementAndGet())
+                .observeOn(Schedulers.io());
     }
 
     /**

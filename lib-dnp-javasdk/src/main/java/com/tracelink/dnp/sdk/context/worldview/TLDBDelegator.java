@@ -365,14 +365,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private Single<ReadResult> getOneWithDbOnly(
             TLDatabaseRx db, String key, com.tracelink.wv.common.model.context.ReadContext readContext) {
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITHOUT_CACHE_TIME)
-                .get()
                 .record(() -> db.getOne(toEffectiveKey(key), ContextUtils.getChildReadContext(readContext))
                  .map(WorldviewReadResultImpl::new)
                  .map(res -> (ReadResult) res)
                  .onErrorResumeNext(throwable -> {
                      tldbMetricRegistry
                              .getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITHOUT_CACHE)
-                             .get().increment();
+                             .increment();
                      return TLDBDelegator.toSingleDnpException(throwable);
                  }));
     }
@@ -423,11 +422,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         var readContext = params.getRight();
         TLDBDataLoader loader = createDataLoader(db, readContext);
         return tldbMetricRegistry.getTimer(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_GET_ONE_WITH_CACHE_TIME)
-                .get()
                 .record(() -> cacheAdapter.getWithLoader(toEffectiveKey(key), loader, defaultLogger, readContext)
                 .onErrorResumeNext(throwable -> {
                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_FAILED_GET_ONE_WITH_CACHE)
-                            .get().increment();
+                            .increment();
                     // if memcached server has issues, fallback to DB
                     if (shouldFallbackToTLDB(throwable)) {
                         return getOneWithDbOnly(db, key, readContext);

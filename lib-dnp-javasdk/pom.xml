@@ -233,7 +233,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-kafka-client</artifactId>
-            <version>1.12.0-integration-TL-29762-provide-script-for-updating-SNAPSHOT</version>
+            <version>1.12.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>

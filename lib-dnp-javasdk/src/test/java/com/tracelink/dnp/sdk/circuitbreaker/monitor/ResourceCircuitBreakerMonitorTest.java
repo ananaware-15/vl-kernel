@@ -24,7 +24,6 @@ import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.powermock.reflect.Whitebox;
 
 import java.util.List;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
@@ -67,9 +66,8 @@ public class ResourceCircuitBreakerMonitorTest {
 
         // Create a new instance of ResourceCircuitBreakerMonitor for each test
         monitor = new ResourceCircuitBreakerMonitor();
-        AtomicBoolean initialized = Whitebox.getInternalState(monitor, "initialized");
-        initialized.set(false);
 
+        // Use our own messenger instead of the one created by the monitor
         verticleMessenger = VerticleMessengerBuilder.builder()
                 .withSubCompleteCallback(LATCH_HELPER::countDown)
                 .build(getClass());

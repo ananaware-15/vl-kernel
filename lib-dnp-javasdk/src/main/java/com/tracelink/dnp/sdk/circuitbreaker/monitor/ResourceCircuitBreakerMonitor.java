@@ -57,7 +57,7 @@ public class ResourceCircuitBreakerMonitor {
                 .withManifestId(DNP_RUNTIME_MODULE_NAME)
                 .withModuleName("resource.monitor")
                 .build();
-        this.logger = Utils.createLogger(STARTUP_DATASPACE, "circuit-breaker-transition", LOGGER_OWNER_ID,
+        this.logger = Utils.createLogger(STARTUP_DATASPACE, "resource-circuit-breaker-transition", LOGGER_OWNER_ID,
                 getClass(), INITIAL_LP, moduleContext);
         messenger = new VerticleMessenger(VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx), moduleContext);
     }

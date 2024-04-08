@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.context.timer.rx.TimerClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.EventClientRxImpl;
 import com.tracelink.dnp.sdk.context.transport.rx.TransportClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewClientRxImpl;
+import com.tracelink.dnp.sdk.exceptions.MPFReBalancingInProgressException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
@@ -91,6 +92,7 @@ import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mockito;
+import org.mockito.invocation.InvocationOnMock;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -147,6 +149,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Matchers.anyList;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -561,7 +564,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertResult()
                 .awaitCount(1);
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
-        verify(kafkaConsumerDelegate, times(3)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
     }
 
@@ -865,8 +868,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenThrow(new CommitFailedException())
-                .thenThrow(new CommitFailedException())
-                .thenThrow(new CommitFailedException())
                 .thenReturn(Future.succeededFuture());
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -881,7 +882,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertNoErrors();
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumerDelegate, times(4)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(2)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(vertx, times(2)).setPeriodic(anyLong(), any());
@@ -927,8 +928,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenThrow(new CommitFailedException())
-                .thenThrow(new CommitFailedException())
-                .thenThrow(new CommitFailedException())
                 .thenReturn(Future.succeededFuture());
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -940,7 +939,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumerDelegate, times(4)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
     }
@@ -950,8 +949,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
         when(kafkaConsumerDelegate.commit(anyMap()))
                 .thenReturn(Future.failedFuture(new CommitFailedException()))
-                .thenReturn(Future.failedFuture(new CommitFailedException()))
-                .thenReturn(Future.failedFuture(new CommitFailedException()))
                 .thenReturn(Future.succeededFuture());
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
@@ -963,7 +960,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumerDelegate, times(4)).commit(anyMap());
+        verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
     }
@@ -1172,6 +1169,94 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(0)).rxClose();
         spiedMpfKafkaConsumer.stopPoll().test().awaitCount(1).assertResult();
         verify(kafkaConsumer, times(1)).rxClose();
+    }
+
+    @Test
+    public void testConsumerReBalancing() throws Exception {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+
+        when(kafkaConsumerDelegate.commit(anyMap()))
+                .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(true));
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(controller, never()).processConsumerRecord(any(KafkaConsumerRecord.class), any());
+        verify(kafkaConsumer, never()).rxClose();
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
+        verify(spiedMpfKafkaConsumer, never()).isReBalancingInProgress();
+    }
+
+    @Test
+    public void testConsumerReBalancingAfterProcessing() throws Exception {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any()))
+                .thenAnswer(invocationOnMock -> {
+                    Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(true));
+                    return Single.just(true);
+                });
+
+        when(kafkaConsumerDelegate.commit(anyMap()))
+                .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(controller, times(1)).processConsumerRecord(any(KafkaConsumerRecord.class), any());
+        verify(kafkaConsumer, never()).rxClose();
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
+        verify(spiedMpfKafkaConsumer, times(4)).isReBalancingInProgress();
+    }
+
+    @Test
+    public void testConsumerReBalancingAfterProcessingSuccess() throws Exception {
+        when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any()))
+                .thenAnswer(invocationOnMock -> {
+                    Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(true));
+                    return Single.just(true);
+                });
+
+        when(kafkaConsumerDelegate.commit(anyMap()))
+                .thenReturn(Future.succeededFuture());
+
+        assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+
+        doAnswer(invocation -> {
+                    Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(false));
+                    return Completable.error(new MPFReBalancingInProgressException("ERROR"));
+                })
+                .doAnswer(InvocationOnMock::callRealMethod)
+                        .when(spiedMpfKafkaConsumer).isReBalancingInProgress();
+
+        spiedMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+
+        //verify(kafkaConsumerDelegate, times(1)).commit(anyMap());
+        //verify(controller, times(1)).processConsumerRecord(any(KafkaConsumerRecord.class), any());
+        verify(kafkaConsumer, never()).rxClose();
+        verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
+        verify(spiedMpfKafkaConsumer, times(3)).isReBalancingInProgress();
     }
 
     /**

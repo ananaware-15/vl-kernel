@@ -51,7 +51,7 @@ public class ResourceCircuitBreakerMonitor {
         return INSTANCE;
     }
 
-    private ResourceCircuitBreakerMonitor() {
+    ResourceCircuitBreakerMonitor() {
         ModuleContext moduleContext = ModuleContext.builder()
                 .withApplicationId(DNP_RUNTIME_APP_NAME)
                 .withManifestId(DNP_RUNTIME_MODULE_NAME)

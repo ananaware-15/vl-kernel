@@ -8,7 +8,6 @@ import com.tracelink.dnp.sdk.utils.CountDownLatchHelper;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.sdk.utils.VerticleMessengerBuilder;
 import com.tracelink.dnp.sdk.utils.VertxHelper;
-import com.tracelink.dnp.utils.functional.Try;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.reactivex.schedulers.Schedulers;
 import org.junit.After;
@@ -41,6 +40,7 @@ public class ResourceCircuitBreakerMonitorTest {
 
     private static final CountDownLatchHelper LATCH_HELPER = new CountDownLatchHelper(1);
     private static final String BREAKER_NAME = "TestBreaker";
+    private ResourceCircuitBreakerMonitor monitor;
     private VerticleMessenger verticleMessenger;
 
     @BeforeClass
@@ -65,19 +65,16 @@ public class ResourceCircuitBreakerMonitorTest {
         TestUtils.setupThreading();
         LATCH_HELPER.reset();
 
-        // Reset initialization back to false
-        ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
-        AtomicBoolean initialized = Try.of(() -> Whitebox.getInternalState(monitor, AtomicBoolean.class)).get();
+        // Create a new instance of ResourceCircuitBreakerMonitor for each test
+        monitor = new ResourceCircuitBreakerMonitor();
+        AtomicBoolean initialized = Whitebox.getInternalState(monitor, "initialized");
         initialized.set(false);
 
-        // Use our own messenger instead of the one created by the monitor
         verticleMessenger = VerticleMessengerBuilder.builder()
                 .withSubCompleteCallback(LATCH_HELPER::countDown)
                 .build(getClass());
-        Try.run(() -> Whitebox.setInternalState(monitor, VerticleMessenger.class, verticleMessenger))
-                .orElseThrow(RuntimeException::new);
+        Whitebox.setInternalState(monitor, VerticleMessenger.class, verticleMessenger);
 
-        // Initialize the singleton
         monitor.init();
     }
 
@@ -88,7 +85,6 @@ public class ResourceCircuitBreakerMonitorTest {
 
     @Test
     public void testIsHealthy() {
-        ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
 
         // Should initialize to healthy
         assertTrue(monitor.isHealthy());
@@ -113,7 +109,6 @@ public class ResourceCircuitBreakerMonitorTest {
 
     @Test
     public void testGetUnhealthy() {
-        ResourceCircuitBreakerMonitor monitor = ResourceCircuitBreakerMonitor.getInstance();
 
         // Should initialize to emtpy list
         List<String> unhealthy = monitor.getUnhealthy();

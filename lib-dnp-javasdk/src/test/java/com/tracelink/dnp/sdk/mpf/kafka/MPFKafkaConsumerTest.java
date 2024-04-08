@@ -1237,7 +1237,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
-        doAnswer(invocation -> {
+        doReturn(Completable.error(new MPFReBalancingInProgressException("ERROR")))
+        .doAnswer(invocation -> {
                     Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(false));
                     return Completable.error(new MPFReBalancingInProgressException("ERROR"));
                 })
@@ -1256,7 +1257,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
         PowerMockito.verifyPrivate(spiedMpfKafkaConsumer, times(1)).invoke("pollWithoutBatchProcessing");
-        verify(spiedMpfKafkaConsumer, times(3)).isReBalancingInProgress();
+        verify(spiedMpfKafkaConsumer, times(5)).isReBalancingInProgress();
     }
 
     /**

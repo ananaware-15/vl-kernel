@@ -776,7 +776,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             return false;
         } else if (arePartitionsRevoked.get()) {
             contextLogger.warn("Messages were polled after the consumer started re-balancing. "
-                + "This might cause messages fail to commit");
+                    + "This might cause messages fail to commit");
             return false;
         }
         return true;
@@ -815,7 +815,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     protected Completable isReBalancingInProgress() {
         return Single.fromCallable(arePartitionsRevoked::get)
                 .flatMapCompletable(partitionsRevoked -> partitionsRevoked
-                        ? Completable.error(new MPFReBalancingInProgressException("Re-balancing in progress cannot commit messages"))
+                        ? Completable.error(new MPFReBalancingInProgressException(
+                                "Re-balancing in progress cannot commit messages"))
                         : Completable.complete()
                 );
     }

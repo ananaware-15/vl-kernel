@@ -381,6 +381,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withProcessNetworkId(header.getProcessNetworkId())
                 .withPartnerNetworkNodeId(header.getPartnerNetworkNodeId())
                 .withBusinessObjectTypeId(header.getBusinessObjectTypeId())
+                .withServiceId(header.getServiceId())
                 .withContext(new HeaderContextV2()
                         .withAuthzToken(context.getAuthzToken())
                         .withEventId(uuid())

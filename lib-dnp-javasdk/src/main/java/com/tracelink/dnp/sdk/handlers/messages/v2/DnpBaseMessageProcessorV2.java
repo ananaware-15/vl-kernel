@@ -369,7 +369,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         return Single.just(
             imMessage.withUpdatedHeader(
                 EventUtils.createHeaderV2(existingHeader, "",
-                            String.format("%s:%s", messageService, messageType), imMessage.getContext().log())
+                            String.format("%s:%s", messageService, messageType),
+                            Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
                     .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
                     .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
             )

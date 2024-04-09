@@ -232,7 +232,7 @@ public class ElasticsearchUtils {
      * @return modified source string
      */
     public static String revertCustomAttributeSubstitution(String source) {
-        String regex = "[\\w\\d\\-]*(_ext_)[\\w\\d*]*";
+        String regex = "[\\w\\d\\-]{36,37}(ext_){1}[\\w\\d]+(ext_){1}[\\w\\d*]+";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {

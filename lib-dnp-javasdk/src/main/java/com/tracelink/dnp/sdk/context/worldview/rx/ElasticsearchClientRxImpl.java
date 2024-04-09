@@ -513,7 +513,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
 
         if (processNetworkIdToSubstitute.isBlank()) {
-            throw new InternalServerErrorException("processNetworkId to substitute for custom attribute is null");
+            throw new InternalServerErrorException("OS_SUBTYPE: processNetworkId to substitute for custom attribute is null");
         }
 
         if (queryObject.getQuery() != null) {
@@ -778,7 +778,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     List<SearchHit> searchHitList = Arrays.stream(searchResponse.getHits().getHits())
                             .map(hit -> {
                                 String sourceAsString = hit.getSourceAsString();
-                                String regex = "[\\w\\d\\-]*(_ext_)[\\w\\d*]*";
+                                String regex = "[\\w\\d\\-]{36,37}(ext_){1}[\\w\\d]+(ext_){1}[\\w\\d*]+";
                                 Pattern pattern = Pattern.compile(regex);
                                 Matcher matcher = pattern.matcher(sourceAsString);
                                 if (matcher.find()) {
@@ -808,7 +808,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return new SearchResponse(searchResponseSections, searchResponse.getScrollId(),
                             searchResponse.getTotalShards(), searchResponse.getSuccessfulShards(),
                             searchResponse.getSkippedShards(), searchResponse.getTook().getMillis(),
-                            searchResponse.getShardFailures(), searchResponse.getClusters(), searchResponse.pointInTimeId());
+                            searchResponse.getShardFailures(), searchResponse.getClusters(),
+                            searchResponse.pointInTimeId());
                 });
 
     }

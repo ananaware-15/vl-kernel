@@ -457,6 +457,7 @@ public class OffsetTracker {
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> commitRecords(consumerRecords)
+                                .observeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}, tracker size {}, batch size {}",
                         consumerRecords.size(),

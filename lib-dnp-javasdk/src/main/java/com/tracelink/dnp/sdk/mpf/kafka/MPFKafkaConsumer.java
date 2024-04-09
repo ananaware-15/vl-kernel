@@ -107,7 +107,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     // Does not include pause for processing or backpressure.
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
 
-    private final AtomicInteger resumesInProgress = new AtomicInteger(0);
+    private final AtomicInteger activePausesOrResumes = new AtomicInteger(0);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
@@ -244,7 +244,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
             kafkaConsumer = KafkaConsumer.create(messagePipeline.getPipelineManager().getVertx(), consumerConfigs);
             isConsumerClosed.set(false);
-            resumesInProgress.set(0);
+            activePausesOrResumes.set(0);
             if (isConsumerPaused.get()) {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
@@ -277,7 +277,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     + " isBackPressurePaused: " + isMessageConsumptionPausedForBackPressure()
                     + ", isConsumerPaused: " + isConsumerPaused.get()
                     + ", isProcessing: " + isProcessing());
-            return resumesInProgress.get() == 0
+            return activePausesOrResumes.get() == 0
                     && ((isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessingEnabled()))
                     || (isMessageConsumptionPausedForBackPressure()));
         }).flatMapCompletable(shouldPoll -> {
@@ -491,6 +491,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
+                .observeOn(Schedulers.io())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
@@ -516,6 +517,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         config.getConsumerMaxPollRecords())
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
+                .observeOn(Schedulers.io())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
                                 "append.record"))
@@ -624,6 +626,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Single<List<KafkaConsumerRecord<String, String>>> batchProcessSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         return Observable.fromIterable(mpfSqsMessages)
+                .observeOn(Schedulers.io())
                 .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
@@ -1056,17 +1059,46 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     public Completable pauseMessageConsumption(boolean isBackPressurePause) {
+        if (kafkaConsumer == null) {
+            return Completable.complete();
+        }
+
         return Completable.fromAction(() -> {
-            if (kafkaConsumer != null && (isBackPressurePause || !isConsumerPaused.getAndSet(true))) {
+            activePausesOrResumes.incrementAndGet();
+            if (isBackPressurePause || !isConsumerPaused.getAndSet(true)) {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused for "
                         + (isBackPressurePause ? "backPressure" : "either a health check or deployment."));
             }
-        }).andThen(Single.defer(() -> kafkaConsumer.rxAssignment()))
-                .flatMapCompletable(partitions -> kafkaConsumer.rxPause(partitions))
+        }).andThen(Single.defer(() -> kafkaConsumer.rxAssignment()
+                .onErrorReturn(err -> {
+                    contextLogger.warn("Failed to determine assignment for kafka consumer", err);
+                    return Set.of();
+                })))
+                .flatMapCompletable(partitions -> trackPositionForResume(partitions)
+                        .andThen(Completable.defer(() -> kafkaConsumer.rxPause(partitions))))
+                .observeOn(Schedulers.io())
+                .doOnDispose(activePausesOrResumes::decrementAndGet)
+                .doOnEvent(err -> activePausesOrResumes.decrementAndGet())
                 // Poll at the start of the pause in case consumer was already paused for processing
-                .andThen(Completable.defer(this::pollWhilePaused))
-                .observeOn(Schedulers.io());
+                .andThen(Completable.defer(this::pollWhilePaused));
+    }
+
+    /**
+     * Track the current position of assigned partitions as the offsets to resume consumption from.
+     *
+     * @return Completable
+     */
+    private Completable trackPositionForResume(Set<TopicPartition> partitions) {
+        return Observable.fromIterable(partitions)
+                .flatMapCompletable(partition -> kafkaConsumer.rxPosition(partition)
+                        .doOnSuccess(offset -> partitionOffsetMapForResume.merge(partition, offset, Math::min))
+                        .ignoreElement()
+                        .onErrorComplete(err -> {
+                            contextLogger.warn("Error when trying to read position for topic partition "
+                                    + partition, err);
+                            return true;
+                        }));
     }
 
     /**
@@ -1109,7 +1141,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     protected Completable setOffsetAndResumeConsumer() {
-        return Completable.fromAction(resumesInProgress::incrementAndGet)
+        return Completable.fromAction(activePausesOrResumes::incrementAndGet)
                 .andThen(Completable.defer(this::checkOffsetsForResume))
                 .andThen(Completable.defer(this::seekToPreviousPosition))
                 .andThen(Single.defer(() -> Single.fromCallable(() -> {
@@ -1128,8 +1160,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     }
                     return Completable.complete();
                 })
-                .doOnDispose(resumesInProgress::decrementAndGet)
-                .doOnEvent(err -> resumesInProgress.decrementAndGet())
+                .doOnDispose(activePausesOrResumes::decrementAndGet)
+                .doOnEvent(err -> activePausesOrResumes.decrementAndGet())
                 .observeOn(Schedulers.io());
     }
 

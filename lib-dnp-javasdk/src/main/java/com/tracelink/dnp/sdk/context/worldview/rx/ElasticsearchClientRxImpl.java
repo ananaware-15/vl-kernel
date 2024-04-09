@@ -513,7 +513,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
 
         if (processNetworkIdToSubstitute.isBlank()) {
-            throw new InternalServerErrorException("OS_SUBTYPE: processNetworkId to substitute for custom attribute is null");
+            throw new InternalServerErrorException("OS_SUBTYPE: processNetworkId to substitute for custom "
+            + "attribute is null");
         }
 
         if (queryObject.getQuery() != null) {

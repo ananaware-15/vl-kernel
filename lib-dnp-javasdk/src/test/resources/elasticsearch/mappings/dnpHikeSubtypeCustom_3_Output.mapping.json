@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "tlqe:dnpHike": {
+      "properties": {
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute1": {
+          "index": true,
+          "store": true,
+          "type": "text"
+        },
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute2": {
+          "index": true,
+          "store": false,
+          "type": "text"
+        },
+        "ext_membershipDetails_1": {
+          "properties": {
+            "startDate": {
+              "type": "text",
+              "index": false,
+              "store": true
+            },
+            "endDate": {
+              "type": "text",
+              "index": false,
+              "store": true
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_CustomAttribute12": {
+              "index": true,
+              "store": false,
+              "type": "text"
+            }
+          }
+        },
+        "notes": {
+          "properties": {
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_customAttribute3": {
+              "index": true,
+              "store": true,
+              "type": "text"
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_dnpHikeSubtypeCustom_3_ext_customAttribute4": {
+              "index": true,
+              "store": false,
+              "type": "text"
+            }
+          }
+        }
+      }
+    }
+  }
+}

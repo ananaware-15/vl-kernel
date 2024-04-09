@@ -496,11 +496,10 @@ public class ElasticsearchMappingCache {
                 }
             } else if (nestedFieldProps.has("type")
                     && nestedFieldProps.get("type").asText().equals("nested")) {
-                isParsingACustomTypeDef = isParsingACustomTypeDef
-                        || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX);
                 processNestedFieldForSubtype(parentFieldName + "." + fieldName,
                         nestedFieldProps, mappingFields, outputNestedProps.get(fieldName),
-                        subtypeName, isParsingACustomTypeDef);
+                        subtypeName, isParsingACustomTypeDef
+                                || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX));
                 if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
                         || (outputNestedProps.get(fieldName).has("properties")
                         && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {
@@ -508,11 +507,10 @@ public class ElasticsearchMappingCache {
                     outputNestedPropsON.remove(fieldName);
                 }
             } else if (nestedFieldProps.has("properties")) {
-                isParsingACustomTypeDef = isParsingACustomTypeDef
-                        || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX);
                 processNestedFieldForSubtype(parentFieldName + "." + fieldName, nestedFieldProps,
                         mappingFields, outputNestedProps.get(fieldName),
-                        subtypeName, isParsingACustomTypeDef);
+                        subtypeName, isParsingACustomTypeDef
+                                || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX));
                 if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
                         || (outputNestedProps.get(fieldName).has("properties")
                         && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {

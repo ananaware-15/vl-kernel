@@ -364,33 +364,16 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of IntermediateMessage with updated headers
      */
     Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
-        HeadersInternalRequestHeaderV2 header = imMessage.getMessage().getContext().getHeaders();
-        HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
+        HeadersInternalRequestHeaderV2 existingHeader = imMessage.getMessage().getContext().getHeaders();
 
-        return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
-                .withEventName(String.format("%s:%s", messageService, messageType))
-                .withCorrelationId(StringUtils.EMPTY)
-                .withLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate())
-                .withLocalizationCode(header.getLocalizationCode())
-                .withDataspace(header.getDataspace())
-                .withFromMethod(StringUtils.EMPTY)
-                .withStack(header.getStack())
-                .withSpanId(header.getSpanId())
-                .withTraceId(header.getTraceId())
-                .withContextualOwner(header.getContextualOwner())
-                .withProcessNetworkId(header.getProcessNetworkId())
-                .withPartnerNetworkNodeId(header.getPartnerNetworkNodeId())
-                .withBusinessObjectTypeId(header.getBusinessObjectTypeId())
-                .withServiceId(header.getServiceId())
-                .withContext(new HeaderContextV2()
-                        .withAuthzToken(context.getAuthzToken())
-                        .withEventId(uuid())
-                        .withOwnerId(context.getOwnerId())
-                        .withAppName(moduleContext.getAppName())
-                        .withPublisher(uuid())
-                        .withTimestamp(utcNow()))
-                .withIsMock(false)
-                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
+        return Single.just(
+            imMessage.withUpdatedHeader(
+                EventUtils.createHeaderV2(existingHeader, "",
+                            String.format("%s:%s", messageService, messageType), imMessage.getContext().log())
+                    .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
+                    .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
+            )
+        );
     }
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {

@@ -491,7 +491,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
-                .observeOn(Schedulers.io())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                                 .map(adapter -> Pair.of(record, adapter)))
@@ -517,7 +516,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         config.getConsumerMaxPollRecords())
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
-                .observeOn(Schedulers.io())
                 .concatMapCompletable(records -> Observable.fromIterable(records)
                         .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
                                 "append.record"))
@@ -626,7 +624,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Single<List<KafkaConsumerRecord<String, String>>> batchProcessSqsMessage(
             List<KafkaConsumerRecord<String, String>> mpfSqsMessages) {
         return Observable.fromIterable(mpfSqsMessages)
-                .observeOn(Schedulers.io())
                 .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record), "append.record"))
                 .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
                         .map(adapter -> Pair.of(record, adapter)))
@@ -1063,25 +1060,23 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             return Completable.complete();
         }
 
-        return Completable.fromAction(() -> {
-            activePausesOrResumes.incrementAndGet();
-            if (isBackPressurePause || !isConsumerPaused.getAndSet(true)) {
-                kafkaConsumer.pause();
-                contextLogger.debug(() -> "Kafka consumer paused for "
-                        + (isBackPressurePause ? "backPressure" : "either a health check or deployment."));
-            }
-        }).andThen(Single.defer(() -> kafkaConsumer.rxAssignment()
+        return kafkaConsumer.rxAssignment()
                 .onErrorReturn(err -> {
                     contextLogger.warn("Failed to determine assignment for kafka consumer", err);
                     return Set.of();
-                })))
-                .flatMapCompletable(partitions -> trackPositionForResume(partitions)
+                }).flatMapCompletable(partitions -> trackPositionForResume(partitions)
+                        .doOnComplete(() -> {
+                            activePausesOrResumes.incrementAndGet();
+                            if (isBackPressurePause || !isConsumerPaused.getAndSet(true)) {
+                                kafkaConsumer.pause();
+                                contextLogger.debug(() -> "Kafka consumer paused for " + (isBackPressurePause
+                                        ? "backPressure" : "either a health check or deployment."));
+                            }
+                        })
                         .andThen(Completable.defer(() -> kafkaConsumer.rxPause(partitions))))
                 .observeOn(Schedulers.io())
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
-                .doOnEvent(err -> activePausesOrResumes.decrementAndGet())
-                // Poll at the start of the pause in case consumer was already paused for processing
-                .andThen(Completable.defer(this::pollWhilePaused));
+                .doOnEvent(err -> activePausesOrResumes.decrementAndGet());
     }
 
     /**
@@ -1142,6 +1137,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     protected Completable setOffsetAndResumeConsumer() {
         return Completable.fromAction(activePausesOrResumes::incrementAndGet)
+                .andThen(Completable.defer(this::getCommittedOffsetsForResume))
                 .andThen(Completable.defer(this::checkOffsetsForResume))
                 .andThen(Completable.defer(this::seekToPreviousPosition))
                 .andThen(Single.defer(() -> Single.fromCallable(() -> {
@@ -1163,6 +1159,38 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
                 .doOnEvent(err -> activePausesOrResumes.decrementAndGet())
                 .observeOn(Schedulers.io());
+    }
+
+    /**
+     * Find the committed offsets to seek to when resuming when batch processing is disabled.
+     *
+     * @return Completable
+     */
+    private Completable getCommittedOffsetsForResume() {
+        if (config.isBatchProcessingEnabled()) {
+            return Completable.complete();
+        }
+        return kafkaConsumer.rxAssignment()
+                .onErrorReturn(err -> {
+                    contextLogger.warn("Failed to determine assignment for kafka consumer when resuming", err);
+                    return Set.of();
+                })
+                .flattenAsObservable(partitions -> partitions)
+                .flatMapCompletable(partition -> kafkaConsumer.rxCommitted(partition)
+                        .doOnSuccess(offsetAndMetadata ->
+                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min))
+                        .ignoreElement()
+                        .onErrorComplete(err -> {
+                            if (partitionOffsetMapForResume.containsKey(partition)) {
+                                contextLogger.warn("Failed to find committed offset for partition "
+                                        + partition + ", will try to seek to offset "
+                                        + partitionOffsetMapForResume.get(partition) + " when resuming", err);
+                            } else {
+                                contextLogger.warn("Failed to find committed offset for partition "
+                                        + partition + ", will not seek when resuming", err);
+                            }
+                            return true;
+                        }));
     }
 
     /**

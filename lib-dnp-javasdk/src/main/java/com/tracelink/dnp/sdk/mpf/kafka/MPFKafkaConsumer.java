@@ -119,6 +119,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
+    public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
+            + "started re-balancing. This might cause messages to fail to commit.";
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -775,8 +777,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     + "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
             return false;
         } else if (arePartitionsRevoked.get()) {
-            contextLogger.warn("Messages were polled after the consumer started re-balancing. "
-                    + "This might cause messages fail to commit");
+            contextLogger.warn(KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG);
             return false;
         }
         return true;
@@ -806,7 +807,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     boolean shouldSwallowError = arePartitionsRevoked.get();
                     if (shouldSwallowError) {
                         contextLogger.info("The partitions are revoked and consumers are still re-balancing. "
-                                + "{} message(s) are not gonna me committed and will be reprocessed later.",
+                                + "{} message(s) are not going to be committed and will be reprocessed later.",
                                 records.size());
                     }
                     return shouldSwallowError;

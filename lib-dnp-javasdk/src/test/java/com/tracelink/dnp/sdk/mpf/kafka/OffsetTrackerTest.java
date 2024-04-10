@@ -31,6 +31,7 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
+import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -231,6 +232,75 @@ public class OffsetTrackerTest {
         subscriber.awaitTerminalEvent();
         subscriber.assertComplete();
         subscriber.assertNoErrors();
+        assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
+        verify(processor1, times(5)).preCommitHook(any(), anyList());
+        assertEquals(2, offsetTracker.getBatchSizeCounter());
+
+        // wait for the timer of batchIntervalMs to kick in
+        Thread.sleep(1200);
+        assertNull(offsetTracker.getCommitPointer());
+        verify(processor1, times(6)).preCommitHook(any(), anyList());
+        assertEquals(0, offsetTracker.getBatchSizeCounter());
+    }
+
+    @Test
+    public void batchProcessCommitFailure() throws InterruptedException {
+        MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
+        when(kafkaConsumer.consumerCommit(anyList()))
+                .thenReturn(Completable.complete())
+                .thenReturn(Completable.error(new CommitFailedException()))
+                .thenReturn(Completable.complete());
+        when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
+        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
+        when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
+                .withBatchMaxSize(3).withBatchIntervalMillisec(1000));
+        TLMessagePipelineManager mockManager = mock(TLMessagePipelineManager.class);
+        when(messagePipeline.getPipelineManager()).thenReturn(mockManager);
+        JsonObject moduleContextConfig = new JsonObject();
+        String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
+        moduleContextConfig.put("aws", s3config);
+        ModuleContext moduleContext = ModuleContext.builder(moduleContextConfig).build();
+        MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
+        when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);
+        when(messagePipeline.getPipelineManager().getModuleContext()).thenReturn(moduleContext);
+        offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
+        TLContext context = mock(DnpContextRx.class);
+        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
+        TLMessageProcessor processor2 = mock(DnpBaseMessageProcessorV2.class);
+        TLMessageProcessor processor3 = mock(DnpBaseMessageProcessorV2.class);
+        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(((DnpBaseMessageProcessorV2)processor2).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(((DnpBaseMessageProcessorV2)processor3).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(processor1.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        when(processor2.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        when(processor3.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
+        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
+
+        var batch1 = getMockKafkaConsumerRecordsV2(0,5);
+        var batch2 = getMockKafkaConsumerRecordsV2(5,11);
+
+        var subscriber = Observable.fromIterable(batch1)
+                .observeOn(Schedulers.io())
+                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+        Thread.sleep(1000);
+        subscriber = Observable.fromIterable(batch2)
+                .observeOn(Schedulers.io())
+                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
         verify(processor1, times(5)).preCommitHook(any(), anyList());
         assertEquals(2, offsetTracker.getBatchSizeCounter());

@@ -453,7 +453,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
                     if (th instanceof MPFReBalancingInProgressException) {
-                        poll().subscribe();
+                        poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
                     return handleConsumerPollingError();
@@ -480,7 +480,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     isProcessing.set(0);
                     if (th instanceof MPFReBalancingInProgressException) {
                         offsetTracker.disableTimeBasedBatching();
-                        poll().subscribe();
+                        poll().subscribeOn(Schedulers.io()).subscribe();
                         return Completable.complete();
                     }
                     return handleConsumerPollingError();
@@ -790,7 +790,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
         return Completable.defer(this::isReBalancingInProgress)
-                .doOnError(err -> contextLogger.error("I AM ERROR"))
+                .doOnError(err -> contextLogger.error("Retrying commit message failure due to ", err))
                 .retryWhen(retryWhileReBalancingInProgress())
                 .andThen(Single.defer(() -> Single.fromCallable(isConsumerClosed::get)))
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
@@ -806,7 +806,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     boolean shouldSwallowError = arePartitionsRevoked.get();
                     if (shouldSwallowError) {
                         contextLogger.info("The partitions are revoked and consumers are still re-balancing. "
-                                + "{} message(s) are not gonna me committed and will be reprocessed later.");
+                                + "{} message(s) are not gonna me committed and will be reprocessed later.",
+                                records.size());
                     }
                     return shouldSwallowError;
                 });
@@ -823,7 +824,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private Function<Flowable<Throwable>, Publisher<?>> retryWhileReBalancingInProgress() {
         return error -> {
-            contextLogger.debug("Retrying commit message failure due to {}", error);
             ExponentialRetryRx backoff = ExponentialRetryRx.builder()
                     .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
                     .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())

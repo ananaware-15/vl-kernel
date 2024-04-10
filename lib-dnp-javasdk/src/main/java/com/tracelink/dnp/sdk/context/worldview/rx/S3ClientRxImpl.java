@@ -843,7 +843,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Completable authorizeByS3ClientOwner(String... keys) {
         for (String key : keys) {
-            if(key.startsWith("http")) {
+            if (key.startsWith("http")) {
 
                 if (s3ClientOwner != null
                         && key.startsWith("http")

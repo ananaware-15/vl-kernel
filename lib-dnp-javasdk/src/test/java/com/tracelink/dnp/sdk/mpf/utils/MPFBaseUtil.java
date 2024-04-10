@@ -133,6 +133,7 @@ public class MPFBaseUtil {
     public static final String CONTEXTUAL_OWNER_ID = "contextualOwnerId";
     public static final String NETWORK_NODE_ID = "networkNodeId";
     public static final String PROCESS_NETWORK_ID = "processNetworkId";
+    public static final String SERVICE_ID = "serviceId";
     public static final String AUTHZ_TOKEN = "authzToken";
     public static final String AUTHZ_TOKEN_2 = "authzToken2";
     public static final String PUBLISHER = "publisher";
@@ -889,7 +890,8 @@ public class MPFBaseUtil {
                 .withLicensePlate(LICENSE_PLATE)
                 .withLocalizationCode(LOCALIZATION_CODE)
                 .withPartnerNetworkNodeId(NETWORK_NODE_ID)
-                .withContextualOwner(CONTEXTUAL_OWNER_ID);
+                .withContextualOwner(CONTEXTUAL_OWNER_ID)
+                .withServiceId(SERVICE_ID);
     }
 
     public static ResponseBytes<GetObjectResponse> createMockGetObjectResponse(String responseString,

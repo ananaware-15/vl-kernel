@@ -3,8 +3,11 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -12,6 +15,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
@@ -34,11 +38,15 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class ElasticsearchUtils {
 
@@ -240,5 +248,145 @@ public class ElasticsearchUtils {
                     .substring(matcher.group().lastIndexOf("_ext") + 1));
         }
         return source;
+    }
+
+    /**
+     * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     *  1. number of subtypes specified in the query string query.
+     *  2. if multiple, use *.
+     *  3. Else pass the subtype.
+     * @param queryObject The object containing the query.
+     * @param logger The logger to record any errors or important information.
+     * @param   processNetworkIdToSubstitute PN to substitute
+     * @return String updated queryStringQuery
+     * @throws InternalServerErrorException If there is an internal server error.
+     */
+    public static String performCustomAttributeSubstitution(QueryObject queryObject,
+                                                            ContextLogger logger,
+                                                            String processNetworkIdToSubstitute) throws
+                                                            InternalServerErrorException {
+
+        AtomicReference<String> updatedQuerStringQuery = new AtomicReference<>(queryObject.getQueryStringQuery());
+        //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
+
+        if (processNetworkIdToSubstitute.isBlank()) {
+            throw new InternalServerErrorException("OS_SUBTYPE: processNetworkId to substitute for custom "
+                    + "attribute is null");
+        }
+
+        if (queryObject.getQuery() != null) {
+            if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
+                String subTypeNameToSubstitute =
+                        getSubTypeNameFromQueryStringQuery(queryObject
+                                .getQuery()
+                                .getQueryStringQuery());
+                Arrays.stream(getClauses(updatedQuerStringQuery.get()))
+                        .forEach(clause -> {
+                            updatedQuerStringQuery.set(updatedQuerStringQuery.get().replace(clause,
+                                    substituteCustomAttrInternal(clause,
+                                            processNetworkIdToSubstitute,
+                                            subTypeNameToSubstitute,
+                                            logger)));
+                        });
+            }
+
+        } else {
+            if (!isEmpty(queryObject.getQueryStringQuery())) {
+                String subTypeNameToSubstitute =
+                        getSubTypeNameFromQueryStringQuery(queryObject
+                                .getQueryStringQuery());
+                Arrays.stream(getClauses(updatedQuerStringQuery.get()))
+                        .forEach(clause -> {
+                            updatedQuerStringQuery.set(updatedQuerStringQuery.get().replace(clause,
+                                    substituteCustomAttrInternal(clause,
+                                            processNetworkIdToSubstitute,
+                                            subTypeNameToSubstitute,
+                                            logger)));
+                        });
+            }
+        }
+        return updatedQuerStringQuery.get();
+    }
+
+    private static String substituteCustomAttrInternal(String stringFromQuery,
+                                              String processNetworkIdToSubstitute,
+                                              String subTypeNameToSubstitute,
+                                              ContextLogger contextLogger) {
+        String customAttrFromClause =
+                getCustomAttributeFromClause(stringFromQuery);
+        if (StringUtils.isNotEmpty(customAttrFromClause)) {
+            String attributeToSubstitute = processNetworkIdToSubstitute + "_"
+                    + subTypeNameToSubstitute + "_"
+                    + customAttrFromClause;
+            contextLogger.debug("OS_SUBTYPE: Query: Before Substitution {}",
+                    stringFromQuery);
+
+            stringFromQuery = stringFromQuery.replace(customAttrFromClause,
+                    attributeToSubstitute);
+
+            contextLogger.debug("OS_SUBTYPE: Query: After Substitution {}",
+                    stringFromQuery);
+        }
+        return stringFromQuery;
+    }
+
+    /***
+     * This regex match makes sure that:
+     * a. Subtype name which itself has an ext_ isnt considered an custom attribute name.
+     * b. CustomTypeDefs which also have an ext_ aren't going to be considered attribute names.
+     * Only left level custom attributes should be part of the output
+     *
+     * @param clause The clause from ES Query
+     * @return Returns valid attribute name if it exists.
+     *         Else returns empty string if the clause doesn't contain a custom attribute
+     */
+    private static String getCustomAttributeFromClause(String clause) {
+        String regex = "\\.{1}(ext_){1}[\\w\\d]+[:\\s]+";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(clause);
+        String matchedCustAttr = matcher.find() ? matcher.group() : new String();
+
+        //Finally, The Dot, spaces and : are removed from
+        //the final attribute name if it exists.
+        return matchedCustAttr.replaceAll("[:\\.\\s]*", "");
+    }
+
+    private static String getSubTypeNameFromQueryStringQuery(String queryStringQuery) {
+        switch (StringUtils
+                .countMatches(queryStringQuery, BaseWorldviewClient.SUBTYPE + ":")) {
+            case 1: return Arrays.stream(getClauses(queryStringQuery))
+                    .filter(clause -> StringUtils.isNotEmpty(clause)
+                            && StringUtils.trim(clause).startsWith(BaseWorldviewClient.SUBTYPE + ":"))
+                    .findFirst()
+                    .map(subTypeClause -> {
+                        String[] splitSubtypeClause = subTypeClause.split(":");
+                        if (splitSubtypeClause.length == 2) {
+                            return Optional.ofNullable(StringUtils
+                                            .trimToNull(splitSubtypeClause[1]))
+                                    .orElse(BaseWorldviewClient.QUERY_ALL_SUBTYPE);
+                        } else {
+                            return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                        }
+                    }).orElse(BaseWorldviewClient.QUERY_ALL_SUBTYPE);
+            default: return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+        }
+
+    }
+
+    /**
+     * Extracts clauses from the input string.
+     *
+     * @param input the input string
+     * @return an array of clauses
+     */
+    public static String[] getClauses(String input) {
+        String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(input);
+        List<String> clauses = new ArrayList<>();
+        while (matcher.find()) {
+            clauses.add(matcher.group());
+        }
+        return clauses.toArray(String[]::new);
     }
 }

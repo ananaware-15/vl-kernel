@@ -344,7 +344,7 @@ public class ContextTestHelper {
                     any(S3ClientRxCacheAdapter.class),
                     any(DnpContextRx.class),
                     anyBoolean(),
-                    any(S3ClientOwner.class));
+                    any());
             PowerMockito.doReturn(elasticsearchClientRx).when(DnpContextRxImpl.class,
                     "getElasticsearch",
                     any(Vertx.class),

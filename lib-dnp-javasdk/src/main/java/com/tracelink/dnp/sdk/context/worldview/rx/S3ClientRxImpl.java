@@ -841,19 +841,19 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
     }
 
-    private Completable authorizeByS3ClientOwner(String... keyRelatives) {
-        for (String keyRelative : keyRelatives) {
+    private Completable authorizeByS3ClientOwner(String... keys) {
+        for (String key : keys) {
             if (s3ClientOwner != null
-                    && !keyRelative.startsWith(s3ClientOwner + "/")) {
+                    && !key.startsWith(s3ClientOwner + "/")) {
                 return Completable.error(new
-                        AccessDeniedException("S3 client owner doesn't match with keyRelative prefix: " + keyRelative));
+                        AccessDeniedException("S3 client owner doesn't match with keyRelative prefix: " + key));
             } else if (s3ClientOwner == null
                     && Arrays.stream(S3ClientOwner.values())
-                    .filter(x -> keyRelative.startsWith(x + "/"))
+                    .filter(x -> key.startsWith(x + "/"))
                     .findFirst().isPresent()) {
                 return Completable.error(
                         new AccessDeniedException(
-                                "Operation can't be performed on the restricted folder for : " + keyRelative));
+                                "Operation can't be performed on the restricted folder for : " + key));
             }
         }
         return Completable.complete();
@@ -1098,7 +1098,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
                             request.getVersionId()));
         } else if (request instanceof S3PresignedToPutRequest) {
-            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request, false);
+            action = authorizeByS3ClientOwner(request.getKeyRelative())
+                    .andThen(presignedUrlToPutInternal((S3PresignedToPutRequest) request, false));
         } else {
             action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
         }
@@ -1126,7 +1127,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     .onErrorResumeNext(ex -> handleExceptionSingle(ex, request.getS3Type(), request.getKeyRelative(),
                             request.getVersionId()));
         } else if (request instanceof S3PresignedToPutRequest) {
-            action = presignedUrlToPutInternal((S3PresignedToPutRequest) request, true);
+            action = authorizeByS3ClientOwner(request.getKeyRelative())
+                    .andThen(presignedUrlToPutInternal((S3PresignedToPutRequest) request, true));
         } else {
             action = Single.error(new BadRequestException("Invalid S3PresignedRequest"));
         }
@@ -1298,7 +1300,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 String.format("Invoked putPresignedObjectBytes on S3ClientRx, presignedUrl:%s", presignedUrl));
 
         var action =
-                Single.fromCallable(() -> {
+                authorizeByS3ClientOwner(presignedUrl).andThen(Single.fromCallable(() -> {
                     var httpRequestBuilder = HttpRequest.newBuilder().uri(new URI(presignedUrl))
                             .headers(HTTP_HEADER_X_AMZ_SERVER_SIDE_ENCRYPTION, ServerSideEncryption.AES256.toString())
                             .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
@@ -1319,7 +1321,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             .build()
                             .sendAsync(request, HttpResponse.BodyHandlers.ofString());
                     return ScheduledRxUtils.singleFromFuture(response);
-                });
+                }));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_PRE_SIGNED_OBJECT_AS_BYTES);
     }

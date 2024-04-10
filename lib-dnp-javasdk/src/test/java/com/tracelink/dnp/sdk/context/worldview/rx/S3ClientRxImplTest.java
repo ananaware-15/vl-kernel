@@ -51,6 +51,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.internal.operators.single.SingleObserveOn;
 import io.vertx.reactivex.core.Vertx;
+import org.hamcrest.Matchers;
 import org.junit.Assert;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
@@ -2450,6 +2451,18 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                     Assert.assertTrue(response.containsKey(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
                     Assert.assertEquals(response.get(BaseWorldviewClient.CONTEXTUAL_OWNER_ID), contextualOwnerId);
                 }).test().awaitCount(1).assertNoErrors();
+    }
+
+    @Test
+    public void testDeleteObjectWithoutS3Ownerid() {
+        String testKey = "tracelink_twf/test/model/test.txt";
+        try {
+            s3ClientRxUnderTest.deleteObject(S3TypeEnum.DYNAMIC, testKey).blockingGet();
+            Assert.fail("Did not recieve access denied exception");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("Operation can't be performed on the restricted folder for"));
+        }
     }
 
     @Test

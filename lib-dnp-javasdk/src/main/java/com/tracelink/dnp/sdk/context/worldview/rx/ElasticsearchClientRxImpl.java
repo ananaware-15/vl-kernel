@@ -459,30 +459,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 });
     }
 
-
-
-    private String getSubTypeNameFromQueryStringQuery(String queryStringQuery) {
-        switch (StringUtils
-                .countMatches(queryStringQuery, SUBTYPE + ":")) {
-            case 1: return Arrays.stream(ElasticsearchUtils.getClauses(queryStringQuery))
-                    .filter(clause -> StringUtils.isNotEmpty(clause)
-                            && StringUtils.trim(clause).startsWith(SUBTYPE + ":"))
-                    .findFirst()
-                    .map(subTypeClause -> {
-                        String[] splitSubtypeClause = subTypeClause.split(":");
-                        if (splitSubtypeClause.length == 2) {
-                            return Optional.ofNullable(StringUtils
-                                    .trimToNull(splitSubtypeClause[1]))
-                                    .orElse(QUERY_ALL_SUBTYPE);
-                        } else {
-                            return QUERY_ALL_SUBTYPE;
-                        }
-                    }).orElse(QUERY_ALL_SUBTYPE);
-            default: return QUERY_ALL_SUBTYPE;
-        }
-
-    }
-
     private Single<RangeQueryBuilder> buildCreationDateTimeRangeQueryBuilder(long fromDate, long toDate) {
         RangeQueryBuilder rangeQuery = QueryBuilders.rangeQuery("creationDateTime")
                 .gte(fromDate)

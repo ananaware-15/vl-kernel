@@ -147,24 +147,29 @@ public class OffsetTracker {
                             consumerRecord.offset()));
             tracker.putIfAbsent(consumerRecord, null);
             return consumerRecord;
-        }).map(rec -> {
-            pausePartitionsLock.acquire();
-            contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {},"
-                            + " isBackPressurePaused : {}",
-                    kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
-            try {
-                if (tracker.size() > this.trackerPauseSize && !isBackPressurePaused.get()) {
-                    isBackPressurePaused.getAndSet(true);
-                    kafkaConsumer.pausePartitions();
-                    contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing : {} "
-                                    + ", trackerSize : {}, isBackPressurePaused : {}", kafkaConsumer.isProcessing(),
-                            tracker.size(), isBackPressurePaused.get());
-                }
-            } finally {
-                pausePartitionsLock.release();
-            }
-            return rec;
-        });
+        })
+                .observeOn(Schedulers.io())
+                .flatMap(rec -> Single.fromCallable(() -> {
+                    pausePartitionsLock.acquire();
+                    contextLogger.debug("MPF_BATCH: appendRecord Value of isProcessing {} , trackerSize : {},"
+                                    + " isBackPressurePaused : {}",
+                            kafkaConsumer.isProcessing(), tracker.size(), isBackPressurePaused.get());
+                    return tracker.size() > this.trackerPauseSize && !isBackPressurePaused.get();
+                }).flatMap(shouldBackPressurePause -> {
+                    if (shouldBackPressurePause) {
+                        return Completable.fromAction(() -> isBackPressurePaused.getAndSet(true))
+                                .andThen(Completable.defer(() -> kafkaConsumer.pauseMessageConsumption(true)))
+                                .doOnComplete(() ->
+                                        contextLogger.debug("MPF_BATCH:kafkaConsumer pausePartitions. isProcessing"
+                                                        + " : {} , trackerSize : {}, isBackPressurePaused : {}",
+                                                kafkaConsumer.isProcessing(), tracker.size(),
+                                                isBackPressurePaused.get()))
+                                .toSingleDefault(rec);
+                    } else {
+                        return Single.just(rec);
+                    }
+                }).doOnEvent((ign, err) -> pausePartitionsLock.release())
+                        .doOnDispose(pausePartitionsLock::release));
     }
 
     /**
@@ -455,6 +460,7 @@ public class OffsetTracker {
                 .onErrorResumeNext(err -> Completable.complete())
                 .andThen(Single.just(ret.getRight()))
         ).flatMapCompletable(consumerRecords -> commitRecords(consumerRecords)
+                                .observeOn(Schedulers.io())
                 .doOnComplete(() -> contextLogger.debug("MPF_BATCH: Successfully processed and committed {} "
                         + "records on Thread {}, tracker size {}, batch size {}",
                         consumerRecords.size(),

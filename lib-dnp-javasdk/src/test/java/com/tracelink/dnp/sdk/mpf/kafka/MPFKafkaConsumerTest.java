@@ -307,6 +307,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.just(getMockEmptyKafkaConsumerRecords()));
         when(kafkaConsumer.rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class)))
                 .thenReturn(Single.just(OFFSET));
+        when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(OFFSET)));
 
         when(kafkaConsumerDelegate.commit(anyMap())).thenReturn(Future.succeededFuture());
 
@@ -623,13 +625,33 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         resumeKafkaConsumer();
         verify(kafkaConsumer, never()).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).rxPaused();
-        verify(kafkaConsumer, times(1)).rxAssignment();
+        verify(kafkaConsumer, times(2)).rxAssignment();
         verify(kafkaConsumer, times(0)).rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(0)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, times(1)).resume();
         verify(kafkaConsumer, times(0)).rxPause(eq(TOPIC_PARTITION_SET));
         verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
-        verify(kafkaConsumer, atLeastOnce()).rxPoll(any(Duration.class));
+        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
+    }
+
+    @Test
+    public void resumeNoCommittedOffsetTest() {
+        when(kafkaConsumer.rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class)))
+                .thenReturn(Single.just(1L));
+        when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
+                .thenReturn(Single.error(new Exception("Mock error getting committed offset")));
+        resumeKafkaConsumer();
+        verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), eq(1L));
+        verify(kafkaConsumer, times(1)).rxPaused();
+        verify(kafkaConsumer, times(2)).rxAssignment();
+        verify(kafkaConsumer, times(1)).rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).rxPause(eq(TOPIC_PARTITION_SET));
+        verify(kafkaConsumer, times(1)).rxResume(eq(TOPIC_PARTITION_SET));
+        verify(kafkaConsumer, never()).rxPoll(any(Duration.class));
     }
 
     @Test
@@ -743,6 +765,13 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.rxPosition(topicPartition3))
                 .thenReturn(Single.just(startingOffset2 + 1));
 
+        when(kafkaConsumer.rxCommitted(topicPartition1))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(startingOffset1 + 1)));
+        when(kafkaConsumer.rxCommitted(topicPartition2))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(OFFSET + 1)));
+        when(kafkaConsumer.rxCommitted(topicPartition3))
+                .thenReturn(Single.just(new OffsetAndMetadata().setOffset(startingOffset2 - 1)));
+
         when(kafkaConsumer.rxSeek(eq(topicPartition2), anyLong()))
                 .thenReturn(Completable.error(new Exception("Simulated error for seeking to revoked partition")));
 
@@ -757,7 +786,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition1), eq(startingOffset1));
         verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition2), eq(OFFSET));
-        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition3), eq(startingOffset2));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition3), eq(startingOffset2 - 1));
         verify(kafkaConsumer, times(3)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).resume();
     }

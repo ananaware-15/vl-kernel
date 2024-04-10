@@ -70,6 +70,7 @@ public class OffsetTracker {
     private final int batchIntervalMillisec;
     private AtomicInteger batchSizeCounter = new AtomicInteger();
     private AtomicBoolean isBackPressurePaused = new AtomicBoolean(false);
+    private boolean isShutdown;
     private final ContextLogger contextLogger;
     private final MPFContextReqsCarrier contextReqs;
     private MPFBatchMetricRegistry mpfMetricRegistry;
@@ -100,12 +101,14 @@ public class OffsetTracker {
         this.contextReqs = messagePipeline.getPipelineManager().getContextReqs();
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(OffsetTracker.class,
                 messagePipeline.getPipelineManager().getModuleContext());
+        this.isShutdown = false;
 
         contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}, trackerPauseSize: {}",
                 this.batchMaxSize, this.batchIntervalMillisec, this.trackerPauseSize);
 
         // Use interval observal for time-based batch commits. Use delay errors to keep interval alive in case of error
         Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
+                .takeUntil(ign -> isShutdown)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
                         false), EXECUTE_PRECOMMITHOOK_TIMER), true)
                 .onErrorResumeNext(err -> Completable.complete())
@@ -540,5 +543,12 @@ public class OffsetTracker {
 
     public boolean isBackPressurePaused() {
         return isBackPressurePaused.get();
+    }
+
+    /**
+     * Disable time-based batching. For use when no longer using this offsetTracker.
+     */
+    public void disableTimeBasedBatching() {
+        this.isShutdown = true;
     }
 }

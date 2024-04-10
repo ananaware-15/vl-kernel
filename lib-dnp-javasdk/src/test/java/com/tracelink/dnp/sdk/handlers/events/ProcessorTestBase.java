@@ -32,6 +32,7 @@ public class ProcessorTestBase extends ContextTestHelper {
     protected static final String PROCESS_NETWORK_ID = uuid();
     protected static final String PARTNER_NETWORK_NODE_ID = uuid();
     protected static final String BUSINESS_OBJECT_TYPE_ID = uuid();
+    protected static final String SERVICE_ID = uuid();
     protected ErrorHandlingUtils errorHandlingUtils;
     protected JsonObject defaultConfig;
 
@@ -111,6 +112,7 @@ public class ProcessorTestBase extends ContextTestHelper {
                 .withProcessNetworkId(PROCESS_NETWORK_ID)
                 .withPartnerNetworkNodeId(PARTNER_NETWORK_NODE_ID)
                 .withBusinessObjectTypeId(BUSINESS_OBJECT_TYPE_ID)
+                .withServiceId(SERVICE_ID)
                 .withContext(headerContext);
 
         if (withLicensePlate) {

@@ -12,8 +12,8 @@ function testBasicTranslateOperations(context, event) {
     console.log('** Performing Translation: ');
     keys = [k1, k2];
     const translationResult = context.translate().translate(keys);
-    console.log('* translationResult * ' + JSON.stringify(translationResult));
-    translationResult.forEach((translation, resourceKey) => console.log(`**** ${resourceKey} => ${translation}`));
+    context.log().trace('* translationResult=' + JSON.stringify(translationResult));
+    translationResult.forEach((translation, resourceKey) => context.log().trace(`**** ${resourceKey} => ${translation}`));
     return {
         [k1]: translationResult[k1],
         [k2]: translationResult[k2],

@@ -25,7 +25,9 @@ import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.plugins.RxJavaPlugins;
 import io.reactivex.schedulers.Schedulers;
+import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.json.Json;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
@@ -33,6 +35,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.apache.kafka.clients.consumer.CommitFailedException;
 import org.junit.Before;
+import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.powermock.api.mockito.PowerMockito;
@@ -42,6 +45,7 @@ import org.powermock.modules.junit4.PowerMockRunner;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
@@ -72,6 +76,15 @@ public class OffsetTrackerTest {
     private MPFBatchMetricRegistry mpfMetricRegistry;
     private static Map<String, Double> counterValue;
     private static Map<String, Counter> counters;
+    private static TestScheduler testComputationScheduler;
+    private static final int TIME_TO_SLEEP_MS = 3000;
+
+    @BeforeClass
+    public static void before() {
+        testComputationScheduler = new TestScheduler();
+        RxJavaPlugins.setComputationSchedulerHandler(s -> testComputationScheduler);
+    }
+
     @Before
     public void beforeEach() throws Exception {
         String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
@@ -82,7 +95,6 @@ public class OffsetTrackerTest {
         contextLogger = Utils.createStartUpLogger(OffsetTrackerTest .class, moduleContext);
 
         TestUtils.setupMicrometerMetrics();
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
         mpfMetricRegistry = PowerMockito.spy(new MPFBatchMetricRegistry(OffsetTrackerTest.class, moduleContext));
 
         // mock counters
@@ -117,9 +129,8 @@ public class OffsetTrackerTest {
 
     }
 
-
     @Test
-    public void singleMessageProcess() throws InterruptedException {
+    public void singleMessageProcess() {
         TLContext context = mock(DnpContextRx.class);
         TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
         TLMessageProcessor processor2 = mock(DnpBaseMessageProcessorV2.class);
@@ -182,7 +193,7 @@ public class OffsetTrackerTest {
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(1)).preCommitHook(any(), anyList());
 
-        Thread.sleep(1200);
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertEquals(0, offsetTracker.getBatchSizeCounter());
         verify(processor1, times(2)).preCommitHook(any(), anyList());
         verify(processor2, times(2)).preCommitHook(any(), anyList());
@@ -190,7 +201,51 @@ public class OffsetTrackerTest {
     }
 
     @Test
-    public void batchProcess() throws InterruptedException {
+    public void testDisableTimeBasedBatch() {
+        TLContext context = mock(DnpContextRx.class);
+        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
+        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(processor1.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
+        var handlerMap = Map.of(processor1, payloadBase);
+
+        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        offsetTracker.disableTimeBasedBatching();
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        assertEquals(0, offsetTracker.getBatchSizeCounter());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+
+        subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+
+    }
+
+    @Test
+    public void batchProcess() {
         TLContext context = mock(DnpContextRx.class);
         TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
         TLMessageProcessor processor2 = mock(DnpBaseMessageProcessorV2.class);
@@ -237,7 +292,7 @@ public class OffsetTrackerTest {
         assertEquals(2, offsetTracker.getBatchSizeCounter());
 
         // wait for the timer of batchIntervalMs to kick in
-        Thread.sleep(1200);
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
         assertEquals(0, offsetTracker.getBatchSizeCounter());

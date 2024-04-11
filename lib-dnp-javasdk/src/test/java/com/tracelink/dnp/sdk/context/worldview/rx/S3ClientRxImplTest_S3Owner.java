@@ -7,6 +7,7 @@ import com.tracelink.dnp.api.context.solution.SolutionClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.context.transport.rx.MessageClientRx;
 import com.tracelink.dnp.api.context.worldview.s3.S3Options;
+import com.tracelink.dnp.api.context.worldview.s3.presignedUrl.S3PresignedToPutRequest;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -181,7 +182,7 @@ public class S3ClientRxImplTest_S3Owner extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndDeleteObjects_Failing() throws Exception {
+    public void testPutAndDeleteObject() throws Exception {
         int factMessagesPublishedPriorToThisTest = totalFactMessagesPublished;
 
         // get previous metrics
@@ -247,6 +248,52 @@ public class S3ClientRxImplTest_S3Owner extends S3ClientTestBase {
         } catch (RuntimeException e) {
             Assert.assertThat(e.getLocalizedMessage(),
                     Matchers.containsString("S3 client owner doesn't match with keyRelative prefix"));
+        }
+    }
+
+    @Test
+    public void testCopyObjectWithIncorrectDesinationKey() {
+        String testKey = "TRACELINK_AWS/test/model/test.txt";
+        try {
+            s3ClientRxUnderTest.copyObject(S3TypeEnum.DYNAMIC , "sourceKeyRelative",
+                    S3TypeEnum.DYNAMIC, testKey, null).blockingGet();
+            Assert.fail("Did not recieve access denied exception");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("S3 client owner doesn't match with keyRelative prefix"));
+        }
+    }
+
+    @Test
+    public void testGeneratePresignedUrl() throws BadRequestException {
+        String testKey = "TRACELINK_TWF/test/model/test.txt";
+        try {
+            var s3PresignedToPutRequest = S3PresignedToPutRequest
+                    .builder()
+                    .withKeyRelative(testKey)
+                    .withS3Type(S3TypeEnum.DYNAMIC)
+                    .withSignatureValidityInMins(10)
+                    .build();
+
+            s3ClientRxUnderTest
+                    .generatePresignedUrl(s3PresignedToPutRequest).blockingGet();
+            Assert.fail("Did not recieve access denied exception");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("S3 client owner doesn't match with keyRelative prefix"));
+        }
+    }
+
+    @Test
+    public void testPutPresignedUrl() {
+        String url = "https://hostname/ownerid%3D00000000-0000-0000-0000-000000000000/tracelink_twf2/temp";
+        try {
+
+            s3ClientRxUnderTest.putPresignedObjectBytes(url, null).blockingGet();
+            Assert.fail("Did not recieve access denied exception");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("Operation can't be performed on the restricted folder for"));
         }
     }
 

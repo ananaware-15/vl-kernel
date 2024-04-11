@@ -254,6 +254,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) ->
                             pollWhilePaused().subscribeOn(Schedulers.io()).subscribe());
 
+
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
                 consumer.rxSubscribe(config.getTopicsToPoll())
@@ -395,6 +396,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         + numConsecutiveHealthCheckFailures + " times in a row.");
             } else {
                 return closeKafkaConsumer()
+                        .doOnSuccess(wasConsumerClosed -> {
+                            if (!wasConsumerClosed) {
+                                contextLogger.warn("Kafka consumer was already closed, but a new consumer will "
+                                        + "still be created because the consumer's health check failed.");
+                            }
+                        })
+                        .ignoreElement()
                         .onErrorComplete()
                         .andThen(Completable.defer(this::recreateKafkaConsumer))
                         .onErrorComplete();
@@ -505,7 +513,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return handleOffsetCommitError(th);
+                    return handleConsumerPollingError();
                 });
     }
 
@@ -527,7 +535,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
-                    return handleOffsetCommitError(th);
+                    return handleConsumerPollingError();
                 });
 
     }
@@ -771,6 +779,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     MPFMessagePipelineManagerRegistry.getInstance()
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })
+                                .doOnDispose(() -> {
+                                    Message message = ((Message) pair.getRight().getMessage());
+                                    MPFMessagePipelineManagerRegistry.getInstance()
+                                            .removeMessageFromQueue(getMemoryMapKey(message));
+                                })
                                 .subscribeOn(Schedulers.io())
                                 .map(hasProcessed -> pair.getLeft())
                                 .onErrorReturn(throwable -> {
@@ -969,44 +982,43 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         : Completable.defer(() -> wrapMetricInCompletable(ScheduledRxUtils.completableFromFuture(
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                                 kafkaOffsetMetricTimer)
-                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))
-                                .onErrorResumeNext(this::handleOffsetCommitError))
-                        .onErrorResumeNext(this::handleOffsetCommitError));
+                                .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
+                .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err));
     }
 
     /**
-     * Recreates the kafka consumer when the call to commit offset fails if the consumer is not shutting down
+     * Recreates the kafka consumer when the consumer polling errors out if the consumer is not shutting down
      *
-     * @param throwable the throwable
      * @return Completable of complete
      */
-    private Completable handleOffsetCommitError(Throwable throwable) {
-        contextLogger.error("Failed to commit offset. Reason: ", throwable);
+    private Completable handleConsumerPollingError() {
         return closeKafkaConsumer()
-                .doOnComplete(() -> {
-                    if (config.isBatchProcessingEnabled()) {
-                        initializeOffsetTracker();
-                    }
-                })
-                .andThen(Completable.defer(this::recreateKafkaConsumer));
+                .flatMapCompletable(wasConsumerClosed -> wasConsumerClosed
+                        ? recreateKafkaConsumer() : Completable.complete());
     }
 
     /**
      * Close the kafka consumer if it's not already closed.
      *
-     * @return Completable indicating success of closing the consumer.
+     * @return Single boolean indicating if this method closed the consumer (true) or if it was already closed (false)
      */
-    private Completable closeKafkaConsumer() {
+    private Single<Boolean> closeKafkaConsumer() {
         return Single.fromCallable(() -> {
             messagePipeline.getPipelineManager().getVertx().cancelTimer(pollWhileConsumerIsPausedTimerId);
             return isConsumerClosed.getAndSet(true);
-        }).flatMapCompletable(consumerIsClosed -> consumerIsClosed
-                ? Completable.complete()
-                : kafkaConsumer.rxClose()
-                .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
-                .doOnError(err -> contextLogger.info("Consumer failed to close", err)))
-                .doOnComplete(() -> Optional.ofNullable(offsetTracker)
-                        .ifPresent(OffsetTracker::disableTimeBasedBatching));
+        }).flatMap(consumerIsClosed -> {
+            if (consumerIsClosed) {
+                contextLogger.info("Kafka consumer is already closed.");
+                return Single.just(false);
+            } else {
+                return kafkaConsumer.rxClose()
+                        .doOnComplete(() -> contextLogger.info("Consumer closed successfully"))
+                        .doOnError(err -> contextLogger.info("Consumer failed to close", err))
+                        .doOnComplete(() -> Optional.ofNullable(offsetTracker)
+                                .ifPresent(OffsetTracker::disableTimeBasedBatching))
+                        .toSingleDefault(true);
+            }
+        });
     }
 
     /**
@@ -1015,7 +1027,17 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable indicating success of re-creating consumer
      */
     private Completable recreateKafkaConsumer() {
-        return shuttingDown ? Completable.complete() : startPoll(true);
+        if (shuttingDown) {
+            return Completable.complete();
+        }
+        return Single.fromCallable(config::isBatchProcessingEnabled)
+                .doOnSuccess(isBatchProcessing -> {
+                    if (isBatchProcessing) {
+                        initializeOffsetTracker();
+                    }
+                })
+                .flatMapCompletable(ign -> startPoll(true));
+
     }
 
     /**

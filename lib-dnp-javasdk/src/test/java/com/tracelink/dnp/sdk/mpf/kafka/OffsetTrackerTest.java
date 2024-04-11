@@ -103,7 +103,6 @@ public class OffsetTrackerTest {
     private ArgumentCaptor<List<KafkaConsumerRecord<String, String>>> commitCaptor;
     private static Map<String, Double> counterValue;
     private static Map<String, Counter> counters;
-
     private static TestScheduler testComputationScheduler;
     private static final int TIME_TO_SLEEP_MS = 3000;
 
@@ -320,6 +319,49 @@ public class OffsetTrackerTest {
 
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(1)).preCommitHook(any(), anyList());
+    }
+    @Test
+    public void testDisableTimeBasedBatch() {
+        TLContext context = mock(DnpContextRx.class);
+        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
+        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
+                .thenReturn(Single.just(context));
+        when(processor1.preCommitHook(any(), anyList()))
+                .thenReturn(Completable.complete());
+        MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
+        var handlerMap = Map.of(processor1, payloadBase);
+
+        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        offsetTracker.disableTimeBasedBatching();
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        assertEquals(0, offsetTracker.getBatchSizeCounter());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+
+        subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+        assertEquals(1, offsetTracker.getBatchSizeCounter());
+        verify(processor1, times(1)).preCommitHook(any(), anyList());
+
     }
 
     @Test

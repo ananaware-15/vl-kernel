@@ -89,7 +89,7 @@ public class DnpContextJs implements DnpGuestContext, TLContext {
         this.transportClient = new TransportClientJs(delegate.transport(), jsInteropDelegate);
         this.worldviewClient = new WorldviewClientJs(delegate.worldview(), jsInteropDelegate);
         this.solutionClient = delegate.solution();
-        this.translateClient = new TranslateClientJs(delegate.translate());
+        this.translateClient = new TranslateClientJs(delegate.translate(), jsInteropDelegate);
         this.moduleContext = moduleContext;
         this.dnpContextRx = delegate;
     }

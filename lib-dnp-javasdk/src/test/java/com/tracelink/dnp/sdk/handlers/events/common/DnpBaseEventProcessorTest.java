@@ -375,6 +375,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(eventHeaders.processNetworkId(), is(PROCESS_NETWORK_ID));
                     assertThat(eventHeaders.partnerNetworkNodeId(), is(PARTNER_NETWORK_NODE_ID));
                     assertThat(eventHeaders.businessObjectTypeId(), is(BUSINESS_OBJECT_TYPE_ID));
+                    assertThat(eventHeaders.serviceId(), is(SERVICE_ID));
                     assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContext dnpContext = (DnpContext) r.context();
@@ -435,6 +436,7 @@ public class DnpBaseEventProcessorTest extends ProcessorTestBase {
                     assertThat(eventHeaders.processNetworkId(), is(PROCESS_NETWORK_ID));
                     assertThat(eventHeaders.partnerNetworkNodeId(), is(PARTNER_NETWORK_NODE_ID));
                     assertThat(eventHeaders.businessObjectTypeId(), is(BUSINESS_OBJECT_TYPE_ID));
+                    assertThat(eventHeaders.serviceId(), is(SERVICE_ID));
                     assertThat(headers.message(), is(not(nullValue())));
 
                     DnpContextRx dnpContext = (DnpContextRx) r.context();

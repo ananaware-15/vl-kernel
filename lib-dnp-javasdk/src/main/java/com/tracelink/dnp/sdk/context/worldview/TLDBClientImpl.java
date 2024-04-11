@@ -413,7 +413,7 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                             if (!wvFactGenerationConfig.isFactGenerationDisabled()) {
                                 if (context.getDataMeshFactMessage() != null) {
                                     tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                            .TOTAL_GENERATED_FACT_MESSAGE).get().increment();
+                                            .TOTAL_GENERATED_FACT_MESSAGE).increment();
                                     String factId = context.getDataMeshFactMessage().getId();
                                     var messageType = ProcessChainUtils.getDatameshFactMessageType(
                                             dnpContext.transport().messages());
@@ -421,12 +421,12 @@ public class TLDBClientImpl extends TLDBClientBase implements TLDBClient {
                                             .publishFact(messageType, context.getDataMeshFactMessage());
                                     if (result.isSuccess()) {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                .TOTAL_SUCCESS_FACT_MESSAGE).get().increment();
+                                                .TOTAL_SUCCESS_FACT_MESSAGE).increment();
                                         contextPack.getContextLogger().info("DATA_MESH_PUBLISH: TLDBClientImpl: "
                                                 + "Successfully published fact message, factId: " + factId);
                                     } else {
                                         tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
-                                                .TOTAL_FAILED_FACT_MESSAGE).get().increment();
+                                                .TOTAL_FAILED_FACT_MESSAGE).increment();
                                         contextPack.getContextLogger().error("DATA_MESH_PUBLISH: TLDBClientImpl: "
                                                     + "Failed to publish fact message, factId: " + factId,
                                                 result.getCause());

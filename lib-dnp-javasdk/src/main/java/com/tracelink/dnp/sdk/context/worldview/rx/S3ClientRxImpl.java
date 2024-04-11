@@ -847,12 +847,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
                 if (s3ClientOwner != null
                         && key.startsWith("http")
-                        && !key.contains(PARTITION_BY_OWNER_ID + "%3D" + ownerId + "/" + s3ClientOwner + "/")) {
+                        && !key.contains(OWNER_ID + "%3D" + ownerId + "/" + s3ClientOwner + "/")) {
                     return Completable.error(new
                             AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
                 } else if (s3ClientOwner == null
                         && Arrays.stream(S3ClientOwner.values())
-                        .filter(x -> key.contains(PARTITION_BY_OWNER_ID + "%3D" + ownerId + "/" + x + "/"))
+                        .filter(x -> key.contains(OWNER_ID + "%3D" + ownerId + "/" + x + "/"))
                         .findFirst().isPresent()) {
                     return Completable.error(
                             new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));

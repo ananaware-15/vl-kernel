@@ -350,12 +350,9 @@ public class WorldviewWorkflowHelper {
             String appName = context.headers().event().appName();
             return redisClient.init().map(SolutionIdUtils::new)
                     .flatMap(solution -> solution.getSolutionIdFromAppNameAndOwnerId(
-                                    context.log(), appName, context.headers().event().contextualOwner(),
-                                    context.headers().event().dataSpace())
-                            .flatMap(ownerSolution -> solution.getSolutionIdFromAppNameAndOwnerId(
-                                            context.log(), appName, PROMETHEUS_OWNER_ID,
-                                            context.headers().event().dataSpace())
-                                    .map(prometheusSolution -> !StringUtils.equals(ownerSolution, prometheusSolution))))
+                            context.log(), appName, PROMETHEUS_OWNER_ID, context.headers().event().dataSpace())
+                            .map(prometheusSolution ->
+                                    !StringUtils.equals(context.solution().id(), prometheusSolution)))
                     .onErrorResumeNext(err -> Single.just(false));
         }
     }

@@ -237,11 +237,8 @@ public class TLDBClientRxNegativeTest {
                         "owner:subType", "mockSubWorkflowId",
                         WorldviewWorkflowHelper.REDIS_REBUILD_FLAG, "false")));
         when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
-                eq(String.join("|", "mockedAppName", "mockContextualOwnerId")), any()))
-                .thenReturn(Single.just("mockSolutionId"));
-        when(tlRedisClient.rxGetHashFieldValue(eq(String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION)),
                 eq(String.join("|", "mockedAppName", PROMETHEUS_OWNER_ID)), any()))
-                .thenReturn(Single.just("mockSolutionId"));
+                .thenReturn(Single.just("solutionId"));
 
         setupThreading();
         metric = spy(MetricClient.class);

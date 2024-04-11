@@ -39,7 +39,11 @@ public class TLDBMetricRegistry {
         TOTAL_STALE_CACHE_EMPTY_DB_QUERY_SCOPE,
         TOTAL_STALE_CACHE_DB_QUERY_SCOPE_TXID_ZERO,
         TOTAL_STALE_CACHE_CACHE_QUERY_SCOPE_TXID_ZERO,
-        TOTAL_STALE_CACHE_QUERY_SCOPES_DIFF_GREATER_THAN_THRESHOLD
+        TOTAL_STALE_CACHE_QUERY_SCOPES_DIFF_GREATER_THAN_THRESHOLD,
+        TOTAL_INSERT_ONE_REQUEST,
+        TOTAL_INSERT_ONE_TIME,
+        TOTAL_INSERT_MANY_REQUEST,
+        TOTAL_INSERT_MANY_TIME
     }
 
     private final Class<?> cls;
@@ -66,14 +70,9 @@ public class TLDBMetricRegistry {
      * @param metricEnum metric enum for which counter is needed
      * @return an instance of {@link Counter}
      */
-    public Try<Counter> getCounter(TLDBMetricsEnum metricEnum) {
-        return Try.of(() -> {
-            if (!this.counters.containsKey(metricEnum)) {
-                counters.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
-                        .counter(cls, metricEnum + "_COUNTER"));
-            }
-            return this.counters.get(metricEnum);
-        });
+    public Counter getCounter(TLDBMetricsEnum metricEnum) {
+        return DefaultMetricRegistry.instance(moduleContext)
+                .counter(cls, metricEnum + "_COUNTER");
     }
 
     /**
@@ -82,13 +81,8 @@ public class TLDBMetricRegistry {
      * @param metricEnum metric enum for which timer is needed
      * @return an instance of {@link Timer}
      */
-    public Try<Timer> getTimer(TLDBMetricsEnum metricEnum) {
-        return Try.of(() -> {
-            if (!this.timers.containsKey(metricEnum)) {
-                timers.put(metricEnum, DefaultMetricRegistry.instance(moduleContext)
-                        .timer(cls, metricEnum + "_TIMER"));
-            }
-            return this.timers.get(metricEnum);
-        });
+    public Timer getTimer(TLDBMetricsEnum metricEnum) {
+        return DefaultMetricRegistry.instance(moduleContext)
+                        .timer(cls, metricEnum + "_TIMER");
     }
 }

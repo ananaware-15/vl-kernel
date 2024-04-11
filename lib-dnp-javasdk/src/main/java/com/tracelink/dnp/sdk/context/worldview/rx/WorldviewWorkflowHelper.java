@@ -350,27 +350,12 @@ public class WorldviewWorkflowHelper {
             String appName = context.headers().event().appName();
             return redisClient.init().map(SolutionIdUtils::new)
                     .flatMap(solution -> solution.getSolutionIdFromAppNameAndOwnerId(
-                                    context.log(), appName, context.headers().event().contextualOwner(),
-                                    context.headers().event().dataSpace())
-                            .flatMap(ownerSolution -> solution.getSolutionIdFromAppNameAndOwnerId(
-                                            context.log(), appName, PROMETHEUS_OWNER_ID,
-                                            context.headers().event().dataSpace())
-                                    .map(prometheusSolution -> !StringUtils.equals(ownerSolution, prometheusSolution))))
+                            context.log(), appName, PROMETHEUS_OWNER_ID, context.headers().event().dataSpace())
+                            .map(prometheusSolution ->
+                                    !StringUtils.equals(context.solution().id(), prometheusSolution)))
                     .onErrorResumeNext(err -> Single.just(false));
         }
     }
-
-    /**
-     * Determine if an object is a workflow object based on the value of workflow type and version
-     * @param typeAndVersion Workflow type and version
-     * @return boolean
-     */
-    public static boolean isWorkflowObject(@NotNull Pair<String, String> typeAndVersion) {
-        return !StringUtils.contains(typeAndVersion.getLeft(), WORKFLOW_DIRECTORY_NONE)
-                && !StringUtils.isEmpty(typeAndVersion.getRight());
-
-    }
-
 
     /**
      * Fetches workflow data from Redis and validates the transition.

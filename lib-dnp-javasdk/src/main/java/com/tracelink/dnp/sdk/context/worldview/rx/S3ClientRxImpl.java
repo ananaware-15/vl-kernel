@@ -1424,24 +1424,23 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         CommonConditionV1 condition = new CommonConditionV1();
         AtomicBoolean isWorkflowObject = new AtomicBoolean(false);
         var bypassWorkflow = WorldviewWorkflowHelper.bypassWorkflow(dnpContextRx);
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(this.dnpContextRx,
-                        originalJsonObject.getString(JsonAttributes.OBJECT_TYPE), this.redisClient, bypassWorkflow)
-                .flatMap(typeVersionOwner -> {
-                    condition.getAdditionalProperties().put(ROUTE_OWNER_ID, typeVersionOwner.getRight());
-                    Pair<String, String> typeAndVersion = Pair.of(
-                            typeVersionOwner.getLeft(), typeVersionOwner.getMiddle());
-                    isWorkflowObject.set(WorldviewWorkflowHelper.isWorkflowObject(typeAndVersion));
+        return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(this.dnpContextRx,
+                        originalJsonObject, this.redisClient, bypassWorkflow)
+                .flatMap(subWorkflowVersionOwner -> {
+                    condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
+                    Pair<String, String> subWorkflowAndVersion = Pair.of(
+                            subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
+                    isWorkflowObject.set(StringUtils.isNotEmpty(subWorkflowAndVersion.getRight()));
                     if (isWorkflowObject.get()) {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
-                                    this.redisClient, keyRelative, typeAndVersion, new WorkflowData())
+                                    this.redisClient, keyRelative, subWorkflowAndVersion, new WorkflowData())
                                     .toSingleDefault(originalJsonObject);
-
                         } else {
                             return WorldviewWorkflowHelper.beginTransition(originalJsonObject.encode().get(),
-                                    this.dnpContextRx, bypassWorkflow, condition, this.redisClient, typeAndVersion,
-                                            new WorkflowData())
+                                    this.dnpContextRx, bypassWorkflow, condition, this.redisClient,
+                                            subWorkflowAndVersion, new WorkflowData())
                                     .map(modifiedJsonObject -> JsonObject.fromJson(modifiedJsonObject).get());
                         }
                     } else {

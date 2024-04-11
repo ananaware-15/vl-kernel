@@ -8,6 +8,7 @@ import com.tracelink.dnp.api.context.DnpContext;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.transport.EventClient;
 import com.tracelink.dnp.api.context.transport.rx.EventClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
@@ -18,7 +19,6 @@ import com.tracelink.dnp.pojos.headers.externalrequestheaderv1.HeadersExternalRe
 import com.tracelink.dnp.pojos.headers.externalresponseheaderv1.HeadersExternalResponseHeaderV1;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.pojos.headers.internalresponseheaderv2.HeadersInternalResponseHeaderV2;
-import com.tracelink.dnp.sdk.context.ApplicationContext;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.solution.SolutionClientImpl;
@@ -170,6 +170,7 @@ public class EventUtils {
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
                             .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
                             .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
+                            .withServiceId(existingHeader.getServiceId())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });
@@ -541,15 +542,27 @@ public class EventUtils {
             finalKeys = ArrayUtils.addAll(finalKeys, StringUtils.split(matcher.group(), " "));
         }
         if (ArrayUtils.isNotEmpty(finalKeys)) {
-            Map<String, String> translatedMap = context instanceof DnpContextRx ? ((DnpContextRx)context)
-                    .translate().translate(finalKeys) : context instanceof DnpContextJs ? ((DnpContextJs)context)
-                    .translate().translate(finalKeys) : ((DnpContext)context).translate().translate(finalKeys);
+            Map<String, String> translatedMap = getTranslateClient(context).translate(finalKeys);
             String[] translatedKeys = translatedMap.values().stream().map(StringEscapeUtils::escapeJson)
                     .toArray(String[]::new);
             return StringUtils.replaceEach(payload, translatedMap.keySet().toArray(new String[0]), translatedKeys);
         } else {
             return payload;
         }
+    }
+
+    private static TranslateClient getTranslateClient(TLContext context) {
+        TranslateClient translateClient;
+        if (context instanceof DnpContextRx) {
+            translateClient = ((DnpContextRx) context).translate();
+        } else if (context instanceof DnpContextJs) {
+            translateClient = ((DnpContextJs) context).contextRx().translate();
+        } else if (context instanceof DnpContext) {
+            translateClient = ((DnpContext) context).translate();
+        } else {
+            throw new RuntimeException("Invalid TLContext " + context);
+        }
+        return translateClient;
     }
 
     public static class FromMethodInfo {

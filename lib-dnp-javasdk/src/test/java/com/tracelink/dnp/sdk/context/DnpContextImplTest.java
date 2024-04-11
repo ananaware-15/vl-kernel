@@ -1,10 +1,12 @@
 package com.tracelink.dnp.sdk.context;
 
 import com.tracelink.dnp.api.context.DnpContext;
+import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.sdk.context.transport.EventClientBase;
 import com.tracelink.dnp.sdk.context.transport.MessageClientBase;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import org.junit.Before;
 import org.junit.Test;
@@ -20,6 +22,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -55,6 +58,14 @@ public class DnpContextImplTest extends ContextTestHelper {
         ContextLogger messageLogger =
                 Whitebox.getInternalState(copy.transport().messages(), ContextLogger.class, MessageClientBase.class);
         assertThat(messageLogger, is(logger));
+
+        MetricRegistry metricRegistry =
+                Whitebox.getInternalState(copy.transport().messages(), MetricRegistry.class, MessageClientBase.class);
+        assertNotNull(metricRegistry);
+
+        TLContext context =
+                Whitebox.getInternalState(copy.transport().messages(), TLContext.class, MessageClientBase.class);
+        assertNotNull(context);
     }
 
     @Test(expected = IllegalArgumentException.class)

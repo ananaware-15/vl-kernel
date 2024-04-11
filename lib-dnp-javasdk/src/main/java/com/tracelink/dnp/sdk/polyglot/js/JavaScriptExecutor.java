@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.polyglot.js;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.sdk.polyglot.AbstractPolyglotExecutor;
+import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
 import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
 import com.tracelink.dnp.sdk.polyglot.PolyglotExecutor;
@@ -31,6 +32,8 @@ public class JavaScriptExecutor extends AbstractPolyglotExecutor implements Poly
                                  PolyglotSource source,
                                  String functionName,
                                  Object... functionArgs) {
+
+        CancellationTokenSource.setToken(new JavaScriptCancellationToken(future));
 
         ProxyExecutable onResolve = onResolveArguments -> {
             Value arg = onResolveArguments[0];

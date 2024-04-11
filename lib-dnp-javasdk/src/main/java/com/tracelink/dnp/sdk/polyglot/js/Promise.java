@@ -2,8 +2,9 @@ package com.tracelink.dnp.sdk.polyglot.js;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
+import com.tracelink.dnp.sdk.polyglot.CancellationToken;
+import com.tracelink.dnp.sdk.polyglot.CancellationTokenSource;
 import com.tracelink.dnp.sdk.polyglot.PolyglotContext;
-import com.tracelink.dnp.utils.functional.Try;
 import hu.akarnokd.rxjava2.interop.SingleInterop;
 import io.reactivex.Single;
 import org.graalvm.polyglot.Context;
@@ -41,18 +42,24 @@ public abstract class Promise<T> implements PromiseExecutor {
     @HostAccess.Export
     public void onPromiseCreation(Value onResolve, Value onReject) {
         String jsStack = Context.getCurrent().eval("js", "new Error().stack").asString();
+        CancellationToken token = CancellationTokenSource.getToken();
 
         CompletionStage<T> completionStage = source.to(SingleInterop.get());
         completionStage.whenComplete((result, ex) -> {
             context.enter();
+
+            // Transfer the previous token to the new thread
+            CancellationTokenSource.setToken(token);
+
             try {
                 if (result != null) {
-                    tryResolve(result, onResolve, onReject, jsStack);
+                    resolve(onResolve, result);
                 } else {
                     reject(onReject, ex, jsStack);
                 }
             } catch (Throwable th) {
                 logger.error("Failed to resolve/reject JavaScript Promise", th);
+                token.cancel(th);
             } finally {
                 context.leave();
             }
@@ -65,13 +72,9 @@ public abstract class Promise<T> implements PromiseExecutor {
 
     abstract Value convertResponseToValue(T resp);
 
-    private void tryResolve(T resp, Value onResolve, Value onReject, String jsStack) {
-        try {
-            Value data = convertResponseToValue(resp);
-            onResolve.executeVoid(data);
-        } catch (Exception ex) {
-            reject(onReject, ex, jsStack);
-        }
+    private void resolve(Value onResolve, T resp) {
+        Value data = convertResponseToValue(resp);
+        onResolve.executeVoid(data);
     }
 
     private void reject(Value onReject, Throwable ex, String jsStack) {

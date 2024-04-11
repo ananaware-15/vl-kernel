@@ -646,6 +646,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         sourceAsMap.forEach((key, value) -> {
             if (value instanceof Map) {
                 updateSourceAsMap((Map<String, Object>) value);
+            } else if (value instanceof List) {
+                List<Object> list = (List<Object>) value;
+                list.forEach(element -> {
+                    if (element instanceof Map) {
+                        updateSourceAsMap((Map<String, Object>) element);
+                    }
+                });
             } else {
                 String newKey = ElasticsearchUtils.revertCustomAttributeSubstitution(key);
                 if (!newKey.equals(key)) {

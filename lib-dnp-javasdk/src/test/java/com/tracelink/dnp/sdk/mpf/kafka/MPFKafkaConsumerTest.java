@@ -185,6 +185,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public static final int TIME_TO_SLEEP = 1000;
 
     private static ContextLogger contextLogger;
+    private static ContextLogger mockLogger;
 
     private static KafkaConsumer<String, String> kafkaConsumer;
     private static io.vertx.kafka.client.consumer.KafkaConsumer<String, String> kafkaConsumerDelegate;
@@ -416,6 +417,9 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
+
+        mockLogger = mock(ContextLogger.class);
+        when(spiedPipelineManager.getContextLogger()).thenReturn(mockLogger);
 
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
@@ -1188,8 +1192,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(true));
-        ContextLogger mockLogger = mock(ContextLogger.class);
-        Whitebox.setInternalState(spiedMpfKafkaConsumer, "contextLogger", mockLogger);
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
@@ -1211,7 +1213,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void testConsumerReBalancingAfterProcessing() throws Exception {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any()))
                 .thenAnswer(invocationOnMock -> {
-                    Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(true));
+                    partitionsRevokedCapture.getValue().handle(Set.of());
                     return Single.just(true);
                 });
 
@@ -1289,8 +1291,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
         Whitebox.setInternalState(spiedMpfKafkaConsumer, "arePartitionsRevoked", new AtomicBoolean(true));
-        ContextLogger mockLogger = mock(ContextLogger.class);
-        Whitebox.setInternalState(spiedMpfKafkaConsumer, "contextLogger", mockLogger);
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()
@@ -1322,9 +1322,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord())));
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
-
-        ContextLogger mockLogger = mock(ContextLogger.class);
-        Whitebox.setInternalState(spiedMpfKafkaConsumer, "contextLogger", mockLogger);
 
         spiedMpfKafkaConsumer.startPoll(true)
                 .test()

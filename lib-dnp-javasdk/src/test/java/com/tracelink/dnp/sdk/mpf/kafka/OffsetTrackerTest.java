@@ -416,8 +416,9 @@ public class OffsetTrackerTest {
 
         var subscriber = Observable.fromIterable(batch1)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         assertEquals(batch1.get(batch1.size()-1).getLeft(), offsetTracker.getCommitPointer());
@@ -425,8 +426,9 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         subscriber = Observable.fromIterable(batch2)
                 .observeOn(Schedulers.io())
-                .flatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .flatMapCompletable(recordTriple -> executeBatch(recordTriple.getLeft(), handlerMap, Pair.of(recordTriple.getMiddle(), recordTriple.getRight())))
+                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
+                .toList()
+                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
                 .test();
         subscriber.awaitTerminalEvent();
         assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());

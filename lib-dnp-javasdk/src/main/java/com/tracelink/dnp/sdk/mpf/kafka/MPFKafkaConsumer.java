@@ -17,6 +17,7 @@ import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.worldview.common.MPFBatchMetricRegistry;
 import com.tracelink.dnp.sdk.exceptions.MPFMaxWaitCyclesExceededException;
 import com.tracelink.dnp.sdk.exceptions.MPFMessageTooLargeException;
+import com.tracelink.dnp.sdk.exceptions.MPFReBalancingInProgressException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
@@ -25,15 +26,19 @@ import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.sdk.utils.ScheduledRxUtils;
+import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
+import io.reactivex.functions.Function;
 import io.reactivex.schedulers.Schedulers;
 import io.vertx.core.AsyncResult;
 import io.vertx.kafka.client.common.TopicPartition;
@@ -43,6 +48,7 @@ import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.reactivestreams.Publisher;
 
 import java.time.Duration;
 import java.util.Collections;
@@ -94,6 +100,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     // Describes whether the consumer is paused due to health check or deployment. Does not include pause for processing
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
+    private final AtomicBoolean arePartitionsRevoked = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
     private final long healthCheckPollIntervalMs;
@@ -111,6 +118,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
+    public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
+            + "started re-balancing. This might cause messages to fail to commit.";
 
     /**
      * Construct new TLKafkaConsumer instance.
@@ -220,6 +229,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 kafkaConsumer.pause();
                 contextLogger.debug(() -> "Kafka consumer paused on init for either a health check or deployment.");
             }
+
+            kafkaConsumer.partitionsRevokedHandler(revokedPartitions -> arePartitionsRevoked.set(true));
+            kafkaConsumer.partitionsAssignedHandler(assignedPartitions -> arePartitionsRevoked.set(false));
 
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) -> {
@@ -441,6 +453,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
+                    if (th instanceof MPFReBalancingInProgressException) {
+                        poll().subscribeOn(Schedulers.io()).subscribe();
+                        return Completable.complete();
+                    }
                     return handleConsumerPollingError();
                 });
     }
@@ -463,6 +479,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
+                    if (th instanceof MPFReBalancingInProgressException) {
+                        offsetTracker.disableTimeBasedBatching();
+                        poll().subscribeOn(Schedulers.io()).subscribe();
+                        return Completable.complete();
+                    }
                     return handleConsumerPollingError();
                 });
 
@@ -754,6 +775,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             contextLogger.warn("Messages were polled before the consumer was paused because of "
                     + "HEALTH-CHECK/DEPLOYMENT. This might cause the polled messages to fail");
             return false;
+        } else if (arePartitionsRevoked.get()) {
+            contextLogger.warn(KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG);
+            return false;
         }
         return true;
     }
@@ -765,7 +789,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a Completable
      */
     protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
-        return Single.fromCallable(isConsumerClosed::get)
+        return Completable.defer(this::isReBalancingInProgress)
+                .doOnError(err -> contextLogger.error("Retrying commit message failure due to ", err))
+                .retryWhen(retryWhileReBalancingInProgress())
+                .andThen(Single.defer(() -> Single.fromCallable(isConsumerClosed::get)))
                 .flatMapCompletable(consumerIsClosed -> consumerIsClosed
                         ? Completable.fromAction(() -> contextLogger.info("{} messages were processed, but will not"
                         + " be committed because the consumer was closed. These messages will be processed again at a"
@@ -774,7 +801,35 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 kafkaConsumer.getDelegate().commit(sortedOffsetMap(records)).toCompletionStage()),
                                 kafkaOffsetMetricTimer)
                                 .doOnComplete(() -> contextLogger.debug(() -> "Committed offsets: " + records))))
-                .doOnError(err -> contextLogger.error("Failed to commit offset. Reason: ", err));
+                .onErrorComplete(err -> {
+                    contextLogger.error("Failed to commit offset. Reason: ", err);
+                    boolean shouldSwallowError = arePartitionsRevoked.get();
+                    if (shouldSwallowError) {
+                        contextLogger.info("The partitions are revoked and consumers are still re-balancing. "
+                                + "{} message(s) are not going to be committed and will be reprocessed later.",
+                                records.size());
+                    }
+                    return shouldSwallowError;
+                });
+    }
+
+    protected Completable isReBalancingInProgress() {
+        return Single.fromCallable(arePartitionsRevoked::get)
+                .flatMapCompletable(partitionsRevoked -> partitionsRevoked
+                        ? Completable.error(new MPFReBalancingInProgressException(
+                                "Re-balancing in progress cannot commit messages"))
+                        : Completable.complete()
+                );
+    }
+
+    private Function<Flowable<Throwable>, Publisher<?>> retryWhileReBalancingInProgress() {
+        return error -> {
+            ExponentialRetryRx backoff = ExponentialRetryRx.builder()
+                    .withExponentialDelay(EnvironmentUtils.getMessageBackoffMs(), 1.5)
+                    .withMaximumRetryCount(EnvironmentUtils.getMessageRetries())
+                    .build();
+            return backoff.apply(error);
+        };
     }
 
     /**

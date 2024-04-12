@@ -170,6 +170,7 @@ public class EventUtils {
                             .withProcessNetworkId(existingHeader.getProcessNetworkId())
                             .withPartnerNetworkNodeId(existingHeader.getPartnerNetworkNodeId())
                             .withBusinessObjectTypeId(existingHeader.getBusinessObjectTypeId())
+                            .withServiceId(existingHeader.getServiceId())
                             .withContext(contextV2)
                             .withIsMock(false);
                 });

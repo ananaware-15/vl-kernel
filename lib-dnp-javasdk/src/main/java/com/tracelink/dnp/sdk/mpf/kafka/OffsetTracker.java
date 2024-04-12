@@ -106,10 +106,11 @@ public class OffsetTracker {
         contextLogger.debug("MPF_BATCH: batchMaxSize: {}, batchIntervalMillisec: {}, trackerPauseSize: {}",
                 this.batchMaxSize, this.batchIntervalMillisec, this.trackerPauseSize);
 
+        // Use interval observal for time-based batch commits. Use delay errors to keep interval alive in case of error
         Observable.interval(this.batchIntervalMillisec, this.batchIntervalMillisec, TimeUnit.MILLISECONDS)
                 .takeUntil(ign -> isShutdown)
                 .flatMapCompletable(item -> wrapInMetricsCompletable(executePreCommitHookAndCommitRecords(Guid.type1(),
-                        false), EXECUTE_PRECOMMITHOOK_TIMER))
+                        false), EXECUTE_PRECOMMITHOOK_TIMER), true)
                 .onErrorResumeNext(err -> Completable.complete())
                 .subscribe();
     }
@@ -282,7 +283,7 @@ public class OffsetTracker {
                     lockGuid, Thread.currentThread().getName(), lockAcquired, isSizeBased);
             var messageHandlers = new HashMap<TLMessageProcessor, List<Pair<String, String>>>();
             var consumerRecords = new ArrayList<KafkaConsumerRecord<String, String>>();
-            if (lockAcquired) {
+            if (lockAcquired && tracker.size() > 0 && batchSizeCounter.get() > 0) {
                 contextLogger.debug("MPF_BATCH: Execute commit for {} messages starting from {} until {}",
                         batchSizeCounter.get(),
                         String.format("%s:%s:%d", tracker.firstKey().topic(), tracker.firstKey().partition(),

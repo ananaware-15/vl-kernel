@@ -11,6 +11,7 @@ import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.context.rx.DnpContextRxImpl;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.exceptions.DnpContextInitializationException;
 import com.tracelink.dnp.sdk.handlers.events.DnpEventProcessor;
 import com.tracelink.dnp.sdk.handlers.events.TLEventProcessor;
@@ -60,6 +61,8 @@ public class DnpContextBuilder {
     // Linking disablement at the handler is default to false (i.e. enabled)
     // This default also applies to any context built outside handler execution
     private boolean isHandlerDisableLinking;
+
+    private S3ClientOwner s3ClientOwner;
 
     public enum BuilderType {
         RX,
@@ -120,6 +123,15 @@ public class DnpContextBuilder {
     public DnpContextBuilder withConfig(JsonObject config) {
         this.config = config;
         return this;
+    }
+
+    public DnpContextBuilder withS3ClientOwner(S3ClientOwner s3ClientOwner) {
+        this.s3ClientOwner = s3ClientOwner;
+        return this;
+    }
+
+    public S3ClientOwner getS3ClientOwner() {
+        return this.s3ClientOwner;
     }
 
     public HeadersInternalRequestHeaderV2 getHeader() {

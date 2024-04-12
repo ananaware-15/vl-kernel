@@ -25,6 +25,7 @@ import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.controller.MPFController;
+import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
@@ -807,11 +808,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 })
                                 .subscribeOn(Schedulers.io())
                                 .map(hasProcessed -> pair.getLeft())
-                                .onErrorReturn(throwable -> {
-                                    incrementS3ThrottlingExceptionCounter();
-                                    pair.getLeft().getDelegate().record().headers().add(S3_EXCEPTION_ENCOUNTERED_HEADER,
-                                            TRUE.toString().getBytes(StandardCharsets.UTF_8));
-                                    return pair.getLeft();
+                                .onErrorResumeNext(throwable -> {
+                                    if (MPFErrorHandlingUtil.isS3ThrottlingException(throwable)) {
+                                        incrementS3ThrottlingExceptionCounter();
+                                        pair.getLeft().getDelegate().record().headers().add(
+                                                S3_EXCEPTION_ENCOUNTERED_HEADER,
+                                                TRUE.toString().getBytes(StandardCharsets.UTF_8));
+                                        return Single.fromCallable(pair::getLeft);
+                                    }
+                                    return Single.error(throwable);
                                 }))
                 .toList();
     }
@@ -986,7 +991,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             return false;
         } else if (arePartitionsRevoked.get()) {
             contextLogger.warn(KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG);
-            trackEarliestPolledOffsetsWhilePaused(records);
             return false;
         }
         return true;

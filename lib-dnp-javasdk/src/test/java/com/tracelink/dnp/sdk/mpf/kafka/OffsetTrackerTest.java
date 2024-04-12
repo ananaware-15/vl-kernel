@@ -404,43 +404,11 @@ public class OffsetTrackerTest {
     }
 
     @Test
-    public void batchProcessCommitFailure() throws InterruptedException {
-        MPFKafkaConsumer kafkaConsumer = mock(MPFKafkaConsumer.class);
+    public void batchProcessCommitFailure() {
         when(kafkaConsumer.consumerCommit(anyList()))
                 .thenReturn(Completable.complete())
                 .thenReturn(Completable.error(new CommitFailedException()))
                 .thenReturn(Completable.complete());
-        when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true), Single.just(false));
-        TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
-        when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
-                .withBatchMaxSize(3).withBatchIntervalMillisec(1000));
-        TLMessagePipelineManager mockManager = mock(TLMessagePipelineManager.class);
-        when(messagePipeline.getPipelineManager()).thenReturn(mockManager);
-        JsonObject moduleContextConfig = new JsonObject();
-        String s3config = ResourceUtils.loadResource("/unittest-s3-config.json");
-        moduleContextConfig.put("aws", s3config);
-        ModuleContext moduleContext = ModuleContext.builder(moduleContextConfig).build();
-        MPFContextReqsCarrier contextReqs = mock(MPFContextReqsCarrier.class);
-        when(messagePipeline.getPipelineManager().getContextReqs()).thenReturn(contextReqs);
-        when(messagePipeline.getPipelineManager().getModuleContext()).thenReturn(moduleContext);
-        offsetTracker = new OffsetTracker(kafkaConsumer, contextLogger, messagePipeline);
-        TLContext context = mock(DnpContextRx.class);
-        TLMessageProcessor processor1 = mock(DnpBaseMessageProcessorV2.class);
-        TLMessageProcessor processor2 = mock(DnpBaseMessageProcessorV2.class);
-        TLMessageProcessor processor3 = mock(DnpBaseMessageProcessorV2.class);
-        when(((DnpBaseMessageProcessorV2)processor1).buildTlContextForPreCommitHook(any(), any(), any()))
-                .thenReturn(Single.just(context));
-        when(((DnpBaseMessageProcessorV2)processor2).buildTlContextForPreCommitHook(any(), any(), any()))
-                .thenReturn(Single.just(context));
-        when(((DnpBaseMessageProcessorV2)processor3).buildTlContextForPreCommitHook(any(), any(), any()))
-                .thenReturn(Single.just(context));
-        when(processor1.preCommitHook(any(), anyList()))
-                .thenReturn(Completable.complete());
-        when(processor2.preCommitHook(any(), anyList()))
-                .thenReturn(Completable.complete());
-        when(processor3.preCommitHook(any(), anyList()))
-                .thenReturn(Completable.complete());
-        MPFPayloadBase payloadBase = mock(MPFPayloadBase.class);
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
 
         var batch1 = getMockKafkaConsumerRecordsV2(0,5);
@@ -469,8 +437,9 @@ public class OffsetTrackerTest {
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertNull(offsetTracker.getCommitPointer());
         verify(processor1, times(6)).preCommitHook(any(), anyList());
+        verify(kafkaConsumer, times(6)).consumerCommit(commitCaptor.capture());
         assertEquals(0, offsetTracker.getBatchSizeCounter());
-        assertEquals(17, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
+        assertEquals(16, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
         verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
     }
 

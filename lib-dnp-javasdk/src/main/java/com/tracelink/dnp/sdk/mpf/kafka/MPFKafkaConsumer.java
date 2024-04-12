@@ -113,6 +113,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     // Describes whether the consumer is paused due to health check or deployment.
     // Does not include pause for processing or backpressure.
     private final AtomicBoolean isConsumerPaused = new AtomicBoolean(false);
+    private final AtomicBoolean isSeekNeededForResume = new AtomicBoolean(false);
 
     private final AtomicInteger activePausesOrResumes = new AtomicInteger(0);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
@@ -522,7 +523,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                         .flatMapCompletable(this::consumerCommit)
                         .doOnComplete(() -> contextLogger.info("Successfully processed and committed {} records",
                                 records.size()))
-                        .doOnEvent(throwable -> resumePartition()))
+                        .onErrorResumeNext(err -> resumePartition()
+                                .onErrorComplete()
+                                .andThen(Completable.defer(() -> Completable.error(err))))
+                        .andThen(Completable.defer(this::resumePartition)))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
@@ -954,21 +958,31 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * The partitions that were paused as part of the batch processing are resumed here.
+     *
+     * @return Completable
      */
-    public void resumePartition() {
-        if (isProcessing.get() < 1) {
-            contextLogger.warn("Processing is not started to resume");
-        }
-        // In case of MPF Batch processing Polling and Processing are done simultaneously.
-        if (!isBatchProcessing()) {
-            isProcessing.decrementAndGet();
-        }
+    private Completable resumePartition() {
+        return Single.fromCallable(() -> {
+            if (isProcessing.get() < 1) {
+                contextLogger.warn("Processing is not started to resume");
+            }
+            // In case of MPF Batch processing Polling and Processing are done simultaneously.
+            if (!isBatchProcessing()) {
+                isProcessing.decrementAndGet();
+            }
 
-        contextLogger.debug("isConsumerPaused : {}", isConsumerPaused);
-        if (!shuttingDown && !isConsumerPaused.get()) {
-            contextLogger.debug(() -> "Resuming consumption");
-            kafkaConsumer.resume();
-        }
+            contextLogger.debug("isConsumerPaused : {}", isConsumerPaused);
+            boolean shouldResume = !shuttingDown && !isConsumerPaused.get();
+            if (shouldResume) {
+                contextLogger.debug(() -> "Resuming consumption");
+            }
+            return shouldResume;
+        }).flatMapCompletable(resumedConsumer -> {
+            if (resumedConsumer && isSeekNeededForResume.getAndSet(false)) {
+                return setOffsetAndResumeConsumer();
+            }
+            return Completable.fromAction(kafkaConsumer::resume);
+        });
     }
 
     /**
@@ -1212,26 +1226,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     protected Completable setOffsetAndResumeConsumer() {
+        // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
+        if (isConsumerPaused.get() || (!config.isBatchProcessingEnabled() && isProcessing())
+                || isMessageConsumptionPausedForBackPressure() || shuttingDown) {
+            return Completable.fromAction(() -> isSeekNeededForResume.set(true));
+        }
         return Completable.fromAction(activePausesOrResumes::incrementAndGet)
                 .andThen(Completable.defer(this::getCommittedOffsetsForResume))
                 .andThen(Completable.defer(this::checkOffsetsForResume))
                 .andThen(Completable.defer(this::seekToPreviousPosition))
-                .andThen(Single.defer(() -> Single.fromCallable(() -> {
-                    // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
-                    if (!isConsumerPaused.get() && (config.isBatchProcessingEnabled() || !isProcessing())
-                            && !isMessageConsumptionPausedForBackPressure() && !shuttingDown) {
-                        resumeKafkaConsumer();
-                        return true;
-                    }
-                    return false;
-                })))
-                .flatMapCompletable(wasConsumerResumed -> {
-                    if (wasConsumerResumed) {
-                        return kafkaConsumer.rxPaused()
-                                .flatMapCompletable(partitions -> kafkaConsumer.rxResume(partitions));
-                    }
-                    return Completable.complete();
+                .doOnComplete(() -> {
+                    isSeekNeededForResume.set(false);
+                    resumeKafkaConsumer();
                 })
+                .andThen(Completable.defer(() -> kafkaConsumer.rxPaused()
+                        .flatMapCompletable(partitions -> kafkaConsumer.rxResume(partitions))))
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
                 .doOnEvent(err -> activePausesOrResumes.decrementAndGet())
                 .observeOn(Schedulers.io());
@@ -1253,8 +1262,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 })
                 .flattenAsObservable(partitions -> partitions)
                 .flatMapCompletable(partition -> kafkaConsumer.rxCommitted(partition)
-                        .doOnSuccess(offsetAndMetadata ->
-                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min))
+                        .doOnSuccess(offsetAndMetadata -> {
+                            if (Objects.nonNull(offsetAndMetadata)) {
+                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min);
+                            }
+                        })
                         .ignoreElement()
                         .onErrorComplete(err -> {
                             if (partitionOffsetMapForResume.containsKey(partition)) {

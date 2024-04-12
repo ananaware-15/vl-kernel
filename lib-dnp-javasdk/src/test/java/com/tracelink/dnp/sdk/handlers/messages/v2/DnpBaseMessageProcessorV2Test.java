@@ -347,7 +347,7 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         processor.updateHeaders(intermediateMessageV2)
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> "app1".equals(val.getUpdatedHeader().getContext().getAppName()));
+                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

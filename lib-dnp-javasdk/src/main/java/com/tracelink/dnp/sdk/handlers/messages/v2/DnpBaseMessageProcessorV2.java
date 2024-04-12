@@ -99,8 +99,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TI
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
-import static com.tracelink.dnp.utils.DnpUtils.utcNow;
-import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Base class for all V2 message processors
@@ -363,12 +361,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param imMessage Incoming message to update
      * @return Single of IntermediateMessage with updated headers
      */
-    Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
+    protected Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
         HeadersInternalRequestHeaderV2 existingHeader = imMessage.getMessage().getContext().getHeaders();
 
         return Single.just(
             imMessage.withUpdatedHeader(
-                EventUtils.createHeaderV2(existingHeader, "",
+                EventUtils.createHeaderV2(existingHeader, moduleContext.getAppName(),
                             String.format("%s:%s", messageService, messageType),
                             Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
                     .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())

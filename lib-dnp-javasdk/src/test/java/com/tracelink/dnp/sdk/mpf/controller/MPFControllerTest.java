@@ -685,9 +685,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .assertResult(true);
 
         verify(adapterV2).retrievePayload();
-        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
-        verify(adapterV2, never()).uploadMessagesToS3(anyList());
-        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
                 any(ContextLogger.class));
     }
 

@@ -52,6 +52,7 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
+import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineTest;
@@ -83,6 +84,7 @@ import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
+import javassist.NotFoundException;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -672,10 +674,49 @@ public class MPFControllerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void processConsumerRecordProcessorNotFoundNoStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.just(Pair.of("badPrefix", "ownerId")));
+
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2, never()).uploadMessagesToS3(anyList());
+        verify(kafkaProducer, never()).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
     public void processConsumerRecordKeyNotFoundWithStack() {
         PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
                 anyString(), any())).thenReturn(
                 Single.error(new KeyNotFoundException("Key not found")));
+        Message message = (Message) adapterV2.getMessage();
+        message.setStack(List.of(new MessageStackEntry()));
+        spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)
+                .test()
+                .awaitCount(1)
+                .assertResult(true);
+
+        verify(adapterV2).retrievePayload();
+        verify(adapterV2, never()).updateAndReturnMessageForError(any(Throwable.class));
+        verify(adapterV2).createKafkaMessages(anyMap(), any(MPFKafkaConfig.class));
+        verify(adapterV2).uploadMessagesToS3(anyList());
+        verify(kafkaProducer).handleKafkaTransaction(anyList(), any(KafkaConsumerRecord.class),
+                any(ContextLogger.class));
+    }
+
+    @Test
+    public void processConsumerRecordProcessorNotFoundWithStack() {
+        PowerMockito.when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
+                anyString(), any())).thenReturn(
+                Single.just(Pair.of("badPrefix", "ownerId")));
+
         Message message = (Message) adapterV2.getMessage();
         message.setStack(List.of(new MessageStackEntry()));
         spiedController.processConsumerRecord(getMockKafkaConsumerRecordV2(), adapterV2)

@@ -63,6 +63,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_ME
 import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
@@ -336,6 +337,17 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         contextLogger = mock(ContextLogger.class);
         processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L, throwable);
         verify(contextLogger).error(contains("foo:message-service:v1:messageTypeFromMessage"), eq(throwable));
+    }
+
+    @Test
+    public void testUpdateHeaders() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+        intermediateMessageV2.setMessage(createMockV2Message(UnitTestUtils.createUnitTestLogger(this.getClass())));
+
+        processor.updateHeaders(intermediateMessageV2)
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

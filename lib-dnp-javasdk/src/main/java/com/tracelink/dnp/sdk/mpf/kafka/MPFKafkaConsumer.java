@@ -975,14 +975,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             boolean shouldResume = !shuttingDown && !isConsumerPaused.get();
             if (shouldResume) {
                 contextLogger.debug(() -> "Resuming consumption");
-                kafkaConsumer.resume();
             }
             return shouldResume;
         }).flatMapCompletable(resumedConsumer -> {
             if (resumedConsumer && isSeekNeededForResume.getAndSet(false)) {
                 return setOffsetAndResumeConsumer();
             }
-            return Completable.complete();
+            return Completable.fromAction(kafkaConsumer::resume);
         });
     }
 
@@ -1263,8 +1262,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 })
                 .flattenAsObservable(partitions -> partitions)
                 .flatMapCompletable(partition -> kafkaConsumer.rxCommitted(partition)
-                        .doOnSuccess(offsetAndMetadata ->
-                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min))
+                        .doOnSuccess(offsetAndMetadata -> {
+                            if (Objects.nonNull(offsetAndMetadata)) {
+                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min);
+                            }
+                        })
                         .ignoreElement()
                         .onErrorComplete(err -> {
                             if (partitionOffsetMapForResume.containsKey(partition)) {

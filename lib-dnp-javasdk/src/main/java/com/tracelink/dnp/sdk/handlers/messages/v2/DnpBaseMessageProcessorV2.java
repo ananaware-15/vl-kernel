@@ -361,7 +361,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param imMessage Incoming message to update
      * @return Single of IntermediateMessage with updated headers
      */
-    Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
+    protected Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
         HeadersInternalRequestHeaderV2 existingHeader = imMessage.getMessage().getContext().getHeaders();
 
         return Single.just(

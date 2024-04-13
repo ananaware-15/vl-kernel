@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2021. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -59,6 +59,7 @@ import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MES
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
@@ -81,7 +82,7 @@ public class MPFController {
     private final Map<MPFMessageClass, Counter> errorCounters = new HashMap<>();
     private final Map<MPFMessageClass, Counter> skipCounters = new HashMap<>();
 
-    private MPFBatchMetricRegistry mpfMetricRegistry;
+    private final MPFBatchMetricRegistry mpfMetricRegistry;
 
     /**
      * Private constructor for creating MPF Controller.
@@ -162,12 +163,14 @@ public class MPFController {
                                 messageAdapter.getS3ObjectId()));
             } else {
                 return messageAdapter.retrievePayload()
-                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
-                        null)
+                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, null)
                         .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                         .onErrorResumeNext(err -> {
+                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                return Single.error(err);
+                            }
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
@@ -176,6 +179,12 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
+            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
+                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
+                        err);
+                return Single.error(err);
+            }
             getLogger().error("Error occurred while processing message before reaching Adapter. "
                     + "Committing message with exception.", err);
             return Single.just(true);
@@ -232,12 +241,14 @@ public class MPFController {
                                         messageAdapter.getS3ObjectId()));
             } else {
                 return messageAdapter.retrievePayload()
-                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord,
-                        offsetTracker)
+                        .andThen(Single.defer(() -> processRecord(messageAdapter, consumerRecord, offsetTracker)
                         .doOnSuccess(ign -> messageAdapter.getMessageLogger()
                                 .info("Successfully processed and committed message to kafka "
                                         + "with s3 object id: {}", messageAdapter.getS3ObjectId()))
                         .onErrorResumeNext(err -> {
+                            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                                return Single.error(err);
+                            }
                             messageAdapter.getMessageLogger().error("Failed to process message."
                                     + " Something went wrong, committing the message with exception", err);
                             // TODO For notification handlers, only retry those failed ones
@@ -248,6 +259,12 @@ public class MPFController {
             }
         }))
         .onErrorResumeNext(err -> {
+            if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                messageAdapter.getMessageLogger().error("S3 rate-limiting exception encountered for message with key "
+                                + messageAdapter.getS3ObjectId() + ", publishing message to SQS to backoff and retry",
+                        err);
+                return Single.error(err);
+            }
             getLogger().error("Error occurred while processing message. "
                     + "Committing message with exception.", err);
             mpfMetricRegistry.getFailureCounter("message.post.process.failure.counter",
@@ -291,14 +308,20 @@ public class MPFController {
                     return Single.just(map);
                 })
                 .flatMapObservable(map -> Observable.fromIterable(map.entrySet()))
-                .flatMapSingle(processorPair -> messageAdapter
-                        .processMessage(processorPair.getValue(), processorPair.getKey()))
+                        .map(processorPair -> Pair.of(processorPair, (Throwable) null))
+                        .onErrorReturn(err -> Pair.of(null, err))
+                .flatMapSingle(processorErrorPair -> {
+                    if (Objects.nonNull(processorErrorPair.getLeft())) {
+                        Map.Entry<TLMessageProcessor, MPFPayloadBase> processorPair = processorErrorPair.getLeft();
+                        return messageAdapter.processMessage(processorPair.getValue(), processorPair.getKey());
+                    } else {
+                        return handlePreMessageProcessingError(messageAdapter, processorErrorPair.getRight());
+                    }
+                })
                 .map(result -> {
                     Optional.ofNullable(successCounters.get(messageAdapter.getMessageClass()))
                             .ifPresent(Counter::increment);
                     return result;
-                }).onErrorResumeNext(error -> {
-                    return handlePreMessageProcessingError(messageAdapter, error).toObservable();
                 })
                 .onErrorResumeNext(err -> {
                     Optional.ofNullable(errorCounters.get(messageAdapter.getMessageClass()))
@@ -311,9 +334,12 @@ public class MPFController {
                             .getTimer("message.process.consumer.record.failure"));
                     mpfMetricRegistry.getFailureTimer("message.process.consumer.record.failure",err)
                             .record(time, TimeUnit.NANOSECONDS);
+                    if (MPFErrorHandlingUtil.isS3ThrottlingException(err)) {
+                        return Observable.error(err);
+                    }
                     return messageAdapter.updateAndReturnMessageForError(err).map(List::of).toObservable();
                 })
-                .flatMapSingle(mpfPayloadBases -> messageAdapter.uploadMessagesToS3(mpfPayloadBases))
+                .flatMapSingle(messageAdapter::uploadMessagesToS3)
                 .flatMapSingle(kafkaMessageList -> messageAdapter.createKafkaMessages(kafkaMessageList, config))
                 .flatMapSingle(outboundKafkaList -> processOutgoingMessages(messageAdapter, outboundKafkaList,
                         consumerRecord)));
@@ -330,13 +356,11 @@ public class MPFController {
                                                                          Throwable error) {
         messageAdapter.getMessageLogger().error("Error encountered prior to message processing", error);
         Message message = (Message) messageAdapter.getMessage();
-        if (Objects.nonNull(message.getStack()) && !message.getStack().isEmpty()) {
-            MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2((Message) messageAdapter.getMessage())
-                    .withContextLogger(messageAdapter.getMessageLogger());
-            return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
-                    messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
-        }
-        return Single.error(error);
+        MPFIntermediateMessageV2 messageV2 = new MPFIntermediateMessageV2(message)
+                .withContextLogger(messageAdapter.getMessageLogger());
+
+        return MPFErrorHandlingUtil.handleMessageError(messageV2, message.getStack(),
+                messageAdapter.getModuleContext(), true, error, messageAdapter.getMpfS3Helper());
     }
 
     /**
@@ -381,7 +405,6 @@ public class MPFController {
      *
      * @param messageAdapter message adapter
      * @param messageFlowServicesArray string of message services array for message flows
-     * @return message adapter to continue rx java processing
      */
     private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
         String messageService = messageAdapter.getMessageService();

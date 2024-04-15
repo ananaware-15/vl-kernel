@@ -55,7 +55,6 @@ public class TLMessagePipelineManager {
     private String deadletterQueueTopicName = "";
     private final AtomicBoolean started = new AtomicBoolean(false);
     protected static final long CONFIG_CHECK_INTERVAL = 5000;
-    private final AtomicBoolean appStartupComplete = new AtomicBoolean(false);
     private final AtomicBoolean deploymentInProgress = new AtomicBoolean(false);
     private final AtomicBoolean moduleContextIsStale = new AtomicBoolean(false);
     private final AtomicInteger consecutiveEmptyPollResponses = new AtomicInteger(0);
@@ -298,16 +297,18 @@ public class TLMessagePipelineManager {
      * appStartupComplete boolean to determine whether start pause should be cleared or not and then clears it, if
      * needed.
      *
-     * @param tlMessagePipeline Pipeline to start and store
+     * @param tlMessagePipeline     Pipeline to start and store
+     * @param appStartupComplete    Is app startup complete?
      * @return Completable
      */
-    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline) {
+    private Completable startAndStoreMessagePipelineAfterStartup(TLMessagePipeline tlMessagePipeline,
+                                                                 boolean appStartupComplete) {
         return startAndStoreMessagePipeline(tlMessagePipeline)
                 .andThen(Completable.defer(() -> deploymentInProgress.get()
                         ? tlMessagePipeline.pauseAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
                         : Completable.complete()))
                 .doOnComplete(() -> {
-                    if (appStartupComplete.get()) {
+                    if (appStartupComplete) {
                         tlMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.START);
                     }
                     if (!sqsBackoffInProgress.get()) {
@@ -342,12 +343,11 @@ public class TLMessagePipelineManager {
      * @return Completable
      */
     Completable resumePipelinesAfterDeployment(boolean isAppStarted) {
-        return Single.fromCallable(() -> {
+        return Completable.fromAction(() -> {
             deploymentInProgress.set(false);
-            return appStartupComplete.compareAndSet(false, isAppStarted) && isAppStarted;
-        }).flatMapCompletable(resumeForStartup -> Completable.mergeDelayError(messagePipelines.values().stream()
+        }).andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.DEPLOYMENT)
-                        .andThen(resumeForStartup
+                        .andThen(isAppStarted
                                 ? pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START)
                                 : Completable.complete())).collect(Collectors.toList())));
     }
@@ -360,7 +360,6 @@ public class TLMessagePipelineManager {
     Completable pausePipelinesForStartup() {
         return Completable.fromAction(() -> {
             contextLogger.debug(() -> "Pausing " + messagePipelines.size() + " pipelines for startup");
-            appStartupComplete.set(false);
         })
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.pauseAllConsumers(TLMessagePipeline.PauseType.START))
@@ -375,7 +374,6 @@ public class TLMessagePipelineManager {
     Completable resumePipelinesAfterStartup() {
         return Completable.fromAction(() -> {
             contextLogger.debug(() -> "Resuming " + messagePipelines.size() + " pipelines after startup");
-            appStartupComplete.set(true);
         })
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
@@ -440,7 +438,8 @@ public class TLMessagePipelineManager {
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
 
                             Completable createCompletable = Observable.fromIterable(toBeCreate)
-                                    .flatMapCompletable(this::startAndStoreMessagePipelineAfterStartup);
+                                    .flatMapCompletable(pipeline -> startAndStoreMessagePipelineAfterStartup(pipeline,
+                                            MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete()));
 
                             Completable updateCompletable = Observable.fromIterable(toBeUpdate)
                                     .flatMapCompletable(this::shutdownAndDeleteMessagePipeline);
@@ -468,10 +467,10 @@ public class TLMessagePipelineManager {
     /**
      * Indicates whether or not the pipeline manager has received the startup complete signal from the kernel.
      *
-     * @return true if app startup is complete, else false
+     * @return false if app startup is complete, else true
      */
     public boolean isPausedForStartup() {
-        return !appStartupComplete.get();
+        return !MPFMessagePipelineManagerRegistry.getInstance().isAppStartUpComplete();
     }
 
     /**

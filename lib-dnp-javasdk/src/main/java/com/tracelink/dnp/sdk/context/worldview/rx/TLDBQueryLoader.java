@@ -183,12 +183,9 @@ public class TLDBQueryLoader implements QueryLoader {
 
         if (currentQueryScopes.isEmpty()) {
             logger.warn("currentQueryScopes can not be empty to be fetched value from cache");
-            Try<Counter> counterTry = tldbMetricRegistry
+            Counter counter = tldbMetricRegistry
                     .getCounter(TLDBMetricRegistry.TLDBMetricsEnum.TOTAL_STALE_CACHE_EMPTY_DB_QUERY_SCOPE);
-            if (counterTry.isFailure()) {
-                return true;
-            }
-            counterTry.get().increment();
+            counter.increment();
             return true;
         }
 
@@ -211,24 +208,19 @@ public class TLDBQueryLoader implements QueryLoader {
             //  If txId in db scope is zero, call to the DB
             if (dbScopeTxSeq == 0) {
                 logger.warn("db scope scope txId can not be zero");
-                Try<Counter> counterTry = tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
+                Counter counter = tldbMetricRegistry.getCounter(TLDBMetricRegistry.TLDBMetricsEnum
                         .TOTAL_STALE_CACHE_DB_QUERY_SCOPE_TXID_ZERO);
-                if (counterTry.isFailure()) {
-                    return true;
-                }
-                counterTry.get().increment();
+
+                counter.increment();
                 return true;
             }
 
             //  If txId in cache scope is zero, call to the DB
             if (caScopeTxSeq == 0) {
                 logger.warn("cached scope txId can not be zero");
-                Try<Counter> counterTry = tldbMetricRegistry.getCounter(TLDBMetricRegistry
+                Counter counter = tldbMetricRegistry.getCounter(TLDBMetricRegistry
                         .TLDBMetricsEnum.TOTAL_STALE_CACHE_CACHE_QUERY_SCOPE_TXID_ZERO);
-                if (counterTry.isFailure()) {
-                    return true;
-                }
-                counterTry.get().increment();
+                counter.increment();
                 return true;
             }
             if (dbScopeTxSeq > caScopeTxSeq) {
@@ -242,12 +234,10 @@ public class TLDBQueryLoader implements QueryLoader {
             if (caScopeTxSeq - dbScopeTxSeq > MAX_ALLOWED_THRESHOLD_DIFF) {
                 logger.warn("difference between cached scope txId {} and dbScopeTxId {} is greater than threshold {}",
                         caScopeTxSeq, dbScopeTxSeq, MAX_ALLOWED_THRESHOLD_DIFF);
-                Try<Counter> counterTry = tldbMetricRegistry.getCounter(TLDBMetricRegistry
+                Counter counter = tldbMetricRegistry.getCounter(TLDBMetricRegistry
                         .TLDBMetricsEnum.TOTAL_STALE_CACHE_QUERY_SCOPES_DIFF_GREATER_THAN_THRESHOLD);
-                if (counterTry.isFailure()) {
-                    return true;
-                }
-                counterTry.get().increment();
+
+                counter.increment();
                 return true;
             }
         }

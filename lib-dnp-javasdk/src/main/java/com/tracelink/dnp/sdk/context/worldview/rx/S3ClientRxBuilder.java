@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3ClientBuilder;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import io.vertx.reactivex.core.Vertx;
 
@@ -29,6 +30,7 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
     private MessageClientRx messageClientRx;
     private S3ClientRxCacheAdapter cacheAdapter;
     private DnpContextRx dnpContextRx;
+    private S3ClientOwner s3ClientOwner;
 
     public S3ClientRxBuilder(Vertx vertx, ModuleContext moduleContext, DnpHeaderData dnpHeaderData,
                              ContextLogger contextLogger, WvAccessControls wvAccessControls) {
@@ -51,6 +53,11 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
         return this;
     }
 
+    public S3ClientRxBuilder withS3ClientOwner(S3ClientOwner s3ClientOwner) {
+        this.s3ClientOwner = s3ClientOwner;
+        return this;
+    }
+
     public S3ClientRxBuilder withMessageClientRx(MessageClientRx messageClientRx) {
         this.messageClientRx = messageClientRx;
         return this;
@@ -69,6 +76,10 @@ public class S3ClientRxBuilder extends BaseS3ClientBuilder<S3ClientRxBuilder> {
     //getters
     public PolicyClientRx getPolicyClientRx() {
         return policyClientRx;
+    }
+
+    public S3ClientOwner getS3ClientOwnerRx() {
+        return s3ClientOwner;
     }
 
     /**

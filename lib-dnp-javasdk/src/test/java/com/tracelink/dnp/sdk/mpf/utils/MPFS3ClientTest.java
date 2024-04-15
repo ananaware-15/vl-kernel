@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -10,7 +10,7 @@ import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -18,7 +18,6 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.testutils.UnitTestUtils;
-import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Completable;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.AfterClass;
@@ -101,8 +100,6 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
     private static PresignedGetObjectRequest presignedGetObjectRequest;
     private static ContextLogger logger;
     private static Vertx vertx;
-    private ArgumentCaptor<GetObjectRequest> getObjectRequestCaptor;
-    private ArgumentCaptor<GetObjectPresignRequest> presignGetObjectCaptor;
     private ArgumentCaptor<CopyObjectRequest> copyObjectCaptor;
     private static final String STATIC_BUCKET_NAME = "devkubvir-devtest03-dnp-static";
     private static final String TRANSFER_BUCKET_NAME = "devkubvir-devtest03-dnp-transfer";
@@ -153,19 +150,15 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         reset(s3Presigner);
         init();
 
-        getObjectRequestCaptor = ArgumentCaptor.forClass(GetObjectRequest.class);
-        presignGetObjectCaptor = ArgumentCaptor.forClass(GetObjectPresignRequest.class);
         copyObjectCaptor = ArgumentCaptor.forClass(CopyObjectRequest.class);
 
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
         moduleContext.getConfigMap().put("bypassHealthCheckPause", false);
-
-        JsonObject moduleConfig = JsonObject.of(moduleContext.getConfigMap());
 
         JsonSchemaManager jsonSchemaManager = PowerMockito.mock(JsonSchemaManager.class);
         PowerMockito.mockStatic(JsonSchemaManager.class);
@@ -425,14 +418,14 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         mpfs3Client.doesObjectExistInTransfer(MPF_S3_URI, logger)
                 .test()
                 .awaitCount(1)
-                .assertValue(val -> val == false)
+                .assertValue(val -> !val)
                 .assertNoErrors();
 
         verify(s3AsyncClient, times(1)).getObjectAttributes(any(GetObjectAttributesRequest.class));
     }
 
     @Test
-    public void testCopyObjectFromUriAndGetContentLength() throws Exception {
+    public void testCopyObjectFromUriAndGetContentLength() {
         String srcKey = "static/key/in/s3/file";
         String destKey = "transfer/key/in/s3/file";
         mpfs3Client.copyObjectFromUriAndGetContentLength(S3TypeEnum.STATIC, srcKey, S3TypeEnum.TRANSFER, destKey)

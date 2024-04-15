@@ -39,6 +39,7 @@ public class MetricUtils {
     public static final String MESSAGE_HANDLER_EXECUTION_TIME_TIMER = "message.handler.execution.time";
     public static final String PRE_PROCESS_LATENCY_TIMER = "preprocess.latency";
     public static final String POST_PROCESS_LATENCY_TIMER = "postprocess.latency";
+    public static final String FILE_SIZE_DISTRIBUTION = "file.size.distribution";
     public static final String EXECUTE_PRECOMMITHOOK_TIMER = "execute.precommithook";
     public static final String POST_MESSAGE_PROCESS_TIMER = "post.message.process";
     public static final String PRECOMMITHOOK_TIMER = "preCommitHook";

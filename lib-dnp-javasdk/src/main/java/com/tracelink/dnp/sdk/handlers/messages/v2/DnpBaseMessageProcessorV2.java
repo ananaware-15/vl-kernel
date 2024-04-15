@@ -46,6 +46,7 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -66,6 +67,7 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -89,8 +91,10 @@ import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.FILE_SIZE_DISTRIBUTION;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_MISSING_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_JS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_EXECUTION_TIME_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_TYPE_TAG;
@@ -120,6 +124,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
 
+    protected final DistributionSummary fileSizeDistribution;
+
     protected final MetricClient metricsRegistry;
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
     protected final ObjectMapper mapper;
@@ -135,11 +141,21 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
+        this.fileSizeDistribution = metricsRegistry.summary(this.getClass().getSuperclass(),
+                this.messageHandlerType.name().toLowerCase().contains(MESSAGE_HANDLER_CODE_TYPE_JS_TAG)
+                        ? getJsHandlerName(jsMessageHandlerInfo.getHandler())
+                        : messageHandlerRx.getClass().getCanonicalName());
         this.mapper = new ObjectMapper();
         this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
 
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    private String getJsHandlerName(String handlerPath) {
+        return handlerPath.contains("/")
+                ? handlerPath.substring(handlerPath.lastIndexOf("/") + 1)
+                : handlerPath;
     }
 
     protected long getExecuteTimeout() {
@@ -209,24 +225,34 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected <S extends TLObject> Single<T> handleMessageBase(MPFIntermediateMessageV2 intermediateMessage,
                                                                S payload) {
-        return Single.just(intermediateMessage)
-                .doOnSuccess(in -> {
-                    ContextLogger logger = in.getContext().log();
-                    String messageService = in.getMessage().getMessageService();
-                    String messageType = in.getContext().headers().message().messageType();
+        return Json.encode(intermediateMessage.getMessage()).toSingle()
+                .doOnSuccess(interJson -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageService = intermediateMessage.getMessage().getMessageService();
+                    String messageType = intermediateMessage.getContext().headers().message().messageType();
 
                     logMessage(logger, messageService, messageType, payload);
                 })
-                .flatMap(in -> {
-                    ContextLogger logger = in.getContext().log();
-                    String messageProcessingId = in.getMessage().getMessageProcessingId();
+                .flatMap(interJson -> {
+                    ContextLogger logger = intermediateMessage.getContext().log();
+                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
                     logger.addBusinessContext("messageProcessingId", messageProcessingId);
 
                     long startTime = System.currentTimeMillis();
-                    String messageService = in.getMessage().getMessageService();
-                    String messageType = in.getContext().headers().message().messageType();
-                    return handleMessage(in, payload)
-                            .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
+                    String messageService = intermediateMessage.getMessage().getMessageService();
+                    String messageType = intermediateMessage.getContext().headers().message().messageType();
+                    return handleMessage(intermediateMessage, payload)
+                            .doOnSuccess(ign -> {
+                                if (MPFMessagePipelineManagerRegistry.getInstance()
+                                        .hasMessageBeenThrottled(String.join("-",
+                                                intermediateMessage.getMessage().getS3VersionId(),
+                                                moduleContext.getAppName()))) {
+                                    fileSizeDistribution.record(intermediateMessage.getMessage().getTotalMessageSize());
+                                } else {
+                                    fileSizeDistribution.record(interJson.length());
+                                }
+                                logMessageResponse(logger, messageService, messageType, startTime);
+                            })
                             .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
     }

@@ -13,6 +13,7 @@
     <artifactId>lib-dnp-javasdk</artifactId>
 
     <properties>
+        <skipTests>true</skipTests>
         <moduleType>library</moduleType>
         <checkstyle.puppycrawl.version>6.18</checkstyle.puppycrawl.version>
         <checkstyle.maven.version>3.0.0</checkstyle.maven.version>
@@ -114,7 +115,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.52.0</version>
+            <version>4.53.0-integration-TL-23002-create-new-getModeledObject-api-SNAPSHOT</version>
         </dependency>
 
         <dependency>

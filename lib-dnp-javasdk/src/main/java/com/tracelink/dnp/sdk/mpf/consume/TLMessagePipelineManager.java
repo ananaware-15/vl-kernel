@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -380,7 +381,9 @@ public class TLMessagePipelineManager {
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
                 .collect(Collectors.toList()))).doOnComplete(() ->
-                        consecutiveEmptyPollResponses.set(mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()));
+                        consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig)
+                                ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
+                                : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS));
     }
 
     /**
@@ -590,7 +593,9 @@ public class TLMessagePipelineManager {
             contextLogger.info("Received empty poll response. This is consecutive empty poll number {}",
                     consecutiveEmptyPolls);
             // TODO TL-17661 need to account for multiple pipelines
-            int configuredResumeAfterEmptyPolls = mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls();
+            int configuredResumeAfterEmptyPolls = Objects.nonNull(mpfSqsConfig)
+                    ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
+                    : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS;
             return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {

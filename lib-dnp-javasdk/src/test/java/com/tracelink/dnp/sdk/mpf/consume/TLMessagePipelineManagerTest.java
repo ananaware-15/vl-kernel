@@ -340,6 +340,8 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
 
         tlMessagePipelineManager.resumePipelinesAfterDeployment(true)
                 .test().assertNoErrors();
+
+        verify(mockPipeline2).resumeAllConsumers(eq(TLMessagePipeline.PauseType.START));
     }
 
     @Test

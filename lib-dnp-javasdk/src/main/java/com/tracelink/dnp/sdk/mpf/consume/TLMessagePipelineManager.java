@@ -379,7 +379,7 @@ public class TLMessagePipelineManager {
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
                 .collect(Collectors.toList()))).doOnComplete(() ->
-                        consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls())
+                        consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig)
                                 ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
                                 : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS));
     }

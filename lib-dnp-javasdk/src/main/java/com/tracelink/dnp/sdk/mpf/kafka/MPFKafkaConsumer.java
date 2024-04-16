@@ -35,6 +35,7 @@ import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -75,6 +76,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
@@ -109,6 +111,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
+    private DistributionSummary fileSizeSummary;
 
     // Describes whether the consumer is paused due to health check or deployment.
     // Does not include pause for processing or backpressure.
@@ -784,6 +787,24 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * Records the message size of the record that was processed
+     *
+     * @param message       message that was processed
+     * @param memoryMapKey  s3VersionId + - + appName if the message was throttled
+     */
+    private void recordMessageSize(Message message, String memoryMapKey, String topic) {
+        fileSizeSummary = defaultMetricRegistry.summary(MPFKafkaConsumer.class, MESSAGE_FILE_SIZE_SUMMARY,
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, topic));
+        if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
+            fileSizeSummary.record(message.getTotalMessageSize());
+        } else {
+            fileSizeSummary.record(Json.encode(message)
+                    .map(jsonMessage -> Double.valueOf(jsonMessage.length()))
+                    .orElse(Double.valueOf(message.getTotalMessageSize())));
+        }
+    }
+
+    /**
      * Process a list of records that have been determined to be under the memory allocation limit.
      *
      * @param lists             Map containing list of records that there is room to process (true) and records there
@@ -802,8 +823,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messageProcessingTimer)
                                 .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
-                                    MPFMessagePipelineManagerRegistry.getInstance()
-                                            .removeMessageFromQueue(getMemoryMapKey(message));
+                                    String memoryMapKey = getMemoryMapKey(message);
+                                    MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
+                                            .getInstance();
+
+                                    registry.removeMessageFromQueue(memoryMapKey);
+
+                                    recordMessageSize(message, memoryMapKey, pair.getLeft().topic());
                                 })
                                 .doOnDispose(() -> {
                                     Message message = ((Message) pair.getRight().getMessage());

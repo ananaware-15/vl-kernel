@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.CUSTOM_ATTRIBUTE_PREFIX;
 import static com.tracelink.wv.utils.util.schema.SubTypeUtils.EMPTY_STRING;
 
 /**
@@ -451,7 +452,7 @@ public class ElasticsearchMappingCache {
                 } else if (currentNode.getValue().has("properties")) {
                     schemaName = currentNode.getKey();
                     processNestedFieldForSubtype(currentNode.getKey(), currentNode.getValue(),
-                            mappingFields, outputProperties.get(currentNode.getKey()), subtypeName);
+                            mappingFields, outputProperties.get(currentNode.getKey()), subtypeName, false);
                 }
             }
             String finalMapping = outputRoot.toString();
@@ -463,6 +464,9 @@ public class ElasticsearchMappingCache {
 
     /**
      * Processes a nested field and adds the nested fields that are stored to the storedFields set.
+     * This method drops the base or standard attributes(attributes which don't contain subtype name).
+     * With the exception of CustomTypeDefs: CustomTypeDefs start with ext_, don't include subtypename
+     * and we expect even standard (non custom) attributes in that type def to be retained(and not dropped).
      *
      * @param parentFieldName  The name of the parent field of the nested field being processed
      * @param parentFieldProps The JSON properties of the parent field of the nested field being processed
@@ -471,7 +475,8 @@ public class ElasticsearchMappingCache {
     private void processNestedFieldForSubtype(String parentFieldName, JsonNode parentFieldProps,
                                               Set<Pair<String, Boolean>> mappingFields,
                                               JsonNode outputParentFieldProps,
-                                              String subtypeName) throws JsonProcessingException {
+                                              String subtypeName,
+                                              Boolean isParsingACustomTypeDef) throws JsonProcessingException {
         JsonNode nestedProps = parentFieldProps.get("properties");
         JsonNode outputNestedProps = outputParentFieldProps.get("properties");
         var fields = nestedProps.fields();
@@ -482,7 +487,7 @@ public class ElasticsearchMappingCache {
             String fieldName = currentNode.getKey();
             String currentNestedFieldName = parentFieldName + "." + fieldName;
             if (nestedFieldProps.has("store")) {
-                if (!currentNode.getKey().contains("_" + subtypeName + "_")) {
+                if (!currentNode.getKey().contains("_" + subtypeName + "_") && !isParsingACustomTypeDef) {
                     ObjectNode outputNestedPropsON = (ObjectNode) outputNestedProps;
                     outputNestedPropsON.remove(currentNode.getKey());
                 } else {
@@ -492,7 +497,9 @@ public class ElasticsearchMappingCache {
             } else if (nestedFieldProps.has("type")
                     && nestedFieldProps.get("type").asText().equals("nested")) {
                 processNestedFieldForSubtype(parentFieldName + "." + fieldName,
-                        nestedFieldProps, mappingFields, outputNestedProps.get(fieldName), subtypeName);
+                        nestedFieldProps, mappingFields, outputNestedProps.get(fieldName),
+                        subtypeName, isParsingACustomTypeDef
+                                || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX));
                 if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
                         || (outputNestedProps.get(fieldName).has("properties")
                         && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {
@@ -501,7 +508,9 @@ public class ElasticsearchMappingCache {
                 }
             } else if (nestedFieldProps.has("properties")) {
                 processNestedFieldForSubtype(parentFieldName + "." + fieldName, nestedFieldProps,
-                        mappingFields, outputNestedProps.get(fieldName), subtypeName);
+                        mappingFields, outputNestedProps.get(fieldName),
+                        subtypeName, isParsingACustomTypeDef
+                                || fieldName.startsWith(CUSTOM_ATTRIBUTE_PREFIX));
                 if (outputNestedProps.has(fieldName) && (!outputNestedProps.get(fieldName).has("properties")
                         || (outputNestedProps.get(fieldName).has("properties")
                         && outputNestedProps.get(fieldName).get("properties").isEmpty()))) {

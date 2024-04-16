@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -22,7 +22,6 @@ import com.tracelink.dnp.api.exceptions.NonRetryableException;
 import com.tracelink.dnp.api.exceptions.RetryableException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
-import com.tracelink.dnp.featureflags.FeatureToggleClient;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
@@ -54,6 +53,8 @@ import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -84,14 +85,17 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundAppS
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockOutboundPresignedFilePayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.MPF_FACT_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.TL_17660_ERROR_RETRY;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.isS3ThrottlingException;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_TYPE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -106,7 +110,7 @@ import static org.mockito.Mockito.when;
 import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 /**
- * Test class for message utils.
+ * Test class for message error handling utils.
  * Created on 31MAR2022
  *
  * @author Alex Stucki
@@ -127,7 +131,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     private MPFS3Helper mpfS3Helper;
     private ArgumentCaptor<Message> s3StaticMessageCaptor;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
-    private static final long TOTAL_MESSAGE_SIZE_DELTA = 5;
 
     @BeforeClass
     public static void beforeClass() {
@@ -205,8 +208,7 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         MPFPayloadScanner payloadScanner = mock(MPFPayloadScanner.class);
         when(payloadScanner.getPreSignedUrlFields(any(), any())).thenReturn(Single.just(Collections.emptyList()));
         when(MPFPayloadScanner.getInstance()).thenReturn(payloadScanner);
-        VertxUtils.getInstance().init(VertxHelper.getVertx());
-        when(FeatureToggleClient.check(eq(TL_17660_ERROR_RETRY), anyBoolean(), eq(context))).thenReturn(true);
+        VertxUtils.getInstance().init(VERTX);
     }
 
     @Test
@@ -294,6 +296,34 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     @Test
     public void testHandleErrorWithMessage() {
         String errorMsg = "Error Message";
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true,
+                        new NullPointerException(errorMsg), mpfS3Helper)
+                .test()
+                .assertValue(val -> val.size() == 1)
+                .assertValue(val -> ((Message) val.get(0)).getMessageType()
+                        .equals(MPF_DECIDER_ERROR_MESSAGE_TYPE))
+                .assertValue(val -> ((Message) val.get(0)).getMessageService()
+                        .equals(intermediateMessageV2.getMessage().getStack().get(0).getMessageService()))
+                .assertValue(val -> ((Message) val.get(0)).getMessageError().getExceptionClass()
+                        .equals(NullPointerException.class.getCanonicalName()))
+                .assertValue(val -> errorMsg.equals(((Message) val.get(0)).getMessageError()
+                        .getErrorMessage()))
+                .assertValue(val -> {
+                    Data errorPayloadData = Json.decodeValue(((Message) val.get(0)).getPayload(),
+                            EnvironmentManagerMpfErrorPayloadV2.class).get().getData();
+                    return errorPayloadData.getMessageProcessingId().equals(message.getMessageProcessingId())
+                            && errorPayloadData.getInitiatingMessageService().equals(message.getMessageService())
+                            && errorPayloadData.getInitiatingMessageType().equals(message.getMessageType())
+                            && errorPayloadData.getMessageProcessingStartedTime().equals(message.getMessageProcessingStartedTime())
+                            && errorMsg.equals(errorPayloadData.getErrorMessage());
+                }).assertValue(val -> ((Message) val.get(0)).getS3Details().getChildList().size() == 0);
+    }
+
+    @Test
+    public void testHandleErrorNoUpdatedHeader() {
+        String errorMsg = "Error Message";
+        intermediateMessageV2.setUpdatedHeader(null);
         MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
                         moduleContext, true,
                         new NullPointerException(errorMsg), mpfS3Helper)
@@ -1032,23 +1062,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testHandleFactNoStackError() {
-        when(FeatureToggleClient.check(eq(TL_17660_ERROR_RETRY), anyBoolean(), eq(context))).thenReturn(false);
-        MessageRetrialConfiguration mockRetrialConfig =
-                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
-        int currentRetryCount = 2;
-        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
-                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
-                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
-                withRetrialConfiguration(mockRetrialConfig);
-        responseIntermediateMessageV2.setMessage(failedMessage);
-        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
-                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
-                .test()
-                .assertError(RetryableException.class);
-    }
-
-    @Test
     public void testHandleFactNoStackNoRetry() {
         MessageRetrialConfiguration mockRetrialConfig =
                 new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
@@ -1062,6 +1075,22 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         moduleContext, true, new NonRetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
                 .test()
                 .assertError(NonRetryableException.class);
+    }
+
+    @Test
+    public void testHandleS3ThrottlingExceptionNoRetry() {
+        MessageRetrialConfiguration mockRetrialConfig =
+                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
+        int currentRetryCount = 0;
+        Message failedMessage = createMockNotificationMessage(context.log(), new MPFBaseUtil.MessagePayload()
+                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
+                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
+                withRetrialConfiguration(mockRetrialConfig);
+        responseIntermediateMessageV2.setMessage(failedMessage);
+        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
+                        moduleContext, true, getMockS3ThrottlingException(), mpfS3Helper)
+                .test()
+                .assertError(S3Exception.class);
     }
 
     @Test
@@ -1143,23 +1172,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 eq(response.getPayloadSchemaName()), any(Message.class), any(ContextLogger.class));
-    }
-
-    @Test
-    public void testHandleRequestNoStackError() {
-        when(FeatureToggleClient.check(eq(TL_17660_ERROR_RETRY), anyBoolean(), eq(context))).thenReturn(false);
-        MessageRetrialConfiguration mockRetrialConfig =
-                new MessageRetrialConfiguration().withParkBackOffInSeconds(10).withMaxRetryCount(3);
-        int currentRetryCount = 2;
-        Message failedMessage = createMockActivityMessage(context.log(), new MPFBaseUtil.MessagePayload()
-                .withId("a".repeat(MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT)))
-                .withCurrentRetryCount(currentRetryCount).withStack(new ArrayList<>()).
-                withRetrialConfiguration(mockRetrialConfig);
-        responseIntermediateMessageV2.setMessage(failedMessage);
-        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2, new ArrayList<>(),
-                        moduleContext, true, new RetryableException(EXPECTED_ERROR_MESSAGE), mpfS3Helper)
-                .test()
-                .assertError(RetryableException.class);
     }
 
     @Test
@@ -1406,18 +1418,6 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void testHandleResponseParentEmptyStackError() {
-        when(FeatureToggleClient.check(eq(TL_17660_ERROR_RETRY), anyBoolean(), eq(context))).thenReturn(false);
-        parentDeciderMessage.getStack().clear();
-        MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
-                        responseIntermediateMessageV2.getMessage().getStack(),
-                        moduleContext, true, new RetryableException("Expected"),
-                        mpfS3Helper)
-                .test()
-                .assertError(RetryableException.class);
-    }
-
-    @Test
     public void testHandleResponseParentEmptyStackNoRetry() {
         parentDeciderMessage.getStack().clear();
         MPFErrorHandlingUtil.handleMessageError(responseIntermediateMessageV2,
@@ -1655,5 +1655,16 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
                         .equals("java.lang.IllegalArgumentException"));
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+    }
+
+    @Test
+    public void testIsS3ThrottlingException() {
+        assertTrue(isS3ThrottlingException(getMockS3ThrottlingException()));
+        assertTrue(isS3ThrottlingException(S3Exception.builder()
+                .awsErrorDetails(AwsErrorDetails.builder().errorCode("TooManyRequestsException").build()).build()));
+        assertTrue(isS3ThrottlingException(S3Exception.builder().statusCode(429).build()));
+        assertFalse(isS3ThrottlingException(S3Exception.builder().build()));
+        assertFalse(isS3ThrottlingException(S3Exception.builder().statusCode(503).build()));
+        assertFalse(isS3ThrottlingException(new MPFException("Not an S3Exception")));
     }
 }

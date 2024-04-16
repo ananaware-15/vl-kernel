@@ -95,4 +95,9 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
         long timeout = getExecuteTimeout();
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
+
+    @Override
+    protected String getHandlerClassName() {
+        return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
 }

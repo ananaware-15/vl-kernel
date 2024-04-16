@@ -391,15 +391,12 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
         Whitebox.setInternalState(dnpDeciderProcessorRx, "fileSizeDistribution", distribution);
         when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(false);
 
-        // Adding mpfIntermediateMessage adjustments as additional 99 bytes
-        long payloadSize = Json.encode(mpfIntermediateMessage.getMessage()).length() + 99;
-
         dnpDeciderProcessorRx
                 .processMessage(mpfIntermediateMessage,  mpfs3Helper)
                 .test()
                 .assertNoErrors();
 
-        verify(distribution, times(1)).record(eq(Double.valueOf(payloadSize)));
+        verify(distribution, times(1)).record(eq(Double.valueOf(Json.encode(mpfIntermediateMessage.getMessage()).length())));
     }
 
     @Test

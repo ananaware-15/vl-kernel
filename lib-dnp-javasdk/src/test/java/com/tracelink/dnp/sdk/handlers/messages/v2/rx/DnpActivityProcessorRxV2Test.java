@@ -40,7 +40,9 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -59,6 +61,7 @@ import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -344,6 +347,64 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
         verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
         verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
         verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+    }
+
+    @Test
+    public void activityPositiveTestFileSizeDistributionThrottled() {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, activityMessageHandlerRx.getClass().getCanonicalName());
+        Whitebox.setInternalState(dnpActivityProcessorRx, "fileSizeDistribution", distribution);
+        Mockito.when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(true);
+
+        long totalMessageSize = 100;
+        mpfIntermediateMessage.getMessage().setTotalMessageSize(totalMessageSize);
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors();
+        verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+        verify(distribution, times(1)).record(eq(Double.valueOf(totalMessageSize)));
+    }
+
+    @Test
+    public void activityPositiveTestFileSizeDistributionNotThrottled() {
+        MessagePayload messagePayload = new MessagePayload();
+        messagePayload.setId("1231231");
+        messagePayload.setName("LIBSDK");
+        TLActivityReturnV2 returnSuccess = new TLActivityReturnV2()
+                .withMessageType(ACTIVITY_RESPONSE_MESSAGE_TYPE)
+                .withResponsePayload(messagePayload);
+
+        Mockito.when(activityMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, activityMessageHandlerRx.getClass().getCanonicalName());
+        Whitebox.setInternalState(dnpActivityProcessorRx, "fileSizeDistribution", distribution);
+        Mockito.when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(false);
+
+        dnpActivityProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors();
+        verify(mpfS3Helper, times(0)).getAndDecodeS3File(anyString(), any(ContextLogger.class));
+        verify(mpfS3Helper, times(0)).saveMPFMessageToS3(any(Message.class), anyString());
+        verify(mpfS3Helper, times(0)).saveMPFMessageToTransferS3(any(Message.class));
+
+        verify(distribution, times(1)).record(eq(Double.valueOf(Json.encode(mpfIntermediateMessage.getMessage()).get().length())));
     }
 
     @Test

@@ -274,4 +274,8 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 });
     }
 
+    @Override
+    protected String getHandlerClassName() {
+        return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
 }

@@ -41,7 +41,9 @@ import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.headers.EventHeadersImpl;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
+import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -56,6 +58,7 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.plugins.RxJavaPlugins;
@@ -75,6 +78,7 @@ import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
+import org.powermock.reflect.Whitebox;
 import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 
 import java.util.ArrayList;
@@ -355,6 +359,58 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .assertNoErrors();
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
+
+    @Test
+    public void notificationPositiveTestFileDistributionThrottled() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, notificationMessageHandlerRx.getClass().getCanonicalName());
+        Whitebox.setInternalState(dnpNotificationProcessorRx, "fileSizeDistribution", distribution);
+        when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(true);
+
+        long totalMessageSize = 100;
+        mpfIntermediateMessage.getMessage().setTotalMessageSize(totalMessageSize);
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors();
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+        verify(distribution, times(1)).record(eq(Double.valueOf(totalMessageSize)));
+    }
+
+    @Test
+    public void notificationPositiveTestFileDistributionNotThrottled() {
+        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
+        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
+        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
+        tlFactMessage.setPayload(new MessagePayload());
+        returnSuccess.setFactList(List.of(tlFactMessage));
+
+        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
+                .thenReturn(Single.just(returnSuccess));
+
+        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
+        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, notificationMessageHandlerRx.getClass().getCanonicalName());
+        Whitebox.setInternalState(dnpNotificationProcessorRx, "fileSizeDistribution", distribution);
+        when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(false);
+
+        dnpNotificationProcessorRx
+                .processMessage(mpfIntermediateMessage, mpfS3Helper)
+                .test()
+                .assertNoErrors();
+        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
+        verify(distribution, times(1)).record(eq(Double.valueOf(Json.encode(mpfIntermediateMessage.getMessage()).length())));
+    }
+
 
     @Test
     public void notificationTestNoMessageClass() {

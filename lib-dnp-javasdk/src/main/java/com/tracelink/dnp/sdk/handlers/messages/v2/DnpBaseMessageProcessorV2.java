@@ -39,6 +39,7 @@ import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
+import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -141,10 +142,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
-        this.fileSizeDistribution = metricsRegistry.summary(this.getClass().getSuperclass(),
-                this.messageHandlerType.name().toLowerCase().contains(MESSAGE_HANDLER_CODE_TYPE_JS_TAG)
-                        ? getJsHandlerName(jsMessageHandlerInfo.getHandler())
-                        : messageHandlerRx.getClass().getCanonicalName());
+        this.fileSizeDistribution = metricsRegistry.summary(this.getClass().getSuperclass(), getHandlerClassName());
         this.mapper = new ObjectMapper();
         this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
@@ -152,10 +150,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
-    private String getJsHandlerName(String handlerPath) {
-        return handlerPath.contains("/")
-                ? handlerPath.substring(handlerPath.lastIndexOf("/") + 1)
-                : handlerPath;
+    /**
+     * Get the class name of the message handler to use for message handler metrics.
+     *
+     * @return Class name of message handler
+     */
+    protected String getHandlerClassName() {
+        String handlerMetricClassName;
+        if (Objects.nonNull(messageHandlerRx)) {
+            handlerMetricClassName = messageHandlerRx.getClass().getCanonicalName();
+        } else {
+            handlerMetricClassName = this.getClass().getCanonicalName();
+        }
+        return handlerMetricClassName;
     }
 
     protected long getExecuteTimeout() {

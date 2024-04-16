@@ -95,4 +95,9 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
         long timeout = getExecuteTimeout();
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
+
+    @Override
+    protected String getHandlerClassName() {
+        return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
 }

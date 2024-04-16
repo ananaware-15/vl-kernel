@@ -95,4 +95,9 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
         long timeout = getExecuteTimeout();
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
     }
+
+    @Override
+    protected String getHandlerClassName() {
+        return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
 }

@@ -47,6 +47,7 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLNotificationReturnV2.class);
 
+        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 
@@ -99,5 +100,10 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
     @Override
     protected String getHandlerClassName() {
         return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
+
+    @Override
+    protected void initFileSizeSummaryMetric() {
+        this.fileSizeDistribution = metricsRegistry.summary(this.getClass(), getHandlerClassName());
     }
 }

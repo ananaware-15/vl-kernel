@@ -47,6 +47,7 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLDeciderReturnV2.class);
 
+        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 
@@ -99,5 +100,10 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     @Override
     protected String getHandlerClassName() {
         return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
+
+    @Override
+    protected void initFileSizeSummaryMetric() {
+        this.fileSizeDistribution = metricsRegistry.summary(this.getClass(), getHandlerClassName());
     }
 }

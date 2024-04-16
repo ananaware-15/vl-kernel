@@ -123,7 +123,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
 
-    protected final DistributionSummary fileSizeDistribution;
+    protected DistributionSummary fileSizeDistribution;
 
     protected final MetricClient metricsRegistry;
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
@@ -140,12 +140,15 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.metricsRegistry = DefaultMetricRegistry.instance(moduleContext);
         this.preProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), PRE_PROCESS_LATENCY_TIMER);
         this.postProcessingTimer = metricsRegistry.timer(this.getClass().getSuperclass(), POST_PROCESS_LATENCY_TIMER);
-        this.fileSizeDistribution = metricsRegistry.summary(this.getClass().getSuperclass(), getHandlerClassName());
         this.mapper = new ObjectMapper();
         this.coordinator = builder.getApplicationCoordinator();
         this.pipelineManager = builder.getPipelineManager();
 
         setAnnotationInformation(builder.getScanRecord());
+    }
+
+    protected void initFileSizeSummaryMetric() {
+        this.fileSizeDistribution = metricsRegistry.summary(this.getClass().getSuperclass(), getHandlerClassName());
     }
 
     /**

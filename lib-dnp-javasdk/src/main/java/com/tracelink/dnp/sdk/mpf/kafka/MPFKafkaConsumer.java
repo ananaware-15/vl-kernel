@@ -787,24 +787,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
-     * Records the message size of the record that was processed
-     *
-     * @param message       message that was processed
-     * @param memoryMapKey  s3VersionId + - + appName if the message was throttled
-     */
-    private void recordMessageSize(Message message, String memoryMapKey, String topic) {
-        fileSizeSummary = defaultMetricRegistry.summary(MPFKafkaConsumer.class, MESSAGE_FILE_SIZE_SUMMARY,
-                Pair.of(MESSAGE_TOPIC_NAME_TAG, topic));
-        if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
-            fileSizeSummary.record(message.getTotalMessageSize());
-        } else {
-            fileSizeSummary.record(Json.encode(message)
-                    .map(jsonMessage -> Double.valueOf(jsonMessage.length()))
-                    .orElse(Double.valueOf(message.getTotalMessageSize())));
-        }
-    }
-
-    /**
      * Process a list of records that have been determined to be under the memory allocation limit.
      *
      * @param lists             Map containing list of records that there is room to process (true) and records there
@@ -849,6 +831,24 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     return Single.error(throwable);
                                 }))
                 .toList();
+    }
+
+    /**
+     * Records the message size of the record that was processed
+     *
+     * @param message       message that was processed
+     * @param memoryMapKey  s3VersionId + - + appName if the message was throttled
+     */
+    private void recordMessageSize(Message message, String memoryMapKey, String topic) {
+        fileSizeSummary = defaultMetricRegistry.summary(MPFKafkaConsumer.class, MESSAGE_FILE_SIZE_SUMMARY,
+                Pair.of(MESSAGE_TOPIC_NAME_TAG, topic));
+        if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
+            fileSizeSummary.record(message.getTotalMessageSize());
+        } else {
+            fileSizeSummary.record(Json.encode(message)
+                    .map(jsonMessage -> Double.valueOf(jsonMessage.length()))
+                    .orElse(Double.valueOf(message.getTotalMessageSize())));
+        }
     }
 
     /**

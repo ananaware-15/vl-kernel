@@ -4,6 +4,7 @@ import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
@@ -260,11 +261,12 @@ public class ElasticsearchUtils {
      * @param   processNetworkIdToSubstitute PN to substitute
      * @return String updated queryStringQuery
      * @throws InternalServerErrorException If there is an internal server error.
+     * @throws BadRequestException If the query does not contain incorrect parameters.
      */
     public static String performCustomAttributeSubstitution(QueryObject queryObject,
                                                             ContextLogger logger,
                                                             String processNetworkIdToSubstitute) throws
-                                                            InternalServerErrorException {
+            InternalServerErrorException, BadRequestException {
 
         AtomicReference<String> updatedQuerStringQuery = new AtomicReference<>(queryObject.getQueryStringQuery());
         //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
@@ -351,26 +353,49 @@ public class ElasticsearchUtils {
         return matchedCustAttr.replaceAll("[:\\.\\s]*", "");
     }
 
-    private static String getSubTypeNameFromQueryStringQuery(String queryStringQuery) {
-        switch (StringUtils
-                .countMatches(queryStringQuery, BaseWorldviewClient.SUBTYPE + ":")) {
-            case 1: return Arrays.stream(getClauses(queryStringQuery))
-                    .filter(clause -> StringUtils.isNotEmpty(clause)
-                            && StringUtils.trim(clause).startsWith(BaseWorldviewClient.SUBTYPE + ":"))
-                    .findFirst()
-                    .map(subTypeClause -> {
-                        String[] splitSubtypeClause = subTypeClause.split(":");
-                        if (splitSubtypeClause.length == 2) {
-                            return Optional.ofNullable(StringUtils
-                                            .trimToNull(splitSubtypeClause[1]))
-                                    .orElse(BaseWorldviewClient.QUERY_ALL_SUBTYPE);
-                        } else {
-                            return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
-                        }
-                    }).orElse(BaseWorldviewClient.QUERY_ALL_SUBTYPE);
-            default: return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+    private static String getSubTypeNameFromQueryStringQuery(String queryStringQuery) throws BadRequestException {
+        String findSubtypeRegex = "(subType){1}[\\s]*(:){1}[\\s]*[-\\d\\w()\\\"]+[\\s]*";
+        Pattern pattern = Pattern.compile(findSubtypeRegex);
+        Matcher matcher = pattern.matcher(queryStringQuery);
+        String finalSubtypeValue = null;
+        while (matcher.find()) {
+            String matchedValue = matcher.group();
+            if (StringUtils.isNotEmpty(matchedValue) && !matchedValue.contains(":")) {
+                //Something went wrong
+                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+            }
+            String subTypeValue = matcher.group().split(":")[1];
+
+            //A. Handle Explicit Error Conditions.
+            if (subTypeValue == null) {
+                //subTypeValue shouldn't be null here.
+                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+            } else if (subTypeValue.trim().startsWith("(")) {
+                //this operation is currently not supported.
+                throw new BadRequestException("This format of querying is not currently supported for subType. "
+                        + "The correct usage would be - subType: ext_testSubtype");
+            } else if (finalSubtypeValue != null && (subTypeValue.trim().equals("null")
+                    || finalSubtypeValue.trim().equals("null")) && !finalSubtypeValue.equals(subTypeValue.trim())) {
+                //if subtype null is part of another query it cant be not-null here.
+                throw new BadRequestException("Querying for documents with valid subtype "
+                        + "and documents with null/nonexistent subtype at the same time is not currently supported");
+            }
+
+            //B. Handle Multiple Subtype Scenario
+            if (finalSubtypeValue != null) {
+                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+            }
+            finalSubtypeValue = subTypeValue.trim();
         }
 
+        if (finalSubtypeValue != null) {
+            //C. Handle Single Valid Subtype Scenario (this includes explicit null query -
+            //which invokes mustnot)
+            return finalSubtypeValue;
+        } else {
+            //D. Handle Non-existent Subtype Scenario
+            return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+        }
     }
 
     /**

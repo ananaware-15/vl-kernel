@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -378,7 +379,9 @@ public class TLMessagePipelineManager {
         .andThen(Completable.mergeDelayError(messagePipelines.values().stream()
                 .map(pipeline -> pipeline.resumeAllConsumers(TLMessagePipeline.PauseType.START))
                 .collect(Collectors.toList()))).doOnComplete(() ->
-                        consecutiveEmptyPollResponses.set(mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()));
+                        consecutiveEmptyPollResponses.set(Objects.nonNull(mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls())
+                                ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
+                                : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS));
     }
 
     /**

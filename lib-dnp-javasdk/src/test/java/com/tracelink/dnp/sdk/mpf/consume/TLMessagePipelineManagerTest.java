@@ -267,9 +267,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void pauseResumeForStartupTest() {
         when(pipelineManagerRegistry.isAppStartUpComplete())
-                .thenReturn(false)
-                .thenReturn(true)
-                .thenReturn(false);
+                .thenReturn(false, true, false);
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());
@@ -281,9 +279,7 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     @Test
     public void pauseResumeForStartupSqsTest() {
         when(pipelineManagerRegistry.isAppStartUpComplete())
-                .thenReturn(false)
-                .thenReturn(true)
-                .thenReturn(false);
+                .thenReturn(false, true, false);
 
         tlMessagePipelineManager.start(contextReqs, moduleContext.getAppName()).blockingAwait();
         assertTrue(tlMessagePipelineManager.isPausedForStartup());

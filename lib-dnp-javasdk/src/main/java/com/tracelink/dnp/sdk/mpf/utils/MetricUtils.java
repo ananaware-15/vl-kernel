@@ -36,6 +36,8 @@ public class MetricUtils {
     public static final String SQS_MESSAGE_RETRY_COUNT_TAG = "sqs.message.retry.count";
 
     // Timers
+    public static final String PROCESS_MESSAGE_SUCCESS_TIMER = "processMessage.success";
+    public static final String PROCESS_MESSAGE_ERROR_TIMER = "processMessage.failed";
     public static final String MESSAGE_HANDLER_EXECUTION_TIME_TIMER = "message.handler.execution.time";
     public static final String PRE_PROCESS_LATENCY_TIMER = "preprocess.latency";
     public static final String POST_PROCESS_LATENCY_TIMER = "postprocess.latency";
@@ -65,6 +67,7 @@ public class MetricUtils {
     public static final String MESSAGE_HANDLER_CODE_TYPE_RX_TAG = "rx";
     public static final String MESSAGE_HANDLER_CODE_TYPE_TAG = "message.handler.code.type";
     public static final String MESSAGE_CLASS_MISSING_TAG = "-";
+    public static final String MESSAGE_SIZE_TAG = "message.size.bucket";
 
     public static Completable wrapMetricInCompletable(Completable handler, Timer timer) {
         return Single.fromCallable(Timer::start)

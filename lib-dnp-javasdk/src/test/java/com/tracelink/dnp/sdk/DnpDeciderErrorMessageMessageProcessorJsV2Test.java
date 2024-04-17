@@ -12,10 +12,12 @@ import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.MPFMessageJs;
 import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.SingleMessageImplJs;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.utils.ApplicationCollection;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
@@ -26,6 +28,7 @@ import io.reactivex.Completable;
 import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -50,6 +53,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.MESSAGE_SERVICE_MANAGE
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThat;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -60,7 +64,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -131,6 +134,9 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 .collect(Collectors.toList());
         assertThat(processors.size(), is(greaterThan(0)));
         DnpDeciderErrorMessageMessageProcessorJsV2 processor = spy((DnpDeciderErrorMessageMessageProcessorJsV2) processors.get(0));
+        String expectedProcessMessageTimerName = moduleContext.getModuleName() + ".js." + "handlers.deciderErrorMessageHandlerV2";
+        message.getMessage().setTotalMessageSize(1024L * 10241L);
+        String expectedBucket = "10 MB - 100 MB";
 
         processor.processMessage(message, mpfs3Helper)
                 .doOnError(err -> fail(err.getMessage()))
@@ -149,6 +155,10 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 anyMap(), anyString(), any(Message.class), any(ContextLogger.class));
         verify(mpfs3Helper, times(1)).generatePresignedUrlsFromMPFS3Location(anyList(),
                 anyMap(), anyString(), anyBoolean());
+
+        assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
+                .timer(expectedProcessMessageTimerName, MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER,
+                        Pair.of(MetricUtils.MESSAGE_SIZE_TAG, expectedBucket)).count(), 0.0);
     }
 
     @Test

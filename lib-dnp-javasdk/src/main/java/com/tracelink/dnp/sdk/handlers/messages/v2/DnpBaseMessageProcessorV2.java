@@ -88,6 +88,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
@@ -135,7 +136,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     // Default bucket boundaries 50KB, 100KB, 1MB, 100MB, 250MB, 500MB, 1GB (Uses 1 MB = 1024 KB).
     private static final List<Long> DEFAULT_MESSAGE_SIZE_RANGES =
             List.of(50L, 100L, 1024L, 10240L, 102400L, 256000L, 512000L, 1048576L);
-    private static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
+    public static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
     private static final ConcurrentMap<String, List<Long>> MESSAGE_SIZE_RANGE_MAP = Maps.newConcurrentMap();
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
@@ -238,20 +239,47 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     long startTime = System.currentTimeMillis();
                     String messageService = in.getMessage().getMessageService();
                     String messageType = in.getContext().headers().message().messageType();
+                    AtomicBoolean shouldStopTimer = new AtomicBoolean(true);
                     return Single.fromCallable(Timer::start)
                             .flatMap(sample -> handleMessage(in, payload)
                                     .doOnSuccess(ign -> {
-                                        sample.stop(getProcessMessageTimer(intermediateMessage.getMessage(), false));
+                                        stopProcessMessageTimerIfNeeded(sample,
+                                                intermediateMessage.getMessage(), shouldStopTimer, false);
                                         logMessageResponse(logger, messageService, messageType, startTime);
-                                    })
-                                    .doOnDispose(() -> getProcessMessageTimer(intermediateMessage.getMessage(), true))
-                                    .doOnError(ex -> {
-                                        sample.stop(getProcessMessageTimer(intermediateMessage.getMessage(), true));
+                                    }).doOnError(ex -> {
+                                        stopProcessMessageTimerIfNeeded(sample, intermediateMessage.getMessage(),
+                                                shouldStopTimer, true);
                                         logMessageResponse(logger, messageService, messageType, startTime, ex);
-                                    }));
+                                    })
+                                    .doOnDispose(() -> stopProcessMessageTimerIfNeeded(sample,
+                                            intermediateMessage.getMessage(), shouldStopTimer, true)));
                 });
     }
 
+    /**
+     * Stop processMessage timer if it was not already stopped for this processMessage invocation.
+     *
+     * @param sample          Timer sample to stop
+     * @param message         Message whose processing is being timed
+     * @param shouldStopTimer True if the timer should be recorded
+     * @param isFailure       True if message failed to process successfully. False if message processed successfully
+     */
+    private void stopProcessMessageTimerIfNeeded(Timer.Sample sample,
+                                                 Message message,
+                                                 AtomicBoolean shouldStopTimer,
+                                                 boolean isFailure) {
+        if (shouldStopTimer.getAndSet(false)) {
+            sample.stop(getProcessMessageTimer(message, isFailure));
+        }
+    }
+
+    /**
+     * Get the timer for measuring the processing time of the given message.
+     *
+     * @param message   Message to measure for processing time
+     * @param isFailure True if message failed to process successfully. False if message processed successfully
+     * @return Timer to track processing time for given message
+     */
     private Timer getProcessMessageTimer(Message message, boolean isFailure) {
         String bucket = getMessageSizeBucket(message.getTotalMessageSize());
         String timerName = isFailure ? PROCESS_MESSAGE_ERROR_TIMER : PROCESS_MESSAGE_SUCCESS_TIMER;
@@ -308,7 +336,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         List<Long> sizeRanges = getMessageSizeRangesFromAppConfig();
         long minSize = 0;
         for (long size : sizeRanges) {
-            if (messageSize < size * SIZE_1_KB) {
+            if (messageSize <= size * SIZE_1_KB) {
                 return formatMessageSizeBucketTagValue(minSize, size);
             }
             minSize = size;
@@ -492,6 +520,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
                     .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
                     .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
+                        .withStack(existingHeader.getStack())
             )
         );
     }

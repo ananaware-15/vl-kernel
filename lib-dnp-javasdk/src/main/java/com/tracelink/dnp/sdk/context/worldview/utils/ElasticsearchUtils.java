@@ -406,7 +406,7 @@ public class ElasticsearchUtils {
      * Extracts clauses from the input string.
      *
      * @param input the input string
-     * @return an array of clauses
+     * @return an array of  clauses
      */
     public static String[] getClauses(String input) {
         String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";

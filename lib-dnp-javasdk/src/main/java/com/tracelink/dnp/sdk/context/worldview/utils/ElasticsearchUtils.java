@@ -234,7 +234,7 @@ public class ElasticsearchUtils {
     }
 
     /**
-     * This will remove the prefix like PN_ext_subTypeNAme of custom attribute
+     * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
      * from the provided source from search response
      * @param source source String from search response
      * @return modified source string
@@ -252,9 +252,6 @@ public class ElasticsearchUtils {
 
     /**
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
-     *  1. number of subtypes specified in the query string query.
-     *  2. if multiple, use *.
-     *  3. Else pass the subtype.
      * @param queryObject The object containing the query.
      * @param logger The logger to record any errors or important information.
      * @param   processNetworkIdToSubstitute PN to substitute
@@ -354,6 +351,12 @@ public class ElasticsearchUtils {
         return matchedCustAttr.replaceAll("[:\\.\\s]*", "");
     }
 
+    /**
+     * It searchs for subType field and its in queryStringQuery and returns appropriate value based on conditions
+     * @param queryStringQuery queryStringQuery
+     * @return subType value
+     * @throws BadRequestException if invalid combinations of subType passed
+     */
     private static String getSubTypeNameFromQueryStringQuery(String queryStringQuery) throws BadRequestException {
         String findSubtypeRegex = "(subType){1}[\\s]*(:){1}[\\s]*[-\\d\\w()\\\"]+[\\s]*";
         Pattern pattern = Pattern.compile(findSubtypeRegex);

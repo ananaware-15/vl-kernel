@@ -648,8 +648,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * This converts a map to an XContentBuilder
-     * @param sourceString map to be converted
+     * This converts a stringified json  to an XContentBuilder
+     * @param sourceString stringified json to be converted
      * @return XContentBuilder
      * @throws Exception exception
      */

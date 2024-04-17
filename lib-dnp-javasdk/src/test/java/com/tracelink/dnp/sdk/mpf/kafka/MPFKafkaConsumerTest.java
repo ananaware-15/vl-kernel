@@ -1305,7 +1305,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void testNoRestartUntilSqsBackOffComplete() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
-        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false, false, false, false, true);
+        when(spiedPipelineManager.isPausedForSqsProcessing())
+                .thenReturn(true, true, true, true, false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 

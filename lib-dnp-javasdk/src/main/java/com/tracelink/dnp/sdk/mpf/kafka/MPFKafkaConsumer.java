@@ -85,6 +85,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PUBLISH_PERCENTILES;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -840,8 +841,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param memoryMapKey  s3VersionId + - + appName if the message was throttled
      */
     private void recordMessageSize(Message message, String memoryMapKey, String topic) {
-        fileSizeSummary = defaultMetricRegistry.summary(MPFKafkaConsumer.class, MESSAGE_FILE_SIZE_SUMMARY,
-                Pair.of(MESSAGE_TOPIC_NAME_TAG, topic));
+        fileSizeSummary = defaultMetricRegistry.summary(MPFKafkaConsumer.class.getName(), MESSAGE_FILE_SIZE_SUMMARY,
+                PUBLISH_PERCENTILES, true,
+                List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic)));
         if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
             fileSizeSummary.record(message.getTotalMessageSize());
         } else {

@@ -32,6 +32,27 @@ public class MeterBuilder {
     }
 
     /**
+     * Build a DistributionSummary meter.
+     *
+     * @param registry          - Meter registry
+     * @param name              - Meter name
+     * @param percentiles       - Meter histogram percentiles
+     * @param publishHistogram - Meter boolean whether to publish percentiles
+     * @param tags              - Meter tags
+     * @return DistributionSummary meter
+     */
+    public static DistributionSummary buildSummary(MeterRegistry registry, String name, double[] percentiles,
+                                                   boolean publishHistogram, Iterable<Tag> tags) {
+        return DistributionSummary.builder(name)
+                .tags(tags)
+                .publishPercentiles(percentiles)
+                .distributionStatisticExpiry(EXPIRY)
+                .distributionStatisticBufferLength(BUFFER_LENGTH)
+                .publishPercentileHistogram(publishHistogram)
+                .register(registry);
+    }
+
+    /**
      * Build a Timer meter.
      *
      * @param registry - Meter registry

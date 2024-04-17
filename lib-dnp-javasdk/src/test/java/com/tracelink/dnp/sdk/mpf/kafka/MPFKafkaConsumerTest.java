@@ -438,7 +438,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
         verify(kafkaConsumer, never()).rxCommit();
-        verify(registry, times(1)).summary(eq(MPFKafkaConsumer.class), eq(MESSAGE_FILE_SIZE_SUMMARY), ArgumentMatchers.<Pair<String, String>>any());
+        verify(registry, times(1)).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY),
+                any(), anyBoolean(), anyList());
     }
 
     @Test
@@ -1731,7 +1732,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         DistributionSummary summary = mock(DistributionSummary.class);
         doNothing().when(summary).record(anyDouble());
-        doReturn(summary).when(metricRegistry).summary(eq(MPFKafkaConsumer.class), eq(MESSAGE_FILE_SIZE_SUMMARY), ArgumentMatchers.<Pair<String, String>>any());
+        doReturn(summary).when(metricRegistry).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY), any(), anyBoolean(),
+                anyList());
 
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
 
@@ -1765,7 +1767,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         DistributionSummary summary = mock(DistributionSummary.class);
         doNothing().when(summary).record(anyDouble());
-        doReturn(summary).when(metricRegistry).summary(eq(MPFKafkaConsumer.class), eq(MESSAGE_FILE_SIZE_SUMMARY), ArgumentMatchers.<Pair<String, String>>any());
+        doReturn(summary).when(metricRegistry).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY), any(), anyBoolean(),
+                anyList());
 
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class))).thenReturn(Single.just(false));
 

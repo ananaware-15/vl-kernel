@@ -1929,4 +1929,56 @@ public class S3ClientJs {
                 .map(res -> res.toString());
         return jsJava.toAsyncString(result);
     }
+
+    /**
+     * Gets an object from S3.
+     *
+     * @param id      - id of S3 data
+     * @return An object containing the metadata and contents of the object in S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "id",
+                            description = "S3 compartment type")
+            },
+            returnType = @JsReturnType(type = Promise.class, genericType = GenericTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getModeledObject(String id) {
+        var result = delegate.getModeledObject(id)
+                .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toAsyncObject(result);
+    }
+
+    /**
+     * Gets an object from S3.
+     *
+     * @param id      - id of S3 data
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An object containing the metadata and contents of the object in S3; empty if object is not found
+     */
+    @JsFunction(description = "Gets an object from S3",
+            parameters = {
+                    @JsParameter(type = JsS3Type.class,
+                            name = "id",
+                            description = "id of S3 data"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = Promise.class, genericType = GenericTLObject.class,
+                    description = "An object containing the metadata fields and data of the object in S3 as a String;"
+                            + " empty if object is not found"))
+    @HostAccess.Export
+    public Value getModeledObject(String id, JsonObject s3Options) {
+        var result = delegate.getModeledObject(id, JsS3Options.toS3Options(s3Options))
+                .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
+                .defaultIfEmpty(Maps.newHashMap())
+                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
+        return jsJava.toAsyncObject(result);
+    }
 }

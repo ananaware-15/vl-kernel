@@ -662,7 +662,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             builder.map(jsonObject.toMap());
         } catch (Exception e) {
             dnpContextRx.log().error("OS_SubType: Error while parsing source returned from opensearch response,",
-             e.getMessage());
+                    e.getMessage());
             throw new ElasticsearchException(e);
         }
         return builder;
@@ -684,8 +684,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             .forEach(hit -> {
                                 String newSourceAsString = ElasticsearchUtils.revertCustomAttributeSubstitution(hit
                                         .getSourceAsString());
-                                    XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
-                                    hit.sourceRef(BytesReference.bytes(xcontentBuilder));
+                                XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
+                                hit.sourceRef(BytesReference.bytes(xcontentBuilder));
                             });
                     return searchResponse;
                 });

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.oracle.truffle.tools.utils.json.JSONObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -41,9 +42,9 @@ import io.reactivex.Observable;
 import io.reactivex.Single;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
+import org.elasticsearch.ElasticsearchException;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
@@ -500,6 +501,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
                     String updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(queryObject,
                                                         contextLogger, dnpHeaderData.getProcessNetworkId());
+                    if (updatedQueryStringQuery.contains("subType:null")) {
+                        innerBoolQueryBuilder.mustNot(QueryBuilders.existsQuery("subType"));
+                        updatedQueryStringQuery = updatedQueryStringQuery.replace("subType:null",
+                                "subType:*");
+                    }
                     queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");
                     var innerQueryStringBuilder = constructQueryStringParams(
                             QueryBuilders.queryStringQuery(queryStringSB.toString()), queryObject);
@@ -524,6 +530,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 if (!isEmpty(queryObject.getQueryStringQuery())) {
                     String updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(queryObject,
                                                         contextLogger, dnpHeaderData.getProcessNetworkId());
+                    if (updatedQueryStringQuery.contains("subType:null")) {
+                        innerBoolQueryBuilder.mustNot(QueryBuilders.existsQuery("subType"));
+                        updatedQueryStringQuery = updatedQueryStringQuery.replace("subType:null",
+                                "subType:*");
+                    }
                     var queryStringSB = new StringBuilder();
                     queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");
                     var innerQueryStringBuilder = constructQueryStringParams(
@@ -637,47 +648,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
-     * This will iterate through sourceMap and revert the name of all the custom attributes and update the map
-     * @param sourceAsMap sourceMap
-     */
-    private static void updateSourceAsMap(Map<String, Object> sourceAsMap) {
-        Map<String, Object> updatedEntries = new HashMap<>();
-        List<String> removeKeys = new ArrayList<>();
-        sourceAsMap.forEach((key, value) -> {
-            if (value instanceof Map) {
-                updateSourceAsMap((Map<String, Object>) value);
-            } else if (value instanceof List) {
-                List<Object> list = (List<Object>) value;
-                list.forEach(element -> {
-                    if (element instanceof Map) {
-                        updateSourceAsMap((Map<String, Object>) element);
-                    }
-                });
-            } else {
-                String newKey = ElasticsearchUtils.revertCustomAttributeSubstitution(key);
-                if (!newKey.equals(key)) {
-                    updatedEntries.put(newKey, value);
-                    removeKeys.add(key);
-                }
-            }
-        });
-        sourceAsMap.putAll(updatedEntries);
-        removeKeys.forEach(sourceAsMap::remove);
-    }
-
-    /**
      * This converts a map to an XContentBuilder
-     * @param sourceMap map to be converted
+     * @param sourceString map to be converted
      * @return XContentBuilder
      * @throws Exception exception
      */
-    private static XContentBuilder mapToXContentBuilder(Map<String, Object> sourceMap) throws Exception {
-        XContentBuilder builder = XContentFactory.jsonBuilder();
-        builder.startObject();
-        for (Map.Entry<String, Object> entry : sourceMap.entrySet()) {
-            builder.field(entry.getKey(), entry.getValue());
+    private XContentBuilder stringToXContentBuilder(String sourceString)  {
+        XContentBuilder builder = null;
+        try {
+            builder = XContentFactory.jsonBuilder();
+            JSONObject jsonObject = new JSONObject(sourceString);
+
+            builder.map(jsonObject.toMap());
+        } catch (Exception e) {
+            dnpContextRx.log().error("OS_SubType: Error while parsing source returned from opensearch response,",
+             e.getMessage());
+            throw new ElasticsearchException(e);
         }
-        builder.endObject();
         return builder;
     }
 
@@ -695,14 +682,10 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .map(searchResponse -> {
                     Arrays.stream(searchResponse.getHits().getHits())
                             .forEach(hit -> {
-                                Map<String, Object> map = hit.getSourceAsMap();
-                                updateSourceAsMap(map);
-                                try {
-                                    XContentBuilder xcontentBuilder = mapToXContentBuilder(map);
+                                String newSourceAsString = ElasticsearchUtils.revertCustomAttributeSubstitution(hit
+                                        .getSourceAsString());
+                                    XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
                                     hit.sourceRef(BytesReference.bytes(xcontentBuilder));
-                                } catch (Exception e) {
-                                    throw new RuntimeException(e);
-                                }
                             });
                     return searchResponse;
                 });

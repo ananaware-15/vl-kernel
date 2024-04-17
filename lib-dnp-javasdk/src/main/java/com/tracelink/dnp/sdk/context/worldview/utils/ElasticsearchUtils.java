@@ -39,7 +39,6 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -241,12 +240,12 @@ public class ElasticsearchUtils {
      * @return modified source string
      */
     public static String revertCustomAttributeSubstitution(String source) {
-        String regex = "[\\w\\d\\-]{36,37}(ext_){1}[\\w\\d]+(ext_){1}[\\w\\d*]+";
+        String regex = "\"((?:\\w|-)+_)(ext_+[\\w-]+)\"\\s*:";
         Pattern pattern = Pattern.compile(regex);
         Matcher matcher = pattern.matcher(source);
         while (matcher.find()) {
-            source = source.replace(matcher.group(), matcher.group()
-                    .substring(matcher.group().lastIndexOf("_ext") + 1));
+            source = source.replace(matcher.group(),"\"" + matcher.group()
+                    .substring(matcher.group().lastIndexOf("ext_")));
         }
         return source;
     }
@@ -268,7 +267,7 @@ public class ElasticsearchUtils {
                                                             String processNetworkIdToSubstitute) throws
             InternalServerErrorException, BadRequestException {
 
-        AtomicReference<String> updatedQuerStringQuery = new AtomicReference<>(queryObject.getQueryStringQuery());
+        AtomicReference<String> updatedQuerStringQuery = new AtomicReference<>();
         //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
 
         if (processNetworkIdToSubstitute.isBlank()) {
@@ -277,6 +276,7 @@ public class ElasticsearchUtils {
         }
 
         if (queryObject.getQuery() != null) {
+            updatedQuerStringQuery.set(queryObject.getQuery().getQueryStringQuery());
             if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
                 String subTypeNameToSubstitute =
                         getSubTypeNameFromQueryStringQuery(queryObject
@@ -294,6 +294,7 @@ public class ElasticsearchUtils {
 
         } else {
             if (!isEmpty(queryObject.getQueryStringQuery())) {
+                updatedQuerStringQuery.set(queryObject.getQueryStringQuery());
                 String subTypeNameToSubstitute =
                         getSubTypeNameFromQueryStringQuery(queryObject
                                 .getQueryStringQuery());

@@ -30,8 +30,8 @@ import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLActivityReturnV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -103,6 +103,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_GROUP_NAME2;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.PARTITION_KEY2;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.SERVICE_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
@@ -178,7 +179,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -813,6 +814,8 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                         .equals(OWNER_ID))
                 .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getContext()
                         .getOwnerId().equals(OWNER_ID))
+                .assertValue(messages -> ((Message) messages.get(0)).getContext().getHeaders().getServiceId()
+                        .equals(SERVICE_ID))
                 .assertValue(messages -> ((Message) messages.get(0)).getS3MessageKey()
                         .equals(message.getS3MessageKey()))
                 .assertValue(messages -> ((Message) messages.get(0)).getS3Details().getRequestDetails()

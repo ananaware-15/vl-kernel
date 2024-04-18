@@ -220,7 +220,7 @@ public class JavaScriptInterop implements PolyglotInterop {
     }
 
     private Value toProxy(Map<String, Object> map) {
-        return Value.asValue(new TLProxyObject(map));
+        return Value.asValue(TLProxyObject.fromMap(map));
     }
 
     private Value toProxy(List<Object> list) {

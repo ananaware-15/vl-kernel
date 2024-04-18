@@ -140,6 +140,8 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public abstract class BaseS3Client extends BaseWorldviewClient {
 
     public static final String PARTITION_BY_OWNER_ID = "ownerid=";
+
+    public static final String OWNER_ID_IN_PRESIGNEDURL = "ownerid%3D";
     public static final String TRANSITION_TO_OLD_PATH_TOKEN = "NTNv7j0TuYARvmNMmWXo6fKvM4o6nv/aUi9ryX38ZH+L1bkrnD1"
             + "ObOQ8JAUmHCBq7Iy7otZcyAagBLHVKvvYaIpmMuxmARQ97jUVG16Jkpkp1wXOPsrF9zwew6TpczyHkHgX5EuLg2Mew";
     public static final String OLD_PATH_ID = "6g8xa907";
@@ -590,7 +592,6 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                         return putObjectAsInputStreamInternal(destinationS3Type, destinationKeyRelative,
                                 byteArrayInputStream, metadata);
                     }
-                    byteArrayInputStream.close();
                     return Maybe.just(isModeledAndPutObjectResponsePair.getRight());
                 });
     }
@@ -846,18 +847,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     Optional<String> contentLengthInStr = httpResponse.headers()
                             .firstValue("Content-Length");
                     long contentLength = Long.parseLong(contentLengthInStr.orElse("0"));
-                    ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body());
-                    // set the ownerId in the metadata
-                    Map<String, String> metadata = new HashMap<>();
-                    return putObjectAsInputStreamInternal(destinationS3Type,
-                            destinationKeyRelative,
-                            byteArrayInputStream,
-                            Utils.convertMetadataKeysToSnakeCase(metadata),
-                            isObjectModeled, sourcePresignedUrl, destinationS3Type,
-                            destinationKeyRelative,
-                            processNetworkId)
-                            .toSingle();
 
+                    try (ByteArrayInputStream byteArrayInputStream = cloneInputStream(httpResponse.body())) {
+                        // set the ownerId in the metadata
+                        Map<String, String> metadata = new HashMap<>();
+                        return putObjectAsInputStreamInternal(destinationS3Type,
+                                destinationKeyRelative,
+                                byteArrayInputStream,
+                                Utils.convertMetadataKeysToSnakeCase(metadata),
+                                isObjectModeled, sourcePresignedUrl, destinationS3Type,
+                                destinationKeyRelative,
+                                processNetworkId)
+                                .toSingle();
+                    }
                 });
     }
 

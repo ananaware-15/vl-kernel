@@ -45,7 +45,6 @@ public class MeterBuilder {
                                                    boolean publishHistogram, Iterable<Tag> tags) {
         return DistributionSummary.builder(name)
                 .tags(tags)
-                .publishPercentiles(percentiles)
                 .distributionStatisticExpiry(EXPIRY)
                 .publishPercentileHistogram(publishHistogram)
                 .minimumExpectedValue(5120.0)

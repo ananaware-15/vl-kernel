@@ -75,6 +75,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
@@ -83,6 +84,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POLL_COMPLETION_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInCompletable;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.wrapMetricInSingle;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
@@ -109,6 +111,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final Timer messageProcessingTimer;
     private final Timer kafkaOffsetMetricTimer;
+    private final Timer messageIdleTimer;
+    private final Timer pollCompletionTimer;
 
     // Describes whether the consumer is paused due to health check or deployment.
     // Does not include pause for processing or backpressure.
@@ -173,6 +177,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         messageProcessingTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_PROCESS_LATENCY_TIMER);
         kafkaOffsetMetricTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class,
                 KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
+        messageIdleTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
+                List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, consumerClientId)));
+        pollCompletionTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, POLL_COMPLETION_TIMER,
+                List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, consumerClientId)));
         waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
         maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);
@@ -750,7 +758,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             processPoll(List<Pair<KafkaConsumerRecord<String, String>, MessageAdapter>> pairs) {
         return Completable.fromAction(() ->
                 contextLogger.debug("processPoll() called with " + pairs.size() + " records"))
-                .andThen(Single.defer(() -> processRecords(pairs, 0)));
+                .andThen(Single.defer(() ->
+                        wrapMetricInSingle(processRecords(pairs, 0), pollCompletionTimer)));
     }
 
     /**
@@ -811,18 +820,23 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                             .removeMessageFromQueue(getMemoryMapKey(message));
                                 })
                                 .subscribeOn(Schedulers.io())
-                                .map(hasProcessed -> pair.getLeft())
+                                .map(hasProcessed -> Pair.of(pair.getLeft(), Timer.start()))
                                 .onErrorResumeNext(throwable -> {
                                     if (MPFErrorHandlingUtil.isS3ThrottlingException(throwable)) {
                                         incrementS3ThrottlingExceptionCounter();
                                         pair.getLeft().getDelegate().record().headers().add(
                                                 S3_EXCEPTION_ENCOUNTERED_HEADER,
                                                 TRUE.toString().getBytes(StandardCharsets.UTF_8));
-                                        return Single.fromCallable(pair::getLeft);
+                                        return Single.just(Pair.of(pair.getLeft(), Timer.start()));
                                     }
                                     return Single.error(throwable);
                                 }))
-                .toList();
+                .toList()
+                .flatMap(pairs -> Observable.fromIterable(pairs)
+                        .map(pair -> {
+                            pair.getRight().stop(messageIdleTimer);
+                            return pair.getLeft();
+                        }).toList());
     }
 
     /**

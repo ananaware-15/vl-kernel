@@ -20,7 +20,7 @@ public class MetricUtils {
     public static final String KAFKA_REQUEST_SIZE_BYTES_SUMMARY = "kafka.request.size.bytes";
     public static final String MESSAGE_FILE_SIZE_SUMMARY = "message.file.size.bytes";
 
-    public static final double[] PUBLISH_PERCENTILES = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9};
+    public static final double[] PUBLISH_PERCENTILES = {0.1, 0.3, 0.5, 0.7, 0.9};
 
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";

@@ -171,6 +171,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.config = config;
         this.mpfController = mpfController;
+        this.consumerClientId = messagePipeline.getName() + "-" + DnpUtils.uuid();
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
         defaultMetricRegistry = DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
@@ -241,7 +242,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable createKafkaConsumer(String bootstrapServerAddress) {
         return Single.fromCallable(() -> {
             partitionOffsetMapForResume.clear();
-            this.consumerClientId = messagePipeline.getName() + "-" + DnpUtils.uuid();
             this.contextLogger.addBusinessContext(CONSUMER_CLIENT_ID_KEY, consumerClientId);
 
             TLKafkaConsumerConfig kafkaConsumerConfig = TLKafkaConsumerConfig.builder()

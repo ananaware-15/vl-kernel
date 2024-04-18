@@ -502,9 +502,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     String updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(queryObject,
                                                         contextLogger, dnpHeaderData.getProcessNetworkId());
                     if (updatedQueryStringQuery.contains("subType:null")) {
-                        innerBoolQueryBuilder.mustNot(QueryBuilders.existsQuery("subType"));
                         updatedQueryStringQuery = updatedQueryStringQuery.replace("subType:null",
-                                "subType:*");
+                                "!_exists_:subType");
                     }
                     queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");
                     var innerQueryStringBuilder = constructQueryStringParams(
@@ -531,9 +530,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     String updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(queryObject,
                                                         contextLogger, dnpHeaderData.getProcessNetworkId());
                     if (updatedQueryStringQuery.contains("subType:null")) {
-                        innerBoolQueryBuilder.mustNot(QueryBuilders.existsQuery("subType"));
                         updatedQueryStringQuery = updatedQueryStringQuery.replace("subType:null",
-                                "subType:*");
+                                "!_exists_:subType");
                     }
                     var queryStringSB = new StringBuilder();
                     queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");

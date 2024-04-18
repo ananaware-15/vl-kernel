@@ -512,6 +512,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Maybe.error(emptyKeyRelativeException());
         }
+
         s3FileToBeCheckedOnOldPath.remove(keyRelative);
         return getUnmodeledObjectAsBytesInternal(s3TypeEnum, keyRelative, s3Options);
     }

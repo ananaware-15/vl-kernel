@@ -26,10 +26,14 @@ public class MetricUtils {
     public static final String MESSAGE_SUCCESS_COUNTER = "message.success";
     public static final String MESSAGE_ERROR_COUNTER = "message.error";
     public static final String MESSAGE_SKIP_COUNTER = "message.skip";
+    public static final String MESSAGE_S3_THROTTLING_ERROR_COUNTER = "message.s3.throttling.errors";
     public static final String EXECUTE_PRECOMMITHOOK_FAILURE_COUNTER = "execute.precommithook.failure.counter";
     public static final String MESSAGE_WAIT_CYCLE_COUNTER = "message.wait.cycle";
     public static final String MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER = "message.max.wait.cycle.exceeded";
     public static final String MESSAGE_OVER_MEMORY_LIMIT_COUNTER = "message.over.memory.limit";
+    public static final String SQS_MESSAGE_SUCCESS_COUNTER = "sqs.message.success";
+    public static final String SQS_MESSAGE_ERROR_COUNTER = "sqs.message.error";
+    public static final String SQS_MESSAGE_RETRY_COUNT_TAG = "sqs.message.retry.count";
 
     // Timers
     public static final String MESSAGE_HANDLER_EXECUTION_TIME_TIMER = "message.handler.execution.time";

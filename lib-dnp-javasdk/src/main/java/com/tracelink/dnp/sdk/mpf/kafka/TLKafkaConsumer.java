@@ -2,6 +2,8 @@ package com.tracelink.dnp.sdk.mpf.kafka;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
+import java.util.List;
 
 public interface TLKafkaConsumer {
 
@@ -63,4 +65,21 @@ public interface TLKafkaConsumer {
      * @return True if any of this consumer's topic partitions are paused and there is no message being processed.
      */
     Single<Boolean> isMessageConsumptionPaused();
+
+    /**
+     * Checks if message consumption should be paused for back pressure if batch processing is enabled.
+     *
+     * @return True if a batch processing consumer should be paused for backPressure. False otherwise
+     */
+    boolean isMessageConsumptionPausedForBackPressure();
+
+    /**
+     * Processes messages polled from sqs
+     *
+     * @param mpfSqsMessages message details to send
+     * @return Completable
+     */
+    Single<List<KafkaConsumerRecord<String, String>>> processSqsMessages(
+            List<KafkaConsumerRecord<String, String>> mpfSqsMessages);
+
 }

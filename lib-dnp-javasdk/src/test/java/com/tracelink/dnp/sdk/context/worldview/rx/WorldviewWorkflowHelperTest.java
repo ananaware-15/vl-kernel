@@ -535,9 +535,9 @@ public class WorldviewWorkflowHelperTest {
     @Test
     public void isCustomSolution_proceedsWithBaseWorkflowOnError() {
         String key = String.join("", "default", APP_OWNER_SOLUTION_ASSOCIATION);
-        String value = String.join("|", APP_NAME, CONTEXTUAL_OWNER);
+        String value = String.join("|", APP_NAME, PROMETHEUS_OWNER_ID);
         when(tlRedisClient.rxGetHashFieldValue(eq(key), eq(value), any()))
-                .thenReturn(Single.just("mockSolutionId"));
+                .thenReturn(Single.just("mockSolutionId2"));
         when(eventHeaders.contextualOwner()).thenReturn(CONTEXTUAL_OWNER);
 
         WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
@@ -548,7 +548,7 @@ public class WorldviewWorkflowHelperTest {
                 .assertValue(isCustomSolution -> isCustomSolution);
 
         when(tlRedisClient.rxGetHashFieldValue(eq(key), eq(value), any()))
-                .thenReturn(Single.just("mockSolutionId2"));
+                .thenReturn(Single.just("mockSolutionId"));
 
         WorldviewWorkflowHelper.isCustomSolution(context, redisClient)
                 .doOnSuccess(x -> System.out.println("success: " + x))

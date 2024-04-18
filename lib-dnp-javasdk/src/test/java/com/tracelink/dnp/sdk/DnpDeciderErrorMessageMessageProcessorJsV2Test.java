@@ -136,7 +136,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
         DnpDeciderErrorMessageMessageProcessorJsV2 processor = spy((DnpDeciderErrorMessageMessageProcessorJsV2) processors.get(0));
         String expectedProcessMessageTimerName = moduleContext.getModuleName() + ".js." + "handlers.deciderErrorMessageHandlerV2";
         message.getMessage().setTotalMessageSize(1024L * 10241L);
-        String expectedBucket = "10 MB - 100 MB";
+        String expectedBucket = "10.0 MB - 100.0 MB";
 
         processor.processMessage(message, mpfs3Helper)
                 .doOnError(err -> fail(err.getMessage()))

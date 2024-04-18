@@ -160,9 +160,9 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     private static ContextLogger logger;
     private static final String SOLUTION_KEY_FORMAT = "i18n.solution.%s.i18n";
     private static MPFS3Helper mpfS3Helper;
-    private static final Long mockTotalMessageSizeForTimer = 1024 * 1024L;
-    private static final String mockSizeBucket = "100 KB - 1 MB";
-    public static final String SMALL_SIZE_BUCKET = "0 bytes - 50 KB";
+    private static final Long mockTotalMessageSizeForTimer = 1000 * 1000L;
+    private static final String mockSizeBucket = "100.0 KB - 1.0 MB";
+    public static final String SMALL_SIZE_BUCKET = "0.0 KB - 50.0 KB";
 
     private List<Message> capturedStaticMessages;
     private ArgumentCaptor<Message> s3TransferMessageCaptor;
@@ -958,7 +958,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors()
                 .assertValue(value -> StringUtils.contains(((Message) value.get(0)).getPayload(), k1));
-        assertMessageHandlerTimerCounter(disableTranslateActivityMessageHandlerRx.getClass(), "> 1 GB", false);
+        assertMessageHandlerTimerCounter(disableTranslateActivityMessageHandlerRx.getClass(), "> 1.0 GB", false);
     }
 
     @Test
@@ -1208,7 +1208,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertValue(val -> val.size() == 0);
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "0 bytes - 50 KB", false);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "0.0 KB - 50.0 KB", false);
 
         configMap.put(MESSAGE_SIZE_RANGE_CONFIG_KEY, "2048,1,1024,3,15,70]");
         message.setTotalMessageSize(71L * 1024L);
@@ -1217,7 +1217,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertValue(val -> val.size() == 0);
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "15 KB - 1 MB", false);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "15.0 KB - 1.024 MB", false);
 
         configMap.put(MESSAGE_SIZE_RANGE_CONFIG_KEY, "2048,1,1024,3,15,70");
         dnpActivityProcessorRx
@@ -1225,7 +1225,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1)
                 .assertValue(val -> val.size() == 0);
-        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "70 KB - 1 MB", false);
+        assertMessageHandlerTimerCounter(activityMessageHandlerRx.getClass(), "70.0 KB - 1.024 MB", false);
     }
 
     /**

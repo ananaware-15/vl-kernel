@@ -132,10 +132,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final ObjectMapper mapper;
     private final TLMessagePipelineManager pipelineManager;
 
-    private static final int SIZE_1_KB = 1024;
-    // Default bucket boundaries 50KB, 100KB, 1MB, 100MB, 250MB, 500MB, 1GB (Uses 1 MB = 1024 KB).
+    private static final long SIZE_1_KB = 1000L;
+    private static final long KB_PER_MB = 1000L;
+    private static final long KB_PER_GB = KB_PER_MB * KB_PER_MB;
+    // Default bucket boundaries 50KB, 100KB, 1MB, 10MB, 100MB, 250MB, 500MB, 1GB (Uses 1 MB = 1000 KB).
     private static final List<Long> DEFAULT_MESSAGE_SIZE_RANGES =
-            List.of(50L, 100L, 1024L, 10240L, 102400L, 256000L, 512000L, 1048576L);
+            List.of(50L, 100L, KB_PER_MB, 10 * KB_PER_MB, 100 * KB_PER_MB, 250 * KB_PER_MB, 500 * KB_PER_MB, KB_PER_GB);
     public static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
     private static final ConcurrentMap<String, List<Long>> MESSAGE_SIZE_RANGE_MAP = Maps.newConcurrentMap();
 
@@ -356,13 +358,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     }
 
     /**
-     * Format the given message size to display as a tag. Rounds to the lowest whole number of the largest unit.
+     * Format the given message size to display as a tag.
      *
      * @param messageSizeInKb Size to format (in KB)
      * @return String-formatted size
      */
-    private String formatMessageSize(long messageSizeInKb) {
-        return FileUtils.byteCountToDisplaySize(messageSizeInKb * SIZE_1_KB);
+    private String formatMessageSize(double messageSizeInKb) {
+        if (messageSizeInKb < KB_PER_MB) {
+            return messageSizeInKb + " KB";
+        } else if (messageSizeInKb < KB_PER_GB) {
+            return (messageSizeInKb / KB_PER_MB) + " MB";
+        } else {
+            return (messageSizeInKb / KB_PER_GB) + " GB";
+        }
     }
 
     /**

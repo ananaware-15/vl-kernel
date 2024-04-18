@@ -49,8 +49,7 @@ public class MeterBuilder {
                 .publishPercentileHistogram(publishHistogram)
                 .minimumExpectedValue(5120.0)
                 .maximumExpectedValue(1073741824.0)
-                .serviceLevelObjectives(51200.0, 102400.0, 1048576.0, 10485760.0, 104857600.0, 262144000.0,
-                        524288000.0)
+                .serviceLevelObjectives(10, 20, 30, 40, 50, 60, 70, 80, 90)
                 .register(registry);
     }
 

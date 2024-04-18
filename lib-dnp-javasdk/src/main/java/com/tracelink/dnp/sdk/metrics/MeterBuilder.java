@@ -47,10 +47,7 @@ public class MeterBuilder {
                 .tags(tags)
                 .publishPercentiles(percentiles)
                 .distributionStatisticExpiry(EXPIRY)
-                .distributionStatisticBufferLength(BUFFER_LENGTH)
                 .publishPercentileHistogram(publishHistogram)
-                .baseUnit("bytes")
-                .scale(1073741824)
                 .serviceLevelObjectives(51200, 102400, 1048576, 10485760, 104857600, 262144000, 524288000)
                 .register(registry);
     }

@@ -48,7 +48,8 @@ public class MeterBuilder {
                 .publishPercentiles(percentiles)
                 .distributionStatisticExpiry(EXPIRY)
                 .publishPercentileHistogram(publishHistogram)
-                .serviceLevelObjectives(51200, 102400, 1048576, 10485760, 104857600, 262144000, 524288000)
+                .serviceLevelObjectives(51200.0, 102400.0, 1048576.0, 10485760.0, 104857600.0, 262144000.0,
+                        524288000.0)
                 .register(registry);
     }
 

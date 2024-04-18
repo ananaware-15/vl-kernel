@@ -649,10 +649,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * This converts a stringified json  to an XContentBuilder
      * @param sourceString stringified json to be converted
      * @return XContentBuilder
-     * @throws Exception exception
      */
     private XContentBuilder stringToXContentBuilder(String sourceString)  {
-        XContentBuilder builder = null;
+        XContentBuilder builder;
         try {
             builder = XContentFactory.jsonBuilder();
             JSONObject jsonObject = new JSONObject(sourceString);

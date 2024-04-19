@@ -47,7 +47,7 @@ public class MeterBuilder {
                 .tags(tags)
                 .distributionStatisticExpiry(EXPIRY)
                 .publishPercentileHistogram(publishHistogram)
-                .minimumExpectedValue(0.0)
+                .minimumExpectedValue(0.1)
                 .maximumExpectedValue(2000000000.0)
                 .serviceLevelObjectives(50000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 250000000.0,
                         500000000.0)

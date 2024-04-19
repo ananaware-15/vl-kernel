@@ -72,6 +72,15 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
+     * Indicate if app startup has completed.
+     *
+     * @return true if app startup is complete, else false
+     */
+    public boolean isAppStartUpComplete() {
+        return appStartupComplete.get();
+    }
+
+    /**
      * Indicate if message consumption is enabled.
      *
      * @return messageConsumptionEnabled boolean

@@ -369,6 +369,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getPipelineManager()).thenReturn(spiedPipelineManager);
 
+        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
+
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
@@ -1191,7 +1193,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void testConsumerRecreateFailureRecovery() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
-
+        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         when(kafkaConsumer.resume())
                 .thenThrow(new TimeoutException())
                 .thenReturn(kafkaConsumer);
@@ -1260,6 +1262,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void testConsumerHealthCheckSuccess() {
         when(kafkaConsumer.toObservable()).thenReturn(Observable.never());
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
+        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
@@ -1290,8 +1293,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void testNoRestartUntilStartupComplete() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any())).thenReturn(Single.just(true));
-        when(spiedPipelineManager.isPausedForStartup())
-                .thenReturn(true, true, true, true, false);
+        when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false, false, false, false, true);
         when(spiedPipelineManager.isPausedForSqsProcessing())
                 .thenReturn(false);
 

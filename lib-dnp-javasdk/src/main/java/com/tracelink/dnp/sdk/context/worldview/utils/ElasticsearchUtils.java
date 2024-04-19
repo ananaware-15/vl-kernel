@@ -256,8 +256,8 @@ public class ElasticsearchUtils {
      * @param   processNetworkIdToSubstitute PN to substitute
      * @param   subTypeNameToSubstitute subType to substitute
      * @param  query query
+     * @return updatedQuery
      * @throws InternalServerErrorException If there is an internal server error.
-     * @throws BadRequestException If the query does not contain incorrect parameters.
      */
     public static String performCustomAttributeSubstitution(ContextLogger logger,
                                                             String processNetworkIdToSubstitute,
@@ -365,7 +365,8 @@ public class ElasticsearchUtils {
                         || finalSubtypeValue.trim().equals("null")) && !finalSubtypeValue.equals(subTypeValue.trim())) {
                     //if subtype null is part of another query it cant be not-null here.
                     throw new BadRequestException("Querying for documents with valid subtype "
-                            + "and documents with null/nonexistent subtype at the same time is not currently supported");
+                            + "and documents with null/nonexistent subtype at the same time is "
+                            + "not currently supported");
                 }  else if (subTypeValue.equals("\"\"")) {
                     return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
                 }

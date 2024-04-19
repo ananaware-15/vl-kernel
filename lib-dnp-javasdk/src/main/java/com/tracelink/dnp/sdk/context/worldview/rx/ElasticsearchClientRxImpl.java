@@ -96,6 +96,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -493,16 +495,27 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject) {
         return Single.fromCallable(() -> {
+            String subTypeNameToSubstitute =
+                    ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
             var innerBoolQueryBuilder = QueryBuilders.boolQuery();
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
                 var queryStringSB = new StringBuilder();
                 var nestedQueryString = queryObject.getQuery().getNestedQuery();
                 if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
-                    String updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(queryObject,
-                                                        contextLogger, dnpHeaderData.getProcessNetworkId());
-                    if (updatedQueryStringQuery.contains("subType:null")) {
-                        updatedQueryStringQuery = updatedQueryStringQuery.replace("subType:null",
+                    String updatedQueryStringQuery;
+                    if (!(subTypeNameToSubstitute.isEmpty() || subTypeNameToSubstitute.equals("null"))) {
+                        updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(contextLogger,
+                                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                                queryObject.getQuery().getQueryStringQuery());
+                    } else {
+                        updatedQueryStringQuery = queryObject.getQuery().getQueryStringQuery();
+                    }
+                    String regex = "(subType){1}[\\s]*(:){1}[\\s]*(null){1}";
+                    Pattern pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+                    Matcher matcher = pattern.matcher(updatedQueryStringQuery);
+                    if (matcher.find()) {
+                        updatedQueryStringQuery = updatedQueryStringQuery.replace(matcher.group(),
                                 "!_exists_:subType");
                     }
                     queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");
@@ -527,10 +540,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }
             } else {
                 if (!isEmpty(queryObject.getQueryStringQuery())) {
-                    String updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(queryObject,
-                                                        contextLogger, dnpHeaderData.getProcessNetworkId());
-                    if (updatedQueryStringQuery.contains("subType:null")) {
-                        updatedQueryStringQuery = updatedQueryStringQuery.replace("subType:null",
+                    String updatedQueryStringQuery;
+                    if (!(subTypeNameToSubstitute.isEmpty() || subTypeNameToSubstitute.equals("null"))) {
+                        updatedQueryStringQuery = ElasticsearchUtils.performCustomAttributeSubstitution(contextLogger,
+                                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                                queryObject.getQueryStringQuery());
+                    } else {
+                        updatedQueryStringQuery = queryObject.getQueryStringQuery();
+                    }
+                    String regex = "(subType){1}[\\s]*(:){1}[\\s]*(null){1}";
+                    Pattern pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+                    Matcher matcher = pattern.matcher(updatedQueryStringQuery);
+                    if (matcher.find()) {
+                        updatedQueryStringQuery = updatedQueryStringQuery.replace(matcher.group(),
                                 "!_exists_:subType");
                     }
                     var queryStringSB = new StringBuilder();

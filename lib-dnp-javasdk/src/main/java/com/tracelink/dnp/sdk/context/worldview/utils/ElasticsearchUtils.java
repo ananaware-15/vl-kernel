@@ -252,60 +252,35 @@ public class ElasticsearchUtils {
 
     /**
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
-     * @param queryObject The object containing the query.
      * @param logger The logger to record any errors or important information.
      * @param   processNetworkIdToSubstitute PN to substitute
      * @return String updated queryStringQuery
      * @throws InternalServerErrorException If there is an internal server error.
      * @throws BadRequestException If the query does not contain incorrect parameters.
      */
-    public static String performCustomAttributeSubstitution(QueryObject queryObject,
-                                                            ContextLogger logger,
-                                                            String processNetworkIdToSubstitute) throws
-            InternalServerErrorException, BadRequestException {
+    public static String performCustomAttributeSubstitution(ContextLogger logger,
+                                                            String processNetworkIdToSubstitute,
+                                                            String subTypeNameToSubstitute,
+                                                            String query) throws
+            InternalServerErrorException {
 
-        AtomicReference<String> updatedQuerStringQuery = new AtomicReference<>();
         //Do not allow to move ahead if processNetworkIdToSubstitute is null / empty.
-
         if (processNetworkIdToSubstitute.isBlank()) {
             throw new InternalServerErrorException("OS_SUBTYPE: processNetworkId to substitute for custom "
                     + "attribute is null");
         }
 
-        if (queryObject.getQuery() != null) {
-            updatedQuerStringQuery.set(queryObject.getQuery().getQueryStringQuery());
-            if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
-                String subTypeNameToSubstitute =
-                        getSubTypeNameFromQueryStringQuery(queryObject
-                                .getQuery()
-                                .getQueryStringQuery());
-                Arrays.stream(getClauses(updatedQuerStringQuery.get()))
-                        .forEach(clause -> {
-                            updatedQuerStringQuery.set(updatedQuerStringQuery.get().replace(clause,
-                                    substituteCustomAttrInternal(clause,
-                                            processNetworkIdToSubstitute,
-                                            subTypeNameToSubstitute,
-                                            logger)));
-                        });
-            }
+        AtomicReference<String> updatedQuery = new AtomicReference<>(query);
 
-        } else {
-            if (!isEmpty(queryObject.getQueryStringQuery())) {
-                updatedQuerStringQuery.set(queryObject.getQueryStringQuery());
-                String subTypeNameToSubstitute =
-                        getSubTypeNameFromQueryStringQuery(queryObject
-                                .getQueryStringQuery());
-                Arrays.stream(getClauses(updatedQuerStringQuery.get()))
-                        .forEach(clause -> {
-                            updatedQuerStringQuery.set(updatedQuerStringQuery.get().replace(clause,
-                                    substituteCustomAttrInternal(clause,
-                                            processNetworkIdToSubstitute,
-                                            subTypeNameToSubstitute,
-                                            logger)));
-                        });
-            }
-        }
-        return updatedQuerStringQuery.get();
+        Arrays.stream(getClauses(query))
+                .forEach(clause -> {
+                    updatedQuery.set(query.replace(clause,
+                            substituteCustomAttrInternal(clause,
+                                    processNetworkIdToSubstitute,
+                                    subTypeNameToSubstitute,
+                                    logger)));
+                });
+        return updatedQuery.get();
     }
 
     private static String substituteCustomAttrInternal(String stringFromQuery,
@@ -353,53 +328,64 @@ public class ElasticsearchUtils {
 
     /**
      * It searchs for subType field and its in queryStringQuery and returns appropriate value based on conditions
-     * @param queryStringQuery queryStringQuery
+     * @param queryObject queryObject
      * @return subType value
      * @throws BadRequestException if invalid combinations of subType passed
      */
-    private static String getSubTypeNameFromQueryStringQuery(String queryStringQuery) throws BadRequestException {
-        String findSubtypeRegex = "(subType){1}[\\s]*(:){1}[\\s]*[-\\d\\w()\\\"]+[\\s]*";
-        Pattern pattern = Pattern.compile(findSubtypeRegex);
-        Matcher matcher = pattern.matcher(queryStringQuery);
-        String finalSubtypeValue = null;
-        while (matcher.find()) {
-            String matchedValue = matcher.group();
-            if (StringUtils.isNotEmpty(matchedValue) && !matchedValue.contains(":")) {
-                //Something went wrong
-                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
-            }
-            String subTypeValue = matcher.group().split(":")[1];
-
-            //A. Handle Explicit Error Conditions.
-            if (subTypeValue == null) {
-                //subTypeValue shouldn't be null here.
-                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
-            } else if (subTypeValue.trim().startsWith("(")) {
-                //this operation is currently not supported.
-                throw new BadRequestException("This format of querying is not currently supported for subType. "
-                        + "The correct usage would be - subType: ext_testSubtype");
-            } else if (finalSubtypeValue != null && (subTypeValue.trim().equals("null")
-                    || finalSubtypeValue.trim().equals("null")) && !finalSubtypeValue.equals(subTypeValue.trim())) {
-                //if subtype null is part of another query it cant be not-null here.
-                throw new BadRequestException("Querying for documents with valid subtype "
-                        + "and documents with null/nonexistent subtype at the same time is not currently supported");
-            }
-
-            //B. Handle Multiple Subtype Scenario
-            if (finalSubtypeValue != null) {
-                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
-            }
-            finalSubtypeValue = subTypeValue.trim();
-        }
-
-        if (finalSubtypeValue != null) {
-            //C. Handle Single Valid Subtype Scenario (this includes explicit null query -
-            //which invokes mustnot)
-            return finalSubtypeValue;
+    public static String getSubTypeNameFromQueryStringQuery(QueryObject queryObject) throws BadRequestException {
+        String queryStringQuery;
+        if (queryObject.getQuery() != null) {
+            queryStringQuery = queryObject.getQuery().getQueryStringQuery();
         } else {
-            //D. Handle Non-existent Subtype Scenario
-            return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+            queryStringQuery = queryObject.getQueryStringQuery();
         }
+        if(!StringUtils.isEmpty(queryStringQuery)) {
+            String findSubtypeRegex = "(subType){1}[\\s]*(:){1}[\\s]*[-\\d\\w()\\\"]+[\\s]*";
+            Pattern pattern = Pattern.compile(findSubtypeRegex);
+            Matcher matcher = pattern.matcher(queryStringQuery);
+            String finalSubtypeValue = null;
+            while (matcher.find()) {
+                String matchedValue = matcher.group();
+                if (StringUtils.isNotEmpty(matchedValue) && !matchedValue.contains(":")) {
+                    //Something went wrong
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                }
+                String subTypeValue = matcher.group().split(":")[1];
+
+                //A. Handle Explicit Error Conditions.
+                if (subTypeValue == null) {
+                    //subTypeValue shouldn't be null here.
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                } else if (subTypeValue.trim().startsWith("(")) {
+                    //this operation is currently not supported.
+                    throw new BadRequestException("This format of querying is not currently supported for subType. "
+                            + "The correct usage would be - subType: ext_testSubtype");
+                } else if (finalSubtypeValue != null && (subTypeValue.trim().equals("null")
+                        || finalSubtypeValue.trim().equals("null")) && !finalSubtypeValue.equals(subTypeValue.trim())) {
+                    //if subtype null is part of another query it cant be not-null here.
+                    throw new BadRequestException("Querying for documents with valid subtype "
+                            + "and documents with null/nonexistent subtype at the same time is not currently supported");
+                }  else if (subTypeValue.equals("\"\"")) {
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                }
+
+                //B. Handle Multiple Subtype Scenario
+                if (finalSubtypeValue != null) {
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                }
+                finalSubtypeValue = subTypeValue.trim();
+            }
+
+            if (finalSubtypeValue != null) {
+                //C. Handle Single Valid Subtype Scenario (this includes explicit null query -
+                //which invokes mustnot)
+                return finalSubtypeValue;
+            } else {
+                //D. Handle Non-existent Subtype Scenario
+                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+            }
+        }
+        return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
     }
 
     /**

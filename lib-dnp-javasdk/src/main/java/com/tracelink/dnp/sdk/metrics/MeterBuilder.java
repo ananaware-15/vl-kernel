@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.metrics;
 
+import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Tag;
@@ -36,21 +37,21 @@ public class MeterBuilder {
      *
      * @param registry          - Meter registry
      * @param name              - Meter name
-     * @param percentiles       - Meter histogram percentiles
-     * @param publishHistogram - Meter boolean whether to publish percentiles
+     * @param maxValue          - Meter maximum expected value
+     * @param publishHistogram  - Meter boolean whether to publish percentiles
      * @param tags              - Meter tags
      * @return DistributionSummary meter
      */
-    public static DistributionSummary buildSummary(MeterRegistry registry, String name, double[] percentiles,
+    public static DistributionSummary buildSummary(MeterRegistry registry, String name, Double maxValue,
                                                    boolean publishHistogram, Iterable<Tag> tags) {
         return DistributionSummary.builder(name)
                 .tags(tags)
                 .distributionStatisticExpiry(EXPIRY)
                 .publishPercentileHistogram(publishHistogram)
                 .minimumExpectedValue(0.1)
-                .maximumExpectedValue(2000000000.0)
+                .maximumExpectedValue(maxValue)
                 .serviceLevelObjectives(50000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 250000000.0,
-                        500000000.0)
+                        500000000.0, 1000000000)
                 .register(registry);
     }
 

@@ -842,7 +842,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private void recordMessageSize(Message message, String memoryMapKey, String topic) {
         fileSizeSummary = defaultMetricRegistry.summary(MPFKafkaConsumer.class.getName(), MESSAGE_FILE_SIZE_SUMMARY,
-                PUBLISH_PERCENTILES, true,
+                Double.valueOf(MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory()), true,
                 List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, topic)));
         if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
             fileSizeSummary.record(message.getTotalMessageSize());

@@ -288,14 +288,14 @@ public class DefaultMetricRegistry implements MetricClient {
      *
      * @param owningClass       - Class which owns the metric
      * @param name              - The name of the metric
-     * @param percentiles       - Histogram percentiles
+     * @param maxValue          - Histogram maximum expected value
      * @param publishHistogram  - Boolean whether to publish percentiles
      * @param tags              - Sequence of dimensions for breaking down the name
      * @return A new or existing distribution summary
      */
-    public DistributionSummary summary(String owningClass, String name, double[] percentiles,
+    public DistributionSummary summary(String owningClass, String name, Double maxValue,
                                        boolean publishHistogram, List<Pair<String, String>> tags) {
-        return MeterBuilder.buildSummary(registry, name(owningClass, name), percentiles,
+        return MeterBuilder.buildSummary(registry, name(owningClass, name), maxValue,
                 publishHistogram, tags(tags));
     }
 

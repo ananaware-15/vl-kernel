@@ -26,6 +26,8 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
+import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -34,6 +36,7 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
+import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
@@ -154,7 +157,23 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected void initFileSizeSummaryMetric() {
         this.fileSizeDistribution = metricsRegistry.summary(getHandlerClassName(), MESSAGE_FILE_SIZE_SUMMARY,
-                PUBLISH_PERCENTILES, true, List.of());
+                Double.valueOf(MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory()),
+                true, List.of());
+        KernelConfigMonitor.register(this::handleKernelConfigChange);
+    }
+
+    /**
+     * Handle config changes. Disable message consumption if it is enabled and config switches to false. Enable message
+     * consumption if it is disabled and config switches to true.
+     *
+     * @param kernelConfig New config
+     * @return Completable
+     */
+    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
+        int percent = kernelConfig.getMpfConfigurationSetting().getMessageMemoryConsumptionPercentage();
+        Double maxConfiguredMemory = (double) Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
+        return Completable.fromAction(() -> this.fileSizeDistribution = metricsRegistry.summary(getHandlerClassName(),
+                MESSAGE_FILE_SIZE_SUMMARY, maxConfiguredMemory, true, List.of()));
     }
 
     /**

@@ -32,7 +32,7 @@ public class MeterBuilder {
     }
 
     /**
-     * Build a DistributionSummary meter.
+     * Build a DistributionSummary meter with custom buckets and histogram quantiles
      *
      * @param registry          - Meter registry
      * @param name              - Meter name
@@ -47,10 +47,10 @@ public class MeterBuilder {
                 .tags(tags)
                 .distributionStatisticExpiry(EXPIRY)
                 .publishPercentileHistogram(publishHistogram)
-                .minimumExpectedValue(5120.0)
-                .maximumExpectedValue(1073741824.0)
-                .serviceLevelObjectives(51200.0, 102400.0, 1048576.0, 10485760.0, 104857600.0, 262144000.0,
-                        524288000.0)
+                .minimumExpectedValue(0.0)
+                .maximumExpectedValue(2000000000.0)
+                .serviceLevelObjectives(50000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 250000000.0,
+                        500000000.0)
                 .register(registry);
     }
 

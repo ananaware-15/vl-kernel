@@ -101,9 +101,4 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     protected String getHandlerClassName() {
         return moduleContext.getModuleName() + "." + entity.getLoggerName();
     }
-
-    @Override
-    protected void initFileSizeSummaryMetric() {
-        this.fileSizeDistribution = metricsRegistry.summary(this.getClass(), getHandlerClassName());
-    }
 }

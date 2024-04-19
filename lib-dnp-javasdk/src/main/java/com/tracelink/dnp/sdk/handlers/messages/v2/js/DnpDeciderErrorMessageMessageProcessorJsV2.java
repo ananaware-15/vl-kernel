@@ -280,9 +280,4 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
     protected String getHandlerClassName() {
         return moduleContext.getModuleName() + "." + entity.getLoggerName();
     }
-
-    @Override
-    protected void initFileSizeSummaryMetric() {
-        this.fileSizeDistribution = metricsRegistry.summary(this.getClass(), getHandlerClassName());
-    }
 }

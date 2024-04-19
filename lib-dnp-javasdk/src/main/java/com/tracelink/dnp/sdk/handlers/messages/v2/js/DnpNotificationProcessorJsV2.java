@@ -101,9 +101,4 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
     protected String getHandlerClassName() {
         return moduleContext.getModuleName() + "." + entity.getLoggerName();
     }
-
-    @Override
-    protected void initFileSizeSummaryMetric() {
-        this.fileSizeDistribution = metricsRegistry.summary(this.getClass(), getHandlerClassName());
-    }
 }

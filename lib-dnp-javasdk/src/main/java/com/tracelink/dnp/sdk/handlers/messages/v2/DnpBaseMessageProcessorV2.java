@@ -149,6 +149,9 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         setAnnotationInformation(builder.getScanRecord());
     }
 
+    /**
+     * Initializing the distribution summary metric for file size
+     */
     protected void initFileSizeSummaryMetric() {
         this.fileSizeDistribution = metricsRegistry.summary(getHandlerClassName(), MESSAGE_FILE_SIZE_SUMMARY,
                 PUBLISH_PERCENTILES, true, List.of());

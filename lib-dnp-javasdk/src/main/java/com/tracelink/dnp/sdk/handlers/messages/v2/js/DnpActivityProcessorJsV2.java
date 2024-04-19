@@ -26,7 +26,9 @@ import org.apache.commons.lang3.tuple.Pair;
 
 import java.util.List;
 
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_JS_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PUBLISH_PERCENTILES;
 
 /**
  * The class for V2 Javascript activity message processor
@@ -100,10 +102,5 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     @Override
     protected String getHandlerClassName() {
         return moduleContext.getModuleName() + "." + entity.getLoggerName();
-    }
-
-    @Override
-    protected void initFileSizeSummaryMetric() {
-        this.fileSizeDistribution = metricsRegistry.summary(this.getClass(), getHandlerClassName());
     }
 }

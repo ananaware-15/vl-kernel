@@ -1656,7 +1656,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(msgPipelineManagerRegistry, never()).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
-        verify(msgPipelineManagerRegistry, never()).getMaxConfiguredMemory();
+        // twice for each record to create the file distribution summary metric
+        verify(msgPipelineManagerRegistry, times(2)).getMaxConfiguredMemory();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
     }
@@ -1683,7 +1684,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
-        verify(msgPipelineManagerRegistry, never()).getMaxConfiguredMemory();
+        // twice for each record to create the file distribution summary metric
+        verify(msgPipelineManagerRegistry, times(2)).getMaxConfiguredMemory();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
     }
@@ -1711,7 +1713,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         // First record with PG1 will be throttled, second record without group specified will be because default group is opted out
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
-        verify(msgPipelineManagerRegistry, never()).getMaxConfiguredMemory();
+        // twice for each record to create the file distribution summary metric
+        verify(msgPipelineManagerRegistry, times(2)).getMaxConfiguredMemory();
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();

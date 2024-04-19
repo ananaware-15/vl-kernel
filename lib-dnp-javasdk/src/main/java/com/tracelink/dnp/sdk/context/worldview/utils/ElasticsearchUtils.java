@@ -254,7 +254,8 @@ public class ElasticsearchUtils {
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
      * @param logger The logger to record any errors or important information.
      * @param   processNetworkIdToSubstitute PN to substitute
-     * @return String updated queryStringQuery
+     * @param   subTypeNameToSubstitute subType to substitute
+     * @param  query query
      * @throws InternalServerErrorException If there is an internal server error.
      * @throws BadRequestException If the query does not contain incorrect parameters.
      */
@@ -339,7 +340,7 @@ public class ElasticsearchUtils {
         } else {
             queryStringQuery = queryObject.getQueryStringQuery();
         }
-        if(!StringUtils.isEmpty(queryStringQuery)) {
+        if (!StringUtils.isEmpty(queryStringQuery)) {
             String findSubtypeRegex = "(subType){1}[\\s]*(:){1}[\\s]*[-\\d\\w()\\\"]+[\\s]*";
             Pattern pattern = Pattern.compile(findSubtypeRegex);
             Matcher matcher = pattern.matcher(queryStringQuery);

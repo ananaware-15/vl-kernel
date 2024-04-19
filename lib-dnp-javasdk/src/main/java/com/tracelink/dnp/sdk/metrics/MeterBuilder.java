@@ -51,7 +51,7 @@ public class MeterBuilder {
                 .minimumExpectedValue(0.1)
                 .maximumExpectedValue(maxValue)
                 .serviceLevelObjectives(50000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 250000000.0,
-                        500000000.0, 1000000000)
+                        500000000.0, 1000000000.0)
                 .register(registry);
     }
 

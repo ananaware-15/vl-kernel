@@ -528,7 +528,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                             Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
                     .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
                     .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
-                        .withStack(existingHeader.getStack())
             )
         );
     }

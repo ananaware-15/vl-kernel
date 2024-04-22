@@ -27,6 +27,7 @@ import software.amazon.awssdk.services.elasticsearch.model.ElasticsearchDomainCo
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -134,7 +135,26 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 .get(org.elasticsearch.client.RestHighLevelClient.class);
         var reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);
 
-        bootstrapElasticsearchIndex(restHighLevelClient);
+
+        try {
+            bootstrapElasticsearchIndex(restHighLevelClient);
+        } catch (Exception e) {
+            if (isTokenExpiryError(e)) {
+                try {
+                    // Reload clients with a new token and bootstrap Elasticsearch index
+                    loadClients(this, awsHub, contextLogger, dnpHeaderData.getDataSpace(),
+                            awsClientConfiguration, List.of(org.elasticsearch.client.RestHighLevelClient.class),
+                            true);
+                    restHighLevelClient = (org.elasticsearch.client.RestHighLevelClient) coreClients
+                            .get(org.elasticsearch.client.RestHighLevelClient.class);
+                    bootstrapElasticsearchIndex(restHighLevelClient);
+                } catch (Exception ex) {
+                    contextLogger.error("Error while reloading ES clients with a new token "
+                            + "and bootstrap Elasticsearch index");
+                    throw ex;
+                }
+            }
+        }
 
         // init metric registry
         WorldviewMetricRegistry worldviewMetricRegistry =

@@ -38,7 +38,6 @@ public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implement
 
         super(builder);
 
-        initFileSizeSummaryMetric();
         initMessageServiceAndType();
 
     }

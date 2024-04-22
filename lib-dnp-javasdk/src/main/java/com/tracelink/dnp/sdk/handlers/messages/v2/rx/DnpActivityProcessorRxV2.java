@@ -37,7 +37,6 @@ public class DnpActivityProcessorRxV2 extends DnpBaseActivityProcessorV2 impleme
 
         super(builder);
 
-        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 

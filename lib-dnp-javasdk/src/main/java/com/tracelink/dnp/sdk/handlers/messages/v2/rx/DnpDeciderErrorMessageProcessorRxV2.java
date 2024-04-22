@@ -47,7 +47,6 @@ public class DnpDeciderErrorMessageProcessorRxV2 extends DnpBaseDeciderErrorMess
 
         super(builder);
 
-        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 

@@ -347,59 +347,6 @@ public class DnpDeciderProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void deciderPositiveTestFileSizeDistributionThrottled() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
-
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, deciderMessageHandlerRx.getClass().getCanonicalName());
-        Whitebox.setInternalState(dnpDeciderProcessorRx, "fileSizeDistribution", distribution);
-        when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(true);
-
-        long totalMessageSize = 100;
-        mpfIntermediateMessage.getMessage().setTotalMessageSize(totalMessageSize);
-
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
-                .assertNoErrors();
-
-        verify(distribution, times(1)).record(eq(Double.valueOf(totalMessageSize)));
-    }
-
-    @Test
-    public void deciderPositiveTestFileSizeDistributionNotThrottled() {
-        TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
-        TLRequestMessageV2 requestMessage = new TLRequestMessageV2();
-        requestMessage.setMessageType(MPFBaseUtil.ACTIVITY_MESSAGE_TYPE);
-        requestMessage.setMessageService(MPFBaseUtil.ACTIVITY_MESSAGE_SERVICE);
-        requestMessage.setPayload(new MessagePayload());
-        returnSuccess.setActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        returnSuccess.setRequestList(List.of(requestMessage));
-
-        Mockito.when(deciderMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, deciderMessageHandlerRx.getClass().getCanonicalName());
-        Whitebox.setInternalState(dnpDeciderProcessorRx, "fileSizeDistribution", distribution);
-        when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(false);
-
-        dnpDeciderProcessorRx
-                .processMessage(mpfIntermediateMessage,  mpfs3Helper)
-                .test()
-                .assertNoErrors();
-
-        verify(distribution, times(1)).record(eq(Double.valueOf(Json.encode(mpfIntermediateMessage.getMessage()).length())));
-    }
-
-    @Test
     public void deciderNegativeTestNoMessageClass() {
         TLDeciderReturnV2 returnSuccess = new TLDeciderReturnV2();
         TLRequestMessageV2 requestMessage = new TLRequestMessageV2();

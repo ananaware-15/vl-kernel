@@ -37,7 +37,6 @@ public class DnpNotificationProcessorRxV2 extends DnpBaseNotificationProcessorV2
 
         super(builder);
 
-        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 

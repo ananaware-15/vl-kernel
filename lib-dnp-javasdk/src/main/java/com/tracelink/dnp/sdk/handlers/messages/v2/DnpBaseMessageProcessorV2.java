@@ -26,8 +26,6 @@ import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.payload.CompositeMessage;
 import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.models.TLJsonObject;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.KernelConfigurationSettingsTypeDefinition;
-import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
@@ -36,13 +34,11 @@ import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.appregister.JavaClassScanRecord;
 import com.tracelink.dnp.sdk.appregister.MessageScanRecord;
 import com.tracelink.dnp.sdk.appregister.ScanRecord;
-import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
-import com.tracelink.dnp.sdk.handlers.JavaScriptHandlerEntity;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
@@ -50,7 +46,6 @@ import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.models.GenericTLObject;
 import com.tracelink.dnp.sdk.models.moduledef.MessageHandler;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -71,7 +66,6 @@ import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.wvcache.WVCacheConfigurationSettings;
 import com.tracelink.wvcache.wvcache.MemcachedClientDelegate;
-import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
@@ -97,13 +91,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_MISSING_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_EXECUTION_TIME_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_TYPE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TIMER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PUBLISH_PERCENTILES;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
@@ -128,9 +120,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
 
-    protected DistributionSummary fileSizeDistribution;
-
-    protected final DefaultMetricRegistry metricsRegistry;
+    protected final MetricClient metricsRegistry;
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
     protected final ObjectMapper mapper;
     private final TLMessagePipelineManager pipelineManager;
@@ -150,45 +140,6 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         this.pipelineManager = builder.getPipelineManager();
 
         setAnnotationInformation(builder.getScanRecord());
-    }
-
-    /**
-     * Initializing the distribution summary metric for file size
-     */
-    protected void initFileSizeSummaryMetric() {
-        this.fileSizeDistribution = metricsRegistry.summary(getHandlerClassName(), MESSAGE_FILE_SIZE_SUMMARY,
-                Double.valueOf(MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory()),
-                true, List.of());
-        KernelConfigMonitor.register(this::handleKernelConfigChange);
-    }
-
-    /**
-     * Handle config changes. Disable message consumption if it is enabled and config switches to false. Enable message
-     * consumption if it is disabled and config switches to true.
-     *
-     * @param kernelConfig New config
-     * @return Completable
-     */
-    private Completable handleKernelConfigChange(KernelConfigurationSettingsTypeDefinition kernelConfig) {
-        int percent = kernelConfig.getMpfConfigurationSetting().getMessageMemoryConsumptionPercentage();
-        Double maxConfiguredMemory = (double) Math.round(Runtime.getRuntime().maxMemory() * percent / 100.0);
-        return Completable.fromAction(() -> this.fileSizeDistribution = metricsRegistry.summary(getHandlerClassName(),
-                MESSAGE_FILE_SIZE_SUMMARY, maxConfiguredMemory, true, List.of()));
-    }
-
-    /**
-     * Get the class name of the message handler to use for message handler metrics.
-     *
-     * @return Class name of message handler
-     */
-    protected String getHandlerClassName() {
-        String handlerMetricClassName;
-        if (Objects.nonNull(messageHandlerRx)) {
-            handlerMetricClassName = messageHandlerRx.getClass().getCanonicalName();
-        } else {
-            handlerMetricClassName = this.getClass().getCanonicalName();
-        }
-        return handlerMetricClassName;
     }
 
     protected long getExecuteTimeout() {
@@ -258,34 +209,24 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
     protected <S extends TLObject> Single<T> handleMessageBase(MPFIntermediateMessageV2 intermediateMessage,
                                                                S payload) {
-        return Json.encode(intermediateMessage.getMessage()).toSingle()
-                .doOnSuccess(interJson -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageService = intermediateMessage.getMessage().getMessageService();
-                    String messageType = intermediateMessage.getContext().headers().message().messageType();
+        return Single.just(intermediateMessage)
+                .doOnSuccess(in -> {
+                    ContextLogger logger = in.getContext().log();
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
 
                     logMessage(logger, messageService, messageType, payload);
                 })
-                .flatMap(interJson -> {
-                    ContextLogger logger = intermediateMessage.getContext().log();
-                    String messageProcessingId = intermediateMessage.getMessage().getMessageProcessingId();
+                .flatMap(in -> {
+                    ContextLogger logger = in.getContext().log();
+                    String messageProcessingId = in.getMessage().getMessageProcessingId();
                     logger.addBusinessContext("messageProcessingId", messageProcessingId);
 
                     long startTime = System.currentTimeMillis();
-                    String messageService = intermediateMessage.getMessage().getMessageService();
-                    String messageType = intermediateMessage.getContext().headers().message().messageType();
-                    return handleMessage(intermediateMessage, payload)
-                            .doOnSuccess(ign -> {
-                                if (MPFMessagePipelineManagerRegistry.getInstance()
-                                        .hasMessageBeenThrottled(String.join("-",
-                                                intermediateMessage.getMessage().getS3VersionId(),
-                                                moduleContext.getAppName()))) {
-                                    fileSizeDistribution.record(intermediateMessage.getMessage().getTotalMessageSize());
-                                } else {
-                                    fileSizeDistribution.record(interJson.length());
-                                }
-                                logMessageResponse(logger, messageService, messageType, startTime);
-                            })
+                    String messageService = in.getMessage().getMessageService();
+                    String messageType = in.getContext().headers().message().messageType();
+                    return handleMessage(in, payload)
+                            .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
                             .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
                 });
     }
@@ -425,11 +366,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
 
         return Single.just(
             imMessage.withUpdatedHeader(
-                EventUtils.createHeaderV2(existingHeader, moduleContext.getAppName(),
-                            String.format("%s:%s", messageService, messageType),
-                            Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
-                    .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
-                    .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
+                    EventUtils.createHeaderV2(existingHeader, moduleContext.getAppName(),
+                                    String.format("%s:%s", messageService, messageType),
+                                    Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
+                            .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate())
+                                    .generateChildLicensePlate())
+                            .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
             )
         );
     }
@@ -858,7 +800,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of updated message.
      */
     protected Single<Message> updateMessagePayloadForOutgoingMessage(Message message, TLContext context,
-                                                                   MPFS3Helper mpfS3Helper) {
+                                                                     MPFS3Helper mpfS3Helper) {
         return MessageUtils.getPayloadToUpdateForOutgoingMessage(message)
                 .flatMap(payloadToUpdateAndSchemaName -> MPFPayloadScanner.getInstance()
                         .getPreSignedUrlFields(new EventClientHolder(context), payloadToUpdateAndSchemaName.getRight())
@@ -905,15 +847,15 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<List<Message>> createAllOutgoingOutboundMessages(
             List<Message> outgoingMessages, MPFIntermediateMessageV2 mpfIntermediateMessageV2,
-                MPFS3Helper mpfS3Helper) {
+            MPFS3Helper mpfS3Helper) {
         MetricRegistry metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         return getTranslateClient(mpfIntermediateMessageV2)
                 .flatMap(translateClient -> Observable.fromIterable(outgoingMessages)
                         .filter(MultiRegionMessageUtils::isOutgoingMessageMultiRegion)
                         .flatMapSingle(message -> MultiRegionMessageUtils.createOutboundMessage(message,
-                                    moduleContext, mpfIntermediateMessageV2.getContextLogger(),
-                                    disableTranslate ? Optional.empty() : Optional.of(translateClient),
-                                    mpfS3Helper, metricRegistry))
+                                moduleContext, mpfIntermediateMessageV2.getContextLogger(),
+                                disableTranslate ? Optional.empty() : Optional.of(translateClient),
+                                mpfS3Helper, metricRegistry))
                         .toList())
                 .map(outboundMessages -> {
                     mpfIntermediateMessageV2.getContextLogger().debug(() -> "Sending " + outboundMessages.size()

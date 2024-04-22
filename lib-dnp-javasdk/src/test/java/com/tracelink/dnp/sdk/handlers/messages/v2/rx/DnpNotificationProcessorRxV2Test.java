@@ -361,58 +361,6 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     }
 
     @Test
-    public void notificationPositiveTestFileDistributionThrottled() {
-        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
-        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
-        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        tlFactMessage.setPayload(new MessagePayload());
-        returnSuccess.setFactList(List.of(tlFactMessage));
-
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, notificationMessageHandlerRx.getClass().getCanonicalName());
-        Whitebox.setInternalState(dnpNotificationProcessorRx, "fileSizeDistribution", distribution);
-        when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(true);
-
-        long totalMessageSize = 100;
-        mpfIntermediateMessage.getMessage().setTotalMessageSize(totalMessageSize);
-
-        dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .test()
-                .assertNoErrors();
-        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
-        verify(distribution, times(1)).record(eq(Double.valueOf(totalMessageSize)));
-    }
-
-    @Test
-    public void notificationPositiveTestFileDistributionNotThrottled() {
-        TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
-        TLFactMessageV2 tlFactMessage = new TLFactMessageV2();
-        tlFactMessage.setMessageType(MPFBaseUtil.FACT_MESSAGE_TYPE);
-        tlFactMessage.setPayload(new MessagePayload());
-        returnSuccess.setFactList(List.of(tlFactMessage));
-
-        Mockito.when(notificationMessageHandlerRx.processMessage(any(), any()))
-                .thenReturn(Single.just(returnSuccess));
-
-        DefaultMetricRegistry metricRegistry = DefaultMetricRegistry.instance(moduleContext);
-        DistributionSummary distribution = MetricTestUtils.setupDistributionSummary(metricRegistry, DistributionSummary.class, notificationMessageHandlerRx.getClass().getCanonicalName());
-        Whitebox.setInternalState(dnpNotificationProcessorRx, "fileSizeDistribution", distribution);
-        when(msgPipelineManagerRegistry.hasMessageBeenThrottled(anyString())).thenReturn(false);
-
-        dnpNotificationProcessorRx
-                .processMessage(mpfIntermediateMessage, mpfS3Helper)
-                .test()
-                .assertNoErrors();
-        verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
-        verify(distribution, times(1)).record(eq(Double.valueOf(Json.encode(mpfIntermediateMessage.getMessage()).length())));
-    }
-
-
-    @Test
     public void notificationTestNoMessageClass() {
         TLNotificationReturnV2 returnSuccess = new TLNotificationReturnV2();
         TLFactMessageV2 tlFactMessage = new TLFactMessageV2();

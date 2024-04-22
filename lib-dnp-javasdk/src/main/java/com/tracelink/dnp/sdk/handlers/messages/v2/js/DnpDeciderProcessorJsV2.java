@@ -47,7 +47,6 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLDeciderReturnV2.class);
 
-        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 
@@ -95,10 +94,5 @@ public class DnpDeciderProcessorJsV2 extends DnpBaseDeciderProcessorV2 implement
     private Single<TLDeciderReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
-    }
-
-    @Override
-    protected String getHandlerClassName() {
-        return moduleContext.getModuleName() + "." + entity.getLoggerName();
     }
 }

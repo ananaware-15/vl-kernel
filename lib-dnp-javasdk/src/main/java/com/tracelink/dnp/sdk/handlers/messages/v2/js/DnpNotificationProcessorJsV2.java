@@ -47,7 +47,6 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
         this.entity = new JavaScriptHandlerEntity<>(moduleContext, jsMessageHandlerInfo,
                 DEFAULT_EXPORTS, TLNotificationReturnV2.class);
 
-        initFileSizeSummaryMetric();
         initMessageServiceAndType();
     }
 
@@ -95,10 +94,5 @@ public class DnpNotificationProcessorJsV2 extends DnpBaseNotificationProcessorV2
     private Single<TLNotificationReturnV2> processMessage(DnpContextJs context, MPFMessageJs payloadWrapper) {
         long timeout = getExecuteTimeout();
         return coordinator.executeEntity(entity, context, timeout, HANDLER_FUNC, context, payloadWrapper);
-    }
-
-    @Override
-    protected String getHandlerClassName() {
-        return moduleContext.getModuleName() + "." + entity.getLoggerName();
     }
 }

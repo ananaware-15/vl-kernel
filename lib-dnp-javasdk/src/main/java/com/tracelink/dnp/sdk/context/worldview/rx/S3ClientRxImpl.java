@@ -1508,7 +1508,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @return JsonObject
      */
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
-        contextLogger.info("usharma getModeledObjectInternal called with keyRelative {}, versionId {}", keyRelative, versionId);
+        contextLogger.info("usharma getModeledObjectInternal called " +
+                "with keyRelative {}, versionId {}", keyRelative, versionId);
         return getObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectResponse -> {
                     Map<String, String> metadata = getObjectResponse.response().metadata();

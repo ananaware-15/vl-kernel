@@ -1263,7 +1263,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
                                                          int expectedCount, ModuleContext moduleContext) {
         String handlerName = handlerClass.getCanonicalName();
         assertEquals(expectedCount, DefaultMetricRegistry.instance(moduleContext)
-                .timer(handlerName, isFailure ? MetricUtils.PROCESS_MESSAGE_ERROR_TIMER : MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER,
+                .timer(handlerName, isFailure ? MetricUtils.HANDLE_MESSAGE_ERROR_TIMER : MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER,
                         Pair.of(MetricUtils.MESSAGE_SIZE_TAG, bucket)).count(), 0.0);
     }
 

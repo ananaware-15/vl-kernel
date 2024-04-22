@@ -157,7 +157,7 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2Test extends JsVertxTestB
                 anyMap(), anyString(), anyBoolean());
 
         assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
-                .timer(expectedProcessMessageTimerName, MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER,
+                .timer(expectedProcessMessageTimerName, MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER,
                         Pair.of(MetricUtils.MESSAGE_SIZE_TAG, expectedBucket)).count(), 0.0);
     }
 

@@ -92,6 +92,8 @@ import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_ERROR_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_MISSING_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_TAG;
@@ -100,8 +102,6 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_TYPE_T
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TIMER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
@@ -270,7 +270,8 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                                                  AtomicBoolean shouldStopTimer,
                                                  boolean isFailure) {
         if (shouldStopTimer.getAndSet(false)) {
-            sample.stop(getProcessMessageTimer(message, isFailure));
+            String timerName = isFailure ? HANDLE_MESSAGE_ERROR_TIMER : HANDLE_MESSAGE_SUCCESS_TIMER;
+            sample.stop(getProcessMessageTimer(message, timerName));
         }
     }
 
@@ -278,12 +279,12 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * Get the timer for measuring the processing time of the given message.
      *
      * @param message   Message to measure for processing time
-     * @param isFailure True if message failed to process successfully. False if message processed successfully
+     * @param timerName Name to use for processMessage timer
      * @return Timer to track processing time for given message
      */
-    private Timer getProcessMessageTimer(Message message, boolean isFailure) {
+    @Override
+    public Timer getProcessMessageTimer(Message message, String timerName) {
         String bucket = getMessageSizeBucket(message.getTotalMessageSize());
-        String timerName = isFailure ? PROCESS_MESSAGE_ERROR_TIMER : PROCESS_MESSAGE_SUCCESS_TIMER;
         return metricsRegistry.timer(getHandlerClassName(), timerName, Pair.of(MESSAGE_SIZE_TAG, bucket));
     }
 

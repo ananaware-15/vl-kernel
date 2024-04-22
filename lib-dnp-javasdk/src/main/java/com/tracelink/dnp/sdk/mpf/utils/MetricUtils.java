@@ -36,6 +36,8 @@ public class MetricUtils {
     public static final String SQS_MESSAGE_RETRY_COUNT_TAG = "sqs.message.retry.count";
 
     // Timers
+    public static final String HANDLE_MESSAGE_SUCCESS_TIMER = "handleMessage.success";
+    public static final String HANDLE_MESSAGE_ERROR_TIMER = "handleMessage.failed";
     public static final String PROCESS_MESSAGE_SUCCESS_TIMER = "processMessage.success";
     public static final String PROCESS_MESSAGE_ERROR_TIMER = "processMessage.failed";
     public static final String MESSAGE_HANDLER_EXECUTION_TIME_TIMER = "message.handler.execution.time";

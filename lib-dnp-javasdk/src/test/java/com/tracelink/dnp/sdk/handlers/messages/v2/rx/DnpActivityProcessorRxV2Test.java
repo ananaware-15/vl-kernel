@@ -91,8 +91,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
@@ -1245,6 +1243,7 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
      * @param handlerClass      Message handler class
      * @param bucket            Message size bucket of timer that should be incremented
      * @param isFailure         Whether should increment failure (true) or success (false) processMessage timer
+     * @param expectedCount Number of times we're expecting the timer to be invoked.
      */
     private static void assertMessageHandlerTimerCounter(Class<?> handlerClass, String bucket, boolean isFailure,
                                                          int expectedCount) {
@@ -1254,10 +1253,11 @@ public class DnpActivityProcessorRxV2Test extends MPFTestBaseHelper {
     /**
      * Increment a counter tracking how many times a timer should have been invoked and assert on it.
      *
-     * @param handlerClass      Message handler class
-     * @param bucket            Message size bucket of timer that should be incremented
-     * @param isFailure         Whether should increment failure (true) or success (false) processMessage timer
+     * @param handlerClass  Message handler class
+     * @param bucket        Message size bucket of timer that should be incremented
+     * @param isFailure     Whether should increment failure (true) or success (false) processMessage timer
      * @param expectedCount Number of times we're expecting the timer to be invoked.
+     * @param moduleContext Message handler's module context
      */
     static void assertMessageHandlerTimerCounter(Class<?> handlerClass, String bucket, boolean isFailure,
                                                          int expectedCount, ModuleContext moduleContext) {

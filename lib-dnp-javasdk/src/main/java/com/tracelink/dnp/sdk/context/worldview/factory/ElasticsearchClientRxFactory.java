@@ -172,6 +172,26 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                 this);
     }
 
+    /**
+     * Checks whether a given error indicates a token expiry
+     *
+     * @param err                    The Throwable error to be checked.
+     * @return True if the error indicates token expiry, otherwise false.
+     */
+    private boolean isTokenExpiryError(Throwable err) {
+        if (err instanceof org.elasticsearch.ElasticsearchStatusException) {
+            // Check if the error is due to an expired security token.
+            if (err.getCause() != null && err.getCause().getMessage().contains("The security token included"
+                    + " in the request is expired")) {
+                contextLogger.error("OPENSEARCH: The security token is expired. Handle the token"
+                        + " refresh or re-authentication here.", err);
+                return true;
+            }
+        }
+        contextLogger.error("OPENSEARCH: Error other than token expiry", err);
+        return false;
+    }
+
     private void bootstrapElasticsearchIndex(org.elasticsearch.client.RestHighLevelClient restHighLevelClient) {
         if (AwsHub.getBootstrapElasticsearchIndexFlag(moduleContext)) {
             return;

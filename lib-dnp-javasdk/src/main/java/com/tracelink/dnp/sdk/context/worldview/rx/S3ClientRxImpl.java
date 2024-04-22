@@ -440,7 +440,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      */
     @Override
     public Maybe<JsonObject> getModeledObject(S3TypeEnum s3TypeEnum, String keyRelative, S3Options s3Options) {
-        contextLogger.info("usharma Invoked getObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
+        contextLogger.debug("Invoked getObject on S3ClientRx, s3TypeEnum:{}, keyRelative:{}",
                 s3TypeEnum, keyRelative);
 
         // handle empty relativeKey
@@ -518,7 +518,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Maybe<JsonObject> getModeledObjectWithFullKeyWithVersion(String fullKeyWithVersion) {
-        contextLogger.info("usharma fullKeyWithVersion", fullKeyWithVersion);
         var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
         var s3TypeEnum = s3PathComponents.getLeft();
         var keyRelative = s3PathComponents.getMiddle();
@@ -787,6 +786,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
+        generateDefaultIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = authorizeByS3ClientOwner(keyRelative)
                 .andThen(getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
@@ -1508,8 +1508,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
      * @return JsonObject
      */
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative, String versionId) {
-        contextLogger.info("usharma getModeledObjectInternal called "
-                + "with keyRelative {}, versionId {}", keyRelative, versionId);
         return getObjectInternal(s3TypeEnum, keyRelative, versionId)
                 .map(getObjectResponse -> {
                     Map<String, String> metadata = getObjectResponse.response().metadata();

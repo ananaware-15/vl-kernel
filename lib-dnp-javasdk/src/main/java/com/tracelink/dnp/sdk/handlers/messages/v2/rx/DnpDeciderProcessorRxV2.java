@@ -37,7 +37,6 @@ public class DnpDeciderProcessorRxV2 extends DnpBaseDeciderProcessorV2 implement
     public DnpDeciderProcessorRxV2(DnpMessageProcessorV2Builder builder) {
 
         super(builder);
-
         initMessageServiceAndType();
 
     }

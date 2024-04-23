@@ -113,12 +113,12 @@ public class WorldviewWorkflowHelper {
     public enum PROCESS_STATUS {
         ACTIVE, PAUSED, PENDING_START, SUBMITTED, SUCCESS, ERROR_RETRYABLE, ERROR_FATAL
     }
-    public class TempJsonAttributes {
+    public static class TempJsonAttributes {
         public static final String TRANSACTION_DETAILS = "transactionDetails";
         public static final String PROCESS_STATUS = "processStatus";
         public static final String MESSAGE_SERVICE = "messageService";
-        public static final String CURRENT_BASE_STATE = "currentBaseState";
-        public static final String CURRENT_SUB_STATE = "currentSubState";
+        public static final String BTPA = "baseTransitionPostAction";
+        public static final String CTPA = "customTransitionPostAction";
     }
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
             + "when process state is PENDING_START.";
@@ -2423,6 +2423,25 @@ public class WorldviewWorkflowHelper {
         } else if (StringUtils.equals(processStatusFromStore, PROCESS_STATUS.ERROR_FATAL.toString())
                 && isTransactionWorkflowHeaderChanged(transactionWorkflowJson, jsonFromStore)) {
             return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_ERROR_FATAL_FAIL));
+        } else if (StringUtils.equals(processStatusFromStore, PROCESS_STATUS.PAUSED.toString())
+                && (!StringUtils.equals(processStatus, PROCESS_STATUS.SUCCESS.toString())
+                && !StringUtils.equals(processStatus, PROCESS_STATUS.SUBMITTED.toString())
+                && !StringUtils.equals(processStatus, PROCESS_STATUS.PAUSED.toString()))) {
+            return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED));
+        } else if (StringUtils.isNotBlank(jsonFromStore.getJsonObject(TempJsonAttributes.TRANSACTION_DETAILS)
+                .getString(TempJsonAttributes.BTPA))
+                && StringUtils.isBlank(transactionWorkflowJson.getJsonObject(TempJsonAttributes.TRANSACTION_DETAILS)
+                .getString(TempJsonAttributes.BTPA))
+                && (!StringUtils.equals(processStatus, PROCESS_STATUS.PAUSED.toString())
+                || !StringUtils.equals(processStatusFromStore, PROCESS_STATUS.PAUSED.toString()))) {
+            return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED));
+        } else if (StringUtils.isNotBlank(jsonFromStore.getJsonObject(TempJsonAttributes.TRANSACTION_DETAILS)
+                .getString(TempJsonAttributes.CTPA))
+                && StringUtils.isBlank(transactionWorkflowJson.getJsonObject(TempJsonAttributes.TRANSACTION_DETAILS)
+                .getString(TempJsonAttributes.CTPA))
+                && (!StringUtils.equals(processStatus, PROCESS_STATUS.PAUSED.toString())
+                || !StringUtils.equals(processStatusFromStore, PROCESS_STATUS.PAUSED.toString()))) {
+            return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_UPDATE_CTPA_FAILED));
         } else {
             return Single.just(transactionWorkflowJson);
         }

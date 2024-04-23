@@ -150,7 +150,7 @@ public class ElasticsearchClientRxFactoryTest {
         mockedResponseList.add(response2);
         PowerMockito.when(ElasticsearchUtils.loadElasticsearchMapping(any(), any(), any(), any())).thenReturn(mockedResponseList);
 
-        var elasticsearchClientRx = elasticsearchClientRxFactory.createClient();
+        elasticsearchClientRxFactory.createClient();
 
         // Verify that the clusterClient.health() method is invoked twice
         Mockito.verify(clusterClient, Mockito.times(2)).health(Mockito.any(), Mockito.any());

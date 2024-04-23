@@ -3709,7 +3709,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndGetModeledDataWithIdIsNotPresent() throws Exception {
+    public void testPutAndGetModeledDataWithIdIsNotPresentInJson() throws Exception {
 
         String testKey = "testPutAndGetModeledData";
         String keyToGetData = S3TypeEnum.DYNAMIC + "#" + testKey;
@@ -3789,7 +3789,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndGetModeledDataWithIdIsEmptySpaceString() throws Exception {
+    public void testPutAndGetModeledDataWithIdIsEmptySpaceStringInJson() throws Exception {
 
         String testKey = "testPutAndGetModeledData";
         String keyToGetData = S3TypeEnum.DYNAMIC + "#" + testKey;
@@ -3868,7 +3868,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
     }
 
     @Test
-    public void testPutAndGetModeledDataWithIdIsEmptyString() throws Exception {
+    public void testPutAndGetModeledDataWithIdIsEmptyStringInJson() throws Exception {
 
         String testKey = "testPutAndGetModeledData";
         String keyToGetData = S3TypeEnum.DYNAMIC + "#" + testKey;
@@ -3946,6 +3946,44 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // verify metrics
         verifyMetrics(S3MetricsEnum.PUT_MODELED_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
     }
+
+    @Test
+    public void testGetModeledDataWithEmptyId() {
+        String defaultId = "";
+        try {
+            s3ClientRxUnderTest.getModeledObject(defaultId).blockingGet();
+            Assert.fail("Did not receive BadRequestException");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("The default Id cannot be empty or null"));
+        }
+    }
+
+    @Test
+    public void testGetModeledDataWithIncorrectFormat() {
+        String defaultId = "abc";
+        try {
+            s3ClientRxUnderTest.getModeledObject(defaultId).blockingGet();
+            Assert.fail("Did not receive BadRequestException");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("The default Id should be in the "
+                            + "correct format: <bucket-type>#<keyRelative>"));
+        }
+    }
+
+    @Test
+    public void testGetModeledDataWithInvalidBucketName() {
+        String defaultId = "abc";
+        try {
+            s3ClientRxUnderTest.getModeledObject(defaultId).blockingGet();
+            Assert.fail("Did not receive BadRequestException");
+        } catch (RuntimeException e) {
+            Assert.assertThat(e.getLocalizedMessage(),
+                    Matchers.containsString("is invalid. It can be any of"));
+        }
+    }
+
 
 
 }

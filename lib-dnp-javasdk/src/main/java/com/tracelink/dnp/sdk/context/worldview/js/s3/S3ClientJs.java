@@ -333,14 +333,15 @@ public class S3ClientJs {
     }
 
     /**
-     * Gets an object from S3.
+     * Gets an object from S3 based on id where id is in the format S3BucketType#keyRelative.
+     * Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
      *
-     * @param id      - id of S3 data
+     * @param id - id of S3 data
      * @return An object containing the metadata and contents of the object in S3; empty if object is not found
      */
-    @JsFunction(description = "Gets an object from S3",
+    @JsFunction(description = "Gets an object from S3 where id is in the format S3BucketType#keyRelative",
             parameters = {
-                    @JsParameter(type = JsS3Type.class,
+                    @JsParameter(type = String.class,
                             name = "id",
                             description = "S3 compartment type")
             },
@@ -357,15 +358,16 @@ public class S3ClientJs {
     }
 
     /**
-     * Gets an object from S3.
+     * Gets an object from S3 based on id where id is in the format S3BucketType#keyRelative.
+     * Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
      *
-     * @param id      - id of S3 data
+     * @param id          - id of S3 data
      * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
      * @return An object containing the metadata and contents of the object in S3; empty if object is not found
      */
-    @JsFunction(description = "Gets an object from S3",
+    @JsFunction(description = "Gets an object from S3 where id is in the format S3BucketType#keyRelative",
             parameters = {
-                    @JsParameter(type = JsS3Type.class,
+                    @JsParameter(type = String.class,
                             name = "id",
                             description = "id of S3 data"),
                     @JsParameter(type = JsS3Options.class,

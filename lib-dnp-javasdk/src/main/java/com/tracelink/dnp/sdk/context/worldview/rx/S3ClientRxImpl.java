@@ -485,15 +485,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     @Override
-    public Maybe<JsonObject> getModeledObject(String id) {
-        return getModeledObject(id, null);
-    }
-
-    @Override
     public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
 
         if (isEmpty(id)) {
-            return Maybe.error(new BadRequestException("id cannot be empty"));
+            return Maybe.error(new BadRequestException("The default Id cannot be empty or null"));
         }
 
         String[] splittedStr = id.split("#", 2);
@@ -706,7 +701,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    generateDefaultIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+                    generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
                 })
                 .onErrorResumeNext(e -> {
@@ -786,7 +781,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
-        generateDefaultIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
+        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = authorizeByS3ClientOwner(keyRelative)
                 .andThen(getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
@@ -1522,7 +1517,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
     }
 
-    private void generateDefaultIfIdNotPresent(JsonObject jsonObject, S3TypeEnum s3TypeEnum, String keyRelative) {
+    private void generateDefaultIdIfIdNotPresent(JsonObject jsonObject, S3TypeEnum s3TypeEnum, String keyRelative) {
         if (!jsonObject.containsKey(ID) || isEmpty(jsonObject.getString(ID))) {
             jsonObject.put(ID, s3TypeEnum + "#" + keyRelative);
         }

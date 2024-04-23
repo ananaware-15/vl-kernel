@@ -3984,6 +3984,90 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         }
     }
 
+    @Test
+    public void testDeleteObjectWithEmptyIdInJsonObject() throws Exception {
+
+        String testKey = "testDeleteObject";
+        String id = "DYNAMIC#"+testKey;
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(S3MetricsEnum.DELETE_OBJECT);
+        var previousTimerValues = getTimerValues(S3MetricsEnum.DELETE_OBJECT);
+
+        JsonObject jsonObject = new JsonObject()
+                .put("schemaId", "user-schema.json")
+                .put("id", "")
+                .put("schemaVersion", 1)
+                .put("dataVersion", 123)
+                .put("description", "hello world")
+                .put("data", new JsonObject()
+                        .put("firstName", "Donald")
+                        .put("lastName", "Duck")
+                        .put("phone", "1234567890")
+                        .put("address", new JsonObject()
+                                .put("addressLine1", "123 New Street")
+                                .put("addressLine2", "Suite 100")
+                                .put("city", "Boston")
+                                .put("state", "Massachusetts")
+                                .put("country", "USA")
+                                .put("zip", 12345)
+                        )
+                );
+
+        // put test object
+        final Object[] out1 = {null};
+        final Throwable[] err1 = {null};
+        s3ClientRxUnderTest.putModeledObject(S3TypeEnum.DYNAMIC, testKey, jsonObject, S3Options.builder().build())
+                .doOnSuccess(response -> {
+                    out1[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err1[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);
+        Assert.assertNull(err1[0]);
+
+        // try delete the test object
+        final Object[] out2 = {null};
+        final Throwable[] err2 = {null};
+        s3ClientRxUnderTest.deleteObjectV2(id)
+                .doOnSuccess(response -> {
+                    out2[0] = response;
+                })
+                .doOnError(throwable -> {
+                    err2[0] = throwable;
+                })
+                .test().awaitCount(1);
+        Assert.assertNotNull(out1[0]);          // expecting the result
+        Assert.assertNull(err1[0]);
+
+        // verify metrics
+        verifyMetrics(S3MetricsEnum.DELETE_OBJECT, previousCounterValues, previousTimerValues, 1, 0);
+
+        // try to get the deleted object - expected to fail (key not found)
+        final byte[][] out3 = {null};
+        final Throwable[] err3 = {null};
+        final Boolean[] empty = {false};
+        s3ClientRxUnderTest.getUnmodeledObjectAsBytes(S3TypeEnum.DYNAMIC, testKey)
+                .doOnSuccess(result -> {
+                    out3[0] = result;
+                })
+                .doOnError(throwable -> {
+                    err3[0] = throwable;
+                })
+                .isEmpty()
+                .map(isEmpty -> {
+                    empty[0] = isEmpty;
+                    return isEmpty;
+                })
+                .test().awaitCount(1);
+
+        Assert.assertNull(out3[0]);
+        Assert.assertNull(err3[0]);
+        Assert.assertTrue(empty[0]);        // expecting empty
+    }
+
 
 
 }

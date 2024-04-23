@@ -487,6 +487,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     @Override
     public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
 
+        return getS3EnumAndKeyRelative(id)
+                .flatMap(bucketAndKeyRelativePair ->
+                        getModeledObject(S3TypeEnum.valueOf(bucketAndKeyRelativePair[0]),
+                                bucketAndKeyRelativePair[1],
+                                s3Options));
+    }
+
+    private Maybe<String[]> getS3EnumAndKeyRelative(String id) {
+
         if (isEmpty(id)) {
             return Maybe.error(new BadRequestException("The default Id cannot be empty or null"));
         }
@@ -509,7 +518,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             + " only"));
         }
 
-        return getModeledObject(S3TypeEnum.valueOf(splittedStr[0]), splittedStr[1], s3Options);
+        return Maybe.just(splittedStr);
+
     }
 
     private Maybe<JsonObject> getModeledObjectWithFullKeyWithVersion(String fullKeyWithVersion) {
@@ -971,6 +981,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         .toList()));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS);
+    }
+
+    @Override
+    public Single<DeleteObjectResponse> deleteObjectV2(String id, S3Options s3Options) {
+
+        return getS3EnumAndKeyRelative(id)
+                .toSingle()
+                .flatMap(bucketAndKeyRelativePair ->
+                        deleteObjectV2(S3TypeEnum.valueOf(bucketAndKeyRelativePair[0]),
+                                bucketAndKeyRelativePair[1], s3Options));
     }
 
     /**

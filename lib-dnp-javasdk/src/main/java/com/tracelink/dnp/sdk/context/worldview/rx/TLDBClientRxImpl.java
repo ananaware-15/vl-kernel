@@ -160,7 +160,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private Single<WriteResult> insertOneInternal(String json, WriteContext writeContext, boolean bypassWorkflow) {
-        bypassWorkflow = false;
+        bypassWorkflow = true;
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -330,7 +330,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private Single<WriteResult> insertManyInternal(List<String> jsons, WriteContext writeContext,
                                                    boolean bypassWorkflow) {
-        bypassWorkflow = false;
+        bypassWorkflow = true;
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());

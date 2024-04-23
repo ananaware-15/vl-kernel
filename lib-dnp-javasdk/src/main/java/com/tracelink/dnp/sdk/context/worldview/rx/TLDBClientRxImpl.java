@@ -160,6 +160,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
     }
 
     private Single<WriteResult> insertOneInternal(String json, WriteContext writeContext, boolean bypassWorkflow) {
+        bypassWorkflow = false;
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         CommonConditionV1 condition = new CommonConditionV1();
         String modifiedJson = ProcessChainUtils.injectIdAndOwnerId(json, packContext.getOwnerId(),
@@ -168,15 +169,18 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
         AtomicReference<String> subWorkflowId = new AtomicReference<>("");
         WorkflowData workflowData = new WorkflowData();
 
+        boolean finalBypassWorkflow = bypassWorkflow;
+        boolean finalBypassWorkflow1 = bypassWorkflow;
+        boolean finalBypassWorkflow2 = bypassWorkflow;
         return JsonObject.fromJson(modifiedJson)
                 .toSingle()
                 .flatMap(objType -> WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
-                        dnpContext, objType, redisClient, bypassWorkflow))
+                        dnpContext, objType, redisClient, finalBypassWorkflow))
                 .flatMap(subWorkflowVersionOwner -> {
                     condition.getAdditionalProperties().put(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
                     subWorkflowId.set(subWorkflowVersionOwner.getLeft());
                     return WorldviewWorkflowHelper.beginTransition(modifiedJson, dnpContext,
-                            bypassWorkflow, condition, redisClient, Pair.of(
+                            finalBypassWorkflow1, condition, redisClient, Pair.of(
                                     subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle()),
                             workflowData);
                 })
@@ -193,7 +197,8 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
                             .toSingle()
                             .map(objType -> WorldviewWorkflowHelper.getObjectTypeFromJson(dnpContext, objType))
                             .flatMap(subWorkflowObjectType ->
-                                    WorldviewWorkflowHelper.processTransition(condition, bypassWorkflow, dnpContext,
+                                    WorldviewWorkflowHelper.processTransition(condition, finalBypassWorkflow2,
+                                            dnpContext,
                                             workflowTLDBAdapter, redisClient, subWorkflowObjectType, workflowData))
                             .map(pair -> result);
                 });
@@ -325,6 +330,7 @@ public class TLDBClientRxImpl extends TLDBClientBase implements TLDBClientRx {
 
     private Single<WriteResult> insertManyInternal(List<String> jsons, WriteContext writeContext,
                                                    boolean bypassWorkflow) {
+        bypassWorkflow = false;
         TLDBDelegator.WriteContextPack packContext = packContext(writeContext);
         List<String> modifiedJsons = ProcessChainUtils.injectIdAndOwnerId(jsons, packContext.getOwnerId(),
                 packContext.getContextLogger());

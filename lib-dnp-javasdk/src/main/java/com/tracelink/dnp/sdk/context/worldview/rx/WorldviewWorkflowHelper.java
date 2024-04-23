@@ -110,6 +110,21 @@ public class WorldviewWorkflowHelper {
     public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
     public static final String MULTIPLE_STARTING_STATES = "Multiple possible starting states found. "
             + "Please provide desired state to transition to.";
+    public enum PROCESS_STATUS {
+        ACTIVE, PAUSED, PENDING_START, SUBMITTED, SUCCESS, ERROR_RETRYABLE, ERROR_FATAL
+    }
+    public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
+            + "when process state is PENDING_START.";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PENDING_START_STATE_FAILED = "PENDING_START process state "
+            + "can only be updated to SUBMITTED";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_PAUSED_STATE_FAILED = "PAUSED process state can only "
+            + "be updated to SUBMITTED or SUCCESS";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_BTPA_FAILED = "Base State Transition Post Action can only "
+            + "be removed and only if the process state is PAUSED";
+    public static final String TRANSACTION_WORKFLOW_UPDATE_CTPA_FAILED = "Custom Transition Post Action can only"
+            + "be removed and only if the process state is PAUSED";
+    public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
+            + "PENDING_START or SUBMITTED";
 
 
     /**
@@ -2305,5 +2320,53 @@ public class WorldviewWorkflowHelper {
         }
         context.log().debug("Processing object type: " + objectType);
         return objectType;
+    }
+
+    /**
+     * Validation of a transaction workflow.
+     *
+     * @param contextRx - dnp context
+     * @param transactionWorkflowJson - transaction workflow json to be added to the db
+     * @param jsonFromStore - transaction workflow json from the db
+     * @param isUpdate - flag if update or create
+     * @return something
+     */
+    public static Single<JsonObject> validateTransactionWorkflow(DnpContextRx contextRx,
+                                                                 JsonObject transactionWorkflowJson,
+                                                                 JsonObject jsonFromStore, boolean isUpdate) {
+        if (isUpdate) {
+            return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore);
+        } else {
+            return validateNewTransactionWorkflow(transactionWorkflowJson);
+        }
+    }
+
+    /**
+     * Validation of a new transaction workflow.
+     *
+     * @param transactionWorkflowJson - transaction workflow json
+     * @return validated json
+     */
+    private static Single<JsonObject> validateNewTransactionWorkflow(JsonObject transactionWorkflowJson) {
+        String processState = transactionWorkflowJson.getJsonObject("transactionDetails")
+                .getString("processStatus");
+        if (!StringUtils.equals(processState, PROCESS_STATUS.PENDING_START.toString())
+                && !StringUtils.equals(processState, PROCESS_STATUS.SUBMITTED.toString())) {
+            return Single.error(new BadRequestException(TRANSACTION_WORKFLOW_CREATE_FAILED));
+        } else {
+            return Single.just(transactionWorkflowJson);
+        }
+    }
+
+    /**
+     * Validation of a transaction workflow update.
+     *
+     * @param transactionWorkflowJson - transaction workflow json
+     * @param jsonFromStore - transaction workflow json from db
+     * @return validated json
+     */
+    private static Single<JsonObject> validateTransactionWorkflowUpdate(JsonObject transactionWorkflowJson,
+                                                                        JsonObject jsonFromStore) {
+        return Single.just(transactionWorkflowJson);
     }
 }

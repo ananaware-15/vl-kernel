@@ -29,7 +29,6 @@ import com.tracelink.dnp.sdk.exceptions.MPFReBalancingInProgressException;
 import com.tracelink.dnp.sdk.health.liveness.LivenessManager;
 import com.tracelink.dnp.sdk.health.liveness.LivenessStatus;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.metrics.MetricTestUtils;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -46,6 +45,7 @@ import com.tracelink.dnp.sdk.utils.PropertiesUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -70,7 +70,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.record.TimestampType;
-import org.apache.logging.log4j.core.pattern.AbstractStyleNameConverter;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -80,7 +79,6 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
-import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -132,9 +130,11 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingExc
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_NUMBER_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_TOPIC_NAME_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POLL_COMPLETION_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -201,6 +201,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private OffsetTracker offsetTracker;
     private LivenessManager livenessManager;
     private LivenessStatus livenessStatus;
+    private Timer messageIdleTimer;
+    private Timer pollCompletionTimer;
     private static TestScheduler testScheduler;
     private static TestScheduler testComputationScheduler;
     private static Vertx vertx;
@@ -372,10 +374,15 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         when(msgPipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
 
-        mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
-        spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
-
         registry = DefaultMetricRegistry.instance(moduleContext);
+
+        pollCompletionTimer = mock(Timer.class);
+        messageIdleTimer = mock(Timer.class);
+        doReturn(pollCompletionTimer).when(registry).timer(any(Class.class), eq(POLL_COMPLETION_TIMER), anyList());
+        doReturn(messageIdleTimer).when(registry).timer(any(Class.class), eq(MESSAGE_IDLE_TIMER), anyList());
+        mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller, 0);
+        assertEquals(Integer.valueOf(0), Whitebox.getInternalState(mpfKafkaConsumer, "consumerPosition"));
+        spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         MPFKafkaConfig batchConsumerConfig = new MPFKafkaConfig()
                 .withConsumerGroupName(CONSUMER_GROUP_NAME)
@@ -384,7 +391,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll)
                 .withBatchProcessingEnabled(true);
-        MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller);
+        MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller, 1);
+        assertEquals(Integer.valueOf(1), Whitebox.getInternalState(batchMpfKafkaConsumer, "consumerPosition"));
         spiedBatchMpfKafkaConsumer = spy(batchMpfKafkaConsumer);
 
         mockedSummary = mock(DistributionSummary.class);
@@ -446,6 +454,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxCommit();
         verify(registry, atLeastOnce()).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY),
                 anyDouble(), anyBoolean(), anyList());
+        verify(pollCompletionTimer).record(anyLong(), any(TimeUnit.class));
+        verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test
@@ -461,6 +471,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).resume();
         verify(kafkaConsumer, never()).pause();
         verify(kafkaConsumer, never()).rxSubscribe(anySet());
+        verify(pollCompletionTimer, never()).record(anyLong(), any(TimeUnit.class));
+        verify(messageIdleTimer, never()).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test

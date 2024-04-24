@@ -54,9 +54,12 @@ public class MetricUtils {
     public static final String MULTIREGION_S3_STATIC_COPY_TIMER = "multiregion.s3.static.copy";
     public static final String MULTIREGION_S3_TRANSFER_COPY_TIMER = "multiregion.s3.transfer.copy";
     public static final String MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER = "multiregion.get.presigned.message";
+    public static final String MESSAGE_IDLE_TIMER = "message.idle.time";
+    public static final String POLL_COMPLETION_TIMER = "poll.completion.time";
 
     // Tags
     public static final String MESSAGE_CONSUMER_GROUP_NAME_TAG = "message.consumer.group.name";
+    public static final String MESSAGE_CONSUMER_POSITION_TAG = "message.consumer.position";
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";
     public static final String MESSAGE_PARTITION_GROUP_NAME_TAG = "message.partition.group.name";
     public static final String MESSAGE_PARTITION_NUMBER_TAG = "message.partition.number";

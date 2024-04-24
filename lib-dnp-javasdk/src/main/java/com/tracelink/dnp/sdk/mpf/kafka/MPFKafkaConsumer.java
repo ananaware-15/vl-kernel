@@ -74,7 +74,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_ID_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_POSITION_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
@@ -102,6 +102,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
     private final MPFKafkaConfig config;
     private String consumerClientId;
+    private final int consumerPosition;
     private KafkaConsumer<String, String> kafkaConsumer;
     private OffsetTracker offsetTracker;
     private volatile long lastPollTimeEpochMs;
@@ -151,12 +152,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param messagePipeline        Pipeline to which the consumer belongs
      * @param config                 MPFConsumerConfig
      * @param mpfController          MPFController instance
+     * @param consumerPosition       Position of consumer among all consumers owned by the pipeline
      * @return New TLKafkaConsumer
      */
     public static TLKafkaConsumer createConsumer(TLMessagePipeline messagePipeline,
                                                  MPFKafkaConfig config,
-                                                 MPFController mpfController) {
-        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController);
+                                                 MPFController mpfController,
+                                                 int consumerPosition) {
+        MPFKafkaConsumer consumer = new MPFKafkaConsumer(messagePipeline, config, mpfController, consumerPosition);
         return CircuitBreakerProxy.newProxyInstance(consumer, TLKafkaConsumer.class, "kafka.consumer");
     }
 
@@ -166,13 +169,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @param messagePipeline        Pipeline to which the consumer belongs
      * @param config                 MPFConsumerConfig
      * @param mpfController          MPFController instance
+     * @param consumerPosition       Position of consumer among all consumers owned by the pipeline
      */
-    MPFKafkaConsumer(TLMessagePipeline messagePipeline, MPFKafkaConfig config, MPFController mpfController) {
+    MPFKafkaConsumer(TLMessagePipeline messagePipeline, MPFKafkaConfig config, MPFController mpfController,
+                     int consumerPosition) {
         this.messagePipeline = messagePipeline;
         this.contextLogger = messagePipeline.getPipelineManager().getContextLogger().createChildLogger();
         this.config = config;
         this.mpfController = mpfController;
         this.consumerClientId = messagePipeline.getName() + "-" + DnpUtils.uuid();
+        this.consumerPosition = consumerPosition;
         this.mpfMetricRegistry = new MPFBatchMetricRegistry(MPFKafkaConsumer.class,
                 messagePipeline.getPipelineManager().getModuleContext());
         defaultMetricRegistry = DefaultMetricRegistry.instance(messagePipeline.getPipelineManager().getModuleContext());
@@ -181,10 +187,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 KAFKA_OFFSET_REQUEST_LATENCY_TIMER);
         messageIdleTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, MESSAGE_IDLE_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
-                        Pair.of(MESSAGE_CONSUMER_ID_TAG, consumerClientId)));
+                        Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
         pollCompletionTimer = defaultMetricRegistry.timer(MPFKafkaConsumer.class, POLL_COMPLETION_TIMER,
                 List.of(Pair.of(MESSAGE_CONSUMER_GROUP_NAME_TAG, config.getConsumerGroupName()),
-                        Pair.of(MESSAGE_CONSUMER_ID_TAG, consumerClientId)));
+                        Pair.of(MESSAGE_CONSUMER_POSITION_TAG, String.valueOf(consumerPosition))));
         waitCycleCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, MESSAGE_WAIT_CYCLE_COUNTER);
         maxWaitCyclesExceededCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class,
                 MESSAGE_WAIT_CYCLE_EXCEEDED_COUNTER);

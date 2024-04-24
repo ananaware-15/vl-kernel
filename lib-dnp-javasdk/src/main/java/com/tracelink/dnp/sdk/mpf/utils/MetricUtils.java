@@ -58,7 +58,7 @@ public class MetricUtils {
 
     // Tags
     public static final String MESSAGE_CONSUMER_GROUP_NAME_TAG = "message.consumer.group.name";
-    public static final String MESSAGE_CONSUMER_ID_TAG = "message.consumer.id";
+    public static final String MESSAGE_CONSUMER_POSITION_TAG = "message.consumer.position";
     public static final String MESSAGE_TOPIC_NAME_TAG = "message.topic.name";
     public static final String MESSAGE_PARTITION_GROUP_NAME_TAG = "message.partition.group.name";
     public static final String MESSAGE_PARTITION_NUMBER_TAG = "message.partition.number";

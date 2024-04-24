@@ -374,7 +374,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         DefaultMetricRegistry registry = DefaultMetricRegistry.instance(moduleContext);
         doReturn(pollCompletionTimer).when(registry).timer(any(Class.class), eq(POLL_COMPLETION_TIMER), anyList());
         doReturn(messageIdleTimer).when(registry).timer(any(Class.class), eq(MESSAGE_IDLE_TIMER), anyList());
-        mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller);
+        mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller, 0);
+        assertEquals(Integer.valueOf(0), Whitebox.getInternalState(mpfKafkaConsumer, "consumerPosition"));
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
 
         MPFKafkaConfig batchConsumerConfig = new MPFKafkaConfig()
@@ -384,7 +385,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withMaxMessageProcessingTimeInMins(MAX_MESSAGE_PROCESSING_TIME_IN_MINS)
                 .withTopicsToPoll(topicsToPoll)
                 .withBatchProcessingEnabled(true);
-        MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller);
+        MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller, 1);
+        assertEquals(Integer.valueOf(1), Whitebox.getInternalState(batchMpfKafkaConsumer, "consumerPosition"));
         spiedBatchMpfKafkaConsumer = spy(batchMpfKafkaConsumer);
 
         mpfSqsClient = mock(MPFSqsClient.class);

@@ -2352,14 +2352,12 @@ public class WorldviewWorkflowHelper {
     /**
      * Validation of a transaction workflow.
      *
-     * @param contextRx - dnp context
      * @param transactionWorkflowJson - transaction workflow json to be added to the db
      * @param jsonFromStore - transaction workflow json from the db
      * @param isUpdate - flag if update or create
      * @return something
      */
-    public static Single<JsonObject> validateTransactionWorkflow(DnpContextRx contextRx,
-                                                                 JsonObject transactionWorkflowJson,
+    public static Single<JsonObject> validateTransactionWorkflow(JsonObject transactionWorkflowJson,
                                                                  JsonObject jsonFromStore, boolean isUpdate) {
         if (isUpdate) {
             return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore);
@@ -2501,5 +2499,15 @@ public class WorldviewWorkflowHelper {
         } else {
             return false;
         }
+    }
+
+    /**
+     * Checks if the json object is a transaction workflow.
+     *
+     * @param jsonObject - json object
+     * @return flag if json object is a transaction workflow
+     */
+    public static boolean isTransactionWorkflow(JsonObject jsonObject) {
+        return jsonObject.getJsonObject(TempJsonAttributes.TRANSACTION_DETAILS) != null;
     }
 }

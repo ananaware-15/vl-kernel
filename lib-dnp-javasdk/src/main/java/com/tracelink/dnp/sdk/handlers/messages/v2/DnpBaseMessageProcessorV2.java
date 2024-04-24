@@ -105,6 +105,8 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TI
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Base class for all V2 message processors
@@ -519,17 +521,33 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of IntermediateMessage with updated headers
      */
     protected Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
-        HeadersInternalRequestHeaderV2 existingHeader = imMessage.getMessage().getContext().getHeaders();
+        HeadersInternalRequestHeaderV2 header = imMessage.getMessage().getContext().getHeaders();
+        HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
 
-        return Single.just(
-            imMessage.withUpdatedHeader(
-                EventUtils.createHeaderV2(existingHeader, moduleContext.getAppName(),
-                            String.format("%s:%s", messageService, messageType),
-                            Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
-                    .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
-                    .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
-            )
-        );
+        return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
+                .withEventName(String.format("%s:%s", messageService, messageType))
+                .withCorrelationId(StringUtils.EMPTY)
+                .withLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate())
+                .withLocalizationCode(header.getLocalizationCode())
+                .withDataspace(header.getDataspace())
+                .withFromMethod(StringUtils.EMPTY)
+                .withStack(header.getStack())
+                .withSpanId(header.getSpanId())
+                .withTraceId(header.getTraceId())
+                .withContextualOwner(header.getContextualOwner())
+                .withProcessNetworkId(header.getProcessNetworkId())
+                .withServiceId(header.getServiceId())
+                .withPartnerNetworkNodeId(header.getPartnerNetworkNodeId())
+                .withBusinessObjectTypeId(header.getBusinessObjectTypeId())
+                .withContext(new HeaderContextV2()
+                        .withAuthzToken(context.getAuthzToken())
+                        .withEventId(uuid())
+                        .withOwnerId(context.getOwnerId())
+                        .withAppName(moduleContext.getAppName())
+                        .withPublisher(uuid())
+                        .withTimestamp(utcNow()))
+                .withIsMock(false)
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
     }
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {

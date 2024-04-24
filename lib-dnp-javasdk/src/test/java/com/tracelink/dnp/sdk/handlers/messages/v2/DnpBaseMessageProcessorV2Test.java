@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -56,7 +57,9 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
@@ -342,12 +345,18 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
     @Test
     public void testUpdateHeaders() {
         DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
-        intermediateMessageV2.setMessage(createMockV2Message(UnitTestUtils.createUnitTestLogger(this.getClass())));
+        Message message1 = createMockV2Message(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        Map<String, Object> stack = new HashMap<>();
+        message1.getContext().getHeaders().setStack(stack);
+        intermediateMessageV2.setMessage(message1);
 
         processor.updateHeaders(intermediateMessageV2)
+                .doOnSuccess(msg -> CallStackUtils.pushMessageToCallStack(moduleContext, mock(ContextLogger.class),
+                        msg.getMessage()))
                 .test()
                 .assertNoErrors()
-                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()));
+                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()))
+                .assertValue(val -> stack.get("0").equals(val.getUpdatedHeader().getStack().get("0")));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

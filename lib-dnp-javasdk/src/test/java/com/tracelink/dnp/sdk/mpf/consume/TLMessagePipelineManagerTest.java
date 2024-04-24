@@ -291,6 +291,16 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void pauseResumeForStartupSqsNoMessageHandlersTest() {
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForSqsProcessing());
+    }
+
+    @Test
     public void pauseResumeForDeploymentTest() {
         when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();

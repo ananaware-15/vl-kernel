@@ -816,9 +816,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                     MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
                                             .getInstance();
 
-                                    if (thr == null) {
-                                        recordMessageSize(message, memoryMapKey, pair.getLeft().topic());
-                                    }
+                                    recordMessageSize(message, memoryMapKey, pair.getLeft().topic());
 
                                     registry.removeMessageFromQueue(memoryMapKey);
                                 })

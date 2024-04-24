@@ -343,14 +343,6 @@ public class ElasticsearchUtils {
                     //this operation is currently not supported.
                     throw new BadRequestException("This format of querying is not currently supported for subType. "
                             + "The correct usage would be - subType: ext_testSubtype");
-                } else if (finalSubtypeValue != null
-                        && (subTypeValue.trim().equalsIgnoreCase("null")
-                        || finalSubtypeValue.trim().equalsIgnoreCase("null"))
-                        && !finalSubtypeValue.equals(subTypeValue.trim())) {
-                    //if subtype null is part of another clause it can't be not-null here.
-                    throw new BadRequestException("Querying for documents with valid subtype "
-                            + "and documents with null/nonexistent subtype at the same time is "
-                            + "not currently supported");
                 }
 
                 /***

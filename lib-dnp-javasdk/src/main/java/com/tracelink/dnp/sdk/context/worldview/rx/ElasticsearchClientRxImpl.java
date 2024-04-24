@@ -572,7 +572,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         //it incurs us additional costs to traverse the entire string if we use a while loop here.
         if (matcher.find()) {
             queryStringQuery = queryStringQuery.replace(matcher.group(),
-                    "!_exists_:subType");
+                    "(!_exists_:subType)");
         }
         return queryStringQuery;
     }

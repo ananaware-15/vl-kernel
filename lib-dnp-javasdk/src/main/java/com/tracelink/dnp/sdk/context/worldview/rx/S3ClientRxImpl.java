@@ -983,16 +983,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         return wrapInMetricsSingle(action, S3MetricsEnum.DELETE_OBJECTS);
     }
 
-    @Override
-    public Single<DeleteObjectResponse> deleteObjectV2(String id, S3Options s3Options) {
-
-        return getS3EnumAndKeyRelative(id)
-                .toSingle()
-                .flatMap(bucketAndKeyRelativePair ->
-                        deleteObjectV2(S3TypeEnum.valueOf(bucketAndKeyRelativePair[0]),
-                                bucketAndKeyRelativePair[1], s3Options));
-    }
-
     /**
      * {@inheritDoc}
      */
@@ -2426,6 +2416,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }
             }
         };
+    }
+
+    @Override
+    public Single<DeleteObjectResponse> deleteModeledObject(String id, S3Options s3Options) {
+
+        return getS3EnumAndKeyRelative(id)
+                .toSingle()
+                .flatMap(bucketAndKeyRelativePair ->
+                        deleteObjectV2(S3TypeEnum.valueOf(bucketAndKeyRelativePair[0]),
+                                bucketAndKeyRelativePair[1], s3Options));
     }
 
 }

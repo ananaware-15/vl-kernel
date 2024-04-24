@@ -4031,7 +4031,7 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         // try delete the test object
         final Object[] out2 = {null};
         final Throwable[] err2 = {null};
-        s3ClientRxUnderTest.deleteObjectV2(id)
+        s3ClientRxUnderTest.deleteModeledObject(id)
                 .doOnSuccess(response -> {
                     out2[0] = response;
                 })

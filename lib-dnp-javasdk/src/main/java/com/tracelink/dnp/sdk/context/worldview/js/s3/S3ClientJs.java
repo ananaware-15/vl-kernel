@@ -1125,58 +1125,6 @@ public class S3ClientJs {
     }
 
     /**
-     * Delete an object from S3 where id is in
-     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
-     *
-     * @param id      - S3 default identifer
-     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
-     * @return An object containing the information returned by Amazon S3
-     */
-    @JsFunction(description = "Delete an object from S3 where id "
-            + "is in the format S3BucketType#keyRelative",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "id",
-                            description = "S3 default identifer"),
-                    @JsParameter(type = JsS3Options.class,
-                            name = "s3Options",
-                            description = "An options object containing optional parameters")
-            },
-            returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectResponse.class,
-                    description = "An object containing the information returned by Amazon S3"))
-    @HostAccess.Export
-    public Value deleteObjectV2(String id, JsonObject s3Options) {
-        var result = delegate.deleteObjectV2(
-                id,
-                JsS3Options.toS3Options(s3Options)
-        ).map(JsDeleteObjectResponse::fromAwsResponse);
-        return jsJava.toAsyncObject(result);
-    }
-
-    /**
-     * Delete an object from S3 where id is in
-     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
-     *
-     * @param id      - S3 default identifer
-     * @return An object containing the information returned by Amazon S3
-     */
-    @JsFunction(description = "Delete an object from S3 where id "
-            + "is in the format S3BucketType#keyRelative",
-            parameters = {
-                    @JsParameter(type = String.class,
-                            name = "id",
-                            description = "S3 default identifer")
-            },
-            returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectResponse.class,
-                    description = "An object containing the information returned by Amazon S3"))
-    @HostAccess.Export
-    public Value deleteObjectV2(String id) {
-        var result = delegate.deleteObjectV2(id)
-                .map(JsDeleteObjectResponse::fromAwsResponse);
-        return jsJava.toAsyncObject(result);
-    }
-
-    /**
      * Delete an object from S3.
      *
      * @param s3Type      - S3 compartment type
@@ -2035,4 +1983,57 @@ public class S3ClientJs {
                 .map(res -> res.toString());
         return jsJava.toAsyncString(result);
     }
+
+    /**
+     * Delete an object from S3 where id is in
+     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
+     *
+     * @param id      - S3 default identifer
+     * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Delete an object from S3 where id "
+            + "is in the format S3BucketType#keyRelative",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "id",
+                            description = "S3 default identifer"),
+                    @JsParameter(type = JsS3Options.class,
+                            name = "s3Options",
+                            description = "An options object containing optional parameters")
+            },
+            returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value deleteModeledObject(String id, JsonObject s3Options) {
+        var result = delegate.deleteModeledObject(
+                id,
+                JsS3Options.toS3Options(s3Options)
+        ).map(JsDeleteObjectResponse::fromAwsResponse);
+        return jsJava.toAsyncObject(result);
+    }
+
+    /**
+     * Delete an object from S3 where id is in
+     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
+     *
+     * @param id      - S3 default identifer
+     * @return An object containing the information returned by Amazon S3
+     */
+    @JsFunction(description = "Delete an object from S3 where id "
+            + "is in the format S3BucketType#keyRelative",
+            parameters = {
+                    @JsParameter(type = String.class,
+                            name = "id",
+                            description = "S3 default identifer")
+            },
+            returnType = @JsReturnType(type = Promise.class, genericType = JsDeleteObjectResponse.class,
+                    description = "An object containing the information returned by Amazon S3"))
+    @HostAccess.Export
+    public Value deleteModeledObject(String id) {
+        var result = delegate.deleteModeledObject(id)
+                .map(JsDeleteObjectResponse::fromAwsResponse);
+        return jsJava.toAsyncObject(result);
+    }
+
 }

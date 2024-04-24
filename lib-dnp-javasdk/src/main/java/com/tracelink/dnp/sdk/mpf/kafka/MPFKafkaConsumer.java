@@ -190,6 +190,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(),
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.partitionOffsetMapForResume = new ConcurrentHashMap<>();
+
+        double maxMemory = MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory();
+        for (String kafkaTopic : config.getTopicsToPoll()) {
+            distributionSummaryByTopics.put(kafkaTopic,
+                    defaultMetricRegistry.summary(MPFKafkaConsumer.class.getName(), MESSAGE_FILE_SIZE_SUMMARY,
+                            maxMemory, true, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaTopic))));
+        }
         initializeOffsetTracker();
     }
 
@@ -271,13 +278,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) ->
                             pollWhilePaused().subscribeOn(Schedulers.io()).subscribe());
-
-            double maxMemory = MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory();
-            for (String kafkaTopic : config.getTopicsToPoll()) {
-                distributionSummaryByTopics.put(kafkaTopic,
-                        defaultMetricRegistry.summary(MPFKafkaConsumer.class.getName(), MESSAGE_FILE_SIZE_SUMMARY,
-                        maxMemory, true, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaTopic))));
-            }
 
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->

@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import io.vertx.core.json.Json;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -83,7 +82,7 @@ public class TLProxyObject implements ProxyObject, ProxyHashMap {
 
     @Override
     public String toString() {
-        return Json.encode(backingMap);
+        return backingMap.toString();
     }
 
     @Override

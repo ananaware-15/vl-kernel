@@ -394,21 +394,4 @@ public class ElasticsearchUtils {
         }
         return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
     }
-
-    /**
-     * Extracts clauses from the input string.
-     *
-     * @param input the input string
-     * @return an array of  clauses
-     */
-    public static String[] getClauses(String input) {
-        String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(input);
-        List<String> clauses = new ArrayList<>();
-        while (matcher.find()) {
-            clauses.add(matcher.group());
-        }
-        return clauses.toArray(String[]::new);
-    }
 }

@@ -358,9 +358,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
-                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient))
-                .onErrorResumeNext(error ->
-                        Single.error(new BadRequestException("Search failed: " + error.getMessage())));;
+                .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 
         return wrapInMetricsSingle(action, ElasticsearchMetricsEnum.SEARCH);
     }
@@ -783,7 +781,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private static Single<QueryBuilder> buildNestedQuery(String input) {
         AtomicReference<Boolean> isCustomError = new AtomicReference<>(false);
-        return Single.fromCallable(() -> ElasticsearchUtils.getClauses(input))
+        return Single.fromCallable(() -> getClauses(input))
                 .flatMap(clauses -> {
                     if (clauses.length == 1) {
                         return Single.just(QueryBuilders.boolQuery().must(QueryBuilders.nestedQuery(
@@ -877,6 +875,23 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         public QueryBuilder getQueryBuilder() {
             return queryBuilder;
         }
+    }
+
+    /**
+     * Extracts clauses from the input string.
+     *
+     * @param input the input string
+     * @return an array of clauses
+     */
+    private static String[] getClauses(String input) {
+        String regex = "(?<=\\s|^)(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+\\s*:\\s*(?:\"(?:\\\\\"|[^\"])+\"|[^\"\\s])+";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(input);
+        List<String> clauses = new ArrayList<>();
+        while (matcher.find()) {
+            clauses.add(matcher.group());
+        }
+        return clauses.toArray(String[]::new);
     }
 
     /**

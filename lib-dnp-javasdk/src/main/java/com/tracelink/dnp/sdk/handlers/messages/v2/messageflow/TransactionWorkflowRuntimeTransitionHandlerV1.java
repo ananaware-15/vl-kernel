@@ -1,10 +1,10 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
 import com.tracelink.dnp.adminutils.WorkflowUtils;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
-import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.MessageFlowProcessingException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
 import com.tracelink.dnp.pojos.common.conditionv1.Data;
 import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
@@ -24,35 +25,33 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.wv.common.util.json.JsonAttributes;
 
-import io.micrometer.core.instrument.DistributionSummary;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.commons.lang3.tuple.Triple;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
-import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
 
 /**
- * MessageFlow runtime layer
+ * Transaction Workflow runtime layer (TWR) Transition handler (performs workflow transitions)
  * Created by jlamendola on 09Nov2022
  */
-public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRuntimeHandlerRx
+public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
         <SingleMessage<? extends TLObject>> {
 
     private static final String PAUSE_ERROR = "0 or more than 1 condition evaluated true";
@@ -65,7 +64,7 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param client RedisClient
      * @return itself
      */
-    public MessageFlowRuntimeTransitionHandlerV1 withRedisClient(RedisClient client) {
+    public TransactionWorkflowRuntimeTransitionHandlerV1 withRedisClient(RedisClient client) {
         this.redisClient = client;
         return this;
     }
@@ -73,58 +72,65 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     @Override
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().debug("MESSAGE FLOW RUNTIME transition handler this time");
-
-        TLMessageFlowState mfStatus = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
-        return Objects.isNull(mfStatus) ? Single.error(new BadRequestException(
-                "Message flow transition handler invoked with null MessageFlowState"))
-                : transitionMessageFlow(context, mfStatus, message)
-                        .map(transitionAndUpdatedStatus -> {
-                            context.log().debug(
-                                    "MF Status after next states: {}", transitionAndUpdatedStatus.getRight());
-                            ((PayloadWrapperImpl<?>) message.getPayloadWrapper())
-                                    .updateMessageFlowState(transitionAndUpdatedStatus.getRight());
-                            return Pair.of(message.getPayloadWrapper().getMessageService(),
-                                    MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE);
-                        })
-                        .onErrorResumeNext(error -> error instanceof MessageFlowProcessingException
-                                ? Single.just(Pair.of(PAUSE_ERROR, error.getMessage()))
-                                : Single.error(error))
-                        .flatMap(serviceTypePair ->
-                                formatMessageFlowReturn(context, message, serviceTypePair, mfStatus));
+        context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
+        return Json.encode(message.getPayload()).toSingle()
+                .flatMap(payloadString -> TLJsonObject.tlFromJson(payloadString).toSingle())
+                .flatMap(transaction -> {
+                    transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                            .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
+                    return transitionMessageFlow(context, transaction, message)
+                            .flatMap(value -> formatMessageFlowReturn(context, message,
+                                    Pair.of(message.getPayloadWrapper().getMessageService(),
+                                            MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE),
+                                    transaction));
+                });
     }
 
     /**
      * Transitions a message flow to the next state.
      *
      * @param context  DNP Context
-     * @param mfStatus Current state information
+     * @param transaction Current state information
      * @param message  message being processed
      * @return Updated state information
      */
-    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> transitionMessageFlow(
-            DnpContextRx context, TLMessageFlowState mfStatus, SingleMessage<? extends TLObject> message) {
-        context.log().debug("MF Status after fetch: {}", mfStatus);
-        return getWorkflowAndNextStates(context, mfStatus)
-                .flatMap(workflowNextStatesPair -> {
-                    if (workflowNextStatesPair.getRight().isEmpty()) {
-                        context.log().debug("MF NO NEXT STATE WE'RE DONE");
-                        mfStatus.setCurrentBaseState(END_OF_WORKFLOW);
-                        return Single.just(Pair.of(null, mfStatus));
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> transitionMessageFlow(
+            DnpContextRx context, TLJsonObject transaction, SingleMessage<? extends TLObject> message) {
+        context.log().debug("TWF Status after fetch: {}", transaction.toString());
+        return getWorkflowAndNextStates(context, transaction)
+                .flatMap(workflowNextStatesOwner -> {
+                    if (workflowNextStatesOwner.getMiddle().isEmpty()) {
+                        context.log().debug("TWF NO NEXT STATE WE'RE DONE");
+                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUCCESS);
+                        return Single.just(Pair.of(null, transaction));
+                    } else if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+                        CommonConditionV1 condition = new CommonConditionV1().withData(new Data()
+                                .withToState(new WorkflowState().withBaseState(
+                                        transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                        .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                                        .withFromState(new WorkflowState().withBaseState(BEGIN_STATE))
+                                        .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
+                                        .withPayloadRef(transaction.toString()))
+                                .withAdditionalProperty(ROUTE_OWNER_ID, workflowNextStatesOwner.getRight());
+
+                        return processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
+                                List.of(condition));
                     } else {
-                        return Observable.fromIterable(workflowNextStatesPair.getRight())
+                        return Observable.fromIterable(workflowNextStatesOwner.getMiddle())
                                 .toMap(WorkflowUtils.WorkflowState::getBaseState, state ->
-                                        workflowNextStatesPair.getRight().stream()
-                                                .filter(nextState ->
-                                                        StringUtils.equals(nextState.getBaseState(),
-                                                                state.getBaseState()))
+                                        workflowNextStatesOwner.getMiddle().stream()
+                                                .filter(nextState -> StringUtils.equals(
+                                                        nextState.getBaseState(), state.getBaseState()))
                                                 .collect(Collectors.toList()))
-                                .flatMap(updatedStateMap -> evaluateTransitionConditions(context, message, mfStatus,
-                                        updatedStateMap)
-                                        .flatMap(conditions -> evaluateSubTransitionConditions(context,
-                                                workflowNextStatesPair, mfStatus, conditions, message, updatedStateMap))
+                                .flatMap(updatedStateMap -> evaluateBaseTransitionConditions(
+                                        context, message, transaction, updatedStateMap,
+                                        workflowNextStatesOwner.getRight())
+                                        .flatMap(conditions -> evaluateCustomTransitionConditions(context,
+                                                workflowNextStatesOwner.getLeft(), transaction, conditions, message,
+                                                updatedStateMap))
                                         .flatMap(evaluatedConditions ->
-                                                processWorkflow(context, mfStatus, workflowNextStatesPair,
+                                                processWorkflow(context, transaction, workflowNextStatesOwner.getLeft(),
                                                         evaluatedConditions)));
                     }
                 });
@@ -134,25 +140,24 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * If processing for a subworkflow, creates the sub state transition conditions objects and evaluates them.
      *
      * @param context                   context
-     * @param workflowNextStatesPair    Workflow and next states
-     * @param mfStatus                  message flow status
+     * @param workflowData              Workflow information
+     * @param transaction               object state information
      * @param conditions                list of evaluated base conditions
      * @param message                   message being processed
      * @param updatedStateMap           maps base states to all state transitions from that state
      * @return single list of successful conditions
      */
-    private Single<List<CommonConditionV1>> evaluateSubTransitionConditions(DnpContextRx context,
-                                        Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
-                                        TLMessageFlowState mfStatus, List<CommonConditionV1> conditions,
-                                        SingleMessage<? extends TLObject> message,
-                                        Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
-        if (Objects.nonNull(workflowNextStatesPair.getLeft().getSubWorkflow())
-                && !StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState())) {
-            return createSubConditions(conditions, message, mfStatus, updatedStateMap)
+    private Single<List<CommonConditionV1>> evaluateCustomTransitionConditions(
+            DnpContextRx context, WorkflowData workflowData,
+            TLJsonObject transaction, List<CommonConditionV1> conditions, SingleMessage<? extends TLObject> message,
+            Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+        if (Objects.nonNull(workflowData.getSubWorkflow())
+                && !StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+            return createSubConditions(conditions, message, transaction, updatedStateMap)
                     .flatMap(nextStateConditionList ->
                             0 == conditions.size() ? Single.just(conditions)
-                                    : evaluateConditionSnippet(workflowNextStatesPair.getLeft(), nextStateConditionList,
-                                    message, mfStatus, context));
+                                    : evaluateConditionSnippet(
+                                            workflowData, nextStateConditionList, transaction, context));
         } else {
             return Single.just(conditions);
         }
@@ -164,15 +169,13 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      *
      * @param conditions        list of evaluated base conditions
      * @param message           message being processed
-     * @param mfStatus          message flow status
+     * @param transaction       current state information
      * @param updatedStateMap   maps base states to all state transitions from that state
      * @return Single list of substate transition conditions
      */
     private Single<List<CommonConditionV1>> createSubConditions(
-                                                    List<CommonConditionV1> conditions,
-                                                    SingleMessage<? extends TLObject> message,
-                                                    TLMessageFlowState mfStatus,
-                                                    Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
+            List<CommonConditionV1> conditions, SingleMessage<? extends TLObject> message, TLJsonObject transaction,
+            Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
         return Observable.fromIterable(conditions)
                 .map(condition -> updatedStateMap.get(
                                 condition.getData().getToState().getBaseState())
@@ -180,11 +183,12 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                         .map(nextState -> new CommonConditionV1()
                                 .withId(message.getMessageProcessingId())
                                 .withData(new Data()
-                                        .withObjectType(mfStatus.getWorkflowObjectType())
+                                        .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
                                         .withPayloadRef(Json.encode(message.getPayload()).get())
                                         .withFromState(new WorkflowState()
-                                                .withBaseState(mfStatus.getCurrentBaseState())
-                                                .withSubState(mfStatus.getCurrentSubState()))
+                                                .withBaseState(transaction.getString(
+                                                        JsonAttributes.WORKFLOW_BASE_STATE))
+                                                .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                                         .withToState(new WorkflowState()
                                                 .withBaseState(nextState.getBaseState())
                                                 .withSubState(nextState.getSubState()))))
@@ -198,20 +202,17 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      *
      * @param workflowData  - workflow data
      * @param conditions    - list of conditions
-     * @param message       - message
-     * @param mfStatus      - current message flow status
+     * @param transaction   - current message flow status
      * @param context       - context
      * @return List of successful condition snippets, or the list of conditions passed in if no subworkflow.
      */
-    private Single<List<CommonConditionV1>> evaluateConditionSnippet(WorkflowData workflowData,
-                                                                     List<CommonConditionV1> conditions,
-                                                                     SingleMessage<? extends TLObject> message,
-                                                                     TLMessageFlowState mfStatus,
-                                                                     DnpContextRx context) {
+    private Single<List<CommonConditionV1>> evaluateConditionSnippet(
+            WorkflowData workflowData, List<CommonConditionV1> conditions, TLJsonObject transaction,
+            DnpContextRx context) {
         if (Objects.nonNull(workflowData.getSubWorkflow())) {
             return Observable.fromIterable(conditions)
                     .flatMapSingle(condition ->
-                            invokeConditionSnippet(context, condition, message, mfStatus)
+                            invokeConditionSnippet(context, condition, transaction)
                                     .map(success -> Pair.of(condition, success)))
                     .toList()
                     .map(list -> list.stream().filter(Pair::getRight).map(Pair::getLeft)
@@ -226,27 +227,24 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      *
      * @param context       - context
      * @param condition     - condition object
-     * @param message       - message
-     * @param mfStatus      - current message flow status
+     * @param transaction      - current message flow status
      * @return Single boolean
      */
-    private Single<Boolean> invokeConditionSnippet(DnpContextRx context,
-                                                   CommonConditionV1 condition,
-                                                   SingleMessage<? extends TLObject> message,
-                                                   TLMessageFlowState mfStatus) {
+    private Single<Boolean> invokeConditionSnippet(
+            DnpContextRx context, CommonConditionV1 condition, TLJsonObject transaction) {
         return WorldviewWorkflowHelper.executeConditionJavaScript(
-                        mfStatus.getWorkflowObjectType(),
+                        transaction.getString(JsonAttributes.OBJECT_TYPE),
                         condition.getData().getToState(),
                         new WorkflowState()
-                                .withBaseState(mfStatus.getCurrentBaseState())
-                                .withSubState(mfStatus.getCurrentSubState()),
+                                .withBaseState(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)),
                         condition,
                         context)
                 .andThen(Single.defer(() -> Single.just(true)))
                 .onErrorResumeNext(error -> {
                     context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                             List.of(Pair.of("workflowType", GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
-                                    Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
+                                    Pair.of("workflowObjectType", transaction.getString(JsonAttributes.OBJECT_TYPE)),
                                     Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
                     return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                             ? Single.just(false) : Single.error(error);
@@ -257,56 +255,58 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * If exactly 1 condition succeeded, process the transition. Otherwise, pause the message flow.
      *
      * @param context                DNP Context
-     * @param mfStatus               Current state information
-     * @param workflowNextStatesPair Workflow and next states
+     * @param transaction               Current state information
+     * @param workflow Workflow and next states
      * @param conditions             List of condition evaluations
      * @return Transition information and updated message flow state
      */
-    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> processWorkflow(
-            DnpContextRx context, TLMessageFlowState mfStatus,
-            Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> processWorkflow(
+            DnpContextRx context, TLJsonObject transaction, WorkflowData workflow,
             List<CommonConditionV1> conditions) {
         context.log().debug("List of condition results: {}", conditions.toString());
-        return 1 != conditions.size() ? pauseMessageFlow(context, mfStatus, workflowNextStatesPair, conditions)
-                : performTransition(context, mfStatus, conditions.get(0))
-                .flatMap(result -> findPerformedTransition(context, conditions.get(0), workflowNextStatesPair.getLeft(),
-                        mfStatus));
+        return 1 != conditions.size() ? pauseTransaction(context, transaction, workflow, conditions)
+                : findPerformedTransition(context, conditions.get(0), workflow, transaction)
+                        .flatMap(result -> performTransition(context, transaction, conditions.get(0))
+                                .map(ign -> result));
     }
 
     /**
      * Log error for pause and return the pause fact info in the error message. Use error to terminate MF processing.
      *
      * @param context                DNP Context
-     * @param mfStatus               Current state information
-     * @param workflowNextStatesPair Has pause fact type
+     * @param transaction            Current state information
+     * @param workflow               Has pause fact type
      * @param conditions             Next state info for log
      * @return Error to terminate MF
      */
-    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> pauseMessageFlow(
-            DnpContextRx context, TLMessageFlowState mfStatus,
-            Pair<WorkflowData, List<WorkflowUtils.WorkflowState>> workflowNextStatesPair,
-            List<CommonConditionV1> conditions) {
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> pauseTransaction(
+            DnpContextRx context, TLJsonObject transaction, WorkflowData workflow, List<CommonConditionV1> conditions) {
+        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.PAUSED);
+        //TODO TL-30222 Pause Transactions Implicitly
+        /*
         List<Pair<String, String>> possibleNextStates = conditions.stream().map(condition -> Pair.of(
                 condition.getData().getToState().getBaseState(), condition.getData().getToState().getSubState()))
                 .collect(Collectors.toList());
-        String pauseType = workflowNextStatesPair.getLeft().getPauseMessageFlowTypeFqn();
+        String pauseType = workflow.getPauseMessageFlowTypeFqn();
         if (StringUtils.isEmpty(pauseType)) {
             pauseType = MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
         }
-        mfStatus.setPaused(true);
+        transaction.setPaused(true);
         context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions "
                         + "evaluated true for {}. Publishing fact {}.",
-                mfStatus.getWorkflowObjectType(), mfStatus.getCurrentBaseState(), mfStatus.getCurrentSubState(),
-                possibleNextStates, pauseType);
+                transaction.getWorkflowObjectType(), transaction.getCurrentBaseState(),
+                transaction.getCurrentSubState(), possibleNextStates, pauseType);
         //Don't do the intelliJ suggestion, we want the word 'null' instead of a literal null for the metric.
-        String subState = Optional.ofNullable(mfStatus.getCurrentSubState()).orElse("null");
-        context.metric().counter(MessageFlowRuntimeTransitionHandlerV1.class, "PausedMessageFlowCounter",
-                List.of(Pair.of("objectTypeFqn", mfStatus.getWorkflowObjectType()),
-                        Pair.of("currentBaseState", mfStatus.getCurrentBaseState()),
+        String subState = Optional.ofNullable(transaction.getCurrentSubState()).orElse("null");
+        context.metric().counter(TransactionWorkflowRuntimeTransitionHandlerV1.class, "PausedMessageFlowCounter",
+                List.of(Pair.of("objectTypeFqn", transaction.getWorkflowObjectType()),
+                        Pair.of("currentBaseState", transaction.getCurrentBaseState()),
                         Pair.of("currentSubState", subState),
                         Pair.of("nextPossibleStates", possibleNextStates.toString()),
                         Pair.of("pauseFact", pauseType))).increment();
-        return Single.error(new MessageFlowProcessingException(pauseType));
+         */
+        return Single.error(new MessageFlowProcessingException("Pause isn't implemented yet oops"));
     }
 
     /**
@@ -315,14 +315,14 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * @param context   context
      * @param condition From and To state
      * @param workflow  Whole workflow
-     * @param mfStatus  message flow status
+     * @param transaction  message flow status
      * @return Transition object for the workflow
      */
-    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findPerformedTransition(
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> findPerformedTransition(
             DnpContextRx context, CommonConditionV1 condition, WorkflowData workflow,
-            TLMessageFlowState mfStatus) {
+            TLJsonObject transaction) {
         return findBaseStateTransition(context, condition, workflow)
-                .flatMap(transition -> findSubStateTransition(condition, workflow, mfStatus, transition));
+                .flatMap(transition -> findSubStateTransition(condition, workflow, transaction, transition));
     }
 
     /**
@@ -333,12 +333,12 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      *
      * @param condition           From and To state
      * @param workflow            Whole workflow
-     * @param mfStatus            message flow status
+     * @param transaction         current state information
      * @param baseStateTransition base state transition
      * @return Substate transition object if it exists. If not, returns the base transition that was passed in.
      */
-    private Single<Pair<WorkflowData.Transition, TLMessageFlowState>> findSubStateTransition(
-            CommonConditionV1 condition, WorkflowData workflow, TLMessageFlowState mfStatus,
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> findSubStateTransition(
+            CommonConditionV1 condition, WorkflowData workflow, TLJsonObject transaction,
             WorkflowData.Transition baseStateTransition) {
         if (Objects.nonNull(workflow.getSubWorkflow()) || Objects.isNull(baseStateTransition)) {
             return Single.fromCallable(() -> workflow.getSubWorkflow().getCustomTransitions().stream()
@@ -356,28 +356,31 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
                                             substateTransition.toSubState))
                             .findAny())
                     .flatMap(optionalCustomTransition -> {
+                        String btpa = getMessageSentForBstpaString(
+                                baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+                        transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
                         if (optionalCustomTransition.isPresent()) {
+                            String ctpa = optionalCustomTransition.get().fromBaseState + ","
+                                    + optionalCustomTransition.get().fromSubState + ":"
+                                    + optionalCustomTransition.get().toBaseState + ","
+                                    + optionalCustomTransition.get().toSubState;
+                            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                                    .put(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION, ctpa);
                             return Single.just(Pair.of(
                                     optionalCustomTransition.get()
                                             .withMessageTypeFqn(baseStateTransition.messageTypeFqn)
-                                            .withMessageService(baseStateTransition.messageService),
-                                    mfStatus.withMessageSentForBstpa(getMessageSentForBstpaString(
-                                            baseStateTransition.messageService, baseStateTransition.messageTypeFqn))
-                                            .withExecutionCompleteForSstpa(
-                                                    optionalCustomTransition.get().fromBaseState + ","
-                                                            + optionalCustomTransition.get().fromSubState + ":"
-                                                            + optionalCustomTransition.get().toBaseState + ","
-                                                            + optionalCustomTransition.get().toSubState)));
+                                            .withMessageService(baseStateTransition.messageService), transaction));
                         } else {
-                            return Single.just(Pair.of(baseStateTransition,
-                                    mfStatus.withMessageSentForBstpa(getMessageSentForBstpaString(
-                                            baseStateTransition.messageService, baseStateTransition.messageTypeFqn))));
+                            return Single.just(Pair.of(baseStateTransition, transaction));
                         }
                     });
         } else {
-            return Single.just(Pair.of(baseStateTransition,
-                    mfStatus.withMessageSentForBstpa(getMessageSentForBstpaString(
-                            baseStateTransition.messageService, baseStateTransition.messageTypeFqn))));
+            String btpa = getMessageSentForBstpaString(
+                    baseStateTransition.messageService, baseStateTransition.messageTypeFqn);
+            transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                    .put(JsonAttributes.BASE_TRANSITION_POST_ACTION, btpa);
+            return Single.just(Pair.of(baseStateTransition, transaction));
         }
     }
 
@@ -411,41 +414,46 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Gets the workflow information and the list of next states for the object.
      *
-     * @param context  DNP context
-     * @param mfStatus Current state information
+     * @param context     DNP context
+     * @param transaction Current state information
      * @return Pair of the whole workflow and list of next states
      */
-    private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> getWorkflowAndNextStates(
-            DnpContextRx context, TLMessageFlowState mfStatus) {
-        return WorldviewWorkflowHelper.getWorkflowTypeAndVersionAndOwner(
-                        context, mfStatus.getWorkflowObjectType(), redisClient, false)
-                .flatMap(typeAndVersion -> StringUtils.isEmpty(typeAndVersion.getLeft())
-                        ? handleNoWfVersionFound(context, mfStatus)
+    private Single<Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String>> getWorkflowAndNextStates(
+            DnpContextRx context, TLJsonObject transaction) {
+        return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(
+                        context, transaction, redisClient, false)
+                .flatMap(subWorkflowVersionOwner -> StringUtils.isEmpty(subWorkflowVersionOwner.getMiddle())
+                        ? handleNoWfVersionFound(context, transaction.getString(JsonAttributes.OBJECT_TYPE))
                         : WorldviewWorkflowHelper.getWorkflowData(
-                                        context, typeAndVersion.getLeft(), typeAndVersion.getMiddle(), redisClient)
+                                        context, subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle(),
+                                        redisClient)
                                 .flatMap(workflow ->
                                         WorldviewWorkflowHelper.getNextStatesInWorkflow(
-                                                context, typeAndVersion.getLeft(), mfStatus.getCurrentBaseState(),
-                                                        mfStatus.getCurrentSubState(), workflow)
-                                        .map(nextStates -> Pair.of(workflow, nextStates))));
+                                                context, subWorkflowVersionOwner.getLeft(),
+                                                        transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE),
+                                                        transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE),
+                                                        workflow)
+                                        .map(nextStates -> Triple.of(
+                                                workflow, nextStates, subWorkflowVersionOwner.getRight()))));
     }
 
     /**
      * Calls the interactive workflow post-transition logic for a MessageFlow transition.
      *
      * @param context   DNP Context
-     * @param mfStatus  Status to update
+     * @param transaction  Status to update
      * @param condition To-State information
      * @return True if handler execution successful
      */
     private Single<Boolean> performTransition(
-            DnpContextRx context, TLMessageFlowState mfStatus, CommonConditionV1 condition) {
-        mfStatus.setPaused(false);
-        mfStatus.setCurrentBaseState(condition.getData().getToState().getBaseState());
-        mfStatus.setCurrentSubState(condition.getData().getToState().getSubState());
-        return WorldviewWorkflowHelper
-                .startTransition(condition, context, redisClient, condition.getData().getObjectType(),
-                        GlobalConstants.WorkflowType.MESSAGE_FLOW.name());
+            DnpContextRx context, TLJsonObject transaction, CommonConditionV1 condition) {
+        transaction.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
+        transaction.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
+        if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
+            transaction.put(JsonAttributes.ID, UUID.randomUUID());
+        }
+        //TODO TL-30218 Save the object changes in S3
+        return Single.just(true);
     }
 
     /**
@@ -454,17 +462,19 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      *
      * @param context    DNP Context
      * @param message    Object payload info
-     * @param mfStatus   current state info
+     * @param transaction   current state info
      * @param nextStates Map of base state name and list of next states with that base state
+     * @param owner      owner for Workflow
      * @return List of (hopefully 1) successfully condition
      */
-    private Single<List<CommonConditionV1>> evaluateTransitionConditions(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, TLMessageFlowState mfStatus,
-            Map<String, List<WorkflowUtils.WorkflowState>> nextStates) {
+    private Single<List<CommonConditionV1>> evaluateBaseTransitionConditions(
+            DnpContextRx context, SingleMessage<? extends TLObject> message, TLJsonObject transaction,
+            Map<String, List<WorkflowUtils.WorkflowState>> nextStates, String owner) {
         return Observable.fromIterable(nextStates.entrySet())
                 .flatMapSingle(nextState -> {
-                    CommonConditionV1 condition = new CommonConditionV1();
-                    return invokeConditionHandler(context, condition, message, mfStatus, nextState.getValue().get(0))
+                    CommonConditionV1 condition = new CommonConditionV1()
+                            .withAdditionalProperty(ROUTE_OWNER_ID, owner);
+                    return invokeConditionHandler(context, condition, message, transaction, nextState.getValue().get(0))
                             .map(success -> Pair.of(condition, success));
                 })
                 .toList()
@@ -475,38 +485,41 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
     /**
      * Calls the condition event handler the same way as an interactive workflow.
      *
-     * @param context   DNP context
-     * @param condition Condition object passed into transition event handling later
-     * @param message   Payload information
-     * @param mfStatus  Current state
-     * @param nextState Next state to evaluate
+     * @param context     DNP context
+     * @param condition   Condition object passed into transition event handling later
+     * @param message     Payload information
+     * @param transaction Current state
+     * @param nextState   Next state to evaluate
      * @return True if successful, false if unsuccessful (if 2 or more are true, pause).
      */
     private Single<Boolean> invokeConditionHandler(
             DnpContextRx context, CommonConditionV1 condition, SingleMessage<? extends TLObject> message,
-            TLMessageFlowState mfStatus, WorkflowUtils.WorkflowState nextState) {
+            TLJsonObject transaction, WorkflowUtils.WorkflowState nextState) {
         return Json.encode(message.getPayload()).toSingle()
                 .map(payload -> condition.withId(message.getMessageProcessingId())
                         .withData(new Data()
-                                .withObjectType(mfStatus.getWorkflowObjectType())
+                                .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
                                 .withPayloadRef(payload)
                                 .withFromState(new WorkflowState()
-                                        .withBaseState(mfStatus.getCurrentBaseState())
-                                        .withSubState(mfStatus.getCurrentSubState()))
+                                        .withBaseState(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                        .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
                                 .withToState(new WorkflowState()
                                         .withBaseState(nextState.getBaseState())
                                         .withSubState(nextState.getSubState()))))
                 //The Begin transition has no conditions, and can only transition to 1 state.
                 //The code needs to execute this far to populate the condition object for the transition handling.
-                .flatMap(ign -> StringUtils.equals(BEGIN_STATE, mfStatus.getCurrentBaseState()) ? Single.just(true)
+                .flatMap(ign -> StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
+                        ? Single.just(true)
                         : WorldviewWorkflowHelper.sendConditionEvent(context, condition, redisClient)
                         .andThen(Single.just(true))
                         .onErrorResumeNext(error -> {
                             context.metric().counter(CommonTransitionV1.class, "transitionErrorCount",
                                     List.of(Pair.of("workflowType",
                                                     GlobalConstants.WorkflowType.MESSAGE_FLOW.name()),
-                                            Pair.of("workflowObjectType", mfStatus.getWorkflowObjectType()),
-                                            Pair.of("error", WorldviewWorkflowHelper.getErrorType(error)))).increment();
+                                            Pair.of("workflowObjectType",
+                                                    transaction.getString(JsonAttributes.OBJECT_TYPE)),
+                                            Pair.of("error", WorldviewWorkflowHelper.getErrorType(error))))
+                                    .increment();
                             return StringUtils.equals(INVALID_TRANSITION, error.getMessage())
                                     ? Single.just(false) : Single.error(error);
                         }));
@@ -516,13 +529,13 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      * Handles the error that a workflow wasn't found for a message flow that was triggered.
      *
      * @param context DNP context
-     * @param mfStatus Message flow info
+     * @param objectType Object type for workflow
      * @return Error that the workflow is missing
      */
-    private Single<Pair<WorkflowData, List<WorkflowUtils.WorkflowState>>> handleNoWfVersionFound(
-            DnpContextRx context, TLMessageFlowState mfStatus) {
+    private Single<Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String>> handleNoWfVersionFound(
+            DnpContextRx context, String objectType) {
         String cacheKey = String.join(
-                ":", context.headers().event().contextualOwner(), mfStatus.getWorkflowObjectType());
+                ":", context.headers().event().contextualOwner(), objectType);
         context.log().error("No workflow version found in cache for company/prometheus:object [{}]"
                         + " - Terminating message flow.", cacheKey);
         return Single.error(new NotFoundException("No workflow version found in cache for message flow: "
@@ -539,22 +552,25 @@ public class MessageFlowRuntimeTransitionHandlerV1 implements TLMessageFlowRunti
      */
     private static Single<TLDeciderReturnV2> formatMessageFlowReturn(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
-            TLMessageFlowState mfStatus) {
+            TLJsonObject transaction) {
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
-                    if (StringUtils.equals(PAUSE_ERROR, serviceTypePair.getLeft())) {
-                        return buildPauseFact(context, message, serviceTypePair, mfStatus)
-                                .map(response::withFact);
-                    } else {
-                        context.log().debug("Where is MF going now? : {}=|={}",
-                                serviceTypePair.getLeft(), serviceTypePair.getRight());
-                        TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
-                        deciderMessage.setMessageService(serviceTypePair.getLeft());
-                        deciderMessage.setMessageType(serviceTypePair.getRight());
-                        deciderMessage.setPayload(message.getPayload());
-                        response.withRequest(deciderMessage);
-                        return Single.just(response);
+                    if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
+                        String guid = transaction.getString(JsonAttributes.ID);
+                        String id = String.join("/", "tracelink_twf",
+                                StringUtils.substring(guid, 0, 2),
+                                "objectType=" + transaction.getString(JsonAttributes.OBJECT_TYPE),
+                                "id=" + guid);
+                        ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).setTransactionObjectId(id);
                     }
+                    context.log().debug("Where is MF going now? : {}=|={}",
+                            serviceTypePair.getLeft(), serviceTypePair.getRight());
+                    TLRequestMessageV2 deciderMessage = new TLRequestMessageV2();
+                    deciderMessage.setMessageService(serviceTypePair.getLeft());
+                    deciderMessage.setMessageType(serviceTypePair.getRight());
+                    deciderMessage.setPayload(transaction);
+                    response.withRequest(deciderMessage);
+                    return Single.just(response);
                 })
                 .doOnSuccess(response ->
                         context.log().debug("End processing for MF ID: {}", message.getMessageProcessingId()));

@@ -47,12 +47,11 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderErrorMessageProc
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLMessageFlowRuntimeHandlerRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLTransactionWorkflowRuntimeHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpTransactionWorkflowProcessorRx;
 import com.tracelink.dnp.sdk.models.HelloRequest;
 import com.tracelink.dnp.sdk.models.HelloResponse;
-import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapter;
 import com.tracelink.dnp.sdk.mpf.adapter.MessageAdapterV2Impl;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineTest;
@@ -84,7 +83,7 @@ import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
-import javassist.NotFoundException;
+
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.lang3.tuple.Triple;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -213,7 +212,8 @@ public class MPFControllerTest extends MPFTestBaseHelper {
             messageType = "app1:decider-message-type:v1",
             messageService = MESSAGEFLOW_SERVICE_FQN
     )
-    public static class TLMessageFlowTest implements TLMessageFlowRuntimeHandlerRx<SingleMessage<? extends TLObject>> {
+    public static class TLTransactionWorkflowTest
+            implements TLTransactionWorkflowRuntimeHandlerRx<SingleMessage<? extends TLObject>> {
         @Override
         public Single<TLDeciderReturnV2> processMessage(
                 DnpContextRx dnpContextRx, SingleMessage<? extends TLObject> singleMessage) {
@@ -275,11 +275,11 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         }
     }
 
-    public static class MessageFlowTestProcessorV1 extends DnpMessageFlowProcessorRx {
+    public static class TransactionWorkflowTestProcessorV1 extends DnpTransactionWorkflowProcessorRx {
 
         String name;
 
-        public MessageFlowTestProcessorV1(DnpMessageProcessorV2Builder messageProcessorBuilder, String name) {
+        public TransactionWorkflowTestProcessorV1(DnpMessageProcessorV2Builder messageProcessorBuilder, String name) {
             super(messageProcessorBuilder);
             this.name = name;
         }
@@ -412,7 +412,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
         DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor2 =
                 new TLMessagePipelineTest.DeciderTestProcessorV2(messageProcessorBuilder,
                         PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DEFAULT_DECIDER_NOTATION);
-        TLMessageFlowTest mfHandler = new TLMessageFlowTest();
+        TLTransactionWorkflowTest mfHandler = new TLTransactionWorkflowTest();
         DnpMessageProcessorV2Builder v2Builder = (DnpMessageProcessorV2Builder) new DnpMessageProcessorV2Builder()
                 .withMessageHandler(mfHandler)
                 .withVertx(vertx)
@@ -421,7 +421,7 @@ public class MPFControllerTest extends MPFTestBaseHelper {
                 .withLicensePlate(LICENSE_PLATE)
                 .withScanRecord(createScanRecord(mfHandler));
 
-        DnpMessageFlowProcessorRx messageFlowDecider = new MessageFlowTestProcessorV1(v2Builder,
+        DnpTransactionWorkflowProcessorRx messageFlowDecider = new TransactionWorkflowTestProcessorV1(v2Builder,
                         "null::tracelink:ammodule:ambuild:application-manager:[mockedMessageServiceFQN]:app-name:decider:v1");
 
         TLMessageHandlerRegistry handlerRegistry = new TLMessageHandlerRegistry();

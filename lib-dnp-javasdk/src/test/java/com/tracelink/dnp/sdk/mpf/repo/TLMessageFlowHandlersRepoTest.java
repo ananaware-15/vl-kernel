@@ -8,7 +8,7 @@
 
 package com.tracelink.dnp.sdk.mpf.repo;
 
-import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpTransactionWorkflowProcessorRx;
 import io.vertx.reactivex.core.Vertx;
 import org.junit.After;
 import org.junit.AfterClass;
@@ -52,7 +52,7 @@ public class TLMessageFlowHandlersRepoTest {
 
     @Test
     public void addRemoveAndGetTest() {
-        DnpMessageFlowProcessorRx mfProcessor = Mockito.mock(DnpMessageFlowProcessorRx.class);
+        DnpTransactionWorkflowProcessorRx mfProcessor = Mockito.mock(DnpTransactionWorkflowProcessorRx.class);
         Mockito.when(mfProcessor.getFQN()).thenReturn("mf-processor-rx");
 
         // Add and Get
@@ -60,7 +60,7 @@ public class TLMessageFlowHandlersRepoTest {
 
         Assert.assertEquals(messageFlowHandlersRepo.getSize(), 1);
         Assert.assertEquals(messageFlowHandlersRepo.getMessageFlowHandler("mf-processor-rx").get(), mfProcessor);
-        Assert.assertTrue(messageFlowHandlersRepo.getMessageHandler("mf-processor-rx").get() instanceof DnpMessageFlowProcessorRx);
+        Assert.assertTrue(messageFlowHandlersRepo.getMessageHandler("mf-processor-rx").get() instanceof DnpTransactionWorkflowProcessorRx);
 
         // Remove
         messageFlowHandlersRepo.removeMessageFlowHandler(mfProcessor);

@@ -26,8 +26,8 @@ import com.tracelink.dnp.sdk.handlers.events.rx.DnpEventProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.DnpMessageProcessorBuilderBase;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.v2.error.TLDefaultMpfErrorHandler;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeMainHandlerV1;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.MessageFlowRuntimeTransitionHandlerV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeMainHandlerV1;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TransactionWorkflowRuntimeTransitionHandlerV1;
 import com.tracelink.dnp.sdk.handlers.transitions.CommonTransitionEventHandler;
 import com.tracelink.dnp.sdk.logging.LogLicensePlate;
 import com.tracelink.dnp.sdk.models.ProxyEvent;
@@ -387,7 +387,7 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                        new MessageFlowRuntimeMainHandlerV1().withRedisClient(
+                        new TransactionWorkflowRuntimeMainHandlerV1().withRedisClient(
                                 RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
@@ -443,7 +443,8 @@ abstract class DnpBaseApplicationVerticleDelegate extends InternalDelegate {
         messageHandler.setHandlerVersion(2);
         messageHandler.setDisableTranslation(false);
         return DnpMessageProcessorBuilderBase.createMessageProcessorBuilder(
-                new MessageFlowRuntimeTransitionHandlerV1().withRedisClient(RedisClientHolder.getInstance(getVertex())))
+                new TransactionWorkflowRuntimeTransitionHandlerV1().withRedisClient(
+                        RedisClientHolder.getInstance(getVertex())))
                 .withVertx(getVertex())
                 .withModuleConfig(config)
                 .withModuleContext(parent.moduleContext)

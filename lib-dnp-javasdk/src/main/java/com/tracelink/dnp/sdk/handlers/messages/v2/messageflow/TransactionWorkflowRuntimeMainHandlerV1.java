@@ -24,10 +24,10 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.workflowVersionExistsInRedis;
 
 /**
- * MessageFlow runtime layer
+ * Transaction Workflow runtime layer (TWR) Main Handler (directs flow to and from other handlers)
  * Created by jlamendola on 09Nov2022
  */
-public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHandlerRx
+public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
         <SingleMessage<? extends TLObject>> {
     private RedisClient redisClient;
 
@@ -37,7 +37,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
      * @param client RedisClient
      * @return itself
      */
-    public MessageFlowRuntimeMainHandlerV1 withRedisClient(RedisClient client) {
+    public TransactionWorkflowRuntimeMainHandlerV1 withRedisClient(RedisClient client) {
         this.redisClient = client;
         return this;
     }
@@ -45,7 +45,7 @@ public class MessageFlowRuntimeMainHandlerV1 implements TLMessageFlowRuntimeHand
     @Override
     public Single<TLDeciderReturnV2> processMessage(
             DnpContextRx context, SingleMessage<? extends TLObject> message) {
-        context.log().debug("MESSAGE FLOW RUNTIME for {}", message.getMessageProcessingId());
+        context.log().debug("TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
         TLMessageFlowState messageFlow = ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).getMessageFlowState();
         boolean startingMessageFlow = Objects.isNull(messageFlow);
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);

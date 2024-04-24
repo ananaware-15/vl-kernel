@@ -26,6 +26,8 @@ import static com.tracelink.kafka.client.util.TLMPFKafkaUtils.convertKafkaTopicT
 /**
  * Single Message implementation for passing messages to v2 message handlers.
  * Created by itopping on 13Dec2021
+ *
+ * @param <T> the type parameter
  */
 public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T> {
     T decodedPayload;
@@ -199,6 +201,21 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         TLMessageFlowState state = message.getMessageFlow();
         return Objects.isNull(state) ? Pair.of("", "")
                 : Pair.of(state.getCurrentBaseState(), state.getCurrentSubState());
+    }
+
+    @Override
+    public String getTransactionObjectId() {
+        return message.getTransactionObjectId();
+    }
+
+
+    /**
+     * Sets transaction object id.
+     *
+     * @param id the id
+     */
+    public void setTransactionObjectId(String id) {
+        message.setTransactionObjectId(id);
     }
 
     /**

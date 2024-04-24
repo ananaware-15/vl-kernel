@@ -23,7 +23,7 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,
             HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_RX,
             HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_RX,
-            HANDLER_TYPE_MESSAGE_FLOW, MessageHandlerType.MESSAGE_FLOW_RX,
+            HANDLER_TYPE_MESSAGE_FLOW, MessageHandlerType.TRANSACTION_WORKFLOW_RX,
             HANDLER_TYPE_ERROR, MessageHandlerType.ERROR_RX);
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_JS = Map.of(

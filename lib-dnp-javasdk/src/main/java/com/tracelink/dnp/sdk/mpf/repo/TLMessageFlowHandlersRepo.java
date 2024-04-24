@@ -7,7 +7,7 @@
 package com.tracelink.dnp.sdk.mpf.repo;
 
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
-import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpTransactionWorkflowProcessorRx;
 
 import java.util.Optional;
 
@@ -29,7 +29,7 @@ public class TLMessageFlowHandlersRepo extends TLMessageHandlersRepo {
      *
      * @param messageFlowProcessorV2 - MessageFlow processor
      */
-    public void addMessageFlowHandler(DnpMessageFlowProcessorRx messageFlowProcessorV2) {
+    public void addMessageFlowHandler(DnpTransactionWorkflowProcessorRx messageFlowProcessorV2) {
         super.addMessageHandler(messageFlowProcessorV2);
     }
 
@@ -38,7 +38,7 @@ public class TLMessageFlowHandlersRepo extends TLMessageHandlersRepo {
      *
      * @param messageFlowProcessorV2 - MessageFlow processor
      */
-    public void removeMessageFlowHandler(DnpMessageFlowProcessorRx messageFlowProcessorV2) {
+    public void removeMessageFlowHandler(DnpTransactionWorkflowProcessorRx messageFlowProcessorV2) {
         super.removeMessageHandler(messageFlowProcessorV2);
     }
 
@@ -48,8 +48,8 @@ public class TLMessageFlowHandlersRepo extends TLMessageHandlersRepo {
      * @param messageFlowHandlerFQN - MessageFlow handler FQN
      * @return Optional of DnpMessageFlowProcessor
      */
-    public Optional<DnpMessageFlowProcessorRx> getMessageFlowHandler(String messageFlowHandlerFQN) {
+    public Optional<DnpTransactionWorkflowProcessorRx> getMessageFlowHandler(String messageFlowHandlerFQN) {
         return super.getMessageHandler(messageFlowHandlerFQN)
-                .map(messageProcessor -> (DnpMessageFlowProcessorRx) messageProcessor);
+                .map(messageProcessor -> (DnpTransactionWorkflowProcessorRx) messageProcessor);
     }
 }

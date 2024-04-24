@@ -58,8 +58,8 @@ import static org.mockito.Mockito.spy;
  */
 @PrepareForTest({JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class})
 @RunWith(PowerMockRunner.class)
-public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
-    private MessageFlowRuntimeMainHandlerV1 handler;
+public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
+    private TransactionWorkflowRuntimeMainHandlerV1 handler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
     private TransformablePayload transformablePayload;
     private DnpContextRx context = mock(DnpContextRx.class);
@@ -75,7 +75,7 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println("**** Begin Test " + MessageFlowRuntimeMainHandlerV1Test.class);
+        System.out.println("**** Begin Test " + TransactionWorkflowRuntimeMainHandlerV1Test.class);
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
         moduleContext = ConfigUtilsForTest.getGeneralModuleContext();
@@ -84,7 +84,7 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println("**** End Test " + MessageFlowRuntimeMainHandlerV1Test.class);
+        System.out.println("**** End Test " + TransactionWorkflowRuntimeMainHandlerV1Test.class);
         System.out.println("*************************************************************");
     }
 
@@ -97,7 +97,7 @@ public class MessageFlowRuntimeMainHandlerV1Test extends MPFTestBaseHelper {
         super.init();
         context = mock(DnpContextRx.class);
         redisClient = mock(RedisClient.class);
-        handler = new MessageFlowRuntimeMainHandlerV1().withRedisClient(redisClient);
+        handler = new TransactionWorkflowRuntimeMainHandlerV1().withRedisClient(redisClient);
         ContextLogger logger = mock(ContextLogger.class);
         when(context.log()).thenReturn(logger);
         when(context.headers()).thenReturn(headers);

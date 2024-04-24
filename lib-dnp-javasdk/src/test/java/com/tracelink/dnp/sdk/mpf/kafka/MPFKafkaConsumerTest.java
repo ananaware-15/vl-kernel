@@ -194,6 +194,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private MPFKafkaConsumer mpfKafkaConsumer;
     private MPFKafkaConsumer spiedMpfKafkaConsumer;
     private DefaultMetricRegistry registry;
+    private DistributionSummary mockedSummary;
     private MPFKafkaConsumer spiedBatchMpfKafkaConsumer;
     private MPFKafkaConfig consumerConfig;
     private MPFController controller;
@@ -387,6 +388,12 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .withBatchProcessingEnabled(true);
         MPFKafkaConsumer batchMpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, batchConsumerConfig, controller);
         spiedBatchMpfKafkaConsumer = spy(batchMpfKafkaConsumer);
+        Whitebox.setInternalState(spiedBatchMpfKafkaConsumer, "defaultMetricRegistry", registry);
+
+        mockedSummary = mock(DistributionSummary.class);
+        doNothing().when(mockedSummary).record(anyDouble());
+        doReturn(mockedSummary).when(registry).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY), anyDouble(), anyBoolean(),
+                anyList());
 
         mpfSqsClient = mock(MPFSqsClient.class);
         when(mpfSqsClient.sendMessageBatchToSqs(any(), anyBoolean())).thenReturn(Completable.complete());
@@ -447,6 +454,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void startPollFalseSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         spiedMpfKafkaConsumer.startPoll(false)
                 .test()
@@ -1299,6 +1307,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
 
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
+
         spiedMpfKafkaConsumer.startPoll(false)
                 .test()
                 .assertResult()
@@ -1322,6 +1332,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(true, true, true, true, false);
 
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         spiedMpfKafkaConsumer.startPoll(false)
                 .test()
@@ -1656,8 +1667,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(msgPipelineManagerRegistry, never()).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
-        // twice for each record to create the file distribution summary metric
-        verify(msgPipelineManagerRegistry, times(2)).getMaxConfiguredMemory();
+        verify(msgPipelineManagerRegistry, times(1)).getMaxConfiguredMemory();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
     }
@@ -1684,8 +1694,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
-        // twice for each record to create the file distribution summary metric
-        verify(msgPipelineManagerRegistry, times(2)).getMaxConfiguredMemory();
+        verify(msgPipelineManagerRegistry, times(1)).getMaxConfiguredMemory();
         verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
         verify(controller, times(2)).processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class));
     }
@@ -1713,8 +1722,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         // First record with PG1 will be throttled, second record without group specified will be because default group is opted out
         verify(msgPipelineManagerRegistry, times(1)).checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any());
-        // twice for each record to create the file distribution summary metric
-        verify(msgPipelineManagerRegistry, times(2)).getMaxConfiguredMemory();
+        verify(msgPipelineManagerRegistry, times(1)).getMaxConfiguredMemory();
         verify(kafkaConsumer, atLeastOnce()).toObservable();
         verify(kafkaConsumer, atLeastOnce()).resume();
         verify(kafkaConsumer, atLeastOnce()).pause();
@@ -1857,6 +1865,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageSuccessTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
                 .thenReturn(Single.just(false))
@@ -1881,6 +1890,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageS3ErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any(MessageAdapter.class)))
                 .thenReturn(Single.error(getMockS3ThrottlingException()));
@@ -1902,6 +1912,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageThrottlingErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
@@ -1928,6 +1939,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void batchProcessSqsMessageThrottlingErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(1L);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(false);
@@ -1968,6 +1980,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void batchProcessSqsMessageSuccessTest() {
         assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedBatchMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         when(controller.processConsumerRecordWithBatchProcessing(any(), any(MessageAdapter.class),
                 any(OffsetTracker.class)))
@@ -1995,6 +2008,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void batchProcessSqsMessageS3ErrorTest() {
         assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedBatchMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         when(controller.processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
                 any(MessageAdapter.class), any(OffsetTracker.class)))
@@ -2026,6 +2040,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void processSqsMessageErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
 
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
@@ -2067,6 +2082,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     @Test
     public void processSqsMessageTooBigForAllocationErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
+
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();
@@ -2113,6 +2130,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     public void processSqsMessageWaitCyclesErrorTest() {
         assertFalse(spiedMpfKafkaConsumer.isShuttingDown());
         when(spiedPipelineManager.isPausedForStartup()).thenReturn(false);
+        Whitebox.setInternalState(spiedMpfKafkaConsumer, "distributionSummaryByTopics", Map.of("topic", mockedSummary));
+
 
         long offset = 11;
         String encodedMessage = com.tracelink.dnp.utils.parser.Json.encode(createMockDeciderMessage(contextLogger)).get();

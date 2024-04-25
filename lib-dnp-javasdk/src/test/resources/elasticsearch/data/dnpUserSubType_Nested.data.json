@@ -1,0 +1,64 @@
+{
+  "appName": "tracelinkHikingApp",
+  "dataspace": "default",
+  "ownerId": "123456",
+  "id": "4564345345343535",
+  "schemaId": "dnpUser1",
+  "subType": "ext_custom_1",
+  "schemaVersion": 1,
+  "dataVersion": 0,
+  "objectType": "dnpUser1",
+  "dnpUser1": {
+    "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_CustAttr": "cust",
+    "username": "pulpit",
+    "age": 20,
+    "high-school": "school1",
+    "college": "school2",
+    "address": {
+      "country": "US",
+      "state": "MA",
+      "city": "Boston"
+    },
+    "birthday": {
+      "year": 1990,
+      "month": 1,
+      "day": 1
+    },
+    "phones": [
+      {
+        "phoneNumberType": "cell",
+        "phoneNumberValue": "123-456-7890",
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_Phone": "phone",
+        "lines": [
+          {
+            "lineType": "a",
+            "lineValue": 1,
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_Line": "line"
+          },
+          {
+            "lineType": "b",
+            "lineValue": 2,
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_Line": "line2"
+          }
+        ]
+      },
+      {
+        "phoneNumberType": "home",
+        "phoneNumberValue": "234-5678-901"
+      }
+    ],
+    "hobbies": [
+      {"name": "ice skating", "location": "rink", "tag": "ice skating"},
+      {"name": "tennis", "location": "court", "tag": "test"}
+    ],
+    "fkPartnerNetworkNodeId": "partnerNetworkNodeId1",
+    "ext_membershipDetails": [
+      {
+        "tlqeS3OrderMemberShipEndDate": "start",
+        "tlqeS3OrderMemberShipStartDate": "end",
+        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_membershipType": "type1"
+
+      }
+    ]
+  }
+}

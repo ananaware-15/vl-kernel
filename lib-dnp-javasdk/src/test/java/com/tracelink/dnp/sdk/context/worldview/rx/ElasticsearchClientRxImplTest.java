@@ -207,7 +207,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json"),
             ResourceUtils.loadResource("/elasticsearch/schemas/tlqe:dnpUser.schema.json"),
-            ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"));
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpNoMapping.schema.json"),
+            ResourceUtils.loadResource("/elasticsearch/schemas/dnpUser1.schema.json"));
 
     @BeforeClass
     public static void before() throws Exception {
@@ -3701,6 +3702,91 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
 
         assertEquals(1, searchResponse.get().getHits().getTotalHits().value);
     }
+    
+    @Test
+    public void testSearchWithNestedQueryWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser1.phones.ext_Phone:\"phone\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser1")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithOROperatorWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser1.phones.ext_Phone:\"phone\" OR dnpUser1.ext_membershipDetails.ext_membershipType:\"type2\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser1")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(2, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testSearchWithNestedQueryWithANDOperatorWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Query query = new Query();
+        query.setNestedQuery("dnpUser1.phones.ext_Phone:\"phone\" AND dnpUser1.ext_membershipDetails.ext_membershipType:\"type1\"");
+        QueryObject queryObject = QueryObject.builder("dnpUser1")
+                .withQuery(query)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+    }
+
+    @Test
+    public void testSearchWithNestedQueriesWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubTypeNested.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+        loadData(defaultElasticsearchClientRx, List.of("/elasticsearch/data/dnpUserSubType_Nested.data.json", "/elasticsearch/data/dnpUserSubType_Nested1.data.json"));
+
+        Map<String, String> nestedQueries = new HashMap<>();
+        nestedQueries.put("dnpUser1.ext_membershipDetails","dnpUser1.ext_membershipDetails.ext_membershipType:\"type2\"");
+
+        QueryObject queryObject = QueryObject.builder("dnpUser1", nestedQueries)
+                .build();
+        SearchResponse searchResponse = defaultElasticsearchClientRx.search(ESIndexTypeEnum.MUTABLE, queryObject)
+                .blockingGet();
+        //Assert
+        assertEquals(1, searchResponse.getHits().getTotalHits().value);
+    }
+
     enum ActionType {
         UPDATE, DELETE, GET
     }

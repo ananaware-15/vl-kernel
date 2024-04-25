@@ -242,8 +242,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper
                         .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_INVALIDATE_SCOPES))
-                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH))
+                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
+                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_INVALIDATE_SCOPES))
+                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(),
+                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
@@ -561,8 +563,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_INVALIDATE_SCOPES))
-                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_CREATE_BATCH))
+                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()),
+                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_INVALIDATE_SCOPES))
+                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(),
+                                TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),

@@ -6,9 +6,9 @@ import org.graalvm.polyglot.proxy.ProxyExecutable;
 import org.graalvm.polyglot.proxy.ProxyHashMap;
 import org.graalvm.polyglot.proxy.ProxyObject;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 public class TLProxyObject implements ProxyObject, ProxyHashMap {
@@ -52,7 +52,10 @@ public class TLProxyObject implements ProxyObject, ProxyHashMap {
 
     @Override
     public Object getMemberKeys() {
-        List<Object> keys = new ArrayList<>(backingMap.keySet());
+        List<Object> keys = backingMap.keySet().stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.toList());
         keys.add(FOREACH);
         return ProxyArray.fromList(keys);
     }

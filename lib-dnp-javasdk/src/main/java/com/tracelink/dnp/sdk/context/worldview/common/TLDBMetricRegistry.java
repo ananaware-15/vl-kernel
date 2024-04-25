@@ -2,7 +2,6 @@ package com.tracelink.dnp.sdk.context.worldview.common;
 
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.utils.functional.Try;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Timer;
 
@@ -46,6 +45,12 @@ public class TLDBMetricRegistry {
         TOTAL_INSERT_MANY_REQUEST,
         TOTAL_INSERT_MANY_WITH_DB_REQUEST,
         TOTAL_SAVE_ONE_REQUEST,
+        INSERT_ONE_INVALIDATE_SCOPES,
+        INSERT_MANY_INVALIDATE_SCOPES,
+        INSERT_ONE_CREATE_BATCH,
+        INSERT_MANY_CREATE_BATCH,
+        INSERT_ONE_WV_CLIENT_SAVE_MANY,
+        INSERT_MANY_WV_CLIENT_SAVE_MANY,
         TOTAL_SAVE_ONE_WITH_DB_REQUEST,
         TOTAL_SAVE_MANY_WITH_DB_REQUEST,
         TOTAL_SAVE_MANY_REQUEST,

@@ -242,12 +242,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
         return Single.fromCallable(() -> WriteDataWrapper
                         .createForObjectList(INSERT, List.of(params.getLeft()), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
-                        .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
+                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_INVALIDATE_SCOPES))
+                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
-                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
-                                ContextUtils.getChildWriteContext(params.getRight()))
+                .flatMap(dw -> wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                                ContextUtils.getChildWriteContext(params.getRight())),
+                        TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
                         .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                         .map(res -> (WriteResult) res)
                         .map(wr -> dw.setWriteResult(wr))
@@ -560,12 +561,13 @@ public class TLDBDelegator implements SchemaRepoObserver {
             Triple<List<String>, Map<String, String>, com.tracelink.wv.common.model.context.WriteContext> params) {
         return Single.fromCallable(() -> WriteDataWrapper.createForObjectList(INSERT, params.getLeft(), defaultLogger))
                 .flatMap(dw -> Single.just(createWriteBatch())
-                        .flatMap(batch -> invalidateScopes(db, dw, batch, params.getMiddle()))
-                        .flatMap(batch -> batch.create(dw.objectsForUpdateAsJson).toSingle())
+                        .flatMap(batch -> wrapInMetricsSingle(invalidateScopes(db, dw, batch, params.getMiddle()), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_INVALIDATE_SCOPES))
+                        .flatMap(batch -> wrapInMetricsSingle(batch.create(dw.objectsForUpdateAsJson).toSingle(), TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
-                .flatMap(dw -> db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
-                                ContextUtils.getChildWriteContext(params.getRight()))
+                .flatMap(dw -> wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                                ContextUtils.getChildWriteContext(params.getRight())),
+                        TLDBMetricRegistry.TLDBMetricsEnum.INSERT_MANY_WV_CLIENT_SAVE_MANY)
                         .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                         .map(res -> (WriteResult) res)
                         .map(dw::setWriteResult)

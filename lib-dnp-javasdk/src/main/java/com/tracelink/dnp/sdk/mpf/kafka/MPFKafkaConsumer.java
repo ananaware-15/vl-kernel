@@ -35,6 +35,7 @@ import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -57,6 +58,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -76,6 +78,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_L
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_POSITION_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_PARTITION_GROUP_NAME_TAG;
@@ -141,6 +144,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
     private final Counter s3ThrottlingExceptionCounter;
+    private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
     private static final String CONSUMER_CLIENT_ID_KEY = "client.id";
     public static final String KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG = "Messages were polled after the consumer "
@@ -204,6 +208,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(),
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.partitionOffsetMapForResume = new ConcurrentHashMap<>();
+
+        double maxMemory = MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory();
+        for (String kafkaTopic : config.getTopicsToPoll()) {
+            distributionSummaryByTopics.put(kafkaTopic,
+                    defaultMetricRegistry.summary(MPFKafkaConsumer.class.getName(), MESSAGE_FILE_SIZE_SUMMARY,
+                            maxMemory, true, List.of(Pair.of(MESSAGE_TOPIC_NAME_TAG, kafkaTopic))));
+        }
         initializeOffsetTracker();
     }
 
@@ -284,7 +295,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             pollWhileConsumerIsPausedTimerId = messagePipeline.getPipelineManager().getVertx()
                     .setPeriodic(kafkaConsumerConfig.getMaxPollIntervalMs() / 2, (id) ->
                             pollWhilePaused().subscribeOn(Schedulers.io()).subscribe());
-
 
             return kafkaConsumer;
         }).flatMapCompletable(consumer ->
@@ -820,8 +830,13 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 messageProcessingTimer)
                                 .doOnEvent((hasProcessed, thr) -> {
                                     Message message = ((Message) pair.getRight().getMessage());
-                                    MPFMessagePipelineManagerRegistry.getInstance()
-                                            .removeMessageFromQueue(getMemoryMapKey(message));
+                                    String memoryMapKey = getMemoryMapKey(message);
+                                    MPFMessagePipelineManagerRegistry registry = MPFMessagePipelineManagerRegistry
+                                            .getInstance();
+
+                                    recordMessageSize(message, memoryMapKey, pair.getLeft().topic());
+
+                                    registry.removeMessageFromQueue(memoryMapKey);
                                 })
                                 .doOnDispose(() -> {
                                     Message message = ((Message) pair.getRight().getMessage());
@@ -846,6 +861,23 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             pair.getRight().stop(messageIdleTimer);
                             return pair.getLeft();
                         }).toList());
+    }
+
+    /**
+     * Records the message size of the record that was processed
+     *
+     * @param message       message that was processed
+     * @param memoryMapKey  s3VersionId + - + appName if the message was throttled
+     */
+    private void recordMessageSize(Message message, String memoryMapKey, String topic) {
+        if (MPFMessagePipelineManagerRegistry.getInstance().hasMessageBeenThrottled(memoryMapKey)) {
+            distributionSummaryByTopics.get(topic).record(message.getTotalMessageSize());
+        } else {
+            distributionSummaryByTopics.get(topic)
+                    .record(Json.encode(message)
+                    .map(jsonMessage -> Double.valueOf(jsonMessage.length()))
+                    .orElse(Double.valueOf(message.getTotalMessageSize())));
+        }
     }
 
     /**

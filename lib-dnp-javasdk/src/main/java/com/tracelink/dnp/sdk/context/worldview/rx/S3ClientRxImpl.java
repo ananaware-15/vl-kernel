@@ -513,6 +513,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        return getUnmodeledObjectAsBytesInternal(s3TypeEnum, keyRelative, s3Options);
+    }
+
+    private Maybe<byte[]> getUnmodeledObjectAsBytesInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                            S3Options s3Options) {
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
@@ -529,7 +535,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .onErrorResumeNext(ex -> {
                     return fallbackWithExceptionHandling(ex, keyRelative,
-                            () -> getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, s3Options),
+                            () -> getUnmodeledObjectAsBytesInternal(s3TypeEnum, keyRelative, s3Options),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
                             Maybe.class);
                 });

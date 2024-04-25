@@ -1986,7 +1986,7 @@ public class S3ClientJs {
 
     /**
      * Delete an object from S3 where id is in
-     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
+     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYNAMIC#test-folder/data.
      *
      * @param id      - S3 default identifer
      * @param s3Options   - The {@link S3Options} object built using the {@link S3Options.Builder}
@@ -2015,7 +2015,7 @@ public class S3ClientJs {
 
     /**
      * Delete an object from S3 where id is in
-     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYANMIC#test-folder/data.
+     * the format S3BucketType#keyRelative. Example of S3Enum#keyRelative is DYNAMIC#test-folder/data.
      *
      * @param id      - S3 default identifer
      * @return An object containing the information returned by Amazon S3

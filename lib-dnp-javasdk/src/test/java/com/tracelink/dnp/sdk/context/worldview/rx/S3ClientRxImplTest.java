@@ -3778,8 +3778,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
 
-        System.out.println("out2: "+out2[0].toString());
-
         // must contain all the metadata attributes
         Assert.assertTrue(out2[0].containsKey(ID));
         Assert.assertEquals("DYNAMIC#testPutAndGetModeledData", out2[0].getString(ID));
@@ -3858,8 +3856,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
 
-        System.out.println("out2: "+out2[0].toString());
-
         // must contain all the metadata attributes
         Assert.assertEquals("DYNAMIC#testPutAndGetModeledData", out2[0].getString(ID));
 
@@ -3937,8 +3933,6 @@ public class S3ClientRxImplTest extends S3ClientTestBase {
                 .test().awaitCount(1);
         Assert.assertNotNull(out2[0]);          // expecting the result
         Assert.assertNull(err2[0]);
-
-        System.out.println("out2: "+out2[0].toString());
 
         // must contain all the metadata attributes
         Assert.assertEquals("DYNAMIC#testPutAndGetModeledData", out2[0].getString(ID));

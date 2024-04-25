@@ -592,7 +592,9 @@ public class TLMessagePipelineManager {
             contextLogger.info("Received empty poll response. This is consecutive empty poll number {}",
                     consecutiveEmptyPolls);
             // TODO TL-17661 need to account for multiple pipelines
-            int configuredResumeAfterEmptyPolls = mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls();
+            int configuredResumeAfterEmptyPolls = Objects.nonNull(mpfSqsConfig)
+                    ? mpfSqsConfig.getMpfSqsResumeAfterEmptyPolls()
+                    : DEFAULT_SQS_RESUME_AFTER_EMPTY_POLLS;
             return configuredResumeAfterEmptyPolls <= consecutiveEmptyPolls;
         }).flatMapCompletable(maxEmptyPollsExceeded -> {
             if (maxEmptyPollsExceeded) {

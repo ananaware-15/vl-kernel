@@ -3,8 +3,12 @@ package com.tracelink.dnp.sdk.context.worldview.utils;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
+import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.BaseElasticsearchClient;
+import com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient;
 import com.tracelink.dnp.sdk.context.worldview.ElasticsearchActionType;
 import com.tracelink.dnp.sdk.exceptions.ElasticsearchInitializationException;
 import com.tracelink.dnp.utils.functional.Try;
@@ -12,6 +16,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
@@ -34,9 +39,14 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class ElasticsearchUtils {
 
@@ -221,5 +231,159 @@ public class ElasticsearchUtils {
                     )
                     .collect(Collectors.toList());
         });
+    }
+
+    /**
+     * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
+     * from the provided source from search response
+     * @param source source String from search response
+     * @return modified source string
+     */
+    public static String revertCustomAttributeSubstitution(String source) {
+        String regex = "\"((?:\\w|-)+_)(ext_+[\\w-]+)\"\\s*:";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            source = source.replace(matcher.group(),"\"" + matcher.group()
+                    .substring(matcher.group().lastIndexOf("ext_")));
+        }
+        return source;
+    }
+
+    /**
+     * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     * @param logger The logger to record any errors or important information.
+     * @param   pnToSubstitute PN to substitute
+     * @param   subTypeNameToSubstitute subType to substitute
+     * @param  query query
+     * @return updatedQuery
+     * @throws InternalServerErrorException If there is an internal server error.
+     */
+    public static String performCommonCustomAttributeSubstitution(ContextLogger logger,
+                                                                  String pnToSubstitute,
+                                                                  String subTypeNameToSubstitute,
+                                                                  String query) {
+
+        logger.debug("OS_SUBTYPE: Query - Before Substitution {}", query);
+
+        //Use regex if processNetworkId is null or empty.
+        if (StringUtils.isEmpty(pnToSubstitute)) {
+            logger.debug("Process network id in DNP Header was empty. "
+                    + " Using regex \\* as a substitution in any present custom attributes");
+            pnToSubstitute = "\\*";
+        }
+        String finalProcessNetworkIdToSubstitute = pnToSubstitute;
+
+        /***
+         * Regex Explanation:
+         * a. For QsQ: To Avoid matching subType value: Regex starts with a .(Dot)
+         * b. For QsQ/Nested: To Avoid matching custom type def name: Regex ends with :(Colon).
+         * c. For Sorting(nested path)/Aggregation(field):
+         *                                  Allow matches for attr ending with "(Double Quote).
+         */
+        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*[:\"]{1}";
+        Pattern pattern = Pattern.compile(customAttributeRegex);
+        Matcher matcher = pattern.matcher(query);
+
+        while (matcher.find()) {
+            String matchedString = matcher.group();
+            String prefixDotRemovedMatch = matchedString
+                    .substring(1);
+
+
+            String attributeToSubstitute = finalProcessNetworkIdToSubstitute
+                    + "_"
+                    + subTypeNameToSubstitute.replace("\"", "")
+                    + "_"
+                    + prefixDotRemovedMatch;
+
+            /***
+             * The query.replace is done on 'matchedString' (not on prefixDotRemovedMatch), since
+             * the dot (.) at start of 'matchedString' protects us from scenario where we'd have
+             * ext_custAttr:34 OR ext_custAttr:35 in Query String Query.
+             */
+            query = query.replace(matchedString, "." + attributeToSubstitute);
+        }
+
+        logger.debug("OS_SUBTYPE: Query - After Substitution {}", query);
+        return query;
+    }
+
+    /**
+     * It searchs for subType field and its in queryStringQuery and returns appropriate value based on conditions
+     * @param queryObject queryObject
+     * @return subType value
+     * @throws BadRequestException if invalid combinations of subType passed
+     */
+    public static String getSubTypeNameFromQueryStringQuery(QueryObject queryObject) throws BadRequestException {
+        String queryStringQuery;
+        if (queryObject.getQuery() != null) {
+            queryStringQuery = queryObject.getQuery().getQueryStringQuery();
+        } else {
+            queryStringQuery = queryObject.getQueryStringQuery();
+        }
+        if (!StringUtils.isEmpty(queryStringQuery)) {
+            String findSubtypeRegex = "(subType){1}[\\s]*(:){1}[\\s]*[-\\d\\w()\\\"]+[\\s]*";
+            Pattern pattern = Pattern.compile(findSubtypeRegex);
+            Matcher matcher = pattern.matcher(queryStringQuery);
+            String finalSubtypeValue = null;
+            while (matcher.find()) {
+                String matchedValue = matcher.group();
+                if (StringUtils.isNotEmpty(matchedValue) && !matchedValue.contains(":")) {
+                    //Something went wrong
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                }
+                String subTypeValue = matcher.group().split(":")[1];
+
+                //A. Handle Explicit Error Conditions.
+                if (subTypeValue == null) {
+                    //Something went wrong, value of subType shouldn't be null here.
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                } else if (subTypeValue.trim().startsWith("(")) {
+                    //this operation is currently not supported.
+                    throw new BadRequestException("This format of querying is not currently supported for subType. "
+                            + "The correct usage would be - subType: ext_testSubtype");
+                }
+
+                /***
+                 * B. MULTIPLE SUBTYPE SUPPORT:
+                 * If in this iteration finalSubtypeValue is not null, that means
+                 * it was assigned a value in last iteration.
+                 * And matchedValue has matched for second time - indicating multiple
+                 * subtype clauses.
+                 */
+                if (finalSubtypeValue != null) {
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                }
+                finalSubtypeValue = subTypeValue.trim();
+            }
+
+            if (finalSubtypeValue != null) {
+                /***
+                 *  C. SINGLE SUBTYPE SUPPORT:
+                 *  Handle Single Valid Subtype Scenario (this includes explicit null query -
+                 *     which invokes mustnot)
+                 *     finalSubtypeValue can contain "", null, "null", "ext_validSubtype".
+                 *     null means the Java null - similar meaning as non-existent.
+                 *     "null" means if app team has a valid subtype named null.
+                 *     "ext_someSubtype" is a valid string subtype the app team has configured.
+                 */
+                if (finalSubtypeValue.equals("\"\"")) {
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                } else if (finalSubtypeValue.equalsIgnoreCase("null")) {
+                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                }
+
+                return finalSubtypeValue.replace("\"", "");
+            } else {
+                /***
+                 * D. NON-EXISTENT SUBTYPE SUPPORT:
+                 * We return regex * for non existent subtype, since user might need both
+                 * base and subtyped documents.
+                 */
+                return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+            }
+        }
+        return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
     }
 }

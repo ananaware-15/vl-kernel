@@ -9,6 +9,7 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -774,13 +775,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
                               String query,
-                              boolean isSortQuery) throws IOException {
+                              String subTypeNameToSubstitute,
+                              boolean isSortQuery) throws IOException, InternalServerErrorException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+        String updatedQueryAfterSubstitution = ElasticsearchUtils
+                .performCommonCustomAttributeSubstitution(contextLogger,
+                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                query);
+
         XContentParser parser = XContentFactory
                 .xContent(XContentType.JSON)
                 .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                         null,
-                        query);
+                        updatedQueryAfterSubstitution);
         if (isSortQuery) {
             // To maintain API consistency with aggregation query, we require user to pass the sort field name
             // Prior to passing it to the builder, we have to skip the first three tokens

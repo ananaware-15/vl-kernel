@@ -9,6 +9,7 @@ package com.tracelink.dnp.sdk.handlers.messages.v2;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.Lists;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
@@ -17,7 +18,6 @@ import com.tracelink.dnp.api.configuration.BusinessContextConfiguration;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
@@ -85,20 +85,28 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.ERROR_MESSAGE_PAYLOAD_SCHEMA;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.createLoggerForHandler;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_ERROR_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.HANDLE_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_MISSING_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_CODE_TYPE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_EXECUTION_TIME_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_HANDLER_TYPE_TAG;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SIZE_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.POST_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PRE_PROCESS_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_PREFIX;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.MAX_MESSAGE_PROCESSING_TIME_IN_MINS_DEFAULT;
+import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 
 /**
  * Base class for all V2 message processors
@@ -120,10 +128,19 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
     protected final Timer preProcessingTimer;
     protected final Timer postProcessingTimer;
 
-    protected final MetricClient metricsRegistry;
+    protected final DefaultMetricRegistry metricsRegistry;
     protected static final Class<TLMessageProcessor> MESSAGE_HANDLER_TIMER_METRIC_CLASS = TLMessageProcessor.class;
     protected final ObjectMapper mapper;
     private final TLMessagePipelineManager pipelineManager;
+
+    private static final long SIZE_1_KB = 1000L;
+    private static final long KB_PER_MB = 1000L;
+    private static final long KB_PER_GB = KB_PER_MB * KB_PER_MB;
+    // Default bucket boundaries 50KB, 100KB, 1MB, 10MB, 100MB, 250MB, 500MB, 1GB (Uses 1 MB = 1000 KB).
+    private static final List<Long> DEFAULT_MESSAGE_SIZE_RANGES =
+            List.of(50L, 100L, KB_PER_MB, 10 * KB_PER_MB, 100 * KB_PER_MB, 250 * KB_PER_MB, 500 * KB_PER_MB, KB_PER_GB);
+    public static final String MESSAGE_SIZE_RANGE_CONFIG_KEY = "mpfMessageSizeMetricRanges";
+    private static final ConcurrentMap<String, List<Long>> MESSAGE_SIZE_RANGE_MAP = Maps.newConcurrentMap();
 
     DnpBaseMessageProcessorV2(DnpMessageProcessorV2Builder builder) {
         super(builder.getModuleContext(), builder.getConfig(), builder.getLicensePlate());
@@ -225,10 +242,152 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                     long startTime = System.currentTimeMillis();
                     String messageService = in.getMessage().getMessageService();
                     String messageType = in.getContext().headers().message().messageType();
-                    return handleMessage(in, payload)
-                            .doOnSuccess(ign -> logMessageResponse(logger, messageService, messageType, startTime))
-                            .doOnError(ex -> logMessageResponse(logger, messageService, messageType, startTime, ex));
+                    AtomicBoolean shouldStopTimer = new AtomicBoolean(true);
+                    return Single.fromCallable(Timer::start)
+                            .flatMap(sample -> handleMessage(in, payload)
+                                    .doOnSuccess(ign -> {
+                                        stopProcessMessageTimerIfNeeded(sample,
+                                                intermediateMessage.getMessage(), shouldStopTimer, false);
+                                        logMessageResponse(logger, messageService, messageType, startTime);
+                                    }).doOnError(ex -> {
+                                        stopProcessMessageTimerIfNeeded(sample, intermediateMessage.getMessage(),
+                                                shouldStopTimer, true);
+                                        logMessageResponse(logger, messageService, messageType, startTime, ex);
+                                    })
+                                    .doOnDispose(() -> stopProcessMessageTimerIfNeeded(sample,
+                                            intermediateMessage.getMessage(), shouldStopTimer, true)));
                 });
+    }
+
+    /**
+     * Stop processMessage timer if it was not already stopped for this processMessage invocation.
+     *
+     * @param sample          Timer sample to stop
+     * @param message         Message whose processing is being timed
+     * @param shouldStopTimer True if the timer should be recorded
+     * @param isFailure       True if message failed to process successfully. False if message processed successfully
+     */
+    private void stopProcessMessageTimerIfNeeded(Timer.Sample sample,
+                                                 Message message,
+                                                 AtomicBoolean shouldStopTimer,
+                                                 boolean isFailure) {
+        if (shouldStopTimer.getAndSet(false)) {
+            String timerName = isFailure ? HANDLE_MESSAGE_ERROR_TIMER : HANDLE_MESSAGE_SUCCESS_TIMER;
+            sample.stop(getProcessMessageTimer(message, timerName));
+        }
+    }
+
+    /**
+     * Get the timer for measuring the processing time of the given message.
+     *
+     * @param message   Message to measure for processing time
+     * @param timerName Name to use for processMessage timer
+     * @return Timer to track processing time for given message
+     */
+    @Override
+    public Timer getProcessMessageTimer(Message message, String timerName) {
+        String bucket = getMessageSizeBucket(message.getTotalMessageSize());
+        return metricsRegistry.timer(getHandlerClassName(), timerName, Pair.of(MESSAGE_SIZE_TAG, bucket));
+    }
+
+    /**
+     * Get a sorted list of message size ranges based on app config.
+     *
+     * @return Sorted list of message size range boundaries from comma-separated list in app config
+     */
+    private List<Long> getMessageSizeRangesFromAppConfig() {
+        String messageSizeRangeConfigValue = (String) moduleContext.getConfigMap().get(MESSAGE_SIZE_RANGE_CONFIG_KEY);
+        if (StringUtils.isBlank(messageSizeRangeConfigValue)) {
+            return DEFAULT_MESSAGE_SIZE_RANGES;
+        }
+        return MESSAGE_SIZE_RANGE_MAP.computeIfAbsent(messageSizeRangeConfigValue, this::parseAndSortMessageSizeRanges);
+    }
+
+    /**
+     * Parse and sort the message size ranges from the app config.
+     *
+     * @param messageSizeRangeConfigValue App config value for message size ranges.
+     * @return Sorted list of message size range boundaries.
+     */
+    private List<Long> parseAndSortMessageSizeRanges(String messageSizeRangeConfigValue) {
+        List<Long> sanitizedList = Arrays.stream(messageSizeRangeConfigValue.split(","))
+                .map(size -> {
+                    long parsedValue;
+                    try {
+                        parsedValue = Long.parseLong(size);
+                    } catch (NumberFormatException exception) {
+                        defaultLogger.warn("Invalid message size found for app config {}."
+                                + " Found {}, was expecting a number", MESSAGE_SIZE_RANGE_CONFIG_KEY, size);
+                        parsedValue = 0;
+                    }
+                    return parsedValue;
+                }).filter(size -> size > 0)
+                .sorted()
+                .collect(Collectors.toList());
+        if (CollectionUtils.isEmpty(sanitizedList)) {
+            return DEFAULT_MESSAGE_SIZE_RANGES;
+        }
+        return sanitizedList;
+    }
+
+    /**
+     * Get the bucket for the given message size based on app config.
+     *
+     * @param messageSize Total message size of the message.
+     * @return Message size bucket tag value
+     */
+    private String getMessageSizeBucket(long messageSize) {
+        List<Long> sizeRanges = getMessageSizeRangesFromAppConfig();
+        long minSize = 0;
+        for (long size : sizeRanges) {
+            if (messageSize <= size * SIZE_1_KB) {
+                return formatMessageSizeBucketTagValue(minSize, size);
+            }
+            minSize = size;
+        }
+        return String.format("> %s", formatMessageSize(minSize));
+    }
+
+    /**
+     * Format the message size range boundaries for a metric tag value.
+     *
+     * @param minSizeInKb Low end of message size range (in KB)
+     * @param maxSizeInKb High end of message size range (in KB)
+     * @return Formatted tag value for the message size bucket with the given boundaries.
+     */
+    private String formatMessageSizeBucketTagValue(long minSizeInKb, long maxSizeInKb) {
+        return String.format("%s - %s", formatMessageSize(minSizeInKb), formatMessageSize(maxSizeInKb));
+    }
+
+    /**
+     * Format the given message size to display as a tag.
+     *
+     * @param messageSizeInKb Size to format (in KB)
+     * @return String-formatted size
+     */
+    private String formatMessageSize(double messageSizeInKb) {
+        if (messageSizeInKb < KB_PER_MB) {
+            return messageSizeInKb + " KB";
+        } else if (messageSizeInKb < KB_PER_GB) {
+            return (messageSizeInKb / KB_PER_MB) + " MB";
+        } else {
+            return (messageSizeInKb / KB_PER_GB) + " GB";
+        }
+    }
+
+    /**
+     * Get the class name of the message handler to use for message handler metrics.
+     *
+     * @return Class name of message handler
+     */
+    protected String getHandlerClassName() {
+        String handlerMetricClassName;
+        if (Objects.nonNull(messageHandlerRx)) {
+            handlerMetricClassName = messageHandlerRx.getClass().getCanonicalName();
+        } else {
+            handlerMetricClassName = this.getClass().getCanonicalName();
+        }
+        return handlerMetricClassName;
     }
 
     /**
@@ -363,17 +522,33 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @return Single of IntermediateMessage with updated headers
      */
     protected Single<MPFIntermediateMessageV2> updateHeaders(MPFIntermediateMessageV2 imMessage) {
-        HeadersInternalRequestHeaderV2 existingHeader = imMessage.getMessage().getContext().getHeaders();
+        HeadersInternalRequestHeaderV2 header = imMessage.getMessage().getContext().getHeaders();
+        HeaderContextV2 context = imMessage.getMessage().getContext().getHeaders().getContext();
 
-        return Single.just(
-            imMessage.withUpdatedHeader(
-                EventUtils.createHeaderV2(existingHeader, moduleContext.getAppName(),
-                            String.format("%s:%s", messageService, messageType),
-                            Optional.ofNullable(imMessage.getContextLogger()).orElse(defaultLogger))
-                    .withLicensePlate(new LogLicensePlate(existingHeader.getLicensePlate()).generateChildLicensePlate())
-                    .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)
-            )
-        );
+        return Single.just(imMessage.withUpdatedHeader(new HeadersInternalRequestHeaderV2()
+                .withEventName(String.format("%s:%s", messageService, messageType))
+                .withCorrelationId(StringUtils.EMPTY)
+                .withLicensePlate(new LogLicensePlate(header.getLicensePlate()).generateChildLicensePlate())
+                .withLocalizationCode(header.getLocalizationCode())
+                .withDataspace(header.getDataspace())
+                .withFromMethod(StringUtils.EMPTY)
+                .withStack(header.getStack())
+                .withSpanId(header.getSpanId())
+                .withTraceId(header.getTraceId())
+                .withContextualOwner(header.getContextualOwner())
+                .withProcessNetworkId(header.getProcessNetworkId())
+                .withServiceId(header.getServiceId())
+                .withPartnerNetworkNodeId(header.getPartnerNetworkNodeId())
+                .withBusinessObjectTypeId(header.getBusinessObjectTypeId())
+                .withContext(new HeaderContextV2()
+                        .withAuthzToken(context.getAuthzToken())
+                        .withEventId(uuid())
+                        .withOwnerId(context.getOwnerId())
+                        .withAppName(moduleContext.getAppName())
+                        .withPublisher(uuid())
+                        .withTimestamp(utcNow()))
+                .withIsMock(false)
+                .withAdditionalProperty(EventUtils.HEADER_MESSAGE_TYPE_KEY, messageType)));
     }
 
     protected Single<MPFIntermediateMessageV2> populateLogger(MPFIntermediateMessageV2 imMessage) {

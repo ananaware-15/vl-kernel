@@ -37,11 +37,6 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
             PolyglotSource.builder()
                     .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/json.js")
-                    .build()
-                    .getSource(),
-            PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
                     .withResource("/js/polyfill/global.js")
                     .build()
                     .getSource(),

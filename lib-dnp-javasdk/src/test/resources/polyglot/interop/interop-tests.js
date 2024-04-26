@@ -28,7 +28,26 @@ function testJavaScriptNative(ctx, event) {
     };
 }
 
+function testJsonStringify(ctx, event) {
+    const payload = event.payload;
+    const stringify = JSON.stringify(payload);
+
+    payload.data.complianceReportRecord.complianceReportsQueryStatusRequestResponse = [{
+        reportRequestS3FileIdentifier: 'reportRequestS3FileIdentifier',
+        reportResponseS3FileIdentifier: 'reportResponseS3FileIdentifier',
+        reportRequestS3FileDisplayName: 'reportRequestS3FileDisplayName',
+        reportResponseS3FileDisplayName: 'reportResponseS3FileDisplayName'
+    }];
+    const stringify2 = JSON.stringify(payload);
+
+    return {
+        stringify: stringify,
+        stringify2: stringify2
+    };
+}
+
 module.exports = {
     testMapAccess,
-    testJavaScriptNative
+    testJavaScriptNative,
+    testJsonStringify
 };

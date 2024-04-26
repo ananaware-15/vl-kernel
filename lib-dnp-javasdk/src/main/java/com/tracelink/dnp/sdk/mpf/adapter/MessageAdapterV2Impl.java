@@ -41,6 +41,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -60,6 +61,8 @@ import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_T
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
@@ -546,7 +549,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs),
+                                mpfS3Helper)
+                                .doOnSuccess(ign -> sample.stop(processor.getProcessMessageTimer((Message) payload,
+                                        PROCESS_MESSAGE_SUCCESS_TIMER)))
+                                .doOnError(err -> sample.stop(processor.getProcessMessageTimer((Message) payload,
+                                        PROCESS_MESSAGE_ERROR_TIMER))));
     }
 
     @Override

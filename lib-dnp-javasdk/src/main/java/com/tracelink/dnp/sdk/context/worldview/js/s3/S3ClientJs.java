@@ -2031,9 +2031,7 @@ public class S3ClientJs {
                     description = "An object containing the information returned by Amazon S3"))
     @HostAccess.Export
     public Value deleteModeledObject(String id) {
-        var result = delegate.deleteModeledObject(id)
-                .map(JsDeleteObjectResponse::fromAwsResponse);
-        return jsJava.toAsyncObject(result);
+        return deleteModeledObject(id, null);
     }
 
 }

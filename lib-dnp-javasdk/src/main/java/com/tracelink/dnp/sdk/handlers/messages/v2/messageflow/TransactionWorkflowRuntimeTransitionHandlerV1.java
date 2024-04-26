@@ -41,8 +41,8 @@ import java.util.stream.Collectors;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.ROUTE_OWNER_ID;
@@ -78,10 +78,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                 .flatMap(transaction -> {
                     transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                             .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
-                    return transitionMessageFlow(context, transaction, message)
-                            .flatMap(value -> formatMessageFlowReturn(context, message,
+                    return transitionWorkflow(context, transaction, message)
+                            .flatMap(value -> formatResponse(context, message,
                                     Pair.of(message.getPayloadWrapper().getMessageService(),
-                                            MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE),
+                                            MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE),
                                     transaction));
                 });
     }
@@ -94,7 +94,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param message  message being processed
      * @return Updated state information
      */
-    private Single<Pair<WorkflowData.Transition, TLJsonObject>> transitionMessageFlow(
+    private Single<Pair<WorkflowData.Transition, TLJsonObject>> transitionWorkflow(
             DnpContextRx context, TLJsonObject transaction, SingleMessage<? extends TLObject> message) {
         context.log().debug("TWF Status after fetch: {}", transaction.toString());
         return getWorkflowAndNextStates(context, transaction)
@@ -328,7 +328,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     /**
      * Take the transition that was made for the object and try to find the whole substate transition
      * object in the sub workflow if it exists.
-     * If a Base state transition post action (BSTPA) exists, populate it on the TLMessageFlowState so
+     * If a Base transition post action (BTPA) exists, populate it on the Transaction so
      * the main handler can send that request after this handler returns a response to it.
      *
      * @param condition           From and To state
@@ -438,7 +438,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     }
 
     /**
-     * Calls the interactive workflow post-transition logic for a MessageFlow transition.
+     * Calls the interactive workflow post-transition logic for a workflow transition.
      *
      * @param context   DNP Context
      * @param transaction  Status to update
@@ -543,14 +543,14 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
     }
 
     /**
-     * Formats the response going out for MessageFlow after a transition.
+     * Formats the response going out for transaction after a transition.
      *
      * @param context         DNP context
      * @param message         request message
      * @param serviceTypePair Where to send MF next
      * @return Response
      */
-    private static Single<TLDeciderReturnV2> formatMessageFlowReturn(
+    private static Single<TLDeciderReturnV2> formatResponse(
             DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
             TLJsonObject transaction) {
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
@@ -622,7 +622,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      */
     private String getMessageSentForBstpaString(String messageService, String messageType) {
         return (StringUtils.isNotEmpty(messageService) && StringUtils.isNotEmpty(messageType)
-                && !StringUtils.equals(MPF_MESSAGE_FLOW_MESSAGE_TYPE, messageType))
+                && !StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, messageType))
                 ? String.join("|", messageService, messageType)
                 : null;
     }

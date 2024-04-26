@@ -27,7 +27,7 @@ import com.tracelink.dnp.sdk.mpf.message.KafkaOutboundMessageWrapper;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLDeciderHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLErrorHandlersRepo;
-import com.tracelink.dnp.sdk.mpf.repo.TLMessageFlowHandlersRepo;
+import com.tracelink.dnp.sdk.mpf.repo.TLTransactionWorkflowHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlersRepo;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
@@ -55,18 +55,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isMessageFlowClass;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.isTransactionWorkflowClass;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CLASS_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_ERROR_COUNTER;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SKIP_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_SUCCESS_COUNTER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.COLON_DELIMITER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_DECIDER_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_MESSAGE_FLOW_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_TRANSACTION_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 
 /**
  * MPF Controller handles all business logic for processing messages.
@@ -145,7 +144,7 @@ public class MPFController {
             messageAdapter.captureKafkaThrottleMetric();
         })
         .observeOn(Schedulers.io())
-        .andThen(getApplicationHaveMessageFlowService(RedisClientHolder
+        .andThen(getApplicationHaveTransactionRuntimeService(RedisClientHolder
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
@@ -218,7 +217,7 @@ public class MPFController {
 
         })
         .observeOn(Schedulers.io())
-        .andThen(getApplicationHaveMessageFlowService(RedisClientHolder
+        .andThen(getApplicationHaveTransactionRuntimeService(RedisClientHolder
                 .getInstance(pipelineManager.getVertx()), appName, messageAdapter.getMessageLogger())
                 .flatMapCompletable(messageServices -> Completable.fromAction(() ->
                         checkIfNeedToBeSkipped(messageAdapter, messageServices))))
@@ -404,17 +403,17 @@ public class MPFController {
      * never happen but is a catch-all in case a message is sent with an incorrect destination.
      *
      * @param messageAdapter message adapter
-     * @param messageFlowServicesArray string of message services array for message flows
+     * @param transactionRuntimeServicesArray string of message services array for transacton workflows
      */
-    private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String messageFlowServicesArray) {
+    private void checkIfNeedToBeSkipped(MessageAdapter messageAdapter, String transactionRuntimeServicesArray) {
         String messageService = messageAdapter.getMessageService();
         TLMessageHandlerRegistry messageHandlerRegistry = getMessageHandlerRegistry();
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         // If destination message service doesn't exist, skip the message.
-        if (MPFMessageClass.MESSAGEFLOW_REQUEST.equals(messageClass)
-                || (MPFMessageClass.MESSAGEFLOW_RESPONSE.equals(messageClass)
-                && !messageAdapter.hasCompletedMessageFlow())) {
-            if (!StringUtils.contains(messageFlowServicesArray, messageService)) {
+        if (MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)
+                || (MPFMessageClass.TRANSACTION_RESPONSE.equals(messageClass)
+                && !messageAdapter.hasCompletedTransactionWorkflow())) {
+            if (!StringUtils.contains(transactionRuntimeServicesArray, messageService)) {
                 messageAdapter.getMessageLogger().info("Message flow service, {}, not associated to application.",
                         messageService);
                 messageAdapter.setSkipMessage(true);
@@ -458,8 +457,8 @@ public class MPFController {
     private Single<Map<String, String>> getMessageHandlerFQNs(MessageAdapter messageAdapter) {
         MPFMessageClass messageClass = messageAdapter.getMessageClass();
         Set<String> messageServices;
-        if (isMessageFlowClass(messageClass) && !messageAdapter.hasCompletedMessageFlow()) {
-            return includePrefixForFqnForMessageFlow(messageAdapter)
+        if (isTransactionWorkflowClass(messageClass) && !messageAdapter.hasCompletedTransactionWorkflow()) {
+            return includePrefixForFqnForTransactionWorkflow(messageAdapter)
                     .flatMap(pair -> {
                         Map<String, String> map = Maps.newHashMap();
                         map.put(pair.getLeft(), pair.getRight());
@@ -519,14 +518,14 @@ public class MPFController {
                                     case DECIDER_RESPONSE:
                                         repository = messageHandlerRegistry.getDeciderHandlers();
                                         break;
-                                    case MESSAGEFLOW_REQUEST:
-                                        repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                    case TRANSACTION_REQUEST:
+                                        repository = messageHandlerRegistry.getTransactionWorkflowHandlers();
                                         break;
-                                    case MESSAGEFLOW_RESPONSE:
-                                        if (messageAdapter.hasCompletedMessageFlow()) {
+                                    case TRANSACTION_RESPONSE:
+                                        if (messageAdapter.hasCompletedTransactionWorkflow()) {
                                             repository = messageHandlerRegistry.getDeciderHandlers();
                                         } else {
-                                            repository = messageHandlerRegistry.getMessageFlowHandlers();
+                                            repository = messageHandlerRegistry.getTransactionWorkflowHandlers();
                                         }
                                         break;
                                     case ERROR_RESPONSE:
@@ -579,14 +578,14 @@ public class MPFController {
                             String defaultErrorHandlerFqn = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
-                        } else if (messageHandlersRepo instanceof TLMessageFlowHandlersRepo) {
+                        } else if (messageHandlersRepo instanceof TLTransactionWorkflowHandlersRepo) {
                             // look up if there is a message flow handler (main goes to *, sub goes to specific service)
-                            String serviceReplacement = MPFMessageClass.MESSAGEFLOW_REQUEST.equals(
-                                    messageAdapter.getMessageClass()) && messageAdapter.hasMessageFlowState()
-                                    ? MESSAGE_FLOW_MESSAGE_SERVICE : DEFAULT_MESSAGE_FLOW_SERVICE;
+                            String serviceReplacement = MPFMessageClass.TRANSACTION_REQUEST.equals(
+                                    messageAdapter.getMessageClass()) && messageAdapter.hasTransactionObjectId()
+                                    ? TRANSACTION_WORKFLOW_MESSAGE_SERVICE : DEFAULT_TRANSACTION_SERVICE;
                             String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), serviceReplacement)
-                                    .replace(messageType, MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                                    .replace(messageType, MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(mfRuntimeDeciderFQN);
                         }
                     }
@@ -630,7 +629,7 @@ public class MPFController {
      * @param messageAdapter message adapter
      * @return pair of message handler FQN (with the prefix) and owner id
      */
-    private Single<Pair<String, String>> includePrefixForFqnForMessageFlow(MessageAdapter messageAdapter) {
+    private Single<Pair<String, String>> includePrefixForFqnForTransactionWorkflow(MessageAdapter messageAdapter) {
         String owner = messageAdapter.getDefaultMessageHandlerOwner();
         String messageType = messageAdapter.getMessageType();
         String messageService = messageAdapter.getMessageService();
@@ -677,20 +676,20 @@ public class MPFController {
     }
 
     /**
-     * Checks redis for message flow message services connected to application.
+     * Checks redis for transaction workflow message services connected to application.
      *
      * @param redisClient - redis client
      * @param applicationName - application name
      * @param logger - logger
      * @return String of message services array
      */
-    private Single<String> getApplicationHaveMessageFlowService(RedisClient redisClient, String applicationName,
-                                                                ContextLogger logger) {
+    private Single<String> getApplicationHaveTransactionRuntimeService(RedisClient redisClient, String applicationName,
+                                                                       ContextLogger logger) {
         logger.debug("Checking message services for " + applicationName);
         return redisClient.rxGetHashFieldValue("GLOBAL_MESSAGE_FLOW_SERVICES", applicationName)
                 .onErrorResumeNext(err -> {
                     if (!(err instanceof KeyNotFoundException)) {
-                        logger.error("Error encountered retrieving message flow services from redis "
+                        logger.error("Error encountered retrieving transaction workflow services from redis "
                                 + "for application: " + applicationName, err);
                     }
                     return Single.just("");

@@ -216,7 +216,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
         when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString())).thenReturn(Single.just("s3_id"));
         when(mpfs3Helper.saveMPFMessageToTransferS3(any(Message.class))).thenReturn(Single.just("s3_id"));
-        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithMessageFlowState(contextLogger, new HelloRequest(), true);
+        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithTransactionObjectId(contextLogger, new HelloRequest(), true);
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class))).thenReturn(Single.just(s3Message));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -610,7 +610,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
     @Test
     public void sendUnpauseMessageFlowErrorNotPausedTest() {
         TLObject tlObject = new HelloRequest();
-        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithMessageFlowState(contextLogger, new HelloRequest(), false);
+        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithTransactionObjectId(contextLogger, new HelloRequest(), false);
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class))).thenReturn(Single.just(s3Message));
         spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
                 .doOnComplete(() -> System.out.println("Send Request succeeded."))

@@ -50,10 +50,8 @@ import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.BEGIN_STATE;
-import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.END_OF_WORKFLOW;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -72,7 +70,7 @@ import static org.mockito.Mockito.when;
 WorldviewWorkflowHelper.class})
 @RunWith(PowerMockRunner.class)
 public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper {
-    private static final String TRANSACTION_ID = "tracelink_twf/00/objectType=appName:objectType"
+    public static final String TRANSACTION_ID = "tracelink_twf/00/objectType=appName:objectType"
             + "/id=00000000-0000-0000-0000-000000000000";
     private TransactionWorkflowRuntimeTransitionHandlerV1 handler;
     private MPFIntermediateMessageV2 mpfIntermediateMessage;
@@ -140,9 +138,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .withMessageProcessingId("mockProcessingId")
                 .withS3MessageKey("S3PathToFile")
                 .withTransactionObjectId(TRANSACTION_ID)
-                .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json")
-                .withMessageFlow(new TLMessageFlowState().withWorkflowObjectType(DEFAULT_OBJECT_TYPE)
-                        .withCurrentBaseState("whatever"));
+                .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json");
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         transformablePayload = new TLJsonObject();
         transformablePayload.put(JsonAttributes.OBJECT_TYPE, DEFAULT_OBJECT_TYPE);
@@ -171,7 +167,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
-                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
@@ -200,7 +196,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         "whatever", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
-                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
@@ -236,7 +232,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
-                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
                 .assertValue(response -> StringUtils.equals(TransactionProcessStatus.ACTIVE.value(),
                         TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
@@ -258,9 +254,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .assertValue(response -> 0 == response.getFactList().size())
                 .assertValue(response -> StringUtils.equals(mpfIntermediateMessage.getMessage().getTransactionObjectId(), TRANSACTION_ID))
                 .assertValue(response -> StringUtils.equals(
-                        "whatever", mpfIntermediateMessage.getMessage().getMessageFlow().getCurrentBaseState()))
+                        "whatever", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
-                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
@@ -288,7 +285,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
-                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> StringUtils.equals("IBetThisServiceDoesn'tEvenWork|NotMYType",
                         TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
@@ -301,7 +298,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     @Test
     public void testBasicTransitionUseBstpaWhenDefaultPopulated() {
         WorkflowData workflow = mockWorkflowBlob(true, false).blockingGet();
-        workflow.getTransitions().get(0).messageTypeFqn = MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+        workflow.getTransitions().get(0).messageTypeFqn = MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
         when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
                 .thenReturn(Single.just(workflow));
         SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
@@ -315,7 +312,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                         "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
-                        MPF_MESSAGE_FLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
                 .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                         .get()
                         .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
@@ -402,7 +399,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .assertValue(response -> 1 == response.getRequestList().size())
                 .assertValue(response -> 0 == response.getFactList().size())
                 .assertValue(response -> StringUtils.equals(
-                        response.getRequestList().get(0).getMessageType(), "workflow-manager:generic-message-flow-response:v1"));
+                        response.getRequestList().get(0).getMessageType(), "workflow-manager:generic-transaction-workflow-response:v1"));
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(1));
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());

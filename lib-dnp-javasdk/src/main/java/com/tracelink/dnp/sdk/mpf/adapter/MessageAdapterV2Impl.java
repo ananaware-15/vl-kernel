@@ -11,18 +11,16 @@ import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageS3Detail;
 import com.tracelink.dnp.adminutils.mpf.message.s3details.MessageSubscribingAppEntry;
 import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
-import com.tracelink.dnp.pojos.headers.HeaderContextV2;
-import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
@@ -39,6 +37,8 @@ import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
+import com.tracelink.wv.common.util.json.JsonAttributes;
+
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -528,15 +528,16 @@ public class MessageAdapterV2Impl implements MessageAdapter {
     }
 
     @Override
-    public boolean hasMessageFlowState() {
-        return Objects.nonNull(incomingMessage.getMessageFlow());
+    public boolean hasTransactionObjectId() {
+        return StringUtils.isNotEmpty(incomingMessage.getTransactionObjectId());
     }
 
     @Override
-    public boolean hasCompletedMessageFlow() {
-        return StringUtils.equals(Optional.ofNullable(incomingMessage.getMessageFlow())
-                        .orElse(new TLMessageFlowState()).getMessageSentForBstpa(),
-                WorldviewWorkflowHelper.END_OF_WORKFLOW);
+    public boolean hasCompletedTransactionWorkflow() {
+        TLJsonObject transaction = TLJsonObject.tlFromJson(incomingMessage.getPayload()).get();
+        String status = Optional.ofNullable(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))
+                .orElse(new TLJsonObject()).getString(JsonAttributes.PROCESS_STATUS);
+        return StringUtils.equals(TransactionProcessStatus.SUCCESS.value(), status);
     }
 
     /**

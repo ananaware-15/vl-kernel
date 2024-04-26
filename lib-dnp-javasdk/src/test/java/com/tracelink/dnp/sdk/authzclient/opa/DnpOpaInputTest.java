@@ -1094,21 +1094,21 @@ public class DnpOpaInputTest {
     }
 
     @Test
-    public void testMessageFlowCommon_Success() {
+    public void testTransactionWorkflowCommon_Success() {
         //Note: the current app for this test is solution-builder
         Map<String, Object> stackInfo = Maps.newHashMap(Map.of(
                 "0", "prod|eventgateway|module-eventgateway|solution-builder:import-solutionPackage:v1",
                 "1", "prod|solution-builder|solution-builder:import-solutionPackage:v1"));
 
-        stackInfo.put("2", "prod|solution-builder|module-solution-builder|*:workflow-manager:generic-message-flow:v1");
+        stackInfo.put("2", "prod|solution-builder|module-solution-builder|*:workflow-manager:generic-transaction-workflow:v1");
         DnpOpaInput input1 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
-        assertTrue(input1.isMessageFlowCommonInvokedByThisApp("*:workflow-manager:generic-message-flow:v1"));
+        assertTrue(input1.isTransactionWorkflowCommonInvokedByThisApp("*:workflow-manager:generic-transaction-workflow:v1"));
 
         stackInfo.put("2",
-                "prod|solution-builder|module-solution-builder|workflow-manager:messageFlowTransitionDecider:workflow-manager:generic-message-flow:v1");
+                "prod|solution-builder|module-solution-builder|workflow-manager:TwrTransitionDecider:workflow-manager:generic-transaction-workflow:v1");
         DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
-        assertTrue(input2.isMessageFlowCommonInvokedByThisApp(
-                "workflow-manager:messageFlowTransitionDecider:workflow-manager:generic-message-flow:v1"));
+        assertTrue(input2.isTransactionWorkflowCommonInvokedByThisApp(
+                "workflow-manager:TwrTransitionDecider:workflow-manager:generic-transaction-workfloww:v1"));
     }
 
     @Test

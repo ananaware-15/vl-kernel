@@ -38,6 +38,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.headers.CoreHeadersImpl;
 import com.tracelink.dnp.sdk.context.js.DnpContextJs;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.handlers.DnpBaseProcessor;
 import com.tracelink.dnp.sdk.handlers.messages.MessageHandlerType;
 import com.tracelink.dnp.sdk.handlers.messages.TLMessageProcessor;
@@ -446,6 +447,20 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     protected Single<MPFIntermediateMessageV2> buildTlContext(DnpContextBuilder.BuilderType type,
                                                               MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return buildTlContext(type, mpfIntermediateMessage, null);
+    }
+
+    /**
+     * Build the DnpContext for the message processor, using the type of processor passed in, and an owner for
+     * the S3 client (if applicable).
+     *
+     * @param type                   Type of message processor. Values are RX and JS
+     * @param mpfIntermediateMessage the mpfIntermediateMessage
+     * @param owner Owner for the S3 client
+     * @return Built DNPContext stored in a Maybe
+     */
+    protected Single<MPFIntermediateMessageV2> buildTlContext(
+            DnpContextBuilder.BuilderType type, MPFIntermediateMessageV2 mpfIntermediateMessage, S3ClientOwner owner) {
         if (null != mpfIntermediateMessage.getUpdatedHeader()) {
             mpfIntermediateMessage.getContextLogger().debug(
                     "Message Service and Type: " + mpfIntermediateMessage.getUpdatedHeader().getEventName());
@@ -465,6 +480,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
                 .withApplicationCoordinator(mpfIntermediateMessage.getContextReqs().getCoordinator())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
+                .withS3ClientOwner(owner)
                 .build()
                 .doOnSuccess(mpfIntermediateMessage::setContext)
                 // Throw an error if context is not built

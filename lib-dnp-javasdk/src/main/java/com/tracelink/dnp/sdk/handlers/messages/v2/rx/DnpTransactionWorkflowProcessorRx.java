@@ -7,10 +7,11 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.rx;
 
 import com.tracelink.dnp.api.context.TLContext;
+import com.tracelink.dnp.sdk.context.DnpContextBuilder;
+import com.tracelink.dnp.sdk.context.worldview.common.S3ClientOwner;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
-import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 
 import io.reactivex.Completable;
 import io.reactivex.Single;
@@ -32,7 +33,13 @@ public class DnpTransactionWorkflowProcessorRx extends DnpDeciderProcessorRxV2 {
 
     @Override
     public Completable register(TLContext context, TLMessageHandlerRegistry messageHandlerRegistry) {
-        return Completable.fromRunnable(() -> messageHandlerRegistry.getMessageFlowHandlers()
-                        .addMessageFlowHandler(this));
+        return Completable.fromRunnable(() -> messageHandlerRegistry.getTransactionWorkflowHandlers()
+                        .addTransactionWorkflowHandler(this));
+    }
+
+    @Override
+    protected Single<MPFIntermediateMessageV2> buildTlContext(
+            DnpContextBuilder.BuilderType type, MPFIntermediateMessageV2 mpfIntermediateMessage) {
+        return super.buildTlContext(type, mpfIntermediateMessage, S3ClientOwner.TRACELINK_TWF);
     }
 }

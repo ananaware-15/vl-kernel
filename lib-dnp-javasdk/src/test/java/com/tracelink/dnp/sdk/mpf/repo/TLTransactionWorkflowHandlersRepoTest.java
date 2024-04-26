@@ -19,32 +19,32 @@ import org.junit.Test;
 import org.mockito.Mockito;
 
 /**
- * The test class for TLMessageFlowHandlersRepo
+ * The test class for TLTransactionWorkflowHandlersRepo
  *
  */
-public class TLMessageFlowHandlersRepoTest {
+public class TLTransactionWorkflowHandlersRepoTest {
 
     Vertx vertx;
-    TLMessageFlowHandlersRepo messageFlowHandlersRepo;
+    TLTransactionWorkflowHandlersRepo transactionWorkflowHandlersRepo;
 
     @BeforeClass
     public static void before() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** Begin Test %s", TLMessageFlowHandlersRepoTest.class));
+        System.out.println(String.format("**** Begin Test %s", TLTransactionWorkflowHandlersRepoTest.class));
         System.out.println("**** Any warning and errors after this point are expected");
         System.out.println("*************************************************************");
     }
     @AfterClass
     public static void after() {
         System.out.println("*************************************************************");
-        System.out.println(String.format("**** End Test %s", TLMessageFlowHandlersRepoTest.class));
+        System.out.println(String.format("**** End Test %s", TLTransactionWorkflowHandlersRepoTest.class));
         System.out.println("*************************************************************");
     }
 
     @Before
     public void init() {
         vertx = Vertx.vertx();
-        messageFlowHandlersRepo = new TLMessageFlowHandlersRepo();
+        transactionWorkflowHandlersRepo = new TLTransactionWorkflowHandlersRepo();
     }
 
     @After
@@ -56,18 +56,18 @@ public class TLMessageFlowHandlersRepoTest {
         Mockito.when(mfProcessor.getFQN()).thenReturn("mf-processor-rx");
 
         // Add and Get
-        messageFlowHandlersRepo.addMessageFlowHandler(mfProcessor);
+        transactionWorkflowHandlersRepo.addTransactionWorkflowHandler(mfProcessor);
 
-        Assert.assertEquals(messageFlowHandlersRepo.getSize(), 1);
-        Assert.assertEquals(messageFlowHandlersRepo.getMessageFlowHandler("mf-processor-rx").get(), mfProcessor);
-        Assert.assertTrue(messageFlowHandlersRepo.getMessageHandler("mf-processor-rx").get() instanceof DnpTransactionWorkflowProcessorRx);
+        Assert.assertEquals(transactionWorkflowHandlersRepo.getSize(), 1);
+        Assert.assertEquals(transactionWorkflowHandlersRepo.getTransactionWorkflowHandler("mf-processor-rx").get(), mfProcessor);
+        Assert.assertTrue(transactionWorkflowHandlersRepo.getMessageHandler("mf-processor-rx").get() instanceof DnpTransactionWorkflowProcessorRx);
 
         // Remove
-        messageFlowHandlersRepo.removeMessageFlowHandler(mfProcessor);
-        Assert.assertEquals(messageFlowHandlersRepo.getSize(), 0);
-        Assert.assertTrue(messageFlowHandlersRepo.getMessageHandler("mf-processor-rx").isEmpty());
+        transactionWorkflowHandlersRepo.removeTransactionWorkflowHandler(mfProcessor);
+        Assert.assertEquals(transactionWorkflowHandlersRepo.getSize(), 0);
+        Assert.assertTrue(transactionWorkflowHandlersRepo.getMessageHandler("mf-processor-rx").isEmpty());
 
-        messageFlowHandlersRepo.addMessageHandler(mfProcessor);
-        Assert.assertEquals(messageFlowHandlersRepo.getMessageFlowHandler("mf-processor-rx").get(), mfProcessor);
+        transactionWorkflowHandlersRepo.addMessageHandler(mfProcessor);
+        Assert.assertEquals(transactionWorkflowHandlersRepo.getTransactionWorkflowHandler("mf-processor-rx").get(), mfProcessor);
     }
 }

@@ -9,6 +9,7 @@ import com.tracelink.dnp.adminutils.sdk.PropertiesUtils;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.kernel.awskafkalistcluster.TLKafkaListClusterSetRedis;
 import com.tracelink.dnp.kernel.configs.DeployConfigUtil;
+import com.tracelink.dnp.kernel.deploy.ArtifactDownloader;
 import com.tracelink.dnp.kernel.deploy.DeploymentData;
 import com.tracelink.dnp.kernel.deploy.VerticleDeployer;
 import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
@@ -663,26 +664,39 @@ public class TLKernelVerticle extends TLBaseVerticle {
         ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
         Scheduler downloadScheduler = Schedulers.from(downloadExecutor);
 
-        // Download and extract artifacts
-        Single<List<Pair<VerticleDeployer, DeploymentData>>> deployers = Flowable.fromIterable(modules)
-                .map(mod -> new VerticleDeployer(vertx, bucket_name, deploymentConfig, kernelLogger,
-                        loaderManager, mod))
+        // Download artifacts
+        Single<List<DeploymentData>> downloads = Flowable.fromIterable(modules)
                 .observeOn(downloadScheduler)
-                .flatMap(vd -> vd.downloadArtifactFromBucketAndExtract(s3Client, downloadScheduler)
-                        .map(dd -> Pair.of(vd, dd))
+                .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
+                .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
+                        .map(outputFilePath -> new DeploymentData()
+                                .withModuleContext(downloader.getModuleContext())
+                                .withArtifactName(outputFilePath.getFileName().toString())
+                                .withArtifactLocation(outputFilePath.toString())
+                                .withArtifact(outputFilePath.toFile()))
                         .toFlowable())
-                .toList()
-                .observeOn(Schedulers.io());
+                .toList();
+
+        // Extract artifacts, one at a time
+        Single<List<VerticleDeployer>> deployers = downloads
+                .flattenAsFlowable(list -> list)
+                .observeOn(downloadScheduler)
+                .flatMap(dd -> {
+                    var vd = new VerticleDeployer(vertx, deploymentConfig, kernelLogger, loaderManager, dd);
+                    return vd.expandArtifactAndCreateVerticleTemplate()
+                            .toFlowable();
+                })
+                .toList();
 
         // Deploy modules
         return deployers.flattenAsFlowable(list -> list)
                 .parallel(MAX_PARALLEL_DEPLOYS)
                 .runOn(deployScheduler)
-                .flatMap(pair -> pair.getLeft().deploy(pair.getRight())
+                .flatMap(vd -> vd.deploy()
                         .doOnSuccess(res -> {
                             DeploymentData deploymentData = res.getLeft();
-                            storeDeploymentId(res, pair.getLeft().getLogger());
-                            //save the verticle so we can notify it for reset-cache calls
+                            storeDeploymentId(res, vd.getLogger());
+                            // Save the verticle so we can notify it for reset-cache calls
                             moduleKeyToVerticle.put(
                                     ModuleContextUtils.getModuleKey(deploymentData.getModuleContext()),
                                     deploymentData.getDeployedVerticle());

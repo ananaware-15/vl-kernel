@@ -52,36 +52,32 @@ import java.util.concurrent.TimeUnit;
 
 public class VerticleDeployer {
 
-    private final String currentDir = System.getProperty("user.dir");
     private final Vertx vertx;
-    private final String artifactBucket;
     private final DeploymentConfig deploymentConfig;
     private final TLLoaderManager loaderManager;
+    private final DeploymentData deploymentData;
     private final ModuleContext moduleContext;
     private final ContextLogger logger;
-    private final int maxDownloadAttempts = 3;
 
     /**
      * Construct verticle deployer.
      *
      * @param vertx            - Vertx instance
-     * @param artifactBucket   - S3 bucket name for artifacts
      * @param deploymentConfig - Deployment configuration
      * @param baseLogger       - Base context logger
      * @param loaderManager    - Loader manager
-     * @param moduleContext    - Module context
+     * @param deploymentData   - Deployment data
      */
     public VerticleDeployer(Vertx vertx,
-                            String artifactBucket,
                             DeploymentConfig deploymentConfig,
                             ContextLogger baseLogger,
                             TLLoaderManager loaderManager,
-                            ModuleContext moduleContext) {
+                            DeploymentData deploymentData) {
         this.vertx = vertx;
-        this.artifactBucket = artifactBucket;
         this.deploymentConfig = deploymentConfig;
         this.loaderManager = loaderManager;
-        this.moduleContext = moduleContext;
+        this.deploymentData = deploymentData;
+        this.moduleContext = deploymentData.getModuleContext();
         this.logger = Utils.createLogger(GlobalConstants.STARTUP_DATASPACE, "deploy",
                 GlobalConstants.LOGGER_OWNER_ID, VerticleDeployer.class,
                 baseLogger.createChildLogger().getLicensePlate(), moduleContext);
@@ -97,86 +93,29 @@ public class VerticleDeployer {
     }
 
     /**
-     * Download the artifact from S3 and extract.
+     * Expand the artifact to /tmp and create the verticle template.
      *
-     * @param s3Client  - S3 client
-     * @param scheduler - Download scheduler
-     * @return DeploymentData
+     * @return The current instance, for chaining
      */
-    public Single<DeploymentData> downloadArtifactFromBucketAndExtract(S3AsyncClient s3Client, Scheduler scheduler) {
-        String artifact = ModuleContextUtils.getArtifactName(moduleContext);
-        String targetName = ModuleContextUtils.getArtifactNameUnique(moduleContext);
-
-        Single<String> downloadChain;
-        File outputFile = new File(currentDir + "/" + targetName);
-        if (outputFile.exists()) {
-            logger.info("File {} exists, skipping download", outputFile.getAbsolutePath());
-            downloadChain = Single.just(targetName);
-        } else {
-            downloadChain = Single.fromCallable(() -> outputFile.getParentFile().mkdirs())
-                    .flatMap(x -> getFile(s3Client, artifact, outputFile))
-                    .observeOn(scheduler)
-                    .doOnSuccess(file -> logger.info("Downloaded [{}] to [{}]",
-                            artifact, file.getAbsolutePath()))
-                    .doOnError(ex -> logger.error("Failed to download [" + artifact + "]", ex))
-                    .map(file -> targetName);
-        }
-
-        return downloadChain.flatMap(ign ->
-                Try.of(DeploymentData::new)
-                        .map(dd -> dd.withModuleContext(moduleContext))
-                        .map(dd -> dd.withArtifactName(targetName))
-                        .map(dd -> dd.withArtifactLocation(outputFile.getAbsolutePath()))
-                        .map(dd -> dd.withArtifact(new File(dd.getArtifactLocation())))
-                        .toSingle())
+    public Single<VerticleDeployer> expandArtifactAndCreateVerticleTemplate() {
+        return Single.just(deploymentData)
                 .flatMap(this::expandJarToTmpDir)
-                .flatMap(VerticleDeployer::createTemplateVerticle);
+                .flatMap(VerticleDeployer::createTemplateVerticle)
+                .map(dd -> this);
     }
 
     /**
      * Deploy the module.
      *
-     * @param deploymentData - Deployment data
      * @return DeploymentData and ISO group
      */
-    public Single<Pair<DeploymentData, String>> deploy(DeploymentData deploymentData) {
+    public Single<Pair<DeploymentData, String>> deploy() {
         return new EmMpfMetadataInitializer(vertx, moduleContext.getAppName(), moduleContext.getModuleName(), logger)
                 .createEMStartupMPFMetadataIfNotExists()
                 .onErrorComplete()
                 .andThen(Single.defer(() -> invokeDeploy(deploymentData)
                         .doOnSuccess(res -> logger.info("Deployment succeeded")))
                         .doOnError(e -> logger.error("Error in deploying verticle", e)));
-    }
-
-    private Single<File> getFile(S3AsyncClient s3Client, String jarName, File outputFile) {
-        logger.info("Downloading {} artifact [{}:{}] to [{}]",
-                moduleContext.getModuleType(), artifactBucket, jarName, outputFile.getAbsolutePath());
-
-        var getFuture =
-                s3Client.getObject(builder -> builder.bucket(artifactBucket).key(jarName),
-                        AsyncResponseTransformer.toFile(outputFile));
-        BiFunction<Throwable, Integer, Pair<Throwable, Integer>> onRetry = (ex, retryCount) -> {
-            String msg = String.format("Failed attempting download [%s:%s] to [%s], retry %d/%d",
-                    artifactBucket, jarName, outputFile.getAbsolutePath(), retryCount, maxDownloadAttempts);
-            logger.error(msg, ex);
-            if (retryCount >= maxDownloadAttempts) {
-                DefaultMetricRegistry.instance(moduleContext).counter(
-                        VerticleDeployer.class,
-                        "max_download_failures"
-                ).increment();
-                String maxRetriesMsg = String.format("Max retries attempting download [%s:%s] to [%s]",
-                        artifactBucket, jarName, outputFile.getAbsolutePath());
-                logger.error(maxRetriesMsg, ex);
-                throw new TooManyRetriesException(ex);
-            }
-            return Pair.of(ex, retryCount);
-        };
-
-        return RxUtils.fromFuture(getFuture)
-                .retryWhen(e -> e.zipWith(Flowable.range(1, maxDownloadAttempts), onRetry)
-                        .delay(5, TimeUnit.SECONDS)
-                        .flatMap(pair -> Flowable.just(pair.getRight())))
-                .map(resp -> outputFile);
     }
 
     private Single<Pair<DeploymentData, String>> invokeDeploy(DeploymentData deploymentData) {

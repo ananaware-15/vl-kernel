@@ -37,6 +37,10 @@ public class ArtifactDownloader {
         this.moduleContext = moduleContext;
     }
 
+    public ModuleContext getModuleContext() {
+        return moduleContext;
+    }
+
     /**
      * Download the artifact from S3.
      *

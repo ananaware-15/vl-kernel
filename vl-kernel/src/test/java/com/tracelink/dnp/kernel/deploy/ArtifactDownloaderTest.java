@@ -70,7 +70,14 @@ public class ArtifactDownloaderTest {
         CompletableFuture<GetObjectResponse> future = CompletableFuture.completedFuture(response);
         Mockito.when(s3Client.getObject(any(Consumer.class), any(AsyncResponseTransformer.class))).thenReturn(future);
 
+        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
+        String outputFileName = CURRENT_DIR + "/" + artifactName;
+
         artifactDownloader.downloadArtifactFromBucket(s3Client)
+                .map(path -> {
+                    assertThat(path.toString(), is(outputFileName));
+                    return path;
+                })
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
@@ -82,9 +89,6 @@ public class ArtifactDownloaderTest {
         ArgumentCaptor<Object> logArg1 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> logArg2 = ArgumentCaptor.forClass(Object.class);
         ArgumentCaptor<Object> logArg3 = ArgumentCaptor.forClass(Object.class);
-
-        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
-        String outputFileName = CURRENT_DIR + "/" + artifactName;
 
         // Verify "Downloading" log
         Mockito.verify(logger)
@@ -112,15 +116,19 @@ public class ArtifactDownloaderTest {
                 .thenReturn(failure)
                 .thenReturn(success);
 
+        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
+        String outputFileName = CURRENT_DIR + "/" + artifactName;
+
         artifactDownloader.downloadArtifactFromBucket(s3Client)
+                .map(path -> {
+                    assertThat(path.toString(), is(outputFileName));
+                    return path;
+                })
                 .test()
                 .awaitCount(1)
                 .assertNoErrors();
 
         Mockito.verify(s3Client, Mockito.times(2)).getObject(any(Consumer.class), any(AsyncResponseTransformer.class));
-
-        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
-        String outputFileName = CURRENT_DIR + "/" + artifactName;
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object> logArg0 = ArgumentCaptor.forClass(Object.class);

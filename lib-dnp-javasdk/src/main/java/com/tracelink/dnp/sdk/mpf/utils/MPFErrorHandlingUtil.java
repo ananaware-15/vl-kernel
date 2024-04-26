@@ -14,6 +14,7 @@ import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
@@ -286,6 +287,32 @@ public class MPFErrorHandlingUtil {
                 .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
                         messageV2.getMessage()))
                 .map(List::of);
+    }
+
+    private static Single<Message> updateWorkflowStatusIfNeeded(Message messageInError, TLContext context,
+                                                                ModuleContext moduleContext, Throwable error) {
+        return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
+                .flatMap(isTransactionWorkflow -> {
+                    if (isTransactionWorkflow) {
+                        DnpContextRx contextRx = context instanceof DnpContextRx
+                                ? (DnpContextRx) context
+                                : ((DnpContextJs) context).contextRx();
+                        String workflowStatus = !shouldFailImmediately(error, moduleContext)
+                                && messageInError.getCurrentRetryCount() + 1
+                                <= messageInError.getRetrialConfiguration().getMaxRetryCount()
+                                ? "ERROR_RETRYABLE" : "ERROR_FATAL";
+                        return contextRx.worldview().s3().getModeledObject(S3TypeEnum.STATIC,
+                                messageInError.getTransactionObjectId())
+                                .flatMapSingle(workflowObject -> {
+                                    workflowObject.put("processStatus", workflowStatus);
+
+                                    return contextRx.worldview().s3().putModeledObject(S3TypeEnum.STATIC,
+                                            messageInError.getTransactionObjectId(), workflowObject);
+                                }).map(putObjResp -> messageInError);
+                    } else {
+                        return Single.just(messageInError);
+                    }
+                });
     }
 
     /**
@@ -760,7 +787,7 @@ public class MPFErrorHandlingUtil {
      * @param error                  Throwable error encountered
      * @return Single Message
      */
-    private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
+    private static Single<Message>  createMpfErrorResponseMessage(ContextLogger logger, String messageService,
                                                                  String initiatingPayload, Message messageInError,
                                                                  Message originalRequestMessage,
                                                                  Message latestRequestMessage,

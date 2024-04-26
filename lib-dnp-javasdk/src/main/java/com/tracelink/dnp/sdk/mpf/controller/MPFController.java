@@ -579,9 +579,11 @@ public class MPFController {
                                     .replace(messageAdapter.getMessageService(), DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE);
                             messageProcessorOptional = messageHandlersRepo.getMessageHandler(defaultErrorHandlerFqn);
                         } else if (messageHandlersRepo instanceof TLTransactionWorkflowHandlersRepo) {
-                            // look up if there is a message flow handler (main goes to *, sub goes to specific service)
+                            // look up if there is a transaction workflow handler
+                            // (main goes to *, sub goes to specific service)
                             String serviceReplacement = MPFMessageClass.TRANSACTION_REQUEST.equals(
-                                    messageAdapter.getMessageClass()) && messageAdapter.hasTransactionObjectId()
+                                    messageAdapter.getMessageClass()) && StringUtils.equals(
+                                            MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE, messageAdapter.getMessageType())
                                     ? TRANSACTION_WORKFLOW_MESSAGE_SERVICE : DEFAULT_TRANSACTION_SERVICE;
                             String mfRuntimeDeciderFQN = messageHandlerFQN.getKey()
                                     .replace(messageAdapter.getMessageService(), serviceReplacement)

@@ -215,7 +215,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         int version = Integer.parseInt(StringUtils.substring(versionParts[0], 1));
         transaction.put(JsonAttributes.SCHEMA_VERSION, version);
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
-            transaction.put(JsonAttributes.ID, UUID.randomUUID());
+            transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
         }
         context.log().debug("TWF Object type name: {}", objectType);
     }

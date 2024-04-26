@@ -450,7 +450,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.put(JsonAttributes.WORKFLOW_BASE_STATE, condition.getData().getToState().getBaseState());
         transaction.put(JsonAttributes.WORKFLOW_SUB_STATE, condition.getData().getToState().getSubState());
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
-            transaction.put(JsonAttributes.ID, UUID.randomUUID());
+            transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
         }
         //TODO TL-30218 Save the object changes in S3
         return Single.just(true);

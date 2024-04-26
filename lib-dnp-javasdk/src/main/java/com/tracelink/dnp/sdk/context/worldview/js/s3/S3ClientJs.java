@@ -350,11 +350,7 @@ public class S3ClientJs {
                             + " empty if object is not found"))
     @HostAccess.Export
     public Value getModeledObject(String id) {
-        var result = delegate.getModeledObject(id)
-                .map(com.tracelink.dnp.utils.parser.JsonObject::getMap)
-                .defaultIfEmpty(Maps.newHashMap())
-                .flatMapSingle(resp -> Single.fromCallable(() -> resp));
-        return jsJava.toAsyncObject(result);
+        return getModeledObject(id, (JsonObject) null);
     }
 
     /**

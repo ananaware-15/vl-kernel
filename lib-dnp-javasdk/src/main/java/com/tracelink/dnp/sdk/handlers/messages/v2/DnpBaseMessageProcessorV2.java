@@ -467,7 +467,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
         }
 
         var isHandlerDisableLinking = getAnnotationInformation().map(TLMessageHandler::disableLinking).orElse(false);
-        return DnpContextBuilder.ofType(type)
+        DnpContextBuilder builder = DnpContextBuilder.ofType(type)
                 .withConfig(moduleConfig)
                 .withHeader(mpfIntermediateMessage.getUpdatedHeader())
                 .withLogger(mpfIntermediateMessage.getContextLogger())
@@ -479,9 +479,11 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withPolicyVerifier(mpfIntermediateMessage.getContextReqs().getPolicyVerifier())
                 .withPrefixLookupManager(mpfIntermediateMessage.getContextReqs().getPrefixLookupManager())
                 .withApplicationCoordinator(mpfIntermediateMessage.getContextReqs().getCoordinator())
-                .withHandlerDisableLinking(isHandlerDisableLinking)
-                .withS3ClientOwner(owner)
-                .build()
+                .withHandlerDisableLinking(isHandlerDisableLinking);
+        if (Objects.nonNull(owner)) {
+            builder.withS3ClientOwner(owner);
+        }
+        return builder.build()
                 .doOnSuccess(mpfIntermediateMessage::setContext)
                 // Throw an error if context is not built
                 .switchIfEmpty(Single.error(new MPFInternalServerErrorException("Cannot build Context")))

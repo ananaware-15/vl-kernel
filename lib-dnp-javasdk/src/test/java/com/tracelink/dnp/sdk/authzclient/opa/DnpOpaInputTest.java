@@ -1108,7 +1108,7 @@ public class DnpOpaInputTest {
                 "prod|solution-builder|module-solution-builder|workflow-manager:TwrTransitionDecider:workflow-manager:generic-transaction-workflow:v1");
         DnpOpaInput input2 = createDnpOpaInputForIsWorkflowCommonInvokedByThisApp(stackInfo);
         assertTrue(input2.isTransactionWorkflowCommonInvokedByThisApp(
-                "workflow-manager:TwrTransitionDecider:workflow-manager:generic-transaction-workfloww:v1"));
+                "workflow-manager:TwrTransitionDecider:workflow-manager:generic-transaction-workflow:v1"));
     }
 
     @Test

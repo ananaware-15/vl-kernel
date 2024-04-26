@@ -183,6 +183,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     @Test
     public void testBeginTransition() {
         mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
         when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
                 .thenReturn(Completable.error(new BadRequestException(INVALID_TRANSITION)));
         SingleMessageImpl<TLObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
@@ -193,7 +194,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .assertValue(response -> 0 == response.getFactList().size())
                 .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
                 .assertValue(response -> StringUtils.equals(
-                        "whatever", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
                                 .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
                 .assertValue(response -> StringUtils.equals(
                         MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))

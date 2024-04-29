@@ -189,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.73.0</version>
+            <version>1.74.0-integration-TL-35209-topLevelFieldAdded-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>

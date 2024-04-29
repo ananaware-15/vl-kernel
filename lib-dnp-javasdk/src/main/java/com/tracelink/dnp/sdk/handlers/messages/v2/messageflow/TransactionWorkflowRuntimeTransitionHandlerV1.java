@@ -55,7 +55,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
  * Created by jlamendola on 09Nov2022
  */
 public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
-        <SingleMessage<? extends TLObject>> {
+        <SingleMessage<TLJsonObject>> {
 
     private static final String PAUSE_ERROR = "0 or more than 1 condition evaluated true";
 
@@ -74,10 +74,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
 
     @Override
     public Single<TLDeciderReturnV2> processMessage(
-            DnpContextRx context, SingleMessage<? extends TLObject> message) {
+            DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME transition handler this time");
-        return Json.encode(message.getPayload()).toSingle()
-                .flatMap(payloadString -> TLJsonObject.tlFromJson(payloadString).toSingle())
+        return Single.just(message.getPayload())
                 .flatMap(transaction -> {
                     transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                             .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE.value());
@@ -98,7 +97,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Updated state information
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> transitionWorkflow(
-            DnpContextRx context, TLJsonObject transaction, SingleMessage<? extends TLObject> message) {
+            DnpContextRx context, TLJsonObject transaction, SingleMessage<TLJsonObject> message) {
         context.log().debug("TWF Status after fetch: {}", transaction.toString());
         boolean useBeginState = StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId());
         return getWorkflowAndNextStates(context, transaction, useBeginState)
@@ -127,7 +126,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Pair of transition, transaction
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> processValidTransition(
-            DnpContextRx context, TLJsonObject transaction, SingleMessage<? extends TLObject> message,
+            DnpContextRx context, TLJsonObject transaction, SingleMessage<TLJsonObject> message,
             Triple<WorkflowData, List<WorkflowUtils.WorkflowState>, String> workflowNextStatesOwner) {
         return Observable.fromIterable(workflowNextStatesOwner.getMiddle())
                 .toMap(WorkflowUtils.WorkflowState::getBaseState, state -> workflowNextStatesOwner.getMiddle().stream()
@@ -198,7 +197,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      */
     private Single<List<CommonConditionV1>> evaluateCustomTransitionConditions(
             DnpContextRx context, WorkflowData workflowData,
-            TLJsonObject transaction, List<CommonConditionV1> conditions, SingleMessage<? extends TLObject> message,
+            TLJsonObject transaction, List<CommonConditionV1> conditions, SingleMessage<TLJsonObject> message,
             Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
         if (Objects.nonNull(workflowData.getSubWorkflow())
                 && !StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
@@ -223,7 +222,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Single list of substate transition conditions
      */
     private Single<List<CommonConditionV1>> createSubConditions(
-            List<CommonConditionV1> conditions, SingleMessage<? extends TLObject> message, TLJsonObject transaction,
+            List<CommonConditionV1> conditions, SingleMessage<TLJsonObject> message, TLJsonObject transaction,
             Map<String, List<WorkflowUtils.WorkflowState>> updatedStateMap) {
         return Observable.fromIterable(conditions)
                 .map(condition -> updatedStateMap.get(
@@ -520,7 +519,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return List of (hopefully 1) successfully condition
      */
     private Single<List<CommonConditionV1>> evaluateBaseTransitionConditions(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, TLJsonObject transaction,
+            DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction,
             Map<String, List<WorkflowUtils.WorkflowState>> nextStates, String owner) {
         return Observable.fromIterable(nextStates.entrySet())
                 .flatMapSingle(nextState -> {
@@ -545,7 +544,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return True if successful, false if unsuccessful (if 2 or more are true, pause).
      */
     private Single<Boolean> invokeConditionHandler(
-            DnpContextRx context, CommonConditionV1 condition, SingleMessage<? extends TLObject> message,
+            DnpContextRx context, CommonConditionV1 condition, SingleMessage<TLJsonObject> message,
             TLJsonObject transaction, WorkflowUtils.WorkflowState nextState) {
         return Json.encode(message.getPayload()).toSingle()
                 .map(payload -> condition.withId(message.getMessageProcessingId())
@@ -603,7 +602,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Response
      */
     private static Single<TLDeciderReturnV2> formatResponse(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
+            DnpContextRx context, SingleMessage<TLJsonObject> message, Pair<String, String> serviceTypePair,
             TLJsonObject transaction) {
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
@@ -639,7 +638,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @return Fact to publish
      */
     private static Single<TLFactMessageV2> buildPauseFact(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, Pair<String, String> serviceTypePair,
+            DnpContextRx context, SingleMessage<TLJsonObject> message, Pair<String, String> serviceTypePair,
             TLMessageFlowState mfStatus) {
         String pauseType = serviceTypePair.getRight();
         context.log().debug("MessageFlow paused and publishing fact: {}", pauseType);

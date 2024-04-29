@@ -32,7 +32,7 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
  * Created by jlamendola on 09Nov2022
  */
 public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
-        <SingleMessage<? extends TLObject>> {
+        <SingleMessage<TLJsonObject>> {
     private RedisClient redisClient;
 
     /**
@@ -48,10 +48,10 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
 
     @Override
     public Single<TLDeciderReturnV2> processMessage(
-            DnpContextRx context, SingleMessage<? extends TLObject> message) {
+            DnpContextRx context, SingleMessage<TLJsonObject> message) {
         context.log().debug("TRANSACTION WORKFLOW RUNTIME for {}", message.getMessageProcessingId());
         TLDeciderReturnV2 response = new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST);
-        return TLJsonObject.tlMapFrom(message.getPayload()).toSingle()
+        return Single.just(message.getPayload())
                 .flatMap(requestObject -> StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                             ? Single.just(requestObject)
                             : getTransactionObject(context, requestObject, message))
@@ -74,7 +74,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @return full picture for the transaction
      */
     private Single<TLJsonObject> getTransactionObject(
-            DnpContextRx context, TLJsonObject requestObject, SingleMessage<? extends TLObject> message) {
+            DnpContextRx context, TLJsonObject requestObject, SingleMessage<TLJsonObject> message) {
         return context.worldview().s3().getModeledObject(
                 S3TypeEnum.STATIC, message.getPayloadWrapper().getTransactionObjectId())
                 .toSingle(new JsonObject())
@@ -117,7 +117,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @return Response body that will get sent out. Can be empty
      */
     private Single<TLRequestMessageV2> handleWorkflowDelegation(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, TLJsonObject transaction,
+            DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction,
             TLDeciderReturnV2 response) {
         //DEFAULT BEHAVIOR: Received Decider response from Runtime Transition Handler or BSTPA.
         // Forward to Runtime Transition Handler to continue the message flow until END_OF_WORKFLOW returns.
@@ -160,7 +160,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param transaction    Current state information
      */
     private void handleBtpaOperations(
-            SingleMessage<? extends TLObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction) {
+            SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction) {
         if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
                 message.getPayloadWrapper().getMessageType())) {
             String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -199,7 +199,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param transaction workflow object
      */
     private static void beginTransactionWorkflow(
-            DnpContextRx context, SingleMessage<? extends TLObject> message, TLJsonObject transaction) {
+            DnpContextRx context, SingleMessage<TLJsonObject> message, TLJsonObject transaction) {
         String payloadSchemaName = message.getPayloadWrapper().getPayloadSchemaName();
         context.log().debug("TWF Payload schema name: {}", payloadSchemaName);
         //Chop off the ':v1.json' in a safe way

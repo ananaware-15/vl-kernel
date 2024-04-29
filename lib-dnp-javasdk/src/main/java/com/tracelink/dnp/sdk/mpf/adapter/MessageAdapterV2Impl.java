@@ -14,8 +14,10 @@ import com.tracelink.dnp.adminutils.redis.exception.KeyNotFoundException;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoAppMessageInfoTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
+import com.tracelink.dnp.pojos.headers.HeaderContextV2;
+import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.config.MPFPartitionGroupInfoRetriever;
@@ -39,6 +41,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.util.TLMPFKafkaUtils;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -58,6 +61,8 @@ import static com.tracelink.dnp.sdk.config.MPFConfigRetriever.APP_MESSAGE_INFO_T
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.getTimeNow;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_THROTTLE_TIME_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PARTITION_GROUP_INVALID_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_ERROR_TIMER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
@@ -250,6 +255,8 @@ public class MessageAdapterV2Impl implements MessageAdapter {
                 outgoingMessage.setS3Details(null);
                 outgoingMessage.setStack(null);
                 outgoingMessage.setRetrialConfiguration(null);
+                outgoingMessage.getContext().getHeaders().setStack(null);
+                outgoingMessage.getContext().getHeaders().getContext().setAuthzToken(null);
                 messageLogger.debug("Message size >= {}. Storing message payload only in S3. "
                         + "Object Id [{}]", kafkaStoragePayloadSize, s3ObjectId);
             }
@@ -542,7 +549,14 @@ public class MessageAdapterV2Impl implements MessageAdapter {
      */
     @Override
     public Single<List<MPFPayloadBase>> processMessage(MPFPayloadBase payload, TLMessageProcessor processor) {
-        return processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs), mpfS3Helper);
+        return Single.fromCallable(Timer::start)
+                .flatMap(sample ->
+                        processor.processMessage(new MPFIntermediateMessageV2((Message) payload, contextReqs),
+                                mpfS3Helper)
+                                .doOnSuccess(ign -> sample.stop(processor.getProcessMessageTimer((Message) payload,
+                                        PROCESS_MESSAGE_SUCCESS_TIMER)))
+                                .doOnError(err -> sample.stop(processor.getProcessMessageTimer((Message) payload,
+                                        PROCESS_MESSAGE_ERROR_TIMER))));
     }
 
     @Override

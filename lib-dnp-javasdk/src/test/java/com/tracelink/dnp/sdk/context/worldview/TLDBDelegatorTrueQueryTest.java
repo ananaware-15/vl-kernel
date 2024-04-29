@@ -19,6 +19,9 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.DeleteResult;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
+import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.MemcachedClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.TLDBClientRxCacheAdapterImpl;
@@ -27,6 +30,7 @@ import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.database.worldview.TLDBDelegatorTest;
 import com.tracelink.dnp.sdk.database.worldview.util.TLDatabaseRxPositiveTestImp;
 import com.tracelink.dnp.sdk.logging.DnpLoggerFactory;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
@@ -37,6 +41,8 @@ import com.tracelink.wv.common.model.misc.Metadata;
 import com.tracelink.wv.common.model.tcp.DbConfig;
 import com.tracelink.wv.common.util.Guid;
 import com.tracelink.wv.utils.security.RequestAccessControl;
+import com.tracelink.wvcache.rx.querycache.QueryCacheRequest;
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
@@ -67,6 +73,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -194,7 +201,8 @@ public class TLDBDelegatorTrueQueryTest {
         contextPack.setWriteContext(writeContext);
 
         TLDBDelegator spiedDelegator = spy(delegator);
-
+        doNothing().when(spiedDelegator).recordRequestCount(any());
+        doNothing().when(spiedDelegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),any(Timer.Sample.class));
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
         doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
@@ -267,7 +275,8 @@ public class TLDBDelegatorTrueQueryTest {
         contextPack.setWriteContext(writeContext);
 
         TLDBDelegator spiedDelegator = spy(delegator);
-
+        doNothing().when(spiedDelegator).recordRequestCount(any());
+        doNothing().when(spiedDelegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),any(Timer.Sample.class));
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
         doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
@@ -335,7 +344,8 @@ public class TLDBDelegatorTrueQueryTest {
         contextPack.setWriteContext(writeContext);
 
         TLDBDelegator spiedDelegator = spy(delegator);
-
+        doNothing().when(spiedDelegator).recordRequestCount(any());
+        doNothing().when(spiedDelegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),any(Timer.Sample.class));
         WriteBatchImpl writeBatchImpl = mock(WriteBatchImpl.class);
         doReturn(writeBatchImpl).when(spiedDelegator).createWriteBatch();
 
@@ -421,7 +431,8 @@ public class TLDBDelegatorTrueQueryTest {
         when(writeBatchImpl.update(any(List.class),
                 any(WriteOptions.class))).thenReturn(Try.of(() -> writeBatchImpl));
         when(writeBatchImpl.create(any(List.class))).thenReturn(Try.of(() -> writeBatchImpl));
-
+        doNothing().when(spiedDelegator).recordRequestCount(any());
+        doNothing().when(spiedDelegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),any(Timer.Sample.class));
         WorldviewBatchWriteResult mockBatchWriteResult = mock(WorldviewBatchWriteResult.class);
         WriteResultEntry mockRre1 = mock(WriteResultEntry.class);
         WriteResultEntry mockRre2 = mock(WriteResultEntry.class);
@@ -484,7 +495,9 @@ public class TLDBDelegatorTrueQueryTest {
         contextPack.setWriteContext(writeContext);
 
         TLDBDelegator spiedDelegator = spy(delegator);
-
+        doNothing().when(spiedDelegator).recordRequestCount(any(TLDBMetricRegistry.TLDBMetricsEnum.class));
+        doNothing().when(spiedDelegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),
+                any(Timer.Sample.class));
         //create the primary batch object
         WriteBatch mainWriteBatch = new WriteBatchImpl(logger);
         mainWriteBatch.create(List.of(DNP_USER_TO_INVALIDATE_1));

@@ -17,6 +17,7 @@ import org.graalvm.polyglot.Value;
 
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -34,11 +35,6 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
     private final AtomicBoolean codecInstalled = new AtomicBoolean(false);
     private final List<Source> polyfillScripts = Arrays.asList(
             //Setting all the polyfillScripts to internal so that they are not visible to external users when debugging
-            PolyglotSource.builder()
-                    .withLanguage(Language.JavaScript)
-                    .withResource("/js/polyfill/json.js")
-                    .build()
-                    .getSource(),
             PolyglotSource.builder()
                     .withLanguage(Language.JavaScript)
                     .withResource("/js/polyfill/global.js")
@@ -99,13 +95,20 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         final Source arrayBuffer = Source.create(LANG.id(), "ArrayBuffer");
 
         return super.createHostAccessBuilder()
-                // map native buffer to Vert.x Buffer
+                // map guest typed array buffer to byte array
                 .targetTypeMapping(
                         Value.class,
                         byte[].class,
                         // ensure that the type really matches
                         v -> isScriptObject(v) && Context.getCurrent().eval(arrayBuffer).isMetaInstance(v),
-                        v -> (byte[]) structuredClone.cloneObject(v))
+                        v -> ((ByteBuffer) structuredClone.cloneObject(v)).array())
+                // map guest typed array buffer to ByteBuffer
+                .targetTypeMapping(
+                        Value.class,
+                        ByteBuffer.class,
+                        // ensure that the type really matches
+                        v -> isScriptObject(v) && Context.getCurrent().eval(arrayBuffer).isMetaInstance(v),
+                        v -> ((ByteBuffer) structuredClone.cloneObject(v)))
                 // map native Error Object to Throwable
                 .targetTypeMapping(
                         Value.class,
@@ -121,7 +124,7 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
                 JSContextOptions.INTL_402_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.ESM_EVAL_RETURNS_EXPORTS_NAME, Boolean.TRUE.toString(),
                 JSContextOptions.COMMONJS_REQUIRE_NAME, Boolean.TRUE.toString(),
-                JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getImportDirectory().toString()
+                JSContextOptions.COMMONJS_REQUIRE_CWD_NAME, fileSystem.getRootDirectory().toString()
         );
 
         return super.createContextBuilder()
@@ -194,6 +197,21 @@ public class JavaScriptPolyglotEngine extends AbstractPolyglotEngine implements 
         @HostAccess.Export
         public PrintStream err() {
             return System.err;
+        }
+
+        @HostAccess.Export
+        public String getenv(String prop) {
+            return System.getenv(prop);
+        }
+
+        @HostAccess.Export
+        public String getProperty(String prop) {
+            return System.getProperty(prop);
+        }
+
+        @HostAccess.Export
+        public String setProperty(String prop, String value) {
+            return System.setProperty(prop, value);
         }
     }
 }

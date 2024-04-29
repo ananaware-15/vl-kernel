@@ -142,10 +142,12 @@ public class MessageClientBase {
         this.mpfs3Helper = new MPFS3Helper(logger, client.moduleContext);
         this.moduleContext = client.moduleContext;
         this.vertx = client.vertx;
+        this.context = client.context;
         this.contextReqs = client.contextReqs;
         this.kafkaMetricTimer = client.kafkaMetricTimer;
         this.kafkaMetricRecordSize = client.kafkaMetricRecordSize;
         this.kafkaMetricThrottle = client.kafkaMetricThrottle;
+        this.metricRegistry = client.metricRegistry;
     }
 
     /**

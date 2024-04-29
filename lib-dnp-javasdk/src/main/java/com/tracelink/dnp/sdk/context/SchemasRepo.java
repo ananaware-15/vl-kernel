@@ -16,6 +16,7 @@ import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -31,11 +32,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 public class SchemasRepo implements TLCache {
     public static final String TYPES_KEY = "types";
@@ -49,7 +50,7 @@ public class SchemasRepo implements TLCache {
                     "/schemas/events",
                     "/schemas/esmappings",
                     "/schemas/esschemas"));
-    private final ConcurrentHashMap<String, ConcurrentMap<String, String>> schemasCache;
+    private final ConcurrentMap<String, ConcurrentMap<String, String>> schemasCache;
     private final ContextLogger contextLogger;
     private static SchemasRepo INSTANCE = null;
     private static final Object LOCK = new Object();
@@ -69,6 +70,17 @@ public class SchemasRepo implements TLCache {
      * @return schemaRepo
      */
     public static SchemasRepo getInstance(Vertx vertx, ContextLogger contextLogger) {
+        return getInstance(contextLogger);
+    }
+
+    /**
+     * Get the singleton instance
+     *
+     * @param contextLogger - The logger to use with the schema repo instance
+     * @return schemaRepo
+     */
+    @SuppressWarnings("DoubleCheckedLocking")
+    public static SchemasRepo getInstance(ContextLogger contextLogger) {
         if (INSTANCE == null) {
             synchronized (LOCK) {
                 if (INSTANCE == null) {
@@ -80,12 +92,12 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
-     * get schemas from resource schema folder
-     *
-     * @return - all schemas as a set of string
+     * Reset the schemas repo.  Used by the unit tests.
      */
-    public Single<ConcurrentMap<String, String>> getSchemasFromResource() {
-        return getSchemasFromResource(getClass());
+    void reset() {
+        observers.clear();
+        schemasCache.clear();
+        INSTANCE = null;
     }
 
     /**
@@ -111,9 +123,12 @@ public class SchemasRepo implements TLCache {
      */
     public Single<ConcurrentHashMap<String,String>> getSchemasFromDirPath(@Nonnull Path dirPath) {
         contextLogger.debug("Loading schemas from: " + dirPath);
-        List<Path> listOfFiles = Try.of(() -> Files.walk(dirPath)
-                .collect(Collectors.toList()))
-                .getOrElseGet(ex -> new ArrayList<>());
+        List<Path> listOfFiles = Try.of(() -> {
+            try (Stream<Path> path = Files.walk(dirPath)) {
+                return path.collect(Collectors.toList());
+            }
+        }).getOrElseGet(ex -> new ArrayList<>());
+
         return Observable.fromIterable(listOfFiles)
                 .filter(file -> file.toFile().isFile())
                 .toMap(p -> {
@@ -153,40 +168,52 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
-     * Method to get list of elasticsearch mappings
-     *
-     *  We extract mappings for documents to be indexed into elasticsearch
+     * Method to get list of elasticsearch mappings.
+     * We extract mappings for documents to be indexed into elasticsearch
      *    Path require is schemas/esmappings
      *
      * @param appName app name
      * @return List of Json Schemas as strings
      */
     public List<String> getESMappingsForApp(String appName) {
-        //Removing top level fields from mapping. Top level fields will be sent now through OSM.
-        // Jira for this change TL-21169
         return schemasCache.getOrDefault(appName, Maps.newConcurrentMap())
                 .entrySet().stream()
                 .filter(entry -> entry.getKey().startsWith(ES_MAPPINGS_KEY))
                 .map(Map.Entry::getValue)
                 .collect(Collectors.toList())
-                .stream().map(val -> val.isEmpty() ? new JsonObject() : JsonObject.fromJson(val).get())
-                .map(property -> property.containsKey("properties") ? property.getJsonObject("properties").stream()
-                        .filter(entry -> entry.getKey().contains(":")).collect(Collectors.toList())
+                .stream().map(SchemasRepo::removeTopLevelFields).collect(Collectors.toList());
+
+    }
+
+    /***
+     * This function removes the top level fields from the es mapping.
+     * @param esMapping esMapping that is sourced from jar(for base type) or redis(for subtype)
+     * @return Returns the mapping without the top level fields.
+     */
+    public static String removeTopLevelFields(String esMapping) {
+        //Removing top level fields from mapping. Top level fields will be sent now through OSM.
+        // Jira for this change TL-21169
+        return Stream.of(esMapping.isEmpty()
+                        ? new JsonObject()
+                        : JsonObject.fromJson(esMapping).get())
+                .map(property -> property.containsKey("properties")
+                        ? property.getJsonObject("properties").stream()
+                        .filter(entry ->
+                                entry.getKey().contains(":"))
+                                .collect(Collectors.toList())
                         .stream().map(entry -> {
                             ObjectMapper mapper = Json.IMPL.getMapper();
-                            Map<String, Object> map = new HashMap<>();
-                            map.put(entry.getKey(), entry.getValue());
                             JsonObject schema = JsonObject.mapFrom(entry).get();
                             JsonNode schemaNode = mapper.valueToTree(schema);
                             ObjectNode mappingNode = mapper.createObjectNode();
                             if (schemaNode.has("map")) {
                                 schemaNode = schemaNode.get("map");
                             }
-                            mappingNode.put("properties", schemaNode);
+                            mappingNode.replace("properties", schemaNode);
                             JsonNode jsonNode = mapper.valueToTree(mappingNode);
                             return jsonNode != null ? jsonNode.toString() : "";
-                        }).findFirst().orElse("") : "").collect(Collectors.toList());
-
+                        }).findFirst().orElse("") : "")
+                .findFirst().orElse("");
     }
 
     /**
@@ -263,7 +290,7 @@ public class SchemasRepo implements TLCache {
      *
      * @param appName - appName
      * @param schemas - a set of new schemas that want to replace the existing schemas
-     * @return - a Try to indicate succeed or not
+     * @return Completable
      */
     public Completable putSchemasForApp(String appName, ConcurrentMap<String, String> schemas) {
         return Completable.defer(() -> Completable.fromAction(() -> {
@@ -306,61 +333,46 @@ public class SchemasRepo implements TLCache {
     }
 
     /**
-     * append a set of given eventname and schema to the existing event schemas for an app
+     * Append a set of given eventname and schema to the existing event schemas for an app
      *
-     * @param appName             - name for event
-     * @param mapOfEventAndSchema - schema for event
-     * @return - Try of Void
+     * @param appName - Application name
+     * @param schemas - Map of schema names to schemas
+     * @return Completable
      */
-    public Completable appendSchemasForApp(String appName, Map<String, String> mapOfEventAndSchema) {
-        var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
+    public Completable appendSchemasForApp(String appName, Map<String, String> schemas) {
         return Completable.defer(() -> Completable.fromAction(() -> {
-            var schemasForApp = schemasCache.compute(appName, (name, map) -> {
+            Map<String, String> newSchemas = Maps.newHashMap();
+            schemasCache.compute(appName, (name, map) -> {
                 if (map == null) {
-                    return eventSchemas;
+                    newSchemas.putAll(schemas);
+                    return new ConcurrentHashMap<>(schemas);
                 } else {
-                    map.putAll(eventSchemas);
+                    newSchemas.putAll(Maps.difference(map, schemas).entriesOnlyOnRight());
+                    map.putAll(schemas);
                     return map;
                 }
             });
-            notify(appName, schemasForApp);
+            if (!newSchemas.isEmpty()) {
+                notify(appName, newSchemas);
+            }
         })).doOnError(ex -> contextLogger.error("Failed to load schemas in memory", ex))
                 .onErrorComplete();
     }
 
-    /**
-     * non-Rx version of appendSchemasForApp
-     * append a set of given eventname and schema to the existing event schemas for an app
-     *
-     * @param appName             - name for event
-     * @param mapOfEventAndSchema - schema for event
-     */
-    public void appendSchemasForAppNonRx(String appName, ConcurrentMap<String, String> mapOfEventAndSchema) {
-        var eventSchemas = new ConcurrentHashMap<>(mapOfEventAndSchema);
-        var schemasForApp = schemasCache.compute(appName, (key, val) -> {
-            if (val == null) {
-                return eventSchemas;
-            } else {
-                val.putAll(eventSchemas);
-                return val;
-            }
-        });
-        notify(appName, schemasForApp);
-
-    }
-
     private void notify(String appName, Map<String, String> newItems) {
-        contextLogger.trace("Schemas added notifying observers {}", observers.size());
+        if (!observers.isEmpty()) {
+            contextLogger.trace(() -> String.format("Schemas added, notifying %d observers for %s %s",
+                    observers.size(), appName, newItems));
+        }
 
         this.observers.forEach(
                 observer -> {
                     try {
                         observer.update(this, appName, newItems);
-                        contextLogger.trace("Schemas added, notification is successful to observer {} for App: {}",
+                        contextLogger.trace("Notification is successful to observer {} for {}",
                                 observer.getClass(), appName);
                     } catch (Exception ex) {
-                        var errorLog = String.format("SchemaRepo#notify : "
-                                        + "Error while notifying observer %s for appName %s",
+                        var errorLog = String.format("Error while notifying observer %s of schema changes for %s",
                                 observer.getClass(), appName);
                         contextLogger.error(errorLog, ex);
                     }
@@ -368,17 +380,29 @@ public class SchemasRepo implements TLCache {
     }
 
     private void notifyRemove(String appName) {
+        contextLogger.trace("Application %s removed, notifying %d observers", appName, observers.size());
         this.observers.forEach(observer -> observer.remove(this, appName));
     }
 
+    /**
+     * Add an observer that is notified when schemas are added or removed.
+     *
+     * @param observer - Observer to add
+     */
     public void addListener(SchemaRepoObserver observer) {
         this.observers.add(observer);
-        contextLogger.trace("Added observer {}", observers.size());
+        this.schemasCache.entrySet().stream()
+                .filter(entry -> MapUtils.isNotEmpty(entry.getValue()))
+                .forEach(entry -> observer.update(this, entry.getKey(), entry.getValue()));
     }
 
+    /**
+     * Remove the given observer.
+     *
+     * @param observer - Observer to remove
+     */
     public void removeListener(SchemaRepoObserver observer) {
         this.observers.remove(observer);
-        contextLogger.trace("Removed observer {}", observers.size());
     }
 
     /**

@@ -1,5 +1,5 @@
 /*
- *  Copyright (C) 2023. TraceLink Inc.
+ *  Copyright (C) 2024. TraceLink Inc.
  *  All rights reserved.
  *  www.tracelink.com
  */
@@ -19,7 +19,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.routemanager.prefixlookup.PrefixLookupManager;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -29,7 +29,9 @@ import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseDeciderProcessorV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpMessageProcessorV2Builder;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2Test;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.sdk.models.HelloResponse;
 import com.tracelink.dnp.sdk.mpf.consume.TLMessagePipelineManager;
 import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConfig;
@@ -41,6 +43,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
+import com.tracelink.dnp.sdk.mpf.utils.MetricUtils;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -133,6 +136,7 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
     private Message incomingMessage;
     private static MessageAdapterV2Impl spiedMessageAdapter;
     private DnpBaseDeciderProcessorV2 dnpBaseDeciderProcessor;
+    private TLDeciderTest handler;
     private static TLMessagePipelineManager pipelineManager;
 
     @TLMessageHandler(
@@ -205,13 +209,13 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
 
         Vertx vertx = Vertx.vertx();
         ClassLoader classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         PowerMockito.when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
         moduleContext = ModuleContext.builder(config).withModuleClassLoader(classLoader).build();
 
-        TLDeciderTest handler = new TLDeciderTest();
+        handler = new TLDeciderTest();
         pipelineManager = mock(TLMessagePipelineManager.class);
         PowerMockito.when(pipelineManager.getModuleContext()).thenReturn(moduleContext);
         PowerMockito.when(pipelineManager.getContextLogger()).thenReturn(UnitTestUtils.createUnitTestLogger(getClass()));
@@ -225,14 +229,15 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                         .withScanRecord(createScanRecord(handler))
                         .withApplicationCoordinator(applicationCoordinator)
                         .withPipelineManager(pipelineManager);
+
+        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
+
         outgoingMessage = createMockDeciderMessage(contextLogger);
 
         dnpBaseDeciderProcessor = spy(new DeciderTestProcessorV2(messageProcessorBuilder,
                 PREFIX + DECIDER_MESSAGE_SERVICE + MPF_DELIMITER + DECIDER_MESSAGE_TYPE));
         doReturn(Single.just(List.of(outgoingMessage))).when(dnpBaseDeciderProcessor)
                 .processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
-
-        contextLogger = spy(UnitTestUtils.createUnitTestLogger(getClass()));
 
         TLAuthzTokenClient tlAuthzTokenClient = mock(TLAuthzTokenClient.class);
         when(tlAuthzTokenClient.initialize(anyString())).thenReturn(Single.just(tlAuthzTokenClient));
@@ -341,11 +346,33 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(List.of(outgoingMessage));
 
         verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
+        assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
+                .timer(handler.getClass().getCanonicalName(), MetricUtils.PROCESS_MESSAGE_SUCCESS_TIMER,
+                        Pair.of(MetricUtils.MESSAGE_SIZE_TAG, DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET)).count(), 0.0);
+    }
+
+    @Test
+    public void testProcessMessageFailure() {
+        outgoingMessage.setTotalMessageSize(1000L * 10000L);
+        String expectedBucket = "1.0 MB - 10.0 MB";
+        incomingMessage.setMessageType(MPFErrorHandlingUtil.getErrorMessageTypeFQN(moduleContext.getAppName()));
+        doReturn(Single.error(new MPFBadRequestException("Mock processing error")))
+                .when(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageV2.class), any(MPFS3Helper.class));
+        spiedMessageAdapter.processMessage(outgoingMessage, dnpBaseDeciderProcessor)
+                .test()
+                .awaitCount(1)
+                .assertError(MPFBadRequestException.class);
+
+        verify(dnpBaseDeciderProcessor).processMessage(any(MPFIntermediateMessageBase.class), any(MPFS3Helper.class));
+        assertEquals(1, DefaultMetricRegistry.instance(moduleContext)
+                .timer(handler.getClass().getCanonicalName(), MetricUtils.PROCESS_MESSAGE_ERROR_TIMER,
+                        Pair.of(MetricUtils.MESSAGE_SIZE_TAG, expectedBucket)).count(), 0.0);
     }
 
     @Test
     public void testCreateKafkaMessageLarge() {
         outgoingMessage.setStepName("a".repeat(10000));
+        outgoingMessage.getContext().getHeaders().setStack(Map.of("0", String.join("|", "env", "app", "module-app", "eventName")));
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
@@ -355,16 +382,24 @@ public class MessageAdapterV2ImplTest extends MPFTestBaseHelper {
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getPayload())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getS3Details())
                 .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getStack())
-                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration());
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getRetrialConfiguration())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack())
+                .assertValue(val -> null == Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken());
     }
+
     @Test
     public void testCreateKafkaMessageSmall() {
+        String authZToken = "a".repeat(100);
+        Map<String, Object> callStack = Map.of("0", String.join("|", "env", "app", "module-app", "eventName"));
+        outgoingMessage.getContext().getHeaders().setStack(callStack);
         String expectedKafkaMessageJson = com.tracelink.dnp.utils.parser.Json.encode(outgoingMessage.clone()).get();
         spiedMessageAdapter.createKafkaMessage(outgoingMessage.getS3MessageKey(), outgoingMessage, new MPFKafkaConfig())
                 .test()
                 .assertNoErrors()
                 .awaitCount(1)
-                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()));
+                .assertValue(val -> expectedKafkaMessageJson.equals(val.getKafkaMessageJson()))
+                .assertValue(val -> callStack.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getStack()))
+                .assertValue(val -> authZToken.equals(Json.decodeValue(val.getKafkaMessageJson(), Message.class).getContext().getHeaders().getContext().getAuthzToken()));
     }
 
     @Test

@@ -25,11 +25,11 @@ import io.reactivex.Single;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.DEFAULT_ERROR_CODE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFErrorHandlingUtil.IS_RETRYABLE_BY_DEFAULT;
-import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.createTimerNameForRetry;
 
 /**
  * Default Message Error Handler Implementation.
@@ -38,6 +38,28 @@ import static com.tracelink.dnp.sdk.mpf.utils.MessageTimerUtils.createTimerNameF
  */
 public class TLDefaultMpfErrorHandler implements
         TLErrorMessageHandlerRxV2<SingleMessage<EnvironmentManagerMpfErrorPayloadV2>> {
+
+    private final Optional<String> timerName;
+    private final Optional<Long> waitInterval;
+
+    /**
+     * Default constructor. Used for straight default behavior with no timer name or wait interval overrides.
+     */
+    public TLDefaultMpfErrorHandler() {
+        timerName = Optional.empty();
+        waitInterval = Optional.empty();
+    }
+
+    /**
+     * Constructor used to create instance that will use overridden timer name and wait interval.
+     *
+     * @param timerName     Name to use for retry timer.
+     * @param waitInterval  Wait interval to use for retry
+     */
+    public TLDefaultMpfErrorHandler(String timerName, Long waitInterval) {
+        this.timerName = Optional.ofNullable(timerName);
+        this.waitInterval = Optional.ofNullable(waitInterval);
+    }
 
     /**
      * Default handler for MPF Error Messages. Examines the message's retrial configuration and current retry count
@@ -91,8 +113,8 @@ public class TLDefaultMpfErrorHandler implements
         final TLDeciderReturnV2 resp = new TLDeciderReturnV2()
                 .withActionType(TLDeciderReturnV2.ActionType.SEND_REQUEST)
                 .withContextVariables(message.getContextVariables());
-        long waitIntervalSecs = retrialConfiguration.getParkBackOffInSeconds() * 2
-                * message.getPayload().getData().getCurrentRetryCount();
+        long waitIntervalSecs = waitInterval.orElse(calculateWaitIntervalSecs(message,
+                message.getPayload().getData().getCurrentRetryCount(), retrialConfiguration.getParkBackOffInSeconds()));
         dnpContextRx.log().info("Default Error Message Handler Invoked for messageType: {} and "
                         + "messageService: {} with messageProcessingId: {} This is retry attempt {} of max "
                         + "{} with wait interval of {} seconds",
@@ -110,20 +132,22 @@ public class TLDefaultMpfErrorHandler implements
                 // Timer requests for out-of-pod retries sent from the default error message handler use the partition
                 // group that was used on the request message that failed.
                 .withPartitionGroupConfiguration(
-                    new PartitionGroupConfiguration()
-                        .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
+                        new PartitionGroupConfiguration()
+                                .withPartitionGroupName(message.getPayload().getData().getInitiatingPartitionGroup())
                 );
         if (StringUtils.isNotBlank(initiatingProcessNetworkId)) {
             messageOptions.withHeadersOverride(new EventClientRx.HeadersOverride()
                     .withProcessNetworkId(initiatingProcessNetworkId));
         }
 
+        String timerName = this.timerName.orElse(createTimerName(message));
+
         messageOptions.setUseOriginalMessageProcessingId(true);
         TLTimerMessageV2 timer = new TLTimerMessageV2()
                 .withMsUntilExecute(waitIntervalSecs * 1000)
                 .withMessageOptions(messageOptions)
                 .withRecurInterval(0)
-                .withTimerName(createTimerNameForRetry(message.getMessageProcessingId()))
+                .withTimerName(timerName)
                 .withMessageService(message.getPayload().getData().getInitiatingMessageService())
                 .withMessageType(initiatingMessageType);
 

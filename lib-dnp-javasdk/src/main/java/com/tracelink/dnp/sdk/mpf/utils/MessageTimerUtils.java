@@ -157,7 +157,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                                      TranslateClient translateClient, TLTimerMessageV2 timerMessage,
                                                      boolean disableTranslate, ContextLogger contextLogger,
                                                      String messageKey) {
-        HeadersInternalRequestHeaderV2 header = mpfIntermediateMessage.getUpdatedHeader();
+        HeadersInternalRequestHeaderV2 header = Optional.ofNullable(mpfIntermediateMessage.getUpdatedHeader())
+                .orElse(mpfIntermediateMessage.getMessage().getContext().getHeaders());
         Message message = mpfIntermediateMessage.getMessage();
         Integer maxRetryCount = message.getRetrialConfiguration() != null
                 ? message.getRetrialConfiguration().getMaxRetryCount()

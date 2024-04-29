@@ -31,8 +31,8 @@ import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLNotificationReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ApplicationManagerFetchAppMessageInfoResponseV2;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -178,7 +178,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
     @Before
     public void beforeEach() throws Exception {
         classLoader = mock(ClassLoader.class);
-        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV2.class;
+        Class clazz = ApplicationManagerFetchAppMessageInfoResponseV3.class;
         when(classLoader.loadClass(anyString())).thenReturn(clazz);
 
         io.vertx.core.json.JsonObject config = new io.vertx.core.json.JsonObject(getMockDefaultConfigMap());
@@ -335,7 +335,7 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(DnpContextRx.class),
                 singleMessageCaptor.capture());
         SingleMessage<TLObject> messageToProcess = singleMessageCaptor.getValue();
-        assertEquals(messageToProcess.getPayload().getClass(), ApplicationManagerFetchAppMessageInfoResponseV2.class);
+        assertEquals(messageToProcess.getPayload().getClass(), ApplicationManagerFetchAppMessageInfoResponseV3.class);
     }
 
     @Test
@@ -370,7 +370,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(MESSAGE_CLASS_MISSING,
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage(String.format(MESSAGE_CLASS_MISSING,
                         MPFBaseUtil.FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS));
     }
 
@@ -389,7 +390,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         notificationMessageHandlerRx.getClass().getSimpleName()));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
@@ -1196,6 +1198,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(any(), any());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+
+        DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(notificationMessageHandlerRx.getClass(),
+                DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, true, 4, moduleContext);
     }
 
     @Test

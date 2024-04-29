@@ -53,6 +53,7 @@ import com.tracelink.dnp.pojos.workflowmanager.readworkflowversionresponsev1.Wor
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBCacheMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewDeleteResultImpl;
 import com.tracelink.dnp.sdk.context.worldview.result.WorldviewWriteResultImpl;
@@ -209,6 +210,9 @@ public class TLDBClientRxPositiveTest {
                 .withContextLogger(logger)
                 .withModuleContext(ModuleContext.builder().build())
                 .build());
+        Mockito.doNothing().when(delegator).recordRequestCount(any(TLDBMetricRegistry.TLDBMetricsEnum.class));
+        Mockito.doNothing().when(delegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class)
+                ,any(Timer.Sample.class));
 
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         //add mock metric registry to avoid npe for getOne related tests

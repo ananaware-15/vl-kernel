@@ -13,14 +13,19 @@ import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedef
 import com.tracelink.dnp.pojos.applicationmanager.deploymentconfigurationtypedefinitionv7.MpfConfigurationSettingTypeDefinition;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.metrics.MetricRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
+import com.tracelink.dnp.sdk.mpf.sqs.MPFSqsClient;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import io.micrometer.core.instrument.Counter;
 import io.vertx.reactivex.core.Vertx;
+import org.apache.commons.lang3.tuple.Pair;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.mockito.ArgumentMatchers;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -36,9 +41,12 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.powermock.api.mockito.PowerMockito.whenNew;
 
 /**
  * Test class for MPFMessagePipelineManagerRegistry.
@@ -49,7 +57,7 @@ import static org.mockito.Mockito.when;
  */
 @RunWith(PowerMockRunner.class)
 @PrepareForTest({ClassLoader.class, Runtime.class, MPFMessagePipelineManagerRegistry.class, KernelConfigMonitor.class,
-        FeatureToggleClient.class})
+        FeatureToggleClient.class, MPFSqsClient.class})
 @PowerMockIgnore({"javax.management.*", "javax.net.ssl.*", "javax.crypto.*", "javax.security.*",
         "javax.xml.*", "com.sun.org.apache.xerces.*", "org.xml.*"})
 public class MPFMessagePipelineManagerRegistryTest {
@@ -105,7 +113,7 @@ public class MPFMessagePipelineManagerRegistryTest {
     }
 
     @Test
-    public void getTlMessagePipelineManagerTest() {
+    public void getTlMessagePipelineManagerTest() throws Exception {
         String appName = "test-app";
         try {
             MPFMessagePipelineManagerRegistry.getInstance().getTlMessagePipelineManager(appName);
@@ -114,8 +122,15 @@ public class MPFMessagePipelineManagerRegistryTest {
             assertEquals("No TLMessagePipelineManager found for app: " + appName, e.getMessage());
         }
 
+        Counter counter = PowerMockito.mock(Counter.class);
+        MetricRegistry metricRegistry = PowerMockito.mock(MetricRegistry.class);
+
+        when(metricRegistry.counter(anyString(), anyList())).thenReturn(counter);
+        when(metricRegistry.counter(anyString(), ArgumentMatchers.<Pair<String, String>>any())).thenReturn(counter);
+
         ModuleContext moduleContext = mock(ModuleContext.class);
         when(moduleContext.getAppName()).thenReturn(appName);
+        whenNew(MetricRegistry.class).withAnyArguments().thenReturn(metricRegistry);
         MPFMessagePipelineManagerRegistry.getInstance().addPipelineManagerForApp(moduleContext,
                 mock(ContextLogger.class), mock(Vertx.class), mock(TLMessageHandlerRegistry.class));
 

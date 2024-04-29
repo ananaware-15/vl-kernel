@@ -33,7 +33,7 @@ import com.tracelink.dnp.api.handlers.messages.rx.TLNotificationMessageHandlerRx
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLErrorMessageHandlerRxV2;
 import com.tracelink.dnp.api.messages.v2.handlers.rx.TLMessageHandlerRxV2;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev2.ActionFetchAppMessageInfoMessagePipelineTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ActionFetchAppMessageInfoMessagePipelineTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.ActionFetchMessageTopicMessageTopicTypeDef;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetopicsresponsev2.PartitionGroup;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
@@ -118,6 +118,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_S3_THROTTLING_ERROR_COUNTER;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -250,7 +251,7 @@ public class MPFTestBaseHelper {
                     , ignoreSolutionIdLookupException, logger
                     , events ,"en_US","en-US");
             Mockito.when(((DnpContextRx)context).translate()).thenReturn(translateClient);
-        } else if(context instanceof DnpContext) {
+        } else if (context instanceof DnpContext) {
             EventClient events = PowerMockito.mock(EventClient.class);
             TranslateClient translateClient = new TranslateClientImpl(redisClient,
                     "xyz"
@@ -266,7 +267,9 @@ public class MPFTestBaseHelper {
                     ,DATASPACE
                     , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
-            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+            DnpContextRx mockContext = Mockito.mock(DnpContextRx.class);
+            Mockito.when(mockContext.translate()).thenReturn(translateClient);
+            Mockito.when(((DnpContextJs)context).contextRx()).thenReturn(mockContext);
         }
     }
 
@@ -347,9 +350,10 @@ public class MPFTestBaseHelper {
                     ,DATASPACE
                     , ignoreSolutionIdLookupException, logger
                     , events,"en_US","en-US");
-            Mockito.when(((DnpContextJs)context).translate()).thenReturn(translateClient);
+            DnpContextRx mockContext = Mockito.mock(DnpContextRx.class);
+            Mockito.when(mockContext.translate()).thenReturn(translateClient);
+            Mockito.when(((DnpContextJs)context).contextRx()).thenReturn(mockContext);
         }
-
     }
 
     static void initMocks() throws Exception {
@@ -479,6 +483,7 @@ public class MPFTestBaseHelper {
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(2000000000L);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),
@@ -612,6 +617,7 @@ public class MPFTestBaseHelper {
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "presignedurl.cache.removals");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, "appmsginfo.retrieval.failures");
         MetricTestUtils.setupCounter(metricRegistry, Counter.class, MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
+        MetricTestUtils.setupCounter(metricRegistry, Counter.class, MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"timer");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"message.process.latency");
         MetricTestUtils.setupTimer(metricRegistry, Timer.class.getName(),"kafka.offset.request.latency");

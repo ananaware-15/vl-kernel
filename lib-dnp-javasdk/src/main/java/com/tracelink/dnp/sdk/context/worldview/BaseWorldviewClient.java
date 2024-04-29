@@ -39,6 +39,7 @@ public abstract class BaseWorldviewClient {
     public static final String TIEBREAKER_ID = "tiebreakerId";
     public static final String SCHEMA_VERSION = "schemaVersion";
     public static final String APP_NAME = "appName";
+    public static final String CUSTOM_ATTRIBUTE_PREFIX = "ext_";
     public static final String DATASPACE = "dataspace";
     public static final String DATA_NODE = "data";
     public static final String DATA_VERSION = "dataVersion";
@@ -51,6 +52,9 @@ public abstract class BaseWorldviewClient {
     public static final String ATTRIBUTES = "attributes";
     public static final String TYPE_DEF = "typedef";
     public static final String IS_DATA_MESH_FACT = "isDataMeshFact";
+
+    public static final String AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG =
+            "Operation can't be performed on the restricted folder for : ";
 
     public static final List<String> INTERNALLY_POPULATED_METADATA_FIELDS = List.of(
             OWNER_ID, CONTEXTUAL_OWNER_ID, PARTNER_NETWORK_NODE_ID, PROCESS_NETWORK_ID,

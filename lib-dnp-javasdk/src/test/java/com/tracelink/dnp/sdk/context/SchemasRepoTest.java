@@ -1,14 +1,19 @@
 package com.tracelink.dnp.sdk.context;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.sdk.annotations.testCases.schema.HelloResponseSchema;
 import com.tracelink.dnp.sdk.utils.TestUtils;
 import com.tracelink.dnp.testutils.UnitTestUtils;
+import com.tracelink.dnp.utils.ResourceUtils;
 import com.tracelink.dnp.utils.functional.Try;
+import io.fabric8.zjsonpatch.JsonDiff;
 import io.reactivex.Completable;
 import io.reactivex.Observable;
+import io.reactivex.Single;
 import io.reactivex.schedulers.Schedulers;
-import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.reflect.FieldUtils;
@@ -22,6 +27,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -39,26 +45,25 @@ import static org.mockito.ArgumentMatchers.anyString;
 public class SchemasRepoTest {
     private final ContextLogger logger = Mockito.spy(UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class));
     private final String appName = "test";
-    private final Vertx vertx = Mockito.mock(Vertx.class);
-    private static SchemasRepo schemasRepo;
+    private SchemasRepo schemasRepo;
     final String APPNAME1 = "app1";
 
     @Before
     public void beforeEach() {
         var contextLogger = UnitTestUtils.createUnitTestLogger(SchemasRepoTest.class);
-        schemasRepo = SchemasRepo.getInstance(vertx, contextLogger);
+        schemasRepo = SchemasRepo.getInstance(contextLogger);
     }
 
     @After
     public void afterEach() {
-        Try.run(() -> FieldUtils.writeStaticField(SchemasRepo.class, "INSTANCE", null, true));
+        schemasRepo.reset();
     }
 
     @Test
     public void loadJarSchemasToCacheRepo() {
         loadJarSchemas();
         //assert the schemas of an existing app
-        Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
+        Map<String, String> schemasMap = schemasRepo.getSchemasForApp(appName).blockingGet();
         //ensure that only the jar schemas were loaded.
         assertEquals(7, schemasMap.size());
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:error-request:v1.json")));
@@ -71,12 +76,12 @@ public class SchemasRepoTest {
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
-        assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
+        assertTrue(schemasRepo.getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
     private void loadJarSchemas() {
         String moduleName = "jarModule1";
-        SchemasRepo.getInstance(vertx, logger)
+        schemasRepo
                 .loadJarSchemasToCacheRepo(createModuleContext(moduleName), HelloResponseSchema.class)
                 .doOnError(Throwable::printStackTrace)
                 .test()
@@ -87,7 +92,7 @@ public class SchemasRepoTest {
     public void loadJsSchemasToCacheRepo() {
         loadJsSchemas();
         //assert the schemas of an existing app
-        Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
+        Map<String, String> schemasMap = schemasRepo.getSchemasForApp(appName).blockingGet();
         //ensure that only the JS schemas were loaded.
         assertEquals(3, schemasMap.size());
         assertTrue(StringUtils.isNotEmpty(schemasMap.get("events/demo:hello-world:v1.json")));
@@ -96,7 +101,7 @@ public class SchemasRepoTest {
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
-        assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
+        assertTrue(schemasRepo.getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
     private void loadJsSchemas() {
@@ -108,7 +113,7 @@ public class SchemasRepoTest {
         ).onFailure(ex -> fail(ex.getMessage()));
 
         String moduleName = "module1";
-        SchemasRepo.getInstance(vertx, logger).loadJsSchemasToCacheRepo(createModuleContext(moduleName))
+        schemasRepo.loadJsSchemasToCacheRepo(createModuleContext(moduleName))
                 .doOnError(Throwable::printStackTrace)
                 .test()
                 .assertNoErrors();
@@ -120,7 +125,7 @@ public class SchemasRepoTest {
         loadJsSchemas();
 
         //assert the schemas of an existing app
-        Map<String, String> schemasMap = SchemasRepo.getInstance(vertx, logger).getSchemasForApp(appName).blockingGet();
+        Map<String, String> schemasMap = schemasRepo.getSchemasForApp(appName).blockingGet();
         assertEquals(10, schemasMap.size());
 
         //ensure that the JS schemas were loaded.
@@ -139,66 +144,98 @@ public class SchemasRepoTest {
         assertFalse(schemasMap.containsKey("relationships/no-relation.json"));
 
         //assert that there are no schemas of a fake app
-        assertTrue(SchemasRepo.getInstance(vertx, logger).getSchemasForApp("fakeApp").blockingGet().isEmpty());
+        assertTrue(schemasRepo.getSchemasForApp("fakeApp").blockingGet().isEmpty());
     }
 
     @Test
     public void testNotifyConcurrency() {
-        SchemasRepo schemasRepo = SchemasRepo.getInstance(vertx, logger);
         List<Integer> versions = IntStream.range(0, 40).boxed().collect(Collectors.toList());
         Observable.fromIterable(versions)
-                .flatMapCompletable(idx -> Completable.defer(() -> appendSchemas(schemasRepo, idx))
+                .flatMapCompletable(idx -> Completable.defer(() -> appendSchemas(idx))
                         .subscribeOn(Schedulers.io()))
                 .blockingAwait();
 
         Mockito.verify(logger, Mockito.never()).error(anyString(), any(Throwable.class));
     }
 
-    private Completable appendSchemas(SchemasRepo schemasRepo, int idx) {
-        Map<String, String> schemasMap = IntStream.range(0, 10)
-                .mapToObj(i -> String.format("%d:%d:test", idx, i))
-                .map(str -> Pair.of(str, uuid()))
-                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+    @Test
+    public void testRemoveTopLevelAttributes() {
+        String dnpSubtypeMappingWithTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtype.mapping.json");
+        String dnpSubtypeMappingWithoutTopLevel = ResourceUtils.loadResource("/elasticsearch/mappings/dnpHikeSubtypeWithoutTopLevel.mapping.json");
 
-        TestUtils.sleep(RandomUtils.nextInt(10, 500));
-        return schemasRepo.appendSchemasForApp(appName, schemasMap)
-                .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
+        ObjectMapper mapper = new ObjectMapper();
+        Single.just(SchemasRepo.removeTopLevelFields(dnpSubtypeMappingWithTopLevel))
+                .map(mappingToCheck -> {
+                    JsonNode differenceInJsons = JsonDiff.asJson(mapper.readTree(mappingToCheck),
+                            mapper.readTree(dnpSubtypeMappingWithoutTopLevel));
+                    assertTrue(differenceInJsons.isEmpty());
+                    return mappingToCheck;
+                }).blockingGet();
     }
 
-    private ModuleContext createModuleContext(String moduleName) {
-        return ModuleContext.builder()
-                .withApplicationId(uuid())
-                .withAppName(appName)
-                .withModuleName(moduleName)
-                .withDeployedAt(TestUtils.JS_DIRECTORY + "/" + moduleName)
-                .build();
+    @Test
+    public void testNotify() {
+        TestObserver observer = new TestObserver(logger, 0);
+        schemasRepo.addListener(observer);
+
+        Map<String, String> schemas = generateSchemas(0);
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Notify should have received all schemas
+        assertThat(observer.getNotifyCount(), is(1));
+        Map<String, String> lastNotify = observer.getLastNotify();
+        assertThat(lastNotify, is(schemas));
+
+        // Add one new schema to the list
+        String newSchemaName = "1:1:test";
+        String newSchemaValue = uuid();
+        schemas.put(newSchemaName, newSchemaValue);
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Notify should only have the new schema
+        assertThat(observer.getNotifyCount(), is(2));
+        lastNotify = observer.getLastNotify();
+        assertThat(lastNotify.size(), is(1));
+        assertThat(lastNotify.containsKey(newSchemaName), is(true));
+        assertThat(lastNotify.get(newSchemaName), is(newSchemaValue));
+
+        // Send the same schema list again
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+
+        // Observer should not have been notified
+        assertThat(observer.getNotifyCount(), is(2));
     }
 
-    private static class TestObserver implements SchemaRepoObserver {
+    @Test
+    public void testNotifyAfterAppend() {
+        // Add the schemas to the repo
+        Map<String, String> schemas = generateSchemas(0);
+        schemasRepo.appendSchemasForApp(APPNAME1, schemas)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
 
-        private final ContextLogger logger;
-        private final int idx;
+        // Add new observer
+        TestObserver observer = new TestObserver(logger, 0);
+        schemasRepo.addListener(observer);
 
-        TestObserver(ContextLogger logger, int idx) {
-            this.logger = logger;
-            this.idx = idx;
-        }
-
-        @Override
-        public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
-            logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems.size());
-        }
-
-        @Override
-        public void remove(SchemasRepo repo, String appName) {
-            logger.debug("REMOVE {} for idx {}", appName, idx);
-        }
+        // Observer should have been notified of existing schemas
+        assertThat(observer.getNotifyCount(), is(1));
+        Map<String, String> lastNotify = observer.getLastNotify();
+        assertThat(lastNotify, is(schemas));
     }
 
     @Test
     public void testGetESMappingsForApp() {
-
-
         // At first its empty
         schemasRepo.getSchemasForApp(APPNAME1)
                 .doOnSuccess(map -> assertThat(map, is(notNullValue())))
@@ -219,6 +256,64 @@ public class SchemasRepoTest {
         test.dispose();
 
         schemasRepo.getESMappingsForApp(APPNAME1);
+    }
 
+    private Map<String, String> generateSchemas(int idx) {
+        return IntStream.range(0, 10)
+                .mapToObj(i -> String.format("%d:%d:test", idx, i))
+                .map(str -> Pair.of(str, uuid()))
+                .collect(Collectors.toMap(Pair::getLeft, Pair::getRight));
+    }
+
+    private Completable appendSchemas(int idx) {
+        Map<String, String> schemasMap = generateSchemas(idx);
+
+        TestUtils.sleep(RandomUtils.nextInt(10, 500));
+        return schemasRepo.appendSchemasForApp(appName, schemasMap)
+                .andThen(Completable.fromAction(() -> schemasRepo.addListener(new TestObserver(logger, idx))));
+    }
+
+    private ModuleContext createModuleContext(String moduleName) {
+        return ModuleContext.builder()
+                .withApplicationId(uuid())
+                .withAppName(appName)
+                .withModuleName(moduleName)
+                .withDeployedAt(TestUtils.JS_DIRECTORY + "/" + moduleName)
+                .build();
+    }
+
+    private static class TestObserver implements SchemaRepoObserver {
+
+        private final ContextLogger logger;
+        private final int idx;
+        private final Map<String, String> updateNotify;
+        private final AtomicInteger notifyCount = new AtomicInteger();
+
+        TestObserver(ContextLogger logger, int idx) {
+            this.logger = logger;
+            this.idx = idx;
+            this.updateNotify = Maps.newHashMap();
+        }
+
+        public Map<String, String> getLastNotify() {
+            return updateNotify;
+        }
+
+        public int getNotifyCount() {
+            return notifyCount.get();
+        }
+
+        @Override
+        public void update(SchemasRepo repo, String appName, Map<String, String> newItems) {
+            logger.debug("UPDATE {} for idx {} = {}", appName, idx, newItems);
+            updateNotify.clear();
+            updateNotify.putAll(newItems);
+            notifyCount.incrementAndGet();
+        }
+
+        @Override
+        public void remove(SchemasRepo repo, String appName) {
+            logger.debug("REMOVE {} for idx {}", appName, idx);
+        }
     }
 }

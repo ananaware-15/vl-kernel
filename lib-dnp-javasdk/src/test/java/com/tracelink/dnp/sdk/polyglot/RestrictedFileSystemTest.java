@@ -4,12 +4,11 @@ import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
 import org.junit.Test;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -28,10 +27,11 @@ public class RestrictedFileSystemTest extends PolyglotTestBase {
     }
 
     @Test
-    public void testCacheFile() throws IOException {
-        try (DirectoryStream<Path> directoryStream = Files.newDirectoryStream(rootDirectory)) {
-            directoryStream.forEach(this::testCacheFile);
-        }
+    public void testCacheFile() {
+        List<Path> files = Arrays.asList(
+                rootDirectory.resolve("main.js"),
+                rootDirectory.resolve("worker.js"));
+        files.forEach(this::testCacheFile);
     }
 
     private void testCacheFile(Path path) {
@@ -49,6 +49,15 @@ public class RestrictedFileSystemTest extends PolyglotTestBase {
             ex.printStackTrace();
             fail(ex.getMessage());
         }
+    }
+
+    @Test
+    public void testNonCachedFile() {
+        Path path = rootDirectory.resolve("data.json");
+        CachedFile cacheFile = fileSystem.cacheFile(path, List.of());
+        assertThat(cacheFile, is(notNullValue()));
+        assertThat(cacheFile.getPath(), is(path));  // Not cached so path should be the same
+        assertTrue(cacheFile.getExports().isEmpty());
     }
 
     @Test

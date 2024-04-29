@@ -57,7 +57,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
 
             case "ArrayBuffer":
             case "EArrayBuffer":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone != null) {
                     dejaVu.put(objToBeCloned, clone);
                     break;
@@ -66,7 +66,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                         + "TypedArray instead!");
 
             case "Int8Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 1, Value::asByte, Buffer::setByte);
                 }
@@ -75,7 +75,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
 
             case "Uint8Array":
             case "Uint8ClampedArray":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 1, Value::asShort, Buffer::setUnsignedByte);
                 }
@@ -83,7 +83,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                 break;
 
             case "Int16Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 2, Value::asShort, Buffer::setShort);
                 }
@@ -91,7 +91,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                 break;
 
             case "Uint16Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 2, Value::asInt, Buffer::setUnsignedShort);
                 }
@@ -99,7 +99,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                 break;
 
             case "Int32Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 4, Value::asInt, Buffer::setInt);
                 }
@@ -107,7 +107,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                 break;
 
             case "Uint32Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 4, Value::asLong, Buffer::setUnsignedInt);
                 }
@@ -115,7 +115,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                 break;
 
             case "Float32Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 4, Value::asFloat, Buffer::setFloat);
                 }
@@ -123,7 +123,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
                 break;
 
             case "Float64Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 8, Value::asDouble, Buffer::setDouble);
                 }
@@ -132,7 +132,7 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
 
             case "BigInt64Array":
             case "BigUint64Array":
-                clone = extractTypedArray(objToBeCloned);
+                clone = extractArrayBuffer(objToBeCloned);
                 if (clone == null) {
                     clone = cloneArray(objToBeCloned, 8, Value::asLong, Buffer::setLong);
                 }
@@ -165,50 +165,33 @@ public class JavaScriptStructuredClone extends AbstractStructuredClone {
 
             // extract the j.n.ByteBuffer
             return buffer.as(ByteBuffer.class);
-        } else if (arrayBuffer.hasBufferElements()) {
-            int size = (int) arrayBuffer.getBufferSize();
-            ByteBuffer buffer = ByteBuffer.allocate(size);
-            for (int i = 0; i < size; i++) {
-                buffer.put(i, arrayBuffer.readBufferByte(i));
+        } else {
+            if (arrayBuffer.hasMember("buffer")) {
+                arrayBuffer = arrayBuffer.getMember("buffer");
             }
-            return buffer;
+            if (arrayBuffer.hasBufferElements()) {
+                int size = (int) arrayBuffer.getBufferSize();
+                ByteBuffer buffer = ByteBuffer.allocate(size);
+                for (int i = 0; i < size; i++) {
+                    buffer.put(i, arrayBuffer.readBufferByte(i));
+                }
+                return buffer;
+            }
         }
 
         return null;
     }
 
-    private static byte[] extractTypedArray(Value typedArray) {
-        ByteBuffer buffer = extractArrayBuffer(typedArray.getMember("buffer"));
-        if (buffer != null) {
-            int offset = typedArray.getMember("byteOffset").asInt();
-            int length = typedArray.getMember("byteLength").asInt();
-
-            if (buffer.position() != offset || buffer.limit() != length) {
-                buffer
-                        // reset read index
-                        .position(offset)
-                        // reset the capacity
-                        .limit(length);
-            }
-
-            byte[] bytes = new byte[length];
-            buffer.get(bytes, 0, length);
-            return bytes;
-        }
-
-        return null;
-    }
-
-    private static <T extends Number> byte[] cloneArray(Value objToBeCloned,
-                                                        int elementSize,
-                                                        Function<Value, T> elementConvert,
-                                                        Function3<Buffer, Integer, T, Buffer> bufferSet) {
+    private static <T extends Number> ByteBuffer cloneArray(Value objToBeCloned,
+                                                            int elementSize,
+                                                            Function<Value, T> elementConvert,
+                                                            Function3<Buffer, Integer, T, Buffer> bufferSet) {
         long size = objToBeCloned.getArraySize();
         Buffer clone = Buffer.buffer((int) size * elementSize);
         for (int i = 0; i < size; i++) {
             bufferSet.apply(clone, i * elementSize, elementConvert.apply(objToBeCloned.getArrayElement(i)));
         }
 
-        return clone.getBytes();
+        return ByteBuffer.wrap(clone.getBytes());
     }
 }

@@ -6,13 +6,13 @@
 
 package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
-import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import io.vertx.core.json.Json;
 import org.apache.commons.lang3.NotImplementedException;
@@ -187,6 +187,12 @@ public class PayloadWrapperImpl<T extends TLObject> implements PayloadWrapper<T>
         return message.getPartitionGroupConfiguration();
     }
 
+    @Override
+    public boolean hasCaller() {
+        return message.getMessageClass().isRequest
+                ? !message.getStack().isEmpty()
+                : message.getStack().size() > 1;
+    }
 
     @Override
     public Pair<String, String> getCurrentMessageFlowState() {

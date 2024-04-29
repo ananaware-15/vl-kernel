@@ -27,6 +27,7 @@ import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResult;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.TLDBDelegator;
+import com.tracelink.dnp.sdk.context.worldview.common.TLDBMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.request.WriteBatchImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.context.worldview.utils.ProcessChainUtils;
@@ -149,12 +150,14 @@ public class TLDBProcessChainRxTest {
                 .withDataspace(dbConfig.getDataspace())
                 .withContextLogger(contextLogger)
                 .build();
+        delegator = spy(delegator);
         Whitebox.setInternalState(delegator, "internalDatabase", internalTLDB);
         clientRx = new TLDBProcessorChainRxBase(delegator);
         Whitebox.setInternalState(clientRx, "dnpContext", dnpContext);
         Whitebox.setInternalState(clientRx, "moduleContext", ModuleContext.builder().build());
         clientRx = spy(clientRx);
-
+        doNothing().when(delegator).recordRequestCount(any(TLDBMetricRegistry.TLDBMetricsEnum.class));
+        doNothing().when(delegator).recordTimerMetricData(any(TLDBMetricRegistry.TLDBMetricsEnum.class),any(Timer.Sample.class));
         doReturn(spy(TransportClientRx.class)).when(dnpContext).transport();
         doReturn(spy(Headers.class)).when(dnpContext).headers();
         when(dnpContext.transport().events()).thenReturn(spy(EventClientRx.class));
@@ -393,9 +396,9 @@ public class TLDBProcessChainRxTest {
         doReturn("contextualOwner").when(eventHeaders).contextualOwner();
         doReturn("contextualOwner").when(eventHeaders).ownerId();
         mockBatchWriteResult(TLDatabaseRxPositiveTestImp.MOCKING_WRITE_RESULT);
-        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel.json");
+        String dataModel = ResourceUtils.loadResource("data/tldb/response/dataModel_subType.json");
         String businessRule = ResourceUtils.loadResource("data/tldb/businessRule/businessRules.json");
-        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema:v1.json");
+        String ext_schema = ResourceUtils.loadResource("schemas/tldb/wv:dnp-user-schema_st:v1.json");
         Map<Triple<String, String, String>, TLCustomizationCache.Customization> map = new HashedMap<>();
         TLCustomizationCache.Customization customization = new TLCustomizationCache.Customization();
         BusinessRuleValidatorManager businessRuleValidatorManager
@@ -405,11 +408,11 @@ public class TLDBProcessChainRxTest {
         customization.setBaseSchema(true);
         SchemaValidator schemaValidator = new SchemaValidator(SchemaType.TLDB);
         customization.setSchemaRegistryInfo(schemaValidator.toRegistryInfoList(List.of(ext_schema)).get().get(0));
-        map.put(new MutableTriple<>("solutionId", TLDBTestUtils.DNP_USER_SCHEMA_ID, null), customization);
+        map.put(new MutableTriple<>("solutionId", "wv:dnp-user-schema_st", null), customization);
         mockTLCustomizationCache(map);
 
-        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type.json");
-        data = data.replaceFirst("\"id\": \"xxx1\",", "");
+        String data = ResourceUtils.loadResource("data/tldb/dnp-user-v1_with-sub-type_negative.json");
+        data = data.replaceFirst("\"id\": \"xxx2\",", "");
         try {
             WriteResult writeResult = clientRx.insertOne(data, mockWriteContext(), true).blockingGet();
         } catch(Exception e){

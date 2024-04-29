@@ -23,6 +23,7 @@ import com.tracelink.dnp.sdk.context.worldview.common.WorldviewMetricRegistry;
 import com.tracelink.dnp.sdk.context.worldview.factory.ElasticsearchClientRxFactory;
 import com.tracelink.dnp.sdk.context.worldview.result.ElasticsearchValidationResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchIndexGenerator;
+import com.tracelink.dnp.sdk.context.worldview.utils.ElasticsearchUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvAccessControls;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.InternalException;
@@ -32,6 +33,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.utils.schema.SchemaValidator;
 import com.tracelink.wv.utils.util.Guid;
+import com.tracelink.wv.utils.util.schema.SubTypeUtils;
 import io.reactiverse.elasticsearch.client.reactivex.RestHighLevelClient;
 import io.reactivex.Completable;
 import io.reactivex.Flowable;
@@ -82,6 +84,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -921,7 +924,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         contextLogger.debug("received index request for {} with payload size {}", indexType, payload.size());
 
         return Observable.fromIterable(payload)
-                .flatMapSingle(currentPayload -> validatePayloadAgainstESMapping(currentPayload, apiVersion))
+                .flatMapSingle(jsonObj -> {
+                    return SubTypeUtils.validateSubTypeFieldAgainstSchema(null, contextLogger,
+                                    schemaValidator, null, jsonObj)
+                            .andThen(Single.just(jsonObj));
+                })
+                .flatMapSingle(currentPayload ->
+                        validatePayloadAgainstESMapping(currentPayload, indexType, apiVersion,
+                                this.restHighLevelClient))
                 .flatMapSingle(input -> validateDoc(input, opType))
                 .toList()
                 .map(x -> x.stream().collect(Collectors.partitioningBy(vr -> vr.getResult().isSuccess())))
@@ -987,6 +997,9 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                         docMap.put(CONTEXTUAL_OWNER_ID, dnpHeaderData.getContextualOwner());
                         String targetIndex = getIndexAliasByTypeAndAction(indexType, ElasticsearchActionType.WRITE);
 
+                        JsonObject payloadJson = JsonObject.fromJson(s.getInputToValidate()).get();
+                        String requestedSubType = payloadJson.getString("subType");
+
                         // For an existing data, instead of the write alias we need to know which index the they're from
                         // and write it back to the original location
                         if (s.getDocId() != null && validationLists.idToIndexMap.get(s.getDocId()) != null) {
@@ -1001,6 +1014,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             // if the existing document already contains CREATED_BY_USER_ID, use the same
                             if (oldDoc.containsKey(CREATED_BY_USER_ID)) {
                                 docMap.put(CREATED_BY_USER_ID, oldDoc.get(CREATED_BY_USER_ID));
+                            }
+
+                            String existingSubType = (String) oldDoc.get("subType");
+                            if (!Objects.equals(existingSubType, requestedSubType)) {
+                                throw new InternalException("Invalid subtype: \""
+                                        + requestedSubType
+                                        + "\" must be same as previous. For doc Id: "
+                                        + payloadJson.getString("id"));
                             }
                         } else {
                             docMap.put(CREATION_DATE_TIME, String.valueOf(DnpUtils.utcNow()));

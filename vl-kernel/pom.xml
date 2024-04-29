@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.42.0-SNAPSHOT</version>
+        <version>4.44.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>vl-kernel</artifactId>
@@ -26,11 +26,15 @@
         <docker.cmd>
             JVM_MAX_HEAP_PERCENT="${JVM_MAX_HEAP_PERCENT:=50.0}"; \
             java -Djava.net.preferIPv4Stack=true $JAVA_JVM_ARGS \
-            -XX:+UseG1GC -XX:NativeMemoryTracking=summary -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp \
+            -XX:+UseG1GC -XX:NativeMemoryTracking=summary \
+            -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/data/tmp -XX:+CrashOnOutOfMemoryError \
             -XX:+UseContainerSupport -XX:InitialRAMPercentage=20.0 -XX:MaxRAMPercentage=$JVM_MAX_HEAP_PERCENT \
             -Xlog:gc*=info,safepoint=info:file=/tmp/gc.log:time,uptime:filecount=10,filesize=20m \
             -XX:G1HeapRegionSize=2m -XX:+UseStringDeduplication -XX:MaxGCPauseMillis=400 \
-            -XX:G1ReservePercent=12 -XX:InitiatingHeapOccupancyPercent=40 -XX:CompressedClassSpaceSize=256m \
+            -XX:G1ReservePercent=10 -XX:CompressedClassSpaceSize=256m \
+            -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI -XX:+UseJVMCICompiler \
+            --module-path=$COMPILER_HOME/graal-sdk.jar:$COMPILER_HOME/truffle-api.jar \
+            --upgrade-module-path=$COMPILER_HOME/compiler.jar:$COMPILER_HOME/compiler-management.jar \
             -jar $VERTICLE_HOME/$VERTICLE_FILE \
             -cp /usr/src/app/config/ com.tracelink.dnp.sdk.TLLauncher run $VERTICLE_NAME
         </docker.cmd>
@@ -44,6 +48,7 @@
         <docker.helm.version>v3.8.2</docker.helm.version>
         <docker.verticle.file>${shadedServerJarName}-fat.jar</docker.verticle.file>
         <docker.container.port>8080</docker.container.port>
+        <compiler.dir>${project.build.directory}/compiler</compiler.dir>
     </properties>
 
     <reporting>
@@ -160,6 +165,22 @@
                                                 <source>${project.build.directory}/${shadedServerJarName}-fat.jar</source>
                                                 <outputDirectory>${docker.verticle.home}/</outputDirectory>
                                             </file>
+                                            <file>
+                                                <source>${compiler.dir}/compiler.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/compiler-management.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/truffle-api.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
+                                            <file>
+                                                <source>${compiler.dir}/graal-sdk.jar</source>
+                                                <outputDirectory>${docker.compiler.home}/</outputDirectory>
+                                            </file>
                                         </files>
                                     </inline>
                                 </assembly>
@@ -170,6 +191,7 @@
                                     <VERTICLE_NAME>${docker.verticle.name}</VERTICLE_NAME>
                                     <VERTICLE_FILE>${docker.verticle.file}</VERTICLE_FILE>
                                     <VERTICLE_HOME>${docker.verticle.home}</VERTICLE_HOME>
+                                    <COMPILER_HOME>${docker.compiler.home}</COMPILER_HOME>
                                 </env>
                                 <workdir>${docker.verticle.home}</workdir>
                                 <optimise>true</optimise>
@@ -252,6 +274,57 @@
                             <outputFile>
                                 ${project.build.directory}/${project.artifactId}-${project.version}-fat.jar
                             </outputFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>2.10</version>
+                <executions>
+                    <execution>
+                        <id>copy</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>copy</goal>
+                        </goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>org.graalvm.compiler</groupId>
+                                    <artifactId>compiler</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>compiler.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.compiler</groupId>
+                                    <artifactId>compiler-management</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>compiler-management.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.truffle</groupId>
+                                    <artifactId>truffle-api</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>truffle-api.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>org.graalvm.sdk</groupId>
+                                    <artifactId>graal-sdk</artifactId>
+                                    <version>${graalvm.version}</version>
+                                    <type>jar</type>
+                                    <overWrite>true</overWrite>
+                                    <destFileName>graal-sdk.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                            <outputDirectory>${compiler.dir}</outputDirectory>
                         </configuration>
                     </execution>
                 </executions>

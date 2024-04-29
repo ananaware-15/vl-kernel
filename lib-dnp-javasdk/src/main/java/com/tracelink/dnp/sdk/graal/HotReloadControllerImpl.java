@@ -1,24 +1,28 @@
 package com.tracelink.dnp.sdk.graal;
 
 import com.tracelink.dnp.api.exceptions.BadRequestException;
+import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.sdk.polyglot.AdaptFileResult;
 import com.tracelink.dnp.sdk.polyglot.ApplicationCoordinator;
 import com.tracelink.dnp.sdk.polyglot.FileAdapter;
 import com.tracelink.dnp.sdk.polyglot.FileAdapterFactory;
+import com.tracelink.dnp.sdk.polyglot.Language;
 import com.tracelink.dnp.sdk.polyglot.PolyglotSource;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
 import com.tracelink.dnp.sdk.pubsub.VerticleTopic;
 import com.tracelink.dnp.sdk.pubsub.messages.FileContentsChangeMessage;
 import com.tracelink.dnp.sdk.pubsub.messages.HotReloadConfigMessage;
-import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.systemdebug.js.hotreload.HotReloadController;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.RegExUtils;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -175,23 +179,32 @@ public class HotReloadControllerImpl implements HotReloadController {
     private Single<String> verifyCode(Path path, String contents) {
         // Get file adapter based on file type
         FileAdapter fileAdapter = FileAdapterFactory.getAdapterForFile(path);
-        if (fileAdapter == null) {
+        if (fileAdapter == null || fileAdapter.getLanguage() == Language.None) {
             return Single.just(contents);
         } else {
-            AdaptFileResult adaptFileResult = fileAdapter.adaptFile(contents, Collections.emptyList());
-            PolyglotSource source = PolyglotSource.builder()
-                    .withLanguage(fileAdapter.getLanguage())
-                    .withCharacters(adaptFileResult.getContent())
-                    .withName(GlobalConstants.POLYGLOT_CODE_SOURCE_NAME)
-                    .build();
-
-            return coordinator.verifySource(source)
-                    .toSingleDefault(contents)
+            File tempFile = new File(path.getParent() + "/__temp__" + path.getFileName());
+            return buildSource(tempFile, fileAdapter, contents)
+                    .flatMap(source -> coordinator.verifySource(source).toSingleDefault(contents))
                     .onErrorResumeNext(ex -> {
                         String failure = RegExUtils.replaceAll(ex.getMessage(), "\\/tmp\\/temp_dnp\\d+", "");
                         return Single.error(new BadRequestException(VERIFY_MSG + failure, ex));
-                    });
+                    })
+                    .doOnEvent((ign, ex) -> FileUtils.deleteQuietly(tempFile));
         }
+    }
+
+    private Single<PolyglotSource> buildSource(File tempFile, FileAdapter fileAdapter, String contents) {
+        return Single.fromCallable(() -> {
+            AdaptFileResult adaptFileResult = fileAdapter.adaptFile(contents, Collections.emptyList());
+            FileUtils.writeStringToFile(tempFile, adaptFileResult.getContent(), StandardCharsets.UTF_8);
+            return PolyglotSource.builder()
+                    .withLanguage(fileAdapter.getLanguage())
+                    .withPath(tempFile.toPath())
+                    .withExports(adaptFileResult.getExports())
+                    .build();
+        }).onErrorResumeNext(ex -> ex instanceof IOException
+                ? Single.error(new InternalServerErrorException("Failed to write temp file " + tempFile.getName(), ex))
+                : Single.error(ex));
     }
 
     public static Builder builder() {

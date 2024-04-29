@@ -93,6 +93,27 @@ public class PolyglotContextImpl implements PolyglotContext {
     }
 
     /**
+     * Parses but does not evaluate a given source by using the language specified in the source and
+     * returns a value that can be executed.
+     *
+     * @param source - The source to parse
+     * @return The parse result
+     */
+    @Override
+    public Value parse(PolyglotSource source) {
+        Timer.Sample sample = Timer.start();
+        try {
+            return context.parse(source.getSource());
+        } finally {
+            Map<String, String> tags = Map.of(
+                    "name", source.getName(),
+                    "language", source.getLanguage().name());
+            Timer timer = metricRegistry.timer(METRIC_PREFIX + "parse", tags);
+            sample.stop(timer);
+        }
+    }
+
+    /**
      * Evaluates a source object by using the {@linkplain Source#getLanguage() language} specified in the source.
      *
      * @param source - The source to evaluate
@@ -137,8 +158,7 @@ public class PolyglotContextImpl implements PolyglotContext {
         }).andFinally(context::leave).andFinally(() -> {
             Map<String, String> tags = Map.of(
                     "name", source.getName(),
-                    "language", source.getLanguage().name(),
-                    "functionName", functionName);
+                    "language", source.getLanguage().name());
             Timer timer = metricRegistry.timer(METRIC_PREFIX + "execute", tags);
             sample.stop(timer);
         });

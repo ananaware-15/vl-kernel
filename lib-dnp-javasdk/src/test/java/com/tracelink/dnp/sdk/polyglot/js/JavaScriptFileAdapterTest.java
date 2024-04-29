@@ -50,4 +50,16 @@ public class JavaScriptFileAdapterTest {
         assertThat(result.getExports().size(), is(1));
         assertThat(result.getExports().get(0), is("handleEvent"));
     }
+
+    @Test
+    public void testAdaptImportSingleClassExport() throws IOException {
+        Path file = ROOT_DIRECTORY.resolve("classSingleExport.js");
+        String fileContents = Files.readString(file);
+        AdaptFileResult result = fileAdapter.adaptFile(fileContents, Arrays.asList("handleEvent", "foo"));
+        assertThat(result.getContent(), is(not(emptyOrNullString())));
+        assertThat(result.getContent(), containsString("module.exports = FeatureToggleClient"));
+        assertThat(result.getContent(), not(containsString("module.exports = {")));
+        assertThat(result.getExports().size(), is(1));
+        assertThat(result.getExports().get(0), is("FeatureToggleClient"));
+    }
 }

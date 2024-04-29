@@ -36,6 +36,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.NotificationMessageUtils;
 import com.tracelink.dnp.sdk.mpf.utils.RequestMessageUtils;
 import com.tracelink.dnp.sdk.pubsub.VerticleMessenger;
+import com.tracelink.dnp.sdk.utils.CallStackUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
@@ -56,13 +57,16 @@ import org.powermock.modules.junit4.PowerMockRunner;
 import org.powermock.modules.junit4.PowerMockRunnerDelegate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeoutException;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.logging.ContextKeys.BUSINESS_CONTEXT;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OTHER_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.OWNER_ID;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockV2Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.EXPECTED_TIMEOUT_ERROR_MESSAGE;
@@ -336,6 +340,23 @@ public class DnpBaseMessageProcessorV2Test extends MPFTestBaseHelper {
         contextLogger = mock(ContextLogger.class);
         processor.logMessageResponse(contextLogger, null, "messageTypeFromMessage", 1L, throwable);
         verify(contextLogger).error(contains("foo:message-service:v1:messageTypeFromMessage"), eq(throwable));
+    }
+
+    @Test
+    public void testUpdateHeaders() {
+        DnpNotificationProcessorRxV2 processor = createProcessor(new MessageHandlerV2());
+        Message message1 = createMockV2Message(UnitTestUtils.createUnitTestLogger(this.getClass()));
+        Map<String, Object> stack = new HashMap<>();
+        message1.getContext().getHeaders().setStack(stack);
+        intermediateMessageV2.setMessage(message1);
+
+        processor.updateHeaders(intermediateMessageV2)
+                .doOnSuccess(msg -> CallStackUtils.pushMessageToCallStack(moduleContext, mock(ContextLogger.class),
+                        msg.getMessage()))
+                .test()
+                .assertNoErrors()
+                .assertValue(val -> moduleContext.getAppName().equals(val.getUpdatedHeader().getContext().getAppName()))
+                .assertValue(val -> stack.get("0").equals(val.getUpdatedHeader().getStack().get("0")));
     }
 
     private DnpNotificationProcessorRxV2 createProcessor(TLNotificationMessageHandlerRxV2<?> messageHandler) {

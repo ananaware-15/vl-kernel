@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.mpf;
 
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.authorization.exception.TokenValidationException;
@@ -137,6 +138,7 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .thenReturn(Completable.complete());
         when(messageClientRx.publishFactAdminBase(anyString(), any(TLObject.class), any(AdminMessageOptions.class),
                 any(EventClientRx.class))).thenReturn(Completable.complete());
+        when(messageClientRx.publishFactBaseUnsafe(anyString(), anyString())).thenReturn(Completable.complete());
         when(messageClientRx.sendRequestAdminBase(anyString(), anyString(), any(TLObject.class),
                 any(AdminMessageOptions.class), any(EventClientRx.class)))
                 .thenReturn(Completable.complete());
@@ -422,6 +424,35 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
                 .sendMessageUnsafe(any(Message.class), any(EventClientRx.class));
         Mockito.verify(messageClientRx, times(0)).sendMessageUnsafe(any(Message.class));
         verify(s3ClientRx, times(0)).getPresignedObjectBytes(anyString());
+    }
+
+    @Test
+    public void testPublishDatameshFactMessage() {
+        String onBehalfOfApplication = "onBehalfOfApplicationRef";
+        String businessObjectName = "businessObjectNameRef";
+        int businessObjectVersion = 1;
+        String objectId = "objectIdRef";
+        String reasonForChange = "reasonForChangeRef";
+        String factGeneratorAction = "UPDATE";
+        String originalPayload = "{\"originalPayloadRef\":\"originalPayloadRef\"}";
+        String updatedPayload = "{\"updatedPayloadRef\":\"updatedPayloadRef\"}";
+        FactGeneratorUtils.FactGenerator factGenerator = FactGeneratorUtils.FactGenerator.builder()
+                .withOnBehalfOfApplication(onBehalfOfApplication)
+                .withBusinessObjectName(businessObjectName)
+                .withBusinessObjectVersion(businessObjectVersion)
+                .withObjectId(objectId)
+                .withReasonForChange(reasonForChange)
+                .withFactGeneratorAction(factGeneratorAction)
+                .withOriginalPayload(originalPayload)
+                .withUpdatedPayload(updatedPayload)
+                .build();
+
+        String messageType = "test:message:v1";
+
+        createClient()
+                .flatMapCompletable(client -> client.publishDataMeshFactUnsafe(header, factGenerator, messageType))
+                .test()
+                .assertNoErrors();
     }
 
     @Test

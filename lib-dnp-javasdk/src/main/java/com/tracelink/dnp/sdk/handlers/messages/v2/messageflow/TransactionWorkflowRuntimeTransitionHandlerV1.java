@@ -614,6 +614,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                                 "objectType=" + transaction.getString(JsonAttributes.OBJECT_TYPE),
                                 "id=" + guid);
                         ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).setTransactionObjectId(id);
+                        context.log().debug("Adding Transaction reference {} to new transaction.", id);
                     }
                     context.log().debug("Where is MF going now? : {}=|={}",
                             serviceTypePair.getLeft(), serviceTypePair.getRight());

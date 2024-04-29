@@ -41,7 +41,7 @@ public class MPFSqsMessage {
         this.offset = kafkaConsumerRecord.offset();
         this.timestamp = kafkaConsumerRecord.timestamp();
         this.timestampType = kafkaConsumerRecord.timestampType();
-        this.checksum = kafkaConsumerRecord.checksum();
+        this.checksum = 0L;//kafkaConsumerRecord.checksum();
     }
 
     /**

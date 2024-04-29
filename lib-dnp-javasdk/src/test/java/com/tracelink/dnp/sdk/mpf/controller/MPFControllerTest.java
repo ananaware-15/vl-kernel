@@ -28,6 +28,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLFactMessageV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
+import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ApplicationManagerFetchAppMessageInfoResponseV3;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
@@ -213,10 +214,10 @@ public class MPFControllerTest extends MPFTestBaseHelper {
             messageService = TRANSACTION_SERVICE_FQN
     )
     public static class TLTransactionWorkflowTest
-            implements TLTransactionWorkflowRuntimeHandlerRx<SingleMessage<? extends TLObject>> {
+            implements TLTransactionWorkflowRuntimeHandlerRx<SingleMessage<TLJsonObject>> {
         @Override
         public Single<TLDeciderReturnV2> processMessage(
-                DnpContextRx dnpContextRx, SingleMessage<? extends TLObject> singleMessage) {
+                DnpContextRx dnpContextRx, SingleMessage<TLJsonObject> singleMessage) {
             return null;
         }
     }

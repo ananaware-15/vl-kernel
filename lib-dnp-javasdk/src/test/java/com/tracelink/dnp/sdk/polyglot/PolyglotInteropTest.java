@@ -9,6 +9,7 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonArray;
 import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.reactivex.Single;
+import io.vertx.core.json.JsonObject;
 import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 import org.apache.commons.lang3.tuple.Pair;
@@ -34,6 +35,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertThat;
+import static org.junit.Assert.assertTrue;
 
 public class PolyglotInteropTest extends PolyglotTestBase {
 
@@ -129,6 +131,37 @@ public class PolyglotInteropTest extends PolyglotTestBase {
             assertNotNull("No document with ID " + id, mapDoc);
             assertThat(logDoc, is(mapDoc));
         });
+    }
+
+    @Test
+    public void testJsonStringify() throws IOException {
+        String func = "testJsonStringify";
+        JsonObject eventData = new JsonObject(
+                ResourceUtils.loadResource("/polyglot/interop/json-stringify-data.json", getClass()));
+
+        runTest(func,
+                ctx -> Pair.of(new TestContext(ctx, logger), new TestJsonStringifyEvent(eventData.getMap())),
+                json -> Json.decodeValue(json, TypeReferences.MAP_STRING_OBJECT).toSingle()
+                        .map(resp -> {
+                            assertTrue(resp.containsKey("stringify"));
+
+                            JsonObject jsObj = new JsonObject(resp.get("stringify").toString());
+                            assertThat(jsObj.getInteger("schemaVersion"), is(1));
+                            assertThat(jsObj.getString("id"), is("u792aa13-d3d7-4ca6-ae12-7bb02a4d5d7d"));
+
+                            JsonObject data = jsObj.getJsonObject("data");
+                            assertThat(data, is(notNullValue()));
+                            assertThat(data.getLong("firstTriggerTimestamp"), is(1713951799812L));
+
+                            assertTrue(resp.containsKey("stringify2"));
+                            var statusResponses = new JsonObject(resp.get("stringify2").toString())
+                                    .getJsonObject("data")
+                                    .getJsonObject("complianceReportRecord")
+                                    .getJsonArray("complianceReportsQueryStatusRequestResponse");
+                            assertThat(statusResponses, is(notNullValue()));
+                            assertThat(statusResponses.size(), is(1));
+                            return resp;
+                        }));
     }
 
     @Test
@@ -363,6 +396,18 @@ public class PolyglotInteropTest extends PolyglotTestBase {
                     .append(idx)
                     .append(name)
                     .toHashCode();
+        }
+    }
+
+    public static class TestJsonStringifyEvent extends TestEvent {
+        private final Object payload;
+
+        public TestJsonStringifyEvent(Object payload) {
+            this.payload = payload;
+        }
+
+        public Object getPayload() {
+            return payload;
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.polyglot;
 
-import io.vertx.core.json.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
+import io.vertx.core.json.EncodeException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyArray;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -33,6 +34,16 @@ public class TLProxyObject implements ProxyObject, ProxyHashMap {
     private TLProxyObject(Map<Object, Object> backingMap) {
         this.backingMap = backingMap;
         this.hash = ProxyHashMap.from(backingMap);
+    }
+
+    /**
+     * Convert to a JsonObject.  Used by the unit tests.
+     *
+     * @return JsonObject
+     */
+    public JsonObject asJsonObject() {
+        return JsonObject.mapFrom(backingMap)
+                .orElseThrow(ex -> new EncodeException("Failed to convert to JsonObject", ex));
     }
 
     @Override
@@ -86,7 +97,7 @@ public class TLProxyObject implements ProxyObject, ProxyHashMap {
 
     @Override
     public String toString() {
-        return Json.encode(backingMap);
+        return backingMap.toString();
     }
 
     @Override

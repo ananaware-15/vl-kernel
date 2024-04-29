@@ -443,6 +443,8 @@ public class DnpErrorProcessorRxV2Test extends MPFTestBaseHelper {
                 .test()
                 .assertNoErrors();
         verify(errorMessageHandlerRx, times(1)).processMessage(any(), any());
+        DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(errorMessageHandlerRx.getClass(),
+                DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, true, 1, moduleContext);
     }
 
     @Test

@@ -13,22 +13,15 @@ import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.pojos.kernel.DeploymentConfig;
 import com.tracelink.dnp.sdk.TLApplicationVerticle;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.exceptions.TooManyRetriesException;
-import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.consume.MPFMessagePipelineManagerRegistry;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.startup.mpf.EmMpfMetadataInitializer;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TitleBanner;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.ResourceUtils;
-import com.tracelink.dnp.utils.RxUtils;
-import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Flowable;
 import io.reactivex.Maybe;
-import io.reactivex.Scheduler;
 import io.reactivex.Single;
-import io.reactivex.functions.BiFunction;
 import io.reactivex.subjects.SingleSubject;
 import io.vertx.core.DeploymentOptions;
 import io.vertx.core.Future;
@@ -39,10 +32,7 @@ import io.vertx.core.impl.VerticleManager;
 import io.vertx.core.json.JsonObject;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.tuple.Pair;
-import software.amazon.awssdk.core.async.AsyncResponseTransformer;
-import software.amazon.awssdk.services.s3.S3AsyncClient;
 
-import java.io.File;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Map;
@@ -199,7 +189,6 @@ public class VerticleDeployer {
         }
 
         var registries = MessageRegistries.get();
-        MPFMessagePipelineManagerRegistry pipelineManagerRegistry = registries.getLeft();
         TLMessageHandlerRegistry messageHandlerRegistry = getTlMessageHandlerRegistry(registries.getRight(), logger);
 
         return fromFuture(p.future())

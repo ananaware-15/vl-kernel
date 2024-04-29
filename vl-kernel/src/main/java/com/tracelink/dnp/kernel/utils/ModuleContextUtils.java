@@ -2,7 +2,6 @@ package com.tracelink.dnp.kernel.utils;
 
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.context.ModuleType;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.Collections;
@@ -41,18 +40,5 @@ public class ModuleContextUtils {
         String id = "_" + moduleContext.getManifestId();
         String artifactName = moduleContext.getArtifactName();
         return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
-    }
-
-    /**
-     * construct a unique module string for the supplied moduleContext
-     *
-     * @param moduleContext the module context
-     * @return a unique string consisting of appName/appId/manifestId
-     */
-    public static String getModuleKey(ModuleContext moduleContext) {
-        return String.format("%s/%s/%s",
-                moduleContext.getAppName(),
-                moduleContext.getApplicationId(),
-                moduleContext.getManifestId());
     }
 }

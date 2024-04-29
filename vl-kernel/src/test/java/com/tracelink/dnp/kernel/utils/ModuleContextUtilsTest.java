@@ -93,26 +93,6 @@ public class ModuleContextUtilsTest {
         assertThat(name, containsString(manifestId));
     }
 
-    @Test
-    public void testGetModuleKey() {
-        ModuleContext moduleContext = ModuleContext.builder()
-                .withModuleType("JAVA")
-                .withJar("jarfile")
-                .withAppName("app")
-                .withApplicationId(uuid())
-                .withManifestId(uuid())
-                .build();
-
-        String key = ModuleContextUtils.getModuleKey(moduleContext);
-        assertThat(key, is(not(blankOrNullString())));
-
-        String[] parts = key.split("/");
-        assertThat(parts.length, is(3));
-        assertThat(parts[0], is(moduleContext.getAppName()));
-        assertThat(parts[1], is(moduleContext.getApplicationId()));
-        assertThat(parts[2], is(moduleContext.getManifestId()));
-    }
-
     private ModuleContext.ModuleVerticleConfig genConfig() {
         ModuleContext.ModuleVerticleConfig config = new ModuleContext.ModuleVerticleConfig();
         config.setName(uuid());

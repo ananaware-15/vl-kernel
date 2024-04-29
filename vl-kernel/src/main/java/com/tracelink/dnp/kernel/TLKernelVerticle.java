@@ -2,6 +2,7 @@ package com.tracelink.dnp.kernel;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Streams;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.tracelink.dnp.adminutils.mpf.MessageClientRegistry;
 import com.tracelink.dnp.adminutils.sdk.EnvironmentUtils;
@@ -66,6 +67,7 @@ import io.vertx.reactivex.ext.web.Router;
 import io.vertx.reactivex.ext.web.RoutingContext;
 import io.vertx.reactivex.ext.web.handler.BodyHandler;
 import io.vertx.reactivex.micrometer.PrometheusScrapingHandler;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -78,7 +80,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -102,14 +103,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
     private static final int MAX_PARALLEL_DEPLOYS = Runtime.getRuntime().availableProcessors() * 2;
     private static String bucket_name = "";
-    private final Map<String, Pair<String, String>> mapArtifactToDeployIdAndIsoGroup = Maps.newHashMap();
+    private final Map<ModuleContext, DeploymentIdAndIsoGroup> mapModuleToDeployIdAndIsoGroup = Maps.newConcurrentMap();
     private static DeploymentConfig deploymentConfig;
     private static ContextLogger kernelLogger;
     private final ConfigChange configChangeItem = new ConfigChange();
     private final TLLoaderManager loaderManager = new TLLoaderManager();
     private Router router;
     private PublishSubject<ConfigChange> configChangePublisher;
-    private final Map<String, TLApplicationVerticle> moduleKeyToVerticle = Maps.newHashMap();
+    private final Map<Integer, TLApplicationVerticle> moduleKeyToVerticle = Maps.newConcurrentMap();
     private final AtomicBoolean isShutdown = new AtomicBoolean();
     private final MeterRegistry meterRegistry = BackendRegistries.getDefaultNow();
     private final AtomicInteger totalDeployedVerticles = new AtomicInteger(0);
@@ -283,15 +284,17 @@ public class TLKernelVerticle extends TLBaseVerticle {
         routingContext.response().setStatusCode(livenessStatusCode).end(livenessStatusJson.toString());
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void performShutdown(RoutingContext routingContext) {
         TitleBanner.logAlert(kernelLogger, "Received shutdown request, stopping all modules.  Request: "
                 + routingContext.getBodyAsJson());
         isShutdown.set(true);
         TLLauncher.setShutdownInProgress();
-        var undeployWork = createUndeployWork(mapArtifactToDeployIdAndIsoGroup.keySet());
-        undeployWork.onErrorResumeNext(ex -> Single.just(Lists.newArrayList()))
-                .flatMapCompletable(ign -> rxStop()
-                        .onErrorComplete())
+        createUndeployWork(mapModuleToDeployIdAndIsoGroup.keySet())
+                .ignoreElement()
+                .onErrorComplete()
+                .andThen(Completable.defer(() -> rxStop()
+                        .onErrorComplete()))
                 .andThen(Completable.defer(() -> routingContext.response().setStatusCode(204).rxEnd()
                         .onErrorComplete()))
                 .andThen(Completable.defer(() -> vertx.rxClose().timeout(5, TimeUnit.SECONDS)
@@ -326,7 +329,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void getApplications(RoutingContext routingContext) {
-        routingContext.response().end(String.join(", ", mapArtifactToDeployIdAndIsoGroup.keySet()));
+        Set<String> apps = mapModuleToDeployIdAndIsoGroup.keySet().stream()
+                .map(ModuleContext::getAppName)
+                .collect(Collectors.toSet());
+        routingContext.response().end(String.join(", ", apps));
     }
 
     private void sendReload(RoutingContext routingContext) {
@@ -344,6 +350,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     private void resetWVcache(RoutingContext routingContext) {
         // /reset-cache?appname=?&envname=?&dataspace=?
         final String appName = routingContext.request().getParam("appname");
@@ -412,69 +419,29 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         getKernelConfig(configChange.getNewConfiguration());
 
-        List<ModuleContext> moduleContextList = Optional.of(configChange)
+        List<ModuleContext> configurationModuleContexts = Optional.of(configChange)
                 .map(ConfigChange::getNewConfiguration)
                 .map(this::notifyAndSetNewConfigChange)
                 .map(this::getModuleContextList)
                 .orElse(Lists.newArrayList());
 
-        Map<String, ModuleContext> previousArtifactToModuleContext
-                = Optional.ofNullable(configChange.getPreviousConfiguration())
-                .map(this::getModuleContextList)
-                .orElse(Lists.newArrayList())
-                .stream()
-                .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, mc -> mc));
+        Set<ModuleContext> currentlyDeployedModules = mapModuleToDeployIdAndIsoGroup.keySet();
+        Collection<ModuleContext> modulesToDeploy
+                = CollectionUtils.subtract(configurationModuleContexts, currentlyDeployedModules);
+        Collection<ModuleContext> modulesToUndeploy
+                = CollectionUtils.subtract(currentlyDeployedModules, configurationModuleContexts);
+        Set<String> affectedApps = Streams.concat(modulesToDeploy.stream(), modulesToUndeploy.stream())
+                .map(ModuleContext::getAppName)
+                .collect(Collectors.toSet());
 
-        Map<String, ModuleContext> artifactToModuleContext = moduleContextList
-                .stream()
-                .collect(Collectors.toMap(ModuleContextUtils::getArtifactNameUnique, mc -> mc));
+        kernelLogger.info("Artifacts in new config: {}", configurationModuleContexts);
+        kernelLogger.info("Artifacts to undeploy: {}", modulesToUndeploy);
+        kernelLogger.info("Artifacts to deploy: {}", modulesToDeploy);
+        kernelLogger.info("Affected applications: {}", affectedApps);
 
-        Set<String> affectedApps = new HashSet<>(); //List of apps affected by undeployment/deployment
-        List<String> undeployList = new ArrayList<>();
-        mapArtifactToDeployIdAndIsoGroup.keySet().forEach(artifactName -> {
-            if (!artifactToModuleContext.containsKey(artifactName)) {
-                undeployList.add(artifactName);
-                String appName = previousArtifactToModuleContext.get(artifactName).getAppName();
-                if (!StringUtils.isBlank(appName)) {
-                    kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for undeployment");
-                    MessageRegistries.get().getLeft().handleManifestUndeploy(appName,
-                            previousArtifactToModuleContext.get(artifactName).getManifestId());
-                    affectedApps.add(appName);
-                } else {
-                    kernelLogger.warn("App name is blank for artifact {}", artifactName);
-                }
-            }
-        });
-
-        MessageRegistries.get().getLeft().updateModuleContexts(moduleContextList);
-
-        Set<String> deployArtifactList = new HashSet<>();
-        artifactToModuleContext.keySet().forEach(artifactName -> {
-            if (!mapArtifactToDeployIdAndIsoGroup.containsKey(artifactName)) {
-                deployArtifactList.add(artifactName);
-                String appName = artifactToModuleContext.get(artifactName).getAppName();
-                if (!StringUtils.isBlank(appName)) {
-                    kernelLogger.debug(() -> "Adding " + appName + " to list of affected apps for deployment");
-                    affectedApps.add(appName);
-                } else {
-                    kernelLogger.warn("App name is blank for artifact {}", artifactName);
-                }
-            }
-        });
-
-        kernelLogger.info("Artifacts in new config: {}", artifactToModuleContext.keySet());
-        kernelLogger.info("Artifacts to undeploy: {}", undeployList);
-        kernelLogger.info("Artifacts to deploy: {}", deployArtifactList);
-
-        List<ModuleContext> deployList = moduleContextList
-                .stream()
-                .filter(moduleContext ->
-                        deployArtifactList.contains(ModuleContextUtils.getArtifactNameUnique(moduleContext)))
-                .collect(Collectors.toList());
-
-        var undeployWork = createUndeployWork(undeployList)
-                .doOnSuccess(succ -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
-                        succ.size()))
+        var undeployWork = createUndeployWork(modulesToUndeploy)
+                .doOnSuccess(list -> kernelLogger.info("Undeployed all verticles from the list: size: {}",
+                        list.size()))
                 .doOnError(err -> {
                     // Note: if verticle fails to undeploy, setting liveness would allow kubernetes to restart the pod
                     // as the kernel has reached an unknown state. This prevents the kernel from continuing to run
@@ -483,7 +450,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     LivenessManager.getInstance().setAliveStatusFalse("Undeploy failed");
                 });
 
-        var deployWork = deployModules(deployList)
+        var deployWork = deployModules(modulesToDeploy)
                 .doOnSuccess(deps -> kernelLogger.info("Deployed all verticles from the list: size: {}",
                         deps.size()))
                 .doOnError(err -> kernelLogger.error("Error while deploying verticles:", err))
@@ -491,7 +458,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                         ? Single.just(deps)
                         : publishStartupMessage(deps).toSingleDefault(deps));
 
-        var configNotifyWork = Flowable.fromIterable(moduleContextList)
+        var configNotifyWork = Flowable.fromIterable(configurationModuleContexts)
                 .parallel()
                 .runOn(Schedulers.io())
                 .flatMap(ctx -> ModuleConfigMonitor.notify(
@@ -508,14 +475,14 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .onErrorResumeNext(ex -> triggerDeploymentFinished(affectedApps).andThen(Single.error(ex)));
     }
 
-    private Single<List<String>> createUndeployWork(Collection<String> artifactsToUndeploy) {
-        return Observable.fromIterable(artifactsToUndeploy)
-                .map(key -> Pair.of(key, mapArtifactToDeployIdAndIsoGroup.get(key).getLeft()))
-                .flatMapSingle(pair -> undeployVerticle(pair.getRight()).toSingle(pair::getLeft))
-                .doOnNext(artifactName -> {
-                    var depId = mapArtifactToDeployIdAndIsoGroup.get(artifactName).getKey();
+    private Single<List<ModuleContext>> createUndeployWork(Collection<ModuleContext> modulesToUndeploy) {
+        return Observable.fromIterable(modulesToUndeploy)
+                .map(ctx -> Pair.of(ctx, mapModuleToDeployIdAndIsoGroup.get(ctx)))
+                .flatMapSingle(pair -> undeployVerticle(pair.getRight().getDeploymentId()).toSingle(pair::getLeft))
+                .doOnNext(ctx -> {
+                    var depId = mapModuleToDeployIdAndIsoGroup.get(ctx).getDeploymentId();
                     loaderManager.removeByDeploymentId(depId);
-                    mapArtifactToDeployIdAndIsoGroup.remove(artifactName);
+                    mapModuleToDeployIdAndIsoGroup.remove(ctx);
                 })
                 .toList();
     }
@@ -645,15 +612,15 @@ public class TLKernelVerticle extends TLBaseVerticle {
                                    ContextLogger logger) {
 
         DeploymentData deploymentData = deploymentAndIsoGroup.getLeft();
-        Pair<String, String> deploymentIdAndIsoGroup =
-                Pair.of(deploymentData.getDeploymentId(), deploymentAndIsoGroup.getRight());
+        DeploymentIdAndIsoGroup deploymentIdAndIsoGroup =
+                new DeploymentIdAndIsoGroup(deploymentData.getDeploymentId(), deploymentAndIsoGroup.getRight());
 
         logger.info(String.format("Deployment ID [%s], Iso Group [%s]",
-                deploymentIdAndIsoGroup.getLeft(), deploymentIdAndIsoGroup.getRight()));
-        mapArtifactToDeployIdAndIsoGroup.put(deploymentData.getArtifactName(), deploymentIdAndIsoGroup);
+                deploymentIdAndIsoGroup.getDeploymentId(), deploymentIdAndIsoGroup.getIsoGroup()));
+        mapModuleToDeployIdAndIsoGroup.put(deploymentData.getModuleContext(), deploymentIdAndIsoGroup);
     }
 
-    private Single<List<DeploymentData>> deployModules(List<ModuleContext> modules) {
+    private Single<List<DeploymentData>> deployModules(Collection<ModuleContext> modules) {
         // Set core size to MAX_PARALLEL_DEPLOYS otherwise RX will only use 1 thread
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
@@ -703,11 +670,11 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .runOn(deployScheduler)
                 .flatMap(vd -> vd.deploy()
                         .doOnSuccess(res -> {
-                            DeploymentData deploymentData = res.getLeft();
                             storeDeploymentId(res, vd.getLogger());
                             // Save the verticle so we can notify it for reset-cache calls
+                            DeploymentData deploymentData = res.getLeft();
                             moduleKeyToVerticle.put(
-                                    ModuleContextUtils.getModuleKey(deploymentData.getModuleContext()),
+                                    deploymentData.getModuleContext().moduleHash(),
                                     deploymentData.getDeployedVerticle());
                             totalDeployedVerticles.getAndIncrement();
                         })
@@ -880,5 +847,24 @@ public class TLKernelVerticle extends TLBaseVerticle {
         });
 
         return runtimeDeploymentDefinition;
+    }
+
+    private static class DeploymentIdAndIsoGroup {
+
+        private final String deploymentId;
+        private final String isoGroup;
+
+        DeploymentIdAndIsoGroup(String deploymentId, String isoGroup) {
+            this.deploymentId = deploymentId;
+            this.isoGroup = isoGroup;
+        }
+
+        public String getDeploymentId() {
+            return deploymentId;
+        }
+
+        public String getIsoGroup() {
+            return isoGroup;
+        }
     }
 }

@@ -534,6 +534,7 @@ public class MessageAdapterV2Impl implements MessageAdapter {
 
     @Override
     public boolean hasCompletedTransactionWorkflow() {
+        messageLogger.info("/*-+-*/ json payload: " + incomingMessage.getPayload());
         TLJsonObject transaction = TLJsonObject.tlFromJson(incomingMessage.getPayload()).get();
         String status = Optional.ofNullable(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))
                 .orElse(new TLJsonObject()).getString(JsonAttributes.PROCESS_STATUS);

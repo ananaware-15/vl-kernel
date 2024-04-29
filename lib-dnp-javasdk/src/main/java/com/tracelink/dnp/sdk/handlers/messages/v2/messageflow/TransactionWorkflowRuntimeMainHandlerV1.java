@@ -80,7 +80,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .toSingle(new JsonObject())
                 .map(existingObject -> {
                     if (0 == existingObject.size()) {
-                        ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).setTransactionObjectId(null);
+                        //TODO TL-30218 The object doesnt exist yet so we don't need to set this and infinite loop
+                        //((PayloadWrapperImpl<?>) message.getPayloadWrapper()).setTransactionObjectId(null);
                         return requestObject;
                     } else {
                         return populateExistingObjectFromRequestFields(existingObject, requestObject);

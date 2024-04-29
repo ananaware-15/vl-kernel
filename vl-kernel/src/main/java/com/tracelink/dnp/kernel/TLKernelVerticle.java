@@ -671,7 +671,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
                 .observeOn(downloadScheduler)
                 .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
-                        .map(path -> Pair.of(downloader.getModuleContext().getArtifactName(), path))
+                        .map(path -> Pair.of(downloader.getArtifactName(), path))
                         .toFlowable())
                 .collect(Functions.justCallable(Maps.newHashMap()),
                         (map, item) -> map.put(item.getLeft(), item.getRight()));

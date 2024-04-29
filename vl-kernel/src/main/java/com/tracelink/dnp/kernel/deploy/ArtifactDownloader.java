@@ -36,8 +36,8 @@ public class ArtifactDownloader {
         this.moduleContext = moduleContext;
     }
 
-    public ModuleContext getModuleContext() {
-        return moduleContext;
+    public String getArtifactName() {
+        return moduleContext.getArtifactName();
     }
 
     /**

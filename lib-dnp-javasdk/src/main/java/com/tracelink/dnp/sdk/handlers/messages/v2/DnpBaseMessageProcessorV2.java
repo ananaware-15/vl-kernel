@@ -513,6 +513,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
                 .withMemcachedClientDelegateMap(memcachedClientDelegateMap)
                 .withPolicyVerifier(contextReqsCarrier.getPolicyVerifier())
                 .withPrefixLookupManager(contextReqsCarrier.getPrefixLookupManager())
+                .withApplicationCoordinator(contextReqsCarrier.getCoordinator())
                 .withHandlerDisableLinking(isHandlerDisableLinking)
                 .build()
                 // Throw an error if context is not built

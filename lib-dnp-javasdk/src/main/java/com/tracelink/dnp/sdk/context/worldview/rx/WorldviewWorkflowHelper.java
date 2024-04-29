@@ -2344,8 +2344,8 @@ public class WorldviewWorkflowHelper {
      * Validation of a transaction workflow.
      *
      * @param transactionWorkflowJson - transaction workflow json to be added to the db
-     * @param jsonFromStore - transaction workflow json from the db
-     * @param isUpdate - flag if update or create
+     * @param jsonFromStore           - transaction workflow json from the db
+     * @param isUpdate                - flag if update or create
      * @return something
      */
     public static Single<JsonObject> validateTransactionWorkflow(JsonObject transactionWorkflowJson,

@@ -598,6 +598,19 @@ public class WorldviewWorkflowHelperTest {
     }
 
     @Test
+    public void testSuccess_validateTransactionWorkflow_notTWR_createProcessStatusSubmitted() {
+        JsonObject transactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
+                .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED);
+        JsonObject transactionWorkflowJson = mockedTransactionWorkflow()
+                .put("transactionDetails", transactionDetails);
+        validateTransactionWorkflow(transactionWorkflowJson, null, false)
+                .doOnSuccess(x -> System.out.println("success: " + x))
+                .doOnError(ex -> System.out.println("error: " + ex))
+                .test()
+                .assertNoErrors();
+    }
+
+    @Test
     public void testFailure_validateTransactionWorkflow_notTWR_createBadProcessStatus() {
         JsonObject badTransactionDetails = mockedTransactionWorkflow().getJsonObject("transactionDetails")
                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.ACTIVE);

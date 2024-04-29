@@ -1530,7 +1530,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .flatMap(jsonObject -> {
                     if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)
-                            && StringUtils.isNotBlank(s3ClientOwner.toString())) {
+                            && StringUtils.isBlank(s3ClientOwner.toString())) {
                         return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject, objectFromStore, update);
                     } else {
                         return Single.just(jsonObject);

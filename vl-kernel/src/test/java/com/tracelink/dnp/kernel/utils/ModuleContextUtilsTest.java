@@ -65,7 +65,7 @@ public class ModuleContextUtilsTest {
                 .withJsFile("zipfile")
                 .build();
 
-        assertThat(ModuleContextUtils.getArtifactName(moduleContext), is(moduleContext.getJar()));
+        assertThat(moduleContext.getArtifactName(), is(moduleContext.getJar()));
     }
 
     @Test
@@ -76,7 +76,7 @@ public class ModuleContextUtilsTest {
                 .withJsFile("zipfile")
                 .build();
 
-        assertThat(ModuleContextUtils.getArtifactName(moduleContext), is(moduleContext.getJsFile()));
+        assertThat(moduleContext.getArtifactName(), is(moduleContext.getJsFile()));
     }
 
     @Test

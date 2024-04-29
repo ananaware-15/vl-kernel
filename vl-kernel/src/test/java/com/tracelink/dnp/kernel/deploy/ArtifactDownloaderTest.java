@@ -70,7 +70,7 @@ public class ArtifactDownloaderTest {
         CompletableFuture<GetObjectResponse> future = CompletableFuture.completedFuture(response);
         Mockito.when(s3Client.getObject(any(Consumer.class), any(AsyncResponseTransformer.class))).thenReturn(future);
 
-        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
+        String artifactName = moduleContext.getArtifactName();
         String outputFileName = CURRENT_DIR + "/" + artifactName;
 
         artifactDownloader.downloadArtifactFromBucket(s3Client)
@@ -116,7 +116,7 @@ public class ArtifactDownloaderTest {
                 .thenReturn(failure)
                 .thenReturn(success);
 
-        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
+        String artifactName = moduleContext.getArtifactName();
         String outputFileName = CURRENT_DIR + "/" + artifactName;
 
         artifactDownloader.downloadArtifactFromBucket(s3Client)
@@ -176,7 +176,7 @@ public class ArtifactDownloaderTest {
         Mockito.verify(s3Client, Mockito.times(MAX_DOWNLOAD_ATTEMPTS + 1))
                 .getObject(any(Consumer.class), any(AsyncResponseTransformer.class));
 
-        String artifactName = ModuleContextUtils.getArtifactName(moduleContext);
+        String artifactName = moduleContext.getArtifactName();
         String outputFileName = CURRENT_DIR + "/" + artifactName;
 
         ArgumentCaptor<String> logMsg = ArgumentCaptor.forClass(String.class);

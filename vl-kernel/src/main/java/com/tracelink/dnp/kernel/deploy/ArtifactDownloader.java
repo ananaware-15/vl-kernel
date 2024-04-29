@@ -1,7 +1,6 @@
 package com.tracelink.dnp.kernel.deploy;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
@@ -48,7 +47,7 @@ public class ArtifactDownloader {
      * @return Absolute path of downloaded file
      */
     public Single<Path> downloadArtifactFromBucket(S3AsyncClient s3Client) {
-        String artifact = ModuleContextUtils.getArtifactName(moduleContext);
+        String artifact = moduleContext.getArtifactName();
 
         Single<String> downloadChain;
         File outputFile = new File(CURRENT_DIR + "/" + artifact);

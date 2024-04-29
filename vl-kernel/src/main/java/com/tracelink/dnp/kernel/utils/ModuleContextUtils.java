@@ -32,18 +32,6 @@ public class ModuleContextUtils {
     }
 
     /**
-     * Get artifact name.
-     *
-     * @param moduleContext - Module context
-     * @return Artifact name
-     */
-    public static String getArtifactName(ModuleContext moduleContext) {
-        return moduleContext.getModuleType() == ModuleType.JAVASCRIPT
-                ? moduleContext.getJsFile()
-                : moduleContext.getJar();
-    }
-
-    /**
      * Get unique artifact name.
      *
      * @param moduleContext - Module context
@@ -51,7 +39,7 @@ public class ModuleContextUtils {
      */
     public static String getArtifactNameUnique(ModuleContext moduleContext) {
         String id = "_" + moduleContext.getManifestId();
-        String artifactName = getArtifactName(moduleContext);
+        String artifactName = moduleContext.getArtifactName();
         return artifactName.replaceFirst("(\\.\\w{2,3})$", id + "$1");
     }
 

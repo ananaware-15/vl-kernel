@@ -52,6 +52,7 @@ import io.reactivex.Flowable;
 import io.reactivex.Observable;
 import io.reactivex.Scheduler;
 import io.reactivex.Single;
+import io.reactivex.internal.functions.Functions;
 import io.reactivex.schedulers.Schedulers;
 import io.reactivex.subjects.PublishSubject;
 import io.vertx.config.ConfigChange;
@@ -77,6 +78,7 @@ import java.nio.charset.Charset;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -665,20 +667,28 @@ public class TLKernelVerticle extends TLBaseVerticle {
         Scheduler downloadScheduler = Schedulers.from(downloadExecutor);
 
         // Download artifacts
-        Single<List<DeploymentData>> downloads = Flowable.fromIterable(modules)
+        Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(modules)
+                .distinct(ModuleContext::getArtifactName)
                 .observeOn(downloadScheduler)
                 .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
-                        .map(outputFilePath -> new DeploymentData()
-                                .withModuleContext(downloader.getModuleContext())
-                                .withArtifactName(outputFilePath.getFileName().toString())
-                                .withArtifactLocation(outputFilePath.toString())
-                                .withArtifact(outputFilePath.toFile()))
+                        .map(path -> Pair.of(downloader.getModuleContext().getArtifactName(), path))
                         .toFlowable())
-                .toList();
+                .collect(Functions.justCallable(Maps.newHashMap()),
+                        (map, item) -> map.put(item.getLeft(), item.getRight()));
+
+        Single<List<DeploymentData>> deploymentDatas = artifactDownloads.map(map -> modules.stream()
+                .map(ctx -> {
+                    Path outputFilePath = map.get(ctx.getArtifactName());
+                    return new DeploymentData()
+                            .withModuleContext(ctx)
+                            .withArtifactName(outputFilePath.getFileName().toString())
+                            .withArtifactLocation(outputFilePath.toString())
+                            .withArtifact(outputFilePath.toFile());
+                }).collect(Collectors.toList()));
 
         // Extract artifacts, one at a time
-        Single<List<VerticleDeployer>> deployers = downloads
+        Single<List<VerticleDeployer>> deployers = deploymentDatas
                 .flattenAsFlowable(list -> list)
                 .observeOn(downloadScheduler)
                 .flatMap(dd -> {

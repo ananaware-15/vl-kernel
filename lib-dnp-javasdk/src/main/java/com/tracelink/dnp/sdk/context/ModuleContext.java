@@ -249,6 +249,15 @@ public class ModuleContext {
     }
 
     /**
+     * Get the artifact name, regardless of whether it is a Java or JavaScript module.
+     *
+     * @return Artifact name
+     */
+    public String getArtifactName() {
+        return moduleType == ModuleType.JAVA ? getJar() : getJsFile();
+    }
+
+    /**
      * Get the prefix for event handlers of the module
      *
      * @return prefix   - prefix

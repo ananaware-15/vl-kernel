@@ -1,7 +1,6 @@
 package com.tracelink.dnp.kernel.deploy;
 
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.kernel.utils.ModuleContextUtils;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.ModuleType;
 import com.tracelink.dnp.testutils.UnitTestUtils;

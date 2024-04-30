@@ -1558,7 +1558,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
         tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 
-    public void publishLibMetrics(TLDBMetricsCollector tldbMetricsCollector) {
+    private void publishLibMetrics(TLDBMetricsCollector tldbMetricsCollector) {
         Map<String,Long> metricTimestampMap = tldbMetricsCollector.getMetricTimeStampMap();
         metricTimestampMap.forEach((metric,time) -> {
             defaultLogger.debug("publishing client metric: {}", metric);

@@ -97,6 +97,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static com.tracelink.dnp.utils.DnpUtils.utcNow;
+import static software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOption.FUTURE_COMPLETION_EXECUTOR;
 
 @SuppressWarnings("UnstableApiUsage")
 public class TLKernelVerticle extends TLBaseVerticle {
@@ -625,17 +626,20 @@ public class TLKernelVerticle extends TLBaseVerticle {
         deployExecutor.setCorePoolSize(MAX_PARALLEL_DEPLOYS);
 
         // Create S3 client
-        var cred = DefaultCredentialsProvider.builder().build();
+        ThreadFactory factory = new ThreadFactoryBuilder().setNameFormat("kernel-download-%d").build();
+        ExecutorService downloadExecutor = Executors.newFixedThreadPool(16, factory);
         final S3AsyncClient s3Client = S3AsyncClient.builder()
-                .credentialsProvider(cred).region(Region.US_EAST_1).build();
+                .credentialsProvider(DefaultCredentialsProvider.builder().build())
+                .region(Region.US_EAST_1)
+                .asyncConfiguration(builder -> builder.advancedOption(FUTURE_COMPLETION_EXECUTOR, downloadExecutor))
+                .build();
 
-        ExecutorService downloadExecutor = Executors.newSingleThreadExecutor();
-        Scheduler downloadScheduler = Schedulers.from(downloadExecutor);
+        ExecutorService extractExecutor = Executors.newSingleThreadExecutor();
+        Scheduler extractScheduler = Schedulers.from(extractExecutor);
 
         // Download artifacts
         Single<Map<String, Path>> artifactDownloads = Flowable.fromIterable(modules)
                 .distinct(ModuleContext::getArtifactName)
-                .observeOn(downloadScheduler)
                 .map(mod -> new ArtifactDownloader(bucket_name, kernelLogger, mod))
                 .flatMap(downloader -> downloader.downloadArtifactFromBucket(s3Client)
                         .map(path -> Pair.of(downloader.getArtifactName(), path))
@@ -656,7 +660,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
         // Extract artifacts, one at a time
         Single<List<VerticleDeployer>> deployers = deploymentDatas
                 .flattenAsFlowable(list -> list)
-                .observeOn(downloadScheduler)
+                .observeOn(extractScheduler)
                 .flatMap(dd -> {
                     var vd = new VerticleDeployer(vertx, deploymentConfig, kernelLogger, loaderManager, dd);
                     return vd.expandArtifactAndCreateVerticleTemplate()
@@ -686,8 +690,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
                     // Close S3 client
                     Try.run(s3Client::close);
 
-                    // Shutdown the download scheduler and executor
-                    Try.run(downloadScheduler::shutdown);
+                    // Shutdown the download and extract executors
+                    Try.run(extractScheduler::shutdown);
+                    Try.run(extractExecutor::shutdown);
                     Try.run(downloadExecutor::shutdown);
 
                     // Set core size to 0 to clean up all deployment threads

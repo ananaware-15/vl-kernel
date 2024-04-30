@@ -64,7 +64,11 @@ public class TLDBMetricRegistry {
         TOTAL_SAVE_MANY_REQUEST,
         TOTAL_INSERT_MANY_TIME,
         TOTAL_BATCH_WRITE_REQUEST,
-        TOTAL_BATCH_WRITE_WITH_DB_REQUEST
+        TOTAL_BATCH_WRITE_WITH_DB_REQUEST,
+        WV_CLIENT_ACQUIRE_CHANNEL,
+        WV_CLIENT_RX_SEND,
+        WV_CLIENT_DATA_WRAPPER_META
+
     }
 
     private final Class<?> cls;

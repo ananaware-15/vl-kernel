@@ -53,6 +53,7 @@ import com.tracelink.wv.client.exception.WvDbException;
 import com.tracelink.wv.client.exception.WvReadException;
 import com.tracelink.wv.client.exception.WvWriteException;
 import com.tracelink.wv.client.schemaSource.GlobalSchemaManager;
+import com.tracelink.wv.client.utils.TLDBMetricsCollector;
 import com.tracelink.wv.common.exception.LuceneInternalIndexNameMissingException;
 import com.tracelink.wv.common.internal.communication.CommunicationChannelFactory;
 import com.tracelink.wv.common.internal.communication.DataWrapper;
@@ -251,7 +252,10 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(dw -> wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                 ContextUtils.getChildWriteContext(params.getRight())),
                         TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
-                        .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
+                        .map(bwr -> {
+                            publishLibMetrics(bwr.getTldbMetricsCollector());
+                            return new WorldviewWriteResultImpl(bwr, true);
+                        })
                         .map(res -> (WriteResult) res)
                         .map(wr -> dw.setWriteResult(wr))
                 )
@@ -1552,6 +1556,15 @@ public class TLDBDelegator implements SchemaRepoObserver {
 
     public void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
         tldbMetricRegistry.getCounter(metricEnum).increment();
+    }
+
+    public void publishLibMetrics(TLDBMetricsCollector tldbMetricsCollector) {
+        Map<String,Long> metricTimestampMap = tldbMetricsCollector.getMetricTimeStampMap();
+        metricTimestampMap.forEach((metric,time) -> {
+            defaultLogger.debug("publishing client metric: {}", metric);
+            TLDBMetricRegistry.TLDBMetricsEnum metricEnum = TLDBMetricRegistry.TLDBMetricsEnum.valueOf(metric);
+            tldbMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.MILLISECONDS);
+        });
     }
 
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {

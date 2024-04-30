@@ -144,7 +144,7 @@ public class ElasticsearchClientRxFactory extends ClientFactory implements Elast
                     // Reload clients with a new token and bootstrap Elasticsearch index
                     coreClients = loadClients(this, awsHub, contextLogger, dnpHeaderData.getDataSpace(),
                             awsClientConfiguration, List.of(org.elasticsearch.client.RestHighLevelClient.class,
-                                    RestHighLevelClient.class),true);
+                                    RestHighLevelClient.class), true);
                     restHighLevelClient = (org.elasticsearch.client.RestHighLevelClient) coreClients
                             .get(org.elasticsearch.client.RestHighLevelClient.class);
                     reactiveRestHighLevelClient = (RestHighLevelClient) coreClients.get(RestHighLevelClient.class);

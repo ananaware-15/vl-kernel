@@ -31,10 +31,9 @@ public class GlobalConstants {
     public static final String ENV_MANAGER_APP_NAME = "environment-manager";
     public static final String MESSAGE_TYPE_CONFIG_TABLE = "MESSAGE_TYPES_TABLE";
     public static final String DEFAULT_DECIDER_MESSAGE_TYPE = "*";
-    public static final String DEFAULT_MESSAGE_FLOW_SERVICE = "*";
+    public static final String DEFAULT_TRANSACTION_SERVICE = "*";
     public static final String DEFAULT_ERROR_DECIDER_MESSAGE_SERVICE = "*";
-    public static final String MESSAGE_FLOW_MESSAGE_SERVICE = "workflow-manager:messageFlowTransitionDecider";
-    public static final String MESSAGE_FLOW_DEFAULT_PAUSE_TYPE = "workflow-manager:messageFlowPayload:v1";
+    public static final String TRANSACTION_WORKFLOW_MESSAGE_SERVICE = "workflow-manager:TwrTransitionDecider";
     public static final String TL_902_DISABLE_MPFMESSAGE_THROTTLING = "TL_902_DisableMPFMessageThrottling";
     public static final String TL_4717_OPENSEARCH_BATCH_PROCESSING = "TL_4717_Opensearch_Batch_Processing";
     public static final String USE_REDIS_FOR_SOLUTION_ID_LOOKUP = "TL_2564_REDIS_SOLUTION_ID";

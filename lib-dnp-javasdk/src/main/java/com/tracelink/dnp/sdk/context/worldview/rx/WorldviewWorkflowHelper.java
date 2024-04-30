@@ -528,7 +528,7 @@ public class WorldviewWorkflowHelper {
      * @param existingSubState - existing sub state
      * @return boolean
      */
-    private static boolean isSubStateChanged(String newSubState, String existingSubState) {
+    public static boolean isSubStateChanged(String newSubState, String existingSubState) {
         return Objects.isNull(existingSubState)
                 ? Objects.nonNull(newSubState)
                 : Objects.isNull(newSubState) || !StringUtils.equals(newSubState, existingSubState);

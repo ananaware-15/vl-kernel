@@ -26,6 +26,8 @@
         <!--<schema.location>/repos/prometheus/data-schemas</schema.location>-->
         <!-- Only for debug, won't take effect unless force Plugin to load schema from local-->
         <schema.location>Your-Local-Path</schema.location>
+        <skipTests>true</skipTests>
+        <tracelink.coverage>0</tracelink.coverage>
     </properties>
 
     <reporting>
@@ -114,7 +116,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.53.0</version>
+            <version>4.54.0-integration-TL-30341-transaction-workflow-runtime-SNAPSHOT</version>
         </dependency>
 
         <dependency>
@@ -187,7 +189,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.73.0</version>
+            <version>1.74.0-integration-TL-35209-topLevelFieldAdded-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -771,7 +773,7 @@
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v3</param>

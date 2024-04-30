@@ -255,7 +255,7 @@ public class ModuleContext {
      * @return Artifact name
      */
     public String getArtifactName() {
-        return moduleType == ModuleType.JAVA ? getJar() : getJsFile();
+        return moduleType == ModuleType.JAVASCRIPT ? getJsFile() : getJar();
     }
 
     /**

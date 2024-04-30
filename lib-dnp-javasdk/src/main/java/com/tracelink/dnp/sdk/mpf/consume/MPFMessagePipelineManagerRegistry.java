@@ -293,6 +293,16 @@ public class MPFMessagePipelineManagerRegistry {
     }
 
     /**
+     * Check if the message is present in messageToMemoryConsumed Map which means that message is throttled
+     *
+     * @param key   format 's3VersionId-applicationName'
+     * @return true if message was throttled and not opt out.
+     */
+    public boolean hasMessageBeenThrottled(String key) {
+        return messageToMemoryConsumed.containsKey(key);
+    }
+
+    /**
      * Get the max configured memory for MPF.
      *
      * @return max memory

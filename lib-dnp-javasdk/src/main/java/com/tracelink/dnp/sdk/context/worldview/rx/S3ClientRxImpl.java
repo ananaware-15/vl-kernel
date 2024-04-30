@@ -472,19 +472,57 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         CacheException.Code.UNKNOWN);
                 if (throwable instanceof CacheException && errCodes.contains(((CacheException) throwable).getCode())) {
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
-                    return getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
+                    return getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
                 } else {
                     return Maybe.error(throwable);
                 }
             });
         } else {
-            action = getModeledObject(getCacheKey(s3TypeEnum, keyRelative, versionId));
+            action = getModeledObjectWithFullKeyWithVersion(getCacheKey(s3TypeEnum, keyRelative, versionId));
         }
 
         return wrapInMetricsMaybe(action, S3MetricsEnum.GET_MODELED_OBJECT);
     }
 
-    private Maybe<JsonObject> getModeledObject(String fullKeyWithVersion) {
+    @Override
+    public Maybe<JsonObject> getModeledObject(String id, S3Options s3Options) {
+
+        return getS3BucketTypeAndKeyRelative(id)
+                .flatMap(bucketAndKeyRelativePair ->
+                        getModeledObject(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
+                                bucketAndKeyRelativePair.getRight(),
+                                s3Options));
+    }
+
+    private Maybe<Pair<String,String>> getS3BucketTypeAndKeyRelative(String id) {
+
+        if (isEmpty(id)) {
+            return Maybe.error(new BadRequestException("The default Id cannot be empty or null"));
+        }
+
+        String[] splittedStr = id.split("#", 2);
+
+        if (splittedStr.length != 2) {
+            return Maybe.error(new BadRequestException(
+                    "The default Id should be in the correct format: <bucket-type>#<keyRelative>"));
+        }
+
+        if (!Arrays.stream(S3TypeEnum.values())
+                .filter(x -> splittedStr[0].equals(x.toString()))
+                .findFirst()
+                .isPresent()) {
+            return Maybe.error(new BadRequestException(
+                    "Bucket name" + splittedStr[0]
+                            + " is invalid. It can be any of "
+                            + Arrays.toString(S3TypeEnum.values())
+                            + " only"));
+        }
+
+        return Maybe.just(Pair.of(splittedStr[0], splittedStr[1]));
+
+    }
+
+    private Maybe<JsonObject> getModeledObjectWithFullKeyWithVersion(String fullKeyWithVersion) {
         var s3PathComponents = getS3ObjectPathComponents(fullKeyWithVersion);
         var s3TypeEnum = s3PathComponents.getLeft();
         var keyRelative = s3PathComponents.getMiddle();
@@ -513,6 +551,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Maybe.error(emptyKeyRelativeException());
         }
 
+        s3FileToBeCheckedOnOldPath.remove(keyRelative);
+        return getUnmodeledObjectAsBytesInternal(s3TypeEnum, keyRelative, s3Options);
+    }
+
+    private Maybe<byte[]> getUnmodeledObjectAsBytesInternal(S3TypeEnum s3TypeEnum, String keyRelative,
+                                                            S3Options s3Options) {
         String versionId = isVersioningSupported(s3TypeEnum) && Objects.nonNull(s3Options)
                 ? s3Options.getVersionId()
                 : null;
@@ -529,7 +573,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 })
                 .onErrorResumeNext(ex -> {
                     return fallbackWithExceptionHandling(ex, keyRelative,
-                            () -> getUnmodeledObjectAsBytes(s3TypeEnum, keyRelative, s3Options),
+                            () -> getUnmodeledObjectAsBytesInternal(s3TypeEnum, keyRelative, s3Options),
                             () -> handleExceptionMaybe(ex, s3TypeEnum, keyRelative),
                             Maybe.class);
                 });
@@ -673,6 +717,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
+                    generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
                     return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
                 })
                 .onErrorResumeNext(e -> {
@@ -752,6 +797,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         if (isEmpty(keyRelative)) {
             return Single.error(emptyKeyRelativeException());
         }
+        generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
         Single<PutObjectResponse> action = authorizeByS3ClientOwner(keyRelative)
                 .andThen(getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
@@ -1485,6 +1531,12 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
 
     private Single<JsonObject> getModeledObjectInternal(S3TypeEnum s3TypeEnum, String keyRelative) {
         return getModeledObjectInternal(s3TypeEnum, keyRelative, null);
+    }
+
+    private void generateDefaultIdIfIdNotPresent(JsonObject jsonObject, S3TypeEnum s3TypeEnum, String keyRelative) {
+        if (!jsonObject.containsKey(ID) || isEmpty(jsonObject.getString(ID))) {
+            jsonObject.put(ID, s3TypeEnum + "#" + keyRelative);
+        }
     }
 
     /**
@@ -2340,7 +2392,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             public Single<LoadedData> load(Set<String> keys) {
                 contextLogger.debug("DataLoader: getting {} records from db", keys.size());
                 return Single.fromCallable(() -> keys.iterator().next())
-                        .flatMapMaybe(key -> getModeledObject(key)
+                        .flatMapMaybe(key -> getModeledObjectWithFullKeyWithVersion(key)
                                 .defaultIfEmpty(new JsonObject())
                                 .map(s3Object -> {
                                     if (s3Object.isEmpty()) {
@@ -2378,6 +2430,16 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                 }
             }
         };
+    }
+
+    @Override
+    public Single<DeleteObjectResponse> deleteModeledObject(String id, S3Options s3Options) {
+
+        return getS3BucketTypeAndKeyRelative(id)
+                .toSingle()
+                .flatMap(bucketAndKeyRelativePair ->
+                        deleteObjectV2(S3TypeEnum.valueOf(bucketAndKeyRelativePair.getLeft()),
+                                bucketAndKeyRelativePair.getRight(), s3Options));
     }
 
 }

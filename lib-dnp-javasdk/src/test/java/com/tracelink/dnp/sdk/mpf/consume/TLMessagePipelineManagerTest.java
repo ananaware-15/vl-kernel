@@ -291,6 +291,19 @@ public class TLMessagePipelineManagerTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void pauseResumeForStartupSqsNoMessageHandlersTest() {
+        when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(false, true);
+
+        assertTrue(tlMessagePipelineManager.isPausedForStartup());
+        // The main purpose of the test is no null pointer in the following call (resumePipelinesAfterStartUp())
+        tlMessagePipelineManager.resumePipelinesAfterStartup().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForStartup());
+        assertTrue(tlMessagePipelineManager.isPausedForSqsProcessing());
+        tlMessagePipelineManager.resumeKafkaPollingIfNeeded().blockingAwait();
+        assertFalse(tlMessagePipelineManager.isPausedForSqsProcessing());
+    }
+
+    @Test
     public void pauseResumeForDeploymentTest() {
         when(pipelineManagerRegistry.isAppStartUpComplete()).thenReturn(true);
         ActionFetchAppMessageInfoAppMessageInfoTypeDef newAppMsgInfo = MPFBaseUtil.getMockAppMessageInfo();

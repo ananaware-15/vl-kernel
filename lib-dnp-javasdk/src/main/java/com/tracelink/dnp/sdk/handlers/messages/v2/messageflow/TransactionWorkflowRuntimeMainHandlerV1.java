@@ -98,9 +98,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private TLJsonObject populateExistingObjectFromRequestFields(
             JsonObject existingObject, TLJsonObject requestObject) {
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
-        requestObject.getJsonObject(JsonAttributes.DATA, new JsonObject())
-                .forEach(attribute ->
-                        fullObject.getJsonObject(JsonAttributes.DATA, new JsonObject())
+        fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
+                TLJsonObject.of(
+                        existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
+        fullObject.put(JsonAttributes.DATA,
+                TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
+
+        requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+                .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                                 .put(attribute.getKey(), attribute.getValue()));
         return fullObject;
     }

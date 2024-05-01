@@ -168,7 +168,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             deciderMessage.setMessageType(serviceAndType[1]);
         } else {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .putNull(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
         }
     }
 

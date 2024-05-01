@@ -1589,6 +1589,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 }).flatMap(jsonObject -> {
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
+                    contextLogger.info("Hello World: fullKey: " + fullKey);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     String subType = getSubtypeFromJsonObject(jsonObject);
                     int schemaVersion = getSchemaVersionFromJsonObject(jsonObject);

@@ -27,6 +27,7 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
 import org.apache.commons.lang3.StringUtils;
@@ -511,9 +512,45 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         String schemaId = transaction.getString(JsonAttributes.SCHEMA_ID);
         String keyRelative = String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
                 StringUtils.substring(id, 0, 2), "objectType=" + schemaId, "id=" + id);
+        removeTransactionNullOrEmptyFields(transaction);
         return isBeginTransition
                 ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
                 : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
+    }
+
+    /**
+     * Checks transaction optional fields and remove them from the json object if null or empty.
+     *
+     * @param transaction - transaction json object
+     */
+    private void removeTransactionNullOrEmptyFields(TLJsonObject transaction) {
+        if (StringUtils.isBlank(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))) {
+            transaction.remove(JsonAttributes.WORKFLOW_BASE_STATE);
+        }
+        if (StringUtils.isBlank(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE))) {
+            transaction.remove(JsonAttributes.WORKFLOW_SUB_STATE);
+        }
+        JsonObject transactionDetails = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS);
+        if (transactionDetails == null) {
+            transaction.remove(JsonAttributes.TRANSACTION_DETAILS);
+        } else {
+            if (StringUtils.isBlank(transactionDetails.getString(JsonAttributes.PROCESS_STATUS))) {
+                transactionDetails.remove(JsonAttributes.PROCESS_STATUS);
+            }
+            if (StringUtils.isBlank(transactionDetails.getString(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID))) {
+                transactionDetails.remove(JsonAttributes.PAUSED_MESSAGE_PROCESSING_ID);
+            }
+            if (StringUtils.isBlank(transactionDetails.getString(JsonAttributes.MESSAGE_SERVICE))) {
+                transactionDetails.remove(JsonAttributes.MESSAGE_SERVICE);
+            }
+            if (StringUtils.isBlank(transactionDetails.getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))) {
+                transactionDetails.remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+            }
+            if (StringUtils.isBlank(transactionDetails.getString(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION))) {
+                transactionDetails.remove(JsonAttributes.CUSTOM_TRANSITION_POST_ACTION);
+            }
+            transaction.put(JsonAttributes.TRANSACTION_DETAILS, transactionDetails);
+        }
     }
 
     /**

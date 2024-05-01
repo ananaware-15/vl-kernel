@@ -157,9 +157,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         MessageRegistries.init();
 
         // Retrieve and process configuration
-        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
-        tlConfigRetriever.initialize(this::onConfigChange);
-        tlConfigRetriever.rxGetConfig()
+        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger, this::onConfigChange);
+        tlConfigRetriever.initialize().flatMap(TLConfigRetriever::rxGetConfig)
                 .doOnSuccess(x -> TitleBanner.logSection(kernelLogger, "BEGIN MODULE DEPLOYMENT"))
                 .doOnSuccess(x -> logRuntimeInfo())
                 .doOnSuccess(x -> kernelLogger.info("Config retrieved: {}", x.encodePrettily()))
@@ -407,6 +406,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void onConfigChange(ConfigChange configChange) {
+        kernelLogger.info("onConfigChange : notify : " + Json.encode(configChange)
+                .getOrElseGet(ex -> String.format("new:%s prev:%s",
+                        configChange.getNewConfiguration(), configChange.getPreviousConfiguration())));
+
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             configChangePublisher.onNext(configChange);
         }

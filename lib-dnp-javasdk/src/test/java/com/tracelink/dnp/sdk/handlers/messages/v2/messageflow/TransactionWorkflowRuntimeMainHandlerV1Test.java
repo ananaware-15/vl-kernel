@@ -143,7 +143,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
         transformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
-        transformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
+        transformablePayload.put(JsonAttributes.DATA, "{\"title\": \"loldocumenttitle\"}");
 
         when(redisClient.rxGetMultiHashFieldValue(eq(WorldviewWorkflowHelper.REDIS_WORKFLOW_VERSION_HASH), anyList()))
                 .thenReturn(Single.just(Map.of("mockContextualOwnerId:" + DEFAULT_OBJECT_TYPE, "mockWorkflowVersionId",

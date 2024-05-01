@@ -83,7 +83,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(null);
                         return requestObject;
                     } else {
-                        return populateExistingObjectFromRequestFields(existingObject, requestObject);
+                        return populateExistingObjectFromRequestFields(context, existingObject, requestObject);
                     }
                 });
     }
@@ -93,10 +93,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *
      * @param existingObject Saved in S3
      * @param requestObject Sparsely populated request
+     * @param context DnpContext
      * @return the full picture for the transaction
      */
     private TLJsonObject populateExistingObjectFromRequestFields(
-            JsonObject existingObject, TLJsonObject requestObject) {
+            DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
         fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
                 TLJsonObject.of(
@@ -104,8 +105,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         fullObject.put(JsonAttributes.DATA,
                 TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
 
-        requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
-                .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+        context.log().info("/*-+-*/requestJsonObjectStuff");
+        context.log().info("/*-+-*/Full request: {}", requestObject.toString());
+        requestObject.getMap().forEach((key, value) ->
+                context.log().info(
+                        "Entry Key: {} - Entry Value: {} - Entry Class: {}", key, value, value.getClass().getName()));
+        TLJsonObject data = TLJsonObject.tlFromJson(requestObject.getString(JsonAttributes.DATA)).get();
+        data.forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
                                 .put(attribute.getKey(), attribute.getValue()));
         return fullObject;
     }

@@ -16,21 +16,29 @@ import com.tracelink.dnp.sm.VaultClientBase;
 import io.reactivex.Maybe;
 import io.vertx.reactivex.core.Vertx;
 
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
 public class SMClientRxFactory {
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     private static final Object CREATE_LOCK = new Object();
-    private static SecretClientRx secretClientRx;
+    private static Map<String,SecretClientRx> secretClientRx = new ConcurrentHashMap<>();
 
-    static SecretClientRx getSecretClientRx() {
-        return secretClientRx;
+    static SecretClientRx getSecretClientRx(String appName) {
+        return secretClientRx.get(appName);
     }
 
     // Used by unit tests
     static void resetSecretClientRx() {
-        SMClientRxFactory.secretClientRx = null;
+        SMClientRxFactory.secretClientRx = new ConcurrentHashMap<>();
     }
 
     /**
@@ -46,24 +54,25 @@ public class SMClientRxFactory {
                                                     TransportClientRx transportClientRx,
                                                     ConfigurationClient configurationClient) {
         ContextLogger logger = builder.getLogger();
+        String appName = builder.getModuleContext().getAppName();
 
-        if (secretClientRx == null) {
+        if (Objects.isNull(secretClientRx.get(appName))) {
             synchronized (CREATE_LOCK) {
-                if (secretClientRx == null) {
+                if (secretClientRx.get(appName) == null) {
                     VaultClientBase vaultClient = createVaultClient(builder, transportClientRx, configurationClient);
                     if (PropertiesUtils.enableSecretClient()) {
                         return vaultClient.initialize()
-                                .doOnComplete(() -> secretClientRx = vaultClient)
-                                .andThen(Maybe.defer(() -> Maybe.just(secretClientRx)));
+                                .doOnComplete(() -> secretClientRx.put(appName,vaultClient))
+                                .andThen(Maybe.defer(() -> Maybe.just(secretClientRx.get(appName))));
                     } else {
                         logger.warn("SMClient skipping vault client init for application");
-                        secretClientRx = vaultClient;
+                        secretClientRx.put(appName, vaultClient);
                     }
                 }
             }
         }
 
-        return Maybe.just(secretClientRx);
+        return Maybe.just(secretClientRx.get(appName));
     }
 
     /**

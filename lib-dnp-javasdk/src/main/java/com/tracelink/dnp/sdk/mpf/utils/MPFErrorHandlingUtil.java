@@ -9,12 +9,12 @@ package com.tracelink.dnp.sdk.mpf.utils;
 import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
+import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.DnpException;
 import com.tracelink.dnp.api.exceptions.MPFException;
 import com.tracelink.dnp.api.exceptions.MPFRetryableException;
@@ -35,7 +35,9 @@ import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.reactivex.Flowable;
+import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
@@ -262,53 +264,68 @@ public class MPFErrorHandlingUtil {
             } else {
                 return Single.error(err);
             }
-        }).flatMap(errorResponseMessage -> handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
-                .map(errorResponseMessage -> {
-                    Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
-                            messageV2.getMessage().getDestinationTLRegion());
-                    messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
-                                    + "destination region {}", message.getOriginatingTLRegion(),
-                            message.getDestinationTLRegion());
-                    return message;
-                })
-                .flatMap(errorResponseMessage -> {
-                    if (MultiRegionMessageUtils
-                            .isOutgoingMessageMultiRegion(errorResponseMessage)) {
-                        messageV2.getContextLogger().debug("Message is multi-region, updating the history "
-                                + "with outbound message");
-                        return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
-                                disableTranslate, mpfS3Helper);
-                    } else {
-                        messageV2.getContextLogger().debug("Message is not multi-region, no updates "
-                                + "to pre-signed urls and payload needed.");
-                        return Single.just(errorResponseMessage);
-                    }
-                })
-                .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
-                        messageV2.getMessage()))
-                .map(List::of);
+        })
+        .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError,
+                mpfS3Helper,
+                moduleContext,
+                err,
+                messageV2.getContextLogger()))
+        .flatMap(errorResponseMessage ->
+                handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
+        .map(errorResponseMessage -> {
+            Message message = MultiRegionMessageUtils.setMessageTLRegionsIfNeeded(errorResponseMessage,
+                    messageV2.getMessage().getDestinationTLRegion());
+            messageV2.getContextLogger().debug("Handling error from message with originating region {} and "
+                            + "destination region {}", message.getOriginatingTLRegion(),
+                    message.getDestinationTLRegion());
+            return message;
+        })
+        .flatMap(errorResponseMessage -> {
+            if (MultiRegionMessageUtils
+                    .isOutgoingMessageMultiRegion(errorResponseMessage)) {
+                messageV2.getContextLogger().debug("Message is multi-region, updating the history "
+                        + "with outbound message");
+                return createOutboundMessageForError(messageV2, errorResponseMessage, moduleContext,
+                        disableTranslate, mpfS3Helper);
+            } else {
+                messageV2.getContextLogger().debug("Message is not multi-region, no updates "
+                        + "to pre-signed urls and payload needed.");
+                return Single.just(errorResponseMessage);
+            }
+        })
+        .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
+                messageV2.getMessage()))
+        .map(List::of);
     }
 
-    private static Single<Message> updateWorkflowStatusIfNeeded(Message messageInError, TLContext context,
-                                                                ModuleContext moduleContext, Throwable error) {
+    private static Single<Message> updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfs3Helper,
+                                                                ModuleContext moduleContext, Throwable error,
+                                                                ContextLogger logger) {
         return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
                 .flatMap(isTransactionWorkflow -> {
                     if (isTransactionWorkflow) {
-                        DnpContextRx contextRx = context instanceof DnpContextRx
-                                ? (DnpContextRx) context
-                                : ((DnpContextJs) context).contextRx();
                         String workflowStatus = !shouldFailImmediately(error, moduleContext)
-                                && messageInError.getCurrentRetryCount() + 1
+                                && messageInError.getCurrentRetryCount()
                                 <= messageInError.getRetrialConfiguration().getMaxRetryCount()
-                                ? "ERROR_RETRYABLE" : "ERROR_FATAL";
-                        return contextRx.worldview().s3().getModeledObject(S3TypeEnum.STATIC,
-                                messageInError.getTransactionObjectId())
-                                .flatMapSingle(workflowObject -> {
-                                    workflowObject.put("processStatus", workflowStatus);
-
-                                    return contextRx.worldview().s3().putModeledObject(S3TypeEnum.STATIC,
-                                            messageInError.getTransactionObjectId(), workflowObject);
-                                }).map(putObjResp -> messageInError);
+                                ? TransactionProcessStatus.ERROR_RETRYABLE.value()
+                                : TransactionProcessStatus.ERROR_FATAL.value();
+                        return mpfs3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
+                                .flatMap(workflowObject -> {
+//                                    JsonObject payload = workflowObject.getJsonObject("payload");
+//                                    JsonObject transactionDetails = payload.getJsonObject("transactionDetails");
+//                                    transactionDetails.put("processStatus", workflowStatus);
+                                    JsonObject transactionDetails = workflowObject.at("payload.transactionDetails",
+                                            JsonObject.class);
+                                    transactionDetails.put("processStatus", workflowStatus);
+                                    return mpfs3Helper.saveTransactionWorkflowObject(messageInError,
+                                                    moduleContext.getAppName(),
+                                                    workflowObject)
+                                            .andThen(Maybe.just(messageInError));
+                                }).onErrorResumeNext(err -> {
+                                    logger.error("Error updating transactionWorkflow object with "
+                                            + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
+                                    return Maybe.empty();
+                                }).switchIfEmpty(Single.just(messageInError));
                     } else {
                         return Single.just(messageInError);
                     }

@@ -15,12 +15,13 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.sdk.config.MPFConfigRetriever;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
-import com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer;
 import com.tracelink.dnp.sdk.mpf.message.v2.MessageKeyUtils;
 import com.tracelink.dnp.utils.exceptions.DecodeException;
 import com.tracelink.dnp.utils.functional.Try;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
+import io.reactivex.Maybe;
 import io.reactivex.Observable;
 import io.reactivex.Single;
 import io.vertx.core.json.Json;
@@ -273,6 +274,48 @@ public class MPFS3Helper {
                                 .orElseThrow(ex -> new DecodeException("Failed to decode s3 file to Message class with"
                                         + " key: " + s3MessageKey, ex)))
                 .map(message -> message.withS3VersionId(s3VersionId));
+    }
+
+    /**
+     * Retrieve a Transaction Workflow Object from s3. Will swallow any errors and return an empty Maybe.
+     *
+     * @param message   Message with associated transactionObjectId
+     * @param appName   App Name
+     * @return  Maybe of JsonObject
+     */
+    public Maybe<JsonObject> getTransactionWorkflowObject(Message message, String appName) {
+        return mpfs3Client.getTransactionWorkflowObject(message.getTransactionObjectId(),
+                        message.getContext().getHeaders().getDataspace(),
+                        appName,
+                        message.getContext().getPublishingOwnerId())
+                .map(responseBytes -> new String(responseBytes.asByteArray()))
+                .flatMap(json -> JsonObject.fromJson(json).toSingle())
+                .toMaybe()
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error retrieving transactionWorkflowObject with transactionObjectId: "
+                            + generateTransactionWorkflowObjectId(message, appName), err);
+                    return Maybe.empty();
+                });
+    }
+
+    /**
+     * Save a Transaction Workflow Object to s3. Will swallow any errors and return a completable.
+     *
+     * @param message           Message with associated transactionObjectId
+     * @param appName           App Name
+     * @param workflowObject    Object to save
+     * @return  Completable
+     */
+    public Completable saveTransactionWorkflowObject(Message message, String appName, JsonObject workflowObject) {
+        return workflowObject.toBytes().toSingle()
+                .flatMapCompletable(bytes -> putObjectAsBytes(generateTransactionWorkflowObjectId(message, appName),
+                        bytes, S3TypeEnum.STATIC))
+                .onErrorResumeNext(err -> {
+                    contextLogger.error("Error encountered saving transaction workflow object with "
+                            + "transactionObjectId: "
+                            + generateTransactionWorkflowObjectId(message, appName));
+                    return Completable.complete();
+                });
     }
 
     /**
@@ -1114,4 +1157,10 @@ public class MPFS3Helper {
         return dateFormat.format(publishedDate);
     }
 
+    private static String generateTransactionWorkflowObjectId(Message message, String appName) {
+        return MPFS3Client.getTransactionWorkflowObjectKey(message.getTransactionObjectId(),
+                message.getContext().getHeaders().getDataspace(),
+                appName,
+                message.getContext().getPublishingOwnerId());
+    }
 }

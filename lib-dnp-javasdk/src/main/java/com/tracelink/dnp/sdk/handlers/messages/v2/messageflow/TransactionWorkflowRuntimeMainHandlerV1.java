@@ -100,7 +100,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
         Optional.ofNullable(requestObject.getJsonObject(JsonAttributes.DATA)).orElse(new TLJsonObject())
                 .forEach(attribute ->
-                        fullObject.getJsonObject(JsonAttributes.DATA).put(attribute.getKey(), attribute.getValue()));
+                        fullObject.getJsonObject(JsonAttributes.DATA, new JsonObject())
+                                .put(attribute.getKey(), attribute.getValue()));
         return fullObject;
     }
 

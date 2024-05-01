@@ -202,8 +202,7 @@ public class TLMessagePipeline {
         if (PropertiesUtils.isLocal()) {
             return Single.just(0);
         }
-        if (!activePauseTypes.isEmpty() && activePauseTypes.stream().anyMatch(type -> type != PauseType.SQS_POLL)
-                || consumer.isMessageConsumptionPausedForBackPressure()) {
+        if (!activePauseTypes.isEmpty() && activePauseTypes.stream().anyMatch(type -> type != PauseType.SQS_POLL)) {
             return Single.just(-1);
         }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())

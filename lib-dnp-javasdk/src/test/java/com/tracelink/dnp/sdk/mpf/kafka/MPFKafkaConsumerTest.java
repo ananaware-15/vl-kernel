@@ -264,9 +264,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         doNothing().when(offsetTracker).updateRecordWithMessageId(any(), any());
         doNothing().when(offsetTracker).disableTimeBasedBatching();
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any());
-        doReturn(false).when(offsetTracker).isBackPressurePaused();
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
-        doReturn(false).when(offsetTracker).isBackPressurePaused();
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
         doAnswer(i -> Single.just(i.getArgument(0))).when(offsetTracker).appendRecord(any());
         whenNew(OffsetTracker.class).withAnyArguments().thenReturn(offsetTracker);
@@ -635,16 +633,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void isMessageConsumptionPausedForBackPressureTest() {
-        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
-        assertFalse(spiedMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
-        assertTrue(spiedBatchMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
-        when(offsetTracker.isBackPressurePaused()).thenReturn(false);
-        assertFalse(spiedMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
-        assertFalse(spiedBatchMpfKafkaConsumer.isMessageConsumptionPausedForBackPressure());
-    }
-
-    @Test
     public void resumeKafkaConsumerWhileProcessingTest() {
         when(controller.processConsumerRecord(any(KafkaConsumerRecord.class), any()))
                 .thenReturn(Single.just(false)
@@ -875,45 +863,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .assertResult();
         verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
         verify(kafkaConsumer, times(1)).resume();
-    }
-
-    @Test
-    public void noSeekNoResumeBackPressureTest() {
-        KafkaConsumerRecords<String, String> mockKafkaRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration());
-        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockKafkaRecords));
-        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
-        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
-        spiedBatchMpfKafkaConsumer.startPoll(false)
-                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
-                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.pauseMessageConsumption()))
-                .doOnComplete(() -> pollWhilePaused(1))
-                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
-                .test()
-                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
-                .assertResult();
-        verify(kafkaConsumer, times(0)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
-        // Resumed from pipeline pause, but not from backpressure
-        verify(kafkaConsumer, times(0)).resume();
-    }
-
-    @Test
-    public void noSeekNoResumePipelinePauseTest() {
-        KafkaConsumerRecords<String, String> mockKafkaRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration());
-        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockKafkaRecords));
-        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
-        when(offsetTracker.isBackPressurePaused()).thenReturn(true);
-        spiedBatchMpfKafkaConsumer.startPoll(false)
-                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.resumeMessageConsumption()))
-                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.pauseMessageConsumption()))
-                .doOnComplete(() -> pollWhilePaused(1))
-                .doOnComplete(() -> when(offsetTracker.isBackPressurePaused()).thenReturn(false))
-                .andThen(Completable.defer(() -> spiedBatchMpfKafkaConsumer.setOffsetAndResumeConsumer()))
-                .test()
-                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
-                .assertResult();
-        verify(kafkaConsumer, times(0)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
-        // Resumed from backpressure, but not from pipeline pause
-        verify(kafkaConsumer, times(0)).resume();
     }
 
     /**

@@ -288,7 +288,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
-        when(mpfKafkaConsumer.isMessageConsumptionPausedForBackPressure()).thenReturn(false);
         when(mpfKafkaConsumer.processSqsMessages(anyList())).thenReturn(Single.just(List.of()));
 
         mockStatic(CircuitBreakerProxy.class);
@@ -622,19 +621,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
         spiedMessagePipeline.start().test().assertNoErrors();
 
-        spiedMessagePipeline.pollSqs().test().assertNoErrors().assertValue(value -> value.get(0).equals(-1));
-
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(any());
-        verify(mpfKafkaConsumer, never()).processSqsMessages(anyList());
-        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
-    }
-
-    @Test
-    public void pollSqsBackpressurePauseTest() {
-        when(mpfKafkaConsumer.isMessageConsumptionPausedForBackPressure()).thenReturn(true);
-
-        spiedMessagePipeline.start().test().assertNoErrors();
         spiedMessagePipeline.pollSqs().test().assertNoErrors().assertValue(value -> value.get(0).equals(-1));
 
         verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(any());

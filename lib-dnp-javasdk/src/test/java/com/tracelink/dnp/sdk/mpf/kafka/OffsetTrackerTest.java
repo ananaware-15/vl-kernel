@@ -140,7 +140,7 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.consumerCommit(commitCaptor.capture())).thenReturn(Completable.complete());
         when(kafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(true)).thenReturn(Single.just(false));
         doNothing().when(kafkaConsumer).incrementS3ThrottlingExceptionCounter();
-        when(kafkaConsumer.pauseMessageConsumption(eq(true))).thenReturn(Completable.complete());
+        when(kafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(kafkaConsumer.setOffsetAndResumeConsumer()).thenReturn(Completable.complete());
         TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
@@ -463,56 +463,6 @@ public class OffsetTrackerTest {
         subscriber.awaitTerminalEvent();
         subscriber.assertError(CommitFailedException.class);
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
-    }
-
-    @Test
-    public void batchProcessBackPressureTest() {
-        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase, processor3, payloadBase);
-
-        var batch1 = getMockKafkaConsumerRecordsV2(0,3);
-        var batch2 = getMockKafkaConsumerRecordsV2(3,5);
-
-        var subscriber = Observable.fromIterable(batch1)
-                .observeOn(Schedulers.io())
-                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .toList() // wait for all records to be appended before executing to trigger backPressure
-                .doOnSuccess(ign -> assertTrue(offsetTracker.isBackPressurePaused()))
-                .doOnSuccess(ign -> verify(kafkaConsumer, times(1)).pauseMessageConsumption(eq(true)))
-                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
-                .test();
-        subscriber.awaitTerminalEvent();
-        subscriber.assertComplete();
-        subscriber.assertNoErrors();
-
-        assertNull(offsetTracker.getCommitPointer());
-        verify(processor1, times(1)).preCommitHook(any(), anyList());
-        verify(kafkaConsumer, times(1)).setOffsetAndResumeConsumer();
-        assertFalse(offsetTracker.isBackPressurePaused());
-
-        subscriber = Observable.fromIterable(batch2)
-                .observeOn(Schedulers.io())
-                .concatMapSingle(recordTriple -> offsetTracker.appendRecord(recordTriple.getLeft()).map(rec -> recordTriple))
-                .toList() // wait for all records to be appended before executing to trigger backPressure
-                .doOnSuccess(ign -> assertTrue(offsetTracker.isBackPressurePaused()))
-                .doOnSuccess(ign -> verify(kafkaConsumer, times(2)).pauseMessageConsumption(eq(true)))
-                .flatMapCompletable(records -> executeBatchInReverse(records, handlerMap))
-                .test();
-        subscriber.awaitTerminalEvent();
-        subscriber.assertComplete();
-        subscriber.assertNoErrors();
-        assertEquals(batch2.get(batch2.size()-1).getLeft(), offsetTracker.getCommitPointer());
-        verify(processor1, times(2)).preCommitHook(any(), anyList());
-        assertEquals(2, offsetTracker.getBatchSizeCounter());
-
-        // wait for the timer of batchIntervalMs to kick in
-        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
-        assertNull(offsetTracker.getCommitPointer());
-        verify(processor1, times(3)).preCommitHook(any(), anyList());
-        assertEquals(0, offsetTracker.getBatchSizeCounter());
-        assertEquals(8, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
-        verify(mpfSqsClient, never()).deleteSqsMessages(anyList());
-        verify(kafkaConsumer, times(2)).setOffsetAndResumeConsumer();
-        assertFalse(offsetTracker.isBackPressurePaused());
     }
 
     @Test

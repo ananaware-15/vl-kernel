@@ -83,6 +83,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(null);
                         return requestObject;
                     } else {
+                        context.log().info("Hello from S3: " + existingObject);
                         return populateExistingObjectFromRequestFields(context, existingObject, requestObject);
                     }
                 });
@@ -98,8 +99,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      */
     public TLJsonObject populateExistingObjectFromRequestFields(
             DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
-        context.log().info("Hello World existingObject: " + existingObject.toString());
-        context.log().info("Hello World requestObject: " + requestObject.toString());
+        context.log().info("Hello World existingObject: " + existingObject);
+        context.log().info("Hello World requestObject: " + requestObject);
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
         TLJsonObject existingTransactionDetails = TLJsonObject
                 .tlFromJson(existingObject.getString(JsonAttributes.TRANSACTION_DETAILS)).get();

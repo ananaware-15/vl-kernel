@@ -1142,7 +1142,7 @@ public class MPFBaseUtil {
 
     public static String getTransactionObjectId() {
         String guid = Guid.type1();
-        String objectSchema = "test-workflow-js:testDocumentJs";
+        String objectSchema = "objectType=test-workflow-js:testDocumentJs";
         return String.join("/", "tracelink_twf", StringUtils.substring(guid, 0, 2), objectSchema, guid);
     }
 }

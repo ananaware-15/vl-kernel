@@ -471,7 +471,7 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
 
         mpfs3Client.getTransactionWorkflowObject(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID)
                 .test()
-                .assertError(S3Exception.class);
+                .assertError(err -> err instanceof S3Exception);
 
         verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
     }

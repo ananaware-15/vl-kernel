@@ -122,6 +122,16 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
         return new UpdateRequest(indexName, docId.toString()).doc(doc);
     }
 
+    protected String getProcessNetworkIdToSubstitute(ContextLogger logger) {
+        //Use regex if processNetworkId is null or empty.
+        if (StringUtils.isEmpty(dnpHeaderData.getProcessNetworkId())) {
+            logger.debug("Process network id in DNP Header was empty. "
+                    + " Using regex \\* as a substitution in any present custom attributes");
+            return "\\*";
+        }
+        return dnpHeaderData.getProcessNetworkId();
+    }
+
     /**
      * Internal get method to get all documents requested for further access control and content validation
      *
@@ -776,12 +786,25 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
                               String query,
                               String subTypeNameToSubstitute,
-                              boolean isSortQuery) throws IOException, InternalServerErrorException {
+                              boolean isSortQuery) throws IOException, BadRequestException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+
+
+        /***
+         * Regex Explanation:
+         * For Sorting(nested path)/Aggregation(field):
+         *            Allow matches for attr ending with "(Double Quote).
+         */
+        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*[:\"]{1}";
+
+        //Sorting and Aggregation Queries do not support regex in fieldNames.
         String updatedQueryAfterSubstitution = ElasticsearchUtils
                 .performCommonCustomAttributeSubstitution(contextLogger,
-                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
-                query);
+                        customAttributeRegex,
+                        dnpHeaderData.getProcessNetworkId(),
+                        subTypeNameToSubstitute,
+                        query,
+                        false);
 
         XContentParser parser = XContentFactory
                 .xContent(XContentType.JSON)

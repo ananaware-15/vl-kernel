@@ -253,6 +253,8 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 ContextUtils.getChildWriteContext(params.getRight())),
                         TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
                         .map(bwr -> {
+                            defaultLogger.info("publishing client metrics: {}",
+                                    bwr.getTldbMetricsCollector().getMetricTimeStampMap());
                             publishLibMetrics(bwr.getTldbMetricsCollector());
                             return new WorldviewWriteResultImpl(bwr, true);
                         })
@@ -1561,7 +1563,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     private void publishLibMetrics(TLDBMetricsCollector tldbMetricsCollector) {
         Map<String,Long> metricTimestampMap = tldbMetricsCollector.getMetricTimeStampMap();
         metricTimestampMap.forEach((metric,time) -> {
-            defaultLogger.debug("publishing client metric: {}", metric);
+            defaultLogger.info("publishing client metric: {}", metric);
             TLDBMetricRegistry.TLDBMetricsEnum metricEnum = TLDBMetricRegistry.TLDBMetricsEnum.valueOf(metric);
             tldbMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.MILLISECONDS);
         });

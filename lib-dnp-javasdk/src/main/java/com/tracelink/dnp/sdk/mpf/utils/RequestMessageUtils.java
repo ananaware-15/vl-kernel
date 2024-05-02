@@ -102,8 +102,9 @@ public class RequestMessageUtils {
         MPFMessageClass messageClass = null != existingMessageType.getMessageClass()
                 ? MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
                 : null;
+        Single<TLObject> populateMissingTransactionHeader = Single.just(payload);
         if (Objects.nonNull(messageClass) && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
-            TLJsonObject.tlMapFrom(payload).toSingle().map(transaction -> {
+            populateMissingTransactionHeader = TLJsonObject.tlMapFrom(payload).toSingle().map(transaction -> {
                 if (Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
                     TLJsonObject details = new TLJsonObject();
                     details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
@@ -115,7 +116,8 @@ public class RequestMessageUtils {
         return (Objects.nonNull(messageClass) && !messageClass.isRequest)
                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                 + existingMessageType.getMessageTypeFqn() + " for sending request."))
-                : mpfConfigRetriever.getConfigForMessageService(messageService);
+                : populateMissingTransactionHeader
+                        .flatMap(ign -> mpfConfigRetriever.getConfigForMessageService(messageService));
     }
 
     /**
@@ -496,7 +498,7 @@ public class RequestMessageUtils {
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageOptions      - Message config options
-     * @param transactionObjectId - Message flow info
+     * @param transactionObjectId - Transaction object S3 keyRelative
      * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Message object for sending an MPF request
      */

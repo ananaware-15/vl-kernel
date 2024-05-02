@@ -241,7 +241,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * @param maxRetryCount         -max retry count
      * @param parkBackOffInSeconds  -pack back off in seconds
      * @param updatedMessageStack   -updated message stack
-     * @param transactionObjectId   -the message flow state
+     * @param transactionObjectId   -S3 location of Transaction object
      * @return New Fact Timer with a request payload.
      */
     private static Single<Message> createTimerMessagePayload(

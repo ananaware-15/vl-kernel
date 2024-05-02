@@ -267,10 +267,4 @@ public class TransactionWorkflowRuntimeMainHandlerV1Test extends MPFTestBaseHelp
                 .assertValue(response -> StringUtils.equals(
                         DEFAULT_OBJECT_TYPE, mpfIntermediateMessage.getMessage().getMessageFlow().getWorkflowObjectType()));
     }
-
-    @Test
-    public void setoisbhentajundfg() {
-        String thing = "{processStatus=ACTIVE}";
-        thing.
-    }
 }

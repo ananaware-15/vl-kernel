@@ -99,11 +99,14 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private TLJsonObject populateExistingObjectFromRequestFields(
             DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
-        fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
-                TLJsonObject.of(
-                        existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
-        fullObject.put(JsonAttributes.DATA,
-                TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
+        TLJsonObject existingTransactionDetails = TLJsonObject
+                .tlFromJson(existingObject.getString(JsonAttributes.TRANSACTION_DETAILS)).get();
+        existingTransactionDetails.forEach(detail -> fullObject
+                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject())
+                .put(detail.getKey(), detail.getValue()));
+        TLJsonObject existingData = TLJsonObject.tlFromJson(existingObject.getString(JsonAttributes.DATA)).get();
+        existingData.forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+                .put(attribute.getKey(), attribute.getValue()));
 
         context.log().info("/*-+-*/requestJsonObjectStuff");
         context.log().info("/*-+-*/Full request: {}", requestObject.toString());

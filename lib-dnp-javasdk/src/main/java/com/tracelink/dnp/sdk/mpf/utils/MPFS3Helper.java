@@ -288,9 +288,10 @@ public class MPFS3Helper {
                         message.getContext().getHeaders().getDataspace(),
                         appName,
                         message.getContext().getPublishingOwnerId())
-                .map(responseBytes -> new String(responseBytes.asByteArray()))
-                .flatMap(json -> JsonObject.fromJson(json).toSingle())
-                .toMaybe()
+                .map(ResponseBytes::asByteArray)
+                .map(String::new)
+                .map(JsonObject::fromJson)
+                .flatMapMaybe(Try::toMaybe)
                 .onErrorResumeNext(err -> {
                     contextLogger.error("Error retrieving transactionWorkflowObject with transactionObjectId: "
                             + generateTransactionWorkflowObjectId(message, appName), err);
@@ -1157,8 +1158,15 @@ public class MPFS3Helper {
         return dateFormat.format(publishedDate);
     }
 
+    /**
+     * Generate the s3 key for a workflow transaction object.
+     *
+     * @param message   Message with associated transaction workflow object
+     * @param appName   App Name
+     * @return Full Key
+     */
     private static String generateTransactionWorkflowObjectId(Message message, String appName) {
-        return MPFS3Client.getTransactionWorkflowObjectKey(message.getTransactionObjectId(),
+        return MPFS3Client.generateTransactionWorkflowObjectKey(message.getTransactionObjectId(),
                 message.getContext().getHeaders().getDataspace(),
                 appName,
                 message.getContext().getPublishingOwnerId());

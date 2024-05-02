@@ -16,7 +16,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -44,13 +43,16 @@ import com.tracelink.dnp.sdk.mpf.utils.pojos.PresignedUrlTestClass;
 import com.tracelink.dnp.sdk.mpf.utils.pojos.TestData;
 import com.tracelink.dnp.sdk.utils.EnvironmentUtils;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
+import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Single;
 import io.vertx.kafka.client.producer.RecordMetadata;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Headers;
+import org.testcontainers.shaded.org.apache.commons.lang.StringUtils;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.regions.Region;
@@ -1086,5 +1088,61 @@ public class MPFBaseUtil {
                     headers.add(MESSAGE_ID_HEADER, messageId.getBytes());
                     headers.add(RECEIVE_COUNT_HEADER, receiveCount.getBytes());
                 }).collect(Collectors.toList());
+    }
+
+    public static Try<JsonObject> getTransactionWorkflowObject() {
+        return JsonObject.fromJson(TWR_TEST_JSON);
+    }
+
+    public static final String TWR_TEST_JSON = "{    \n" +
+            "    \"payload\": {\n" +
+            "\t\t\"id\": \"eff65b36-4d15-4b1f-ad35-fc6e0948fdf9\",\n" +
+            "\t\t\"dataVersion\": 1,\n" +
+            "\t\t\"ownerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
+            "\t\t\"objectType\": \"test-workflow-js:testDocumentJs\",\n" +
+            "\t\t\"currentBaseState\": \"new\",\n" +
+            "\t\t\"currentSubState\": \"newsub1\",\n" +
+            "\t\t\"transactionDetails\": {\n" +
+            "\t\t\t\"processStatus\": \"ACTIVE\",\n" +
+            "\t\t\t\"pausedMessageProcessingId\": null,\n" +
+            "\t\t\t\"messageService\": \"test-workflow-js:automaticJsWorkflows\",\n" +
+            "\t\t\t\"baseTransitionPostAction\": \"test-workflow-js:created-processing-js-BTPA:v1|test-workflow-js:automaticJsWorkflowsActivity\",\n" +
+            "\t\t\t\"customTransitionPostAction\": \"original,null:new,newsub1\"\n" +
+            "\t\t},\n" +
+            "\t\t\"schemaId\": \"test-workflow-js:testDocumentJs\",\n" +
+            "\t\t\"lastUpdatedByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +
+            "\t\t\"contextualOwnerId\": \"b2db5557-41c8-499a-90a3-6736294a2e18\",\n" +
+            "\t\t\"lastUpdatedDateTime\": 1694449196617,\n" +
+            "\t\t\"creationDateTime\": 1694449196617,\n" +
+            "\t\t\"createdByUserId\": \"ea8d8950-f922-11ea-a12a-0242ac110009\",\n" +
+            "\t\t\"schemaVersion\": 1,\n" +
+            "\t\t\"data\": {\n" +
+            "\t\t\t\"testDocumentTitle\": \"Doc20\",\n" +
+            "\t\t\t\"testDocumentName\": \"test\",\n" +
+            "\t\t\t\"testDocumentType\": \"hld\",\n" +
+            "\t\t\t\"testDocumentFields\": [\n" +
+            "\t\t\t\t{\n" +
+            "\t\t\t\t\t\"testFieldImageUrl\": \"field1\",\n" +
+            "\t\t\t\t\t\"testFieldTitle\": \"Title One\",\n" +
+            "\t\t\t\t\t\"testFieldDescription\": \"field1 description\"\n" +
+            "\t\t\t\t},\n" +
+            "\t\t\t\t{\n" +
+            "\t\t\t\t\t\"testFieldImageUrl\": \"field2\",\n" +
+            "\t\t\t\t\t\"testFieldTitle\": \"Title two\",\n" +
+            "\t\t\t\t\t\"testFieldDescription\": \"field2 description\"\n" +
+            "\t\t\t\t}\n" +
+            "\t\t\t],\n" +
+            "\t\t\t\"testDocumentAuthor\": {\n" +
+            "\t\t\t\t\"testPersonName\": \"Author1\",\n" +
+            "\t\t\t\t\"testPersonEmail\": \"\"\n" +
+            "\t\t\t}\n" +
+            "\t\t}\n" +
+            "\t}\n" +
+            "}";
+
+    public static String getTransactionObjectId() {
+        String guid = Guid.type1();
+        String objectSchema = "test-workflow-js:testDocumentJs";
+        return String.join("/", "tracelink_twf", StringUtils.substring(guid, 0, 2), objectSchema, guid);
     }
 }

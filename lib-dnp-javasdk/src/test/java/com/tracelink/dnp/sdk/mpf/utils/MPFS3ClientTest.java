@@ -57,8 +57,10 @@ import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequ
 import java.net.URL;
 import java.util.concurrent.CompletableFuture;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseS3Client.PARTITION_BY_OWNER_ID;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockGetObjectResponse;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.INVALID_VERSION_ID_SPECIFIED;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.KEY_RELATIVE_NOT_FOUND;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFS3Client.NO_SUCH_KEY_EXCEPTION;
@@ -439,6 +441,39 @@ public class MPFS3ClientTest extends MPFTestBaseHelper {
         assertEquals(destKey, copyObjectCaptor.getValue().destinationKey());
         assertEquals(STATIC_BUCKET_NAME, copyObjectCaptor.getValue().sourceBucket());
         assertEquals(TRANSFER_BUCKET_NAME, copyObjectCaptor.getValue().destinationBucket());
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObject() {
+        String transactionObjectId = getTransactionObjectId();
+        ArgumentCaptor<GetObjectRequest> getObjectCaptor = ArgumentCaptor.forClass(GetObjectRequest.class);
+        when(s3AsyncClient.getObject(getObjectCaptor.capture(), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.completedFuture(GetObjectResponse.builder().build()));
+
+        mpfs3Client.getTransactionWorkflowObject(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID)
+                .test()
+                .assertNoErrors();
+
+        verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
+
+        String expectedKey = String.join("/", S3TypeEnum.STATIC.toString().toLowerCase(), DATASPACE,
+                APP_NAME, PARTITION_BY_OWNER_ID + OWNER_ID, transactionObjectId);
+        GetObjectRequest request = getObjectCaptor.getValue();
+        assertEquals(STATIC_BUCKET_NAME, request.bucket());
+        assertEquals(expectedKey, request.key());
+    }
+
+    @Test
+    public void testGetTransactionWorkflowObjectError() {
+        String transactionObjectId = getTransactionObjectId();
+        when(s3AsyncClient.getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class)))
+                .thenReturn(CompletableFuture.failedFuture(S3Exception.builder().build()));
+
+        mpfs3Client.getTransactionWorkflowObject(transactionObjectId, DATASPACE, APP_NAME, OWNER_ID)
+                .test()
+                .assertError(S3Exception.class);
+
+        verify(s3AsyncClient).getObject(any(GetObjectRequest.class), any(AsyncResponseTransformer.class));
     }
 
     private static final String MOCK_MPF_LEGACY_PRESIGNED_URL = "https://devkubvir-devtest03-dnp-static.s3.amazonaws.com/"

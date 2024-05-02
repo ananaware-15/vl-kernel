@@ -320,8 +320,18 @@ public class MPFS3Client {
         );
     }
 
-    protected static String getTransactionWorkflowObjectKey(String transactionObjectId, String dataspace,
-                                                            String appName, String ownerId) {
+    /**
+     * Generate the s3 key for a workflow transaction object.
+     * Format: static/[dataspace]/[appName]/ownerid=[ownerId]/[transactionObjectId]
+     *
+     * @param transactionObjectId   Key Relative
+     * @param dataspace             Dataspace
+     * @param appName               App Name
+     * @param ownerId               Owner ID
+     * @return  String full key
+     */
+    protected static String generateTransactionWorkflowObjectKey(String transactionObjectId, String dataspace,
+                                                                 String appName, String ownerId) {
         String delimiter = "/";
         return String.join(delimiter, S3TypeEnum.STATIC.toString().toLowerCase(), dataspace, appName,
                 PARTITION_BY_OWNER_ID + ownerId, transactionObjectId);
@@ -654,7 +664,7 @@ public class MPFS3Client {
                                                                                   String dataspace, String appName,
                                                                                   String ownerId) {
         return Single.fromCallable(() ->
-                        getTransactionWorkflowObjectKey(transactionObjectId, dataspace, appName, ownerId))
+                        generateTransactionWorkflowObjectKey(transactionObjectId, dataspace, appName, ownerId))
                 .flatMap(key -> {
                     GetObjectRequest request = GetObjectRequest.builder().bucket(staticBucketName).key(key).build();
                     return ScheduledRxUtils.singleFromFuture(s3AsyncClient.getObject(request,

@@ -77,6 +77,8 @@ public class MPFErrorHandlingUtil {
     public static final String MPF_NON_RETRYABLE_EXCEPTIONS = "mpfNonRetryableExceptions";
     private static final Set<Class<?>> RETRYABLE_EXCEPTIONS = getRetryableExceptions();
     private static final String DEFAULT_NON_RETRYABLE_EXCEPTIONS = getDefaultNonRetryableExceptions();
+    public static final String PAYLOAD_TRANSACTION_DETAILS = "payload.transactionDetails";
+    public static final String PROCESS_STATUS = "processStatus";
     private static Set<Class<?>> NON_RETRYABLE_EXCEPTIONS;
     public static final int DEFAULT_ERROR_CODE = 500;
 
@@ -265,10 +267,7 @@ public class MPFErrorHandlingUtil {
                 return Single.error(err);
             }
         })
-        .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError,
-                mpfS3Helper,
-                moduleContext,
-                err,
+        .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper, moduleContext, err,
                 messageV2.getContextLogger()))
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
@@ -311,12 +310,9 @@ public class MPFErrorHandlingUtil {
                                 : TransactionProcessStatus.ERROR_FATAL.value();
                         return mpfs3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
                                 .flatMap(workflowObject -> {
-//                                    JsonObject payload = workflowObject.getJsonObject("payload");
-//                                    JsonObject transactionDetails = payload.getJsonObject("transactionDetails");
-//                                    transactionDetails.put("processStatus", workflowStatus);
-                                    JsonObject transactionDetails = workflowObject.at("payload.transactionDetails",
+                                    JsonObject transactionDetails = workflowObject.at(PAYLOAD_TRANSACTION_DETAILS,
                                             JsonObject.class);
-                                    transactionDetails.put("processStatus", workflowStatus);
+                                    transactionDetails.put(PROCESS_STATUS, workflowStatus);
                                     return mpfs3Helper.saveTransactionWorkflowObject(messageInError,
                                                     moduleContext.getAppName(),
                                                     workflowObject)
@@ -804,7 +800,7 @@ public class MPFErrorHandlingUtil {
      * @param error                  Throwable error encountered
      * @return Single Message
      */
-    private static Single<Message>  createMpfErrorResponseMessage(ContextLogger logger, String messageService,
+    private static Single<Message> createMpfErrorResponseMessage(ContextLogger logger, String messageService,
                                                                  String initiatingPayload, Message messageInError,
                                                                  Message originalRequestMessage,
                                                                  Message latestRequestMessage,

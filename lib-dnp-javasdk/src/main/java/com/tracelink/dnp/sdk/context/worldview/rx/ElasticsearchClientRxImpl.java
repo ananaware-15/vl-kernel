@@ -354,7 +354,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate, contextLogger))
                 .map((searchSourceBuilder) -> {
-                    contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
+                    contextLogger.info("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
@@ -581,7 +581,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         //it incurs us additional costs to traverse the entire string if we use a while loop here.
         if (matcher.find()) {
             queryStringQuery = queryStringQuery.replace(matcher.group(),
-                    "!_exists_:subType");
+                    "(!_exists_:subType)");
         }
         return queryStringQuery;
     }

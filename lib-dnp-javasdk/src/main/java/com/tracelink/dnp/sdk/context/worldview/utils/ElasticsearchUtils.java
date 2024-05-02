@@ -276,12 +276,21 @@ public class ElasticsearchUtils {
 
         /***
          * Regex Explanation:
-         * a. For QsQ: To Avoid matching subType value: Regex starts with a .(Dot)
-         * b. For QsQ/Nested: To Avoid matching custom type def name: Regex ends with :(Colon).
-         * c. For Sorting(nested path)/Aggregation(field):
-         *                                  Allow matches for attr ending with "(Double Quote).
+         * a. For QsQ:
+         *            To Avoid matching subType value: Regex starts with a .(Dot).
+         *            Example: It shouldn't match subType: ext_aValidSubtype.
+         * b. For QsQ/Nested:
+         *            To Avoid matching custom type def name: Regex ends with :(Colon).
+         *            (A slight exception for this is point c below).
+         *            Example: It shouldn't match baseType.ext_customTypeDef.baseAttribute.
+         * c. For keyword/normalized:
+         *            Allow for an optional keyword/normalized to follow custom attribute name.
+         *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+         *            But not baseType.ext_cust.someAttr
+         * d. For Sorting(nested path)/Aggregation(field):
+         *            Allow matches for attr ending with "(Double Quote).
          */
-        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*[:\"]{1}";
+        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
         Pattern pattern = Pattern.compile(customAttributeRegex);
         Matcher matcher = pattern.matcher(query);
 
@@ -343,14 +352,6 @@ public class ElasticsearchUtils {
                     //this operation is currently not supported.
                     throw new BadRequestException("This format of querying is not currently supported for subType. "
                             + "The correct usage would be - subType: ext_testSubtype");
-                } else if (finalSubtypeValue != null
-                        && (subTypeValue.trim().equalsIgnoreCase("null")
-                        || finalSubtypeValue.trim().equalsIgnoreCase("null"))
-                        && !finalSubtypeValue.equals(subTypeValue.trim())) {
-                    //if subtype null is part of another clause it can't be not-null here.
-                    throw new BadRequestException("Querying for documents with valid subtype "
-                            + "and documents with null/nonexistent subtype at the same time is "
-                            + "not currently supported");
                 }
 
                 /***

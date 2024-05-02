@@ -111,6 +111,8 @@ public class WorldviewWorkflowHelper {
     public static final String RECENTLY_SENT_REBUILD = "recentlySentRebuild";
     public static final String MULTIPLE_STARTING_STATES = "Multiple possible starting states found. "
             + "Please provide desired state to transition to.";
+    public static final String NO_DEFAULT_TRANSITIONS_NONE_PROVIDED = "There are no default states to transition "
+            + "to and no state was specified.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_WORKFLOW_STATE_FAILED = "Workflow States are only mutable "
             + "when process state is PENDING_START.";
     public static final String TRANSACTION_WORKFLOW_UPDATE_ACTIVE_FAIL = "Cannot update when process status is ACTIVE";

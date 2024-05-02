@@ -12,6 +12,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
+import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
@@ -26,9 +27,11 @@ import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.mpf.utils.MessageUtils;
 import com.tracelink.dnp.sdk.utils.ConfigUtilsForTest;
 import com.tracelink.dnp.sdk.utils.JsonSchemaManager;
+import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
 import io.micrometer.core.instrument.DistributionSummary;
+import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
@@ -42,6 +45,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -49,10 +53,14 @@ import java.util.Objects;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
+import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.NO_DEFAULT_TRANSITIONS_NONE_PROVIDED;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -141,12 +149,26 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .withPayloadSchemaName(DEFAULT_OBJECT_TYPE + ":v1.json");
         mpfIntermediateMessage = new MPFIntermediateMessageV2(message, contextReqs);
         transformablePayload = new TLJsonObject();
+        transformablePayload.put(JsonAttributes.SCHEMA_ID, "testSchema");
         transformablePayload.put(JsonAttributes.OBJECT_TYPE, DEFAULT_OBJECT_TYPE);
         transformablePayload.put(JsonAttributes.ID, "00000000-0000-0000-0000-000000000000");
         transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         transformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.SUBMITTED.value());
+
+        JsonObject data = new JsonObject();
+        data.put("ExistingAttribute", "AnotherAttribute");
+        JsonObject existing = new JsonObject();
+        existing.put(JsonAttributes.DATA, data);
+        existing.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
+        existing.put(JsonAttributes.TRANSACTION_DETAILS, new JsonObject());
+        existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
+                TransactionProcessStatus.ACTIVE.value());
+        when(s3ClientRx.putModeledObject(any(), any(), any()))
+                .thenReturn(createPutObjectResponse());
+        when(s3ClientRx.updateModeledObject(any(), any(), any()))
+                .thenReturn(createPutObjectResponse());
     }
 
     @After
@@ -240,6 +262,222 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                                 .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)));
 
         PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, times(3));
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesSuccess_withDefault_noStateSpecified() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.putNull(JsonAttributes.WORKFLOW_BASE_STATE);
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
+        WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad, nextStateOther)));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        "otherNext", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.ACTIVE.value(),
+                        TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
+                                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesSuccess_withDefault_WithStateSpecified() {
+        //otherNext is the default transition, we provide 'next', which is not the default
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "next");
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextState, nextStateOther)));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        "next", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.ACTIVE.value(),
+                        TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
+                                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesFailure_withDefault_WithStateSpecified() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "NEVER");
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextState, nextStateOther)));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesFailure_noDefault_noStateSpecified() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.putNull(JsonAttributes.WORKFLOW_BASE_STATE);
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextState, nextStateOther)));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob_noDefaultTransition(true, false));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().equals(NO_DEFAULT_TRANSITIONS_NONE_PROVIDED));
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesFailure_withDefault_InvalidTransition() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "NEVER");
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextState, nextStateOther)));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob(true, false));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesFailure_NoDefault_InvalidTransition() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "NEVER");
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextState, nextStateOther)));
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob_noDefaultTransition(true, false));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
+        WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
+
+        handler.processMessage(context, payload)
+                .test()
+                .assertError(err -> err.getMessage().equals(INVALID_TRANSITION));
+    }
+
+    @Test
+    public void testBeginTransitionMultipleStatesSuccess_NoDefault_WithStateSpecified() {
+        mpfIntermediateMessage.getMessage().setTransactionObjectId(null);
+        transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "otherNext");
+        WorkflowUtils.WorkflowState nextState = new WorkflowUtils.WorkflowState("next", "nextDisplay");
+        WorkflowUtils.WorkflowState nextStateBad = new WorkflowUtils.WorkflowState("NEVER", "asdf");
+        WorkflowUtils.WorkflowState nextStateStillBad = new WorkflowUtils.WorkflowState("AGAIN", "1234");
+        WorkflowUtils.WorkflowState nextStateOther = new WorkflowUtils.WorkflowState("otherNext", "nosegddf");
+        when(WorldviewWorkflowHelper.getWorkflowData(any(), any(), any(), any()))
+                .thenReturn(mockWorkflowBlob_noDefaultTransition(true, false));
+        when(WorldviewWorkflowHelper.getNextStatesInWorkflow(any(), any(), any(), any(), any()))
+                .thenReturn(Single.just(List.of(nextStateStillBad, nextState, nextStateBad, nextStateOther)));
+        when(WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any()))
+                .thenReturn(
+                        Completable.complete(),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)),
+                        Completable.error(new BadRequestException(INVALID_TRANSITION)));
+        SingleMessageImpl<TLJsonObject> payload = new SingleMessageImpl<>(mpfIntermediateMessage, transformablePayload);
+        handler.processMessage(context, payload)
+                .test()
+                .assertNoErrors()
+                .assertValue(response -> 1 == response.getRequestList().size())
+                .assertValue(response -> 0 == response.getFactList().size())
+                .assertValue(response -> StringUtils.isNotEmpty(mpfIntermediateMessage.getMessage().getTransactionObjectId()))
+                .assertValue(response -> StringUtils.equals(
+                        "otherNext", TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                                .get().getString(JsonAttributes.WORKFLOW_BASE_STATE)))
+                .assertValue(response -> StringUtils.equals(
+                        MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, response.getRequestList().get(0).getMessageType()))
+                .assertValue(response -> Objects.isNull(TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload())
+                        .get()
+                        .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.BASE_TRANSITION_POST_ACTION)))
+                .assertValue(response -> TLDeciderReturnV2.ActionType.DECIDER_RESPONSE.equals(response.getActionType()))
+                .assertValue(response -> StringUtils.equals(TransactionProcessStatus.ACTIVE.value(),
+                        TLJsonObject.tlMapFrom(response.getRequestList().get(0).getPayload()).get()
+                                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS).getString(JsonAttributes.PROCESS_STATUS)));
+
+        PowerMockito.verifyStatic(WorldviewWorkflowHelper.class, never());
         WorldviewWorkflowHelper.sendConditionEvent(any(), any(), any());
     }
 
@@ -446,8 +684,31 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         workflowData.setApplicationId("mockApplicationId");
         workflowData.withPauseMessageFlowTypeFqn("PauseMessageFlowType");
         ArrayList<WorkflowData.Transition> transitionList = new ArrayList<>();
-        transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy"));
-        transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help"));
+        transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy", false));
+        transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help", false));
+        transitionList.add(new WorkflowData.Transition("Begin", "otherNext", "nosegddf", "what", "ayuda", true));
+        if (addMpfToTransition) {
+            transitionList.get(0).messageService = "IBetThisServiceDoesn'tEvenWork";
+            transitionList.get(0).messageTypeFqn = "NotMYType";
+        }
+        if(includeSubWorkflow) {
+            workflowData.setSubWorkflow(mockSubworkflowBlob());
+        }
+        workflowData.setTransitions(transitionList);
+        workflowData.setDescription("mockTransition");
+        return Single.just(workflowData);
+    }
+
+    private Single<WorkflowData> mockWorkflowBlob_noDefaultTransition(boolean addMpfToTransition, boolean includeSubWorkflow) {
+        WorkflowData workflowData = new WorkflowData();
+        workflowData.setBaseStates(new ArrayList<>());
+        workflowData.setObjectTypeId("mockObjectTypeId");
+        workflowData.setApplicationId("mockApplicationId");
+        workflowData.withPauseMessageFlowTypeFqn("PauseMessageFlowType");
+        ArrayList<WorkflowData.Transition> transitionList = new ArrayList<>();
+        transitionList.add(new WorkflowData.Transition("whatever", "next", "lol", "PreciousBooty", "Unworthy", false));
+        transitionList.add(new WorkflowData.Transition("Begin", "next", "eargddf", "why", "help", false));
+        transitionList.add(new WorkflowData.Transition("Begin", "otherNext", "nosegddf", "what", "ayuda", false));
         if (addMpfToTransition) {
             transitionList.get(0).messageService = "IBetThisServiceDoesn'tEvenWork";
             transitionList.get(0).messageTypeFqn = "NotMYType";
@@ -481,4 +742,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         return subWorkflowData;
     }
 
+    private Single<PutObjectResponse> createPutObjectResponse() {
+        return Single.just(PutObjectResponse.builder()
+                .eTag("my-tag")
+                .expiration(Instant.now().toString())
+                .requestCharged(RequestCharged.REQUESTER)
+                .versionId(uuid())
+                .build());
+    }
 }

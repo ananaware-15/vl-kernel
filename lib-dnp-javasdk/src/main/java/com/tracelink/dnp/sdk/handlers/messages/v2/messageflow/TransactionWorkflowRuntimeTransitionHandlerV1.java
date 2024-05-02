@@ -110,7 +110,14 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUCCESS);
-                        return Single.just(Pair.of(null, transaction));
+                        String id = transaction.getString(JsonAttributes.ID);
+                        String schemaId = transaction.getString(JsonAttributes.SCHEMA_ID);
+                        String keyRelative = String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
+                                StringUtils.substring(id, 0, 2), "objectType=" + schemaId, "id=" + id);
+                        removeTransactionNullOrEmptyFields(transaction);
+
+                        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
+                                .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
                         return handleBeginTransaction(context, transaction, workflowNextStatesOwner);
                     } else {
@@ -279,7 +286,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      *
      * @param workflowData  - workflow data
      * @param conditions    - list of conditions
-     * @param transaction   - current message flow status
+     * @param transaction   - Transaction details
      * @param context       - context
      * @return List of successful condition snippets, or the list of conditions passed in if no subworkflow.
      */
@@ -304,7 +311,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      *
      * @param context       - context
      * @param condition     - condition object
-     * @param transaction      - current message flow status
+     * @param transaction   - transaction details
      * @return Single boolean
      */
     private Single<Boolean> invokeConditionSnippet(
@@ -393,7 +400,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param context   context
      * @param condition From and To state
      * @param workflow  Whole workflow
-     * @param transaction  message flow status
+     * @param transaction  Transaction details
      * @return Transition object for the workflow
      */
     private Single<Pair<WorkflowData.Transition, TLJsonObject>> findPerformedTransition(

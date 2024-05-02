@@ -89,7 +89,7 @@ public class RequestMessageUtils {
         MPFConfigRetriever mpfConfigRetriever = MPFConfigRetriever.getInstance();
         return validateEmptyRequestFields(messageType, messageService, payload)
                 .andThen(Single.defer(() -> mpfConfigRetriever.getConfigForMessageType(messageType)
-                        .flatMap(existingMessageType -> validateMessageType(payload,
+                        .flatMap(existingMessageType -> validateMessageType(
                                 messageService, mpfConfigRetriever, existingMessageType))))
                 .flatMapCompletable(existingMessageService -> validateRequestMessageService(existingMessageService,
                         "Message service '%s' to send request is not valid, "
@@ -97,21 +97,11 @@ public class RequestMessageUtils {
     }
 
     private static Single<ActionFetchMessageServiceMessageServiceTypeDef> validateMessageType(
-            TLObject payload, String messageService, MPFConfigRetriever mpfConfigRetriever,
+            String messageService, MPFConfigRetriever mpfConfigRetriever,
             ActionFetchMessageTypeMessageTypeTypeDef existingMessageType) {
         MPFMessageClass messageClass = null != existingMessageType.getMessageClass()
                 ? MPFMessageClass.valueOf(existingMessageType.getMessageClass().name())
                 : null;
-        if (Objects.nonNull(messageClass) && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
-            TLJsonObject.tlMapFrom(payload).toSingle().map(transaction -> {
-                if (Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
-                    TLJsonObject details = new TLJsonObject();
-                    details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
-                    transaction.put(JsonAttributes.TRANSACTION_DETAILS, details);
-                }
-                return transaction;
-            });
-        }
         return (Objects.nonNull(messageClass) && !messageClass.isRequest)
                 ? Single.error(new MPFBadRequestException("Invalid messageType "
                 + existingMessageType.getMessageTypeFqn() + " for sending request."))
@@ -496,7 +486,7 @@ public class RequestMessageUtils {
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param messageOptions      - Message config options
-     * @param transactionObjectId - Message flow info
+     * @param transactionObjectId - Transaction object S3 keyRelative
      * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Message object for sending an MPF request
      */
@@ -510,7 +500,7 @@ public class RequestMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(messageType)
-                            .map(redisMessageType -> {
+                            .flatMap(redisMessageType -> {
                                 String guid = Guid.type1();
                                 String messageProcessingId = generateRequestId(messageService, guid);
                                 return createRequestMessage(logger, messageType, messageService, payload, header,
@@ -535,7 +525,7 @@ public class RequestMessageUtils {
      * @param isSendNoResponse    - true if the request is decoupled and will not send a response. False otherwise.
      * @return Request Message
      */
-    private static Message createRequestMessage(ContextLogger logger, String messageType, String messageService,
+    private static Single<Message> createRequestMessage(ContextLogger logger, String messageType, String messageService,
                                                 TLObject payload, HeadersInternalRequestHeaderV2 header,
                                                 Optional<TranslateClient> translateClient,
                                                 List<MessageStackEntry> stack, MessageOptions messageOptions,
@@ -543,14 +533,30 @@ public class RequestMessageUtils {
                                                 ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                 String messageProcessingId, String currentRegion,
                                                 boolean isSendNoResponse) {
-        return MessageUtils.createMessage(logger, messageType, messageService, payload, header,
+        MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
+                ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
+                : null;
+        Single<TLObject> payloadToUpdate = Single.just(payload);
+        if (Objects.nonNull(messageClass) && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
+            payloadToUpdate = TLJsonObject.tlMapFrom(payload).toSingle()
+                    .map(transaction -> {
+                        if (Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
+                            TLJsonObject details = new TLJsonObject();
+                            details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
+                            transaction.put(JsonAttributes.TRANSACTION_DETAILS, details);
+                        }
+                        return transaction;
+                    });
+        }
+        return payloadToUpdate.map(payloadToSend ->
+                MessageUtils.createMessage(logger, messageType, messageService, payloadToSend, header,
                         redisMessageType, messageProcessingId,
                         MultiRegionMessageUtils.getDestinationTLRegion(messageOptions)
                                 .orElse(currentRegion), currentRegion,
                         messageOptions.getPartitionGroupConfiguration(),
                         translateClient, stack, transactionObjectId)
                 .withRetrialConfiguration(messageOptions.getRetrialConfiguration())
-                .withSendNoResponse(isSendNoResponse);
+                .withSendNoResponse(isSendNoResponse));
     }
 
     /**
@@ -575,7 +581,7 @@ public class RequestMessageUtils {
                 .flatMap(currentRegionOptional -> {
                     String currentRegion = currentRegionOptional.orElse(null);
                     return MessageUtils.getMessageType(requestMessage.getMessageType())
-                            .map(redisMessageType -> createRequestMessage(logger, requestMessage.getMessageType(),
+                            .flatMap(redisMessageType -> createRequestMessage(logger, requestMessage.getMessageType(),
                                     requestMessage.getMessageService(), requestMessage.getPayload(),
                                     header, translateClient, stack, requestMessage.getMessageOptions(),
                                     transactionObjectId, redisMessageType, messageProcessingId, currentRegion,

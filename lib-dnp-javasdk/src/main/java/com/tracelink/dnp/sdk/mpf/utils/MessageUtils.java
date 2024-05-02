@@ -389,18 +389,6 @@ public class MessageUtils {
         if (null == stack) {
             stack = new ArrayList<>();
         }
-        MPFMessageClass messageClass = null != redisMessageType.getMessageClass()
-                ? MPFMessageClass.valueOf(redisMessageType.getMessageClass().name())
-                : null;
-        if (Objects.nonNull(messageClass) && MPFMessageClass.TRANSACTION_REQUEST.equals(messageClass)) {
-            TLJsonObject transaction = TLJsonObject.tlMapFrom(payload).get();
-            if (Objects.isNull(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS))) {
-                TLJsonObject details = new TLJsonObject();
-                details.put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUBMITTED.value());
-                transaction.put(JsonAttributes.TRANSACTION_DETAILS, details);
-                payload = transaction;
-            }
-        }
         Message message = MessageUtils.createNewMessage(stack, header, logger)
                 .withS3MessageFile(messageProcessingId)
                 .withPartitionGroupConfiguration(partitionGroupConfiguration)

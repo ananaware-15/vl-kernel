@@ -423,18 +423,19 @@ public abstract class DnpBaseDeciderProcessorV2 extends DnpBaseMessageProcessorV
      * @param contextLogger -ContextLogger
      * @param deciderReturn -Decider return object
      * @param isStackEmpty  -Indicates whether or not message stack is empty
-     * @param mfStatus      -If there's a message flow
+     * @param transactionObjectId -If there's a transaction workflow object
      * @return boolean, with true indicating a response should be sent
      */
     protected boolean shouldDeciderResponseBeSent(ContextLogger contextLogger, TLDeciderReturnV2 deciderReturn,
-                                                  boolean isStackEmpty, String mfStatus) {
+                                                  boolean isStackEmpty, String transactionObjectId) {
         boolean sendResponse = false;
         if (deciderReturn.getActionType() != TLDeciderReturnV2.ActionType.DECIDER_RESPONSE
                 && CollectionUtils.isNotEmpty(deciderReturn.getRequestList())) {
             contextLogger.debug(() -> "Not decider response. Will send request messages");
             sendResponse = true;
         } else if (deciderReturn.getActionType() == TLDeciderReturnV2.ActionType.DECIDER_RESPONSE && !isStackEmpty
-                && !isPausedWorkflow(mfStatus)) {
+                && !isPausedWorkflow(transactionObjectId)) {
+            //TODO 30222 pause transactions needs to be adjusted ^
             contextLogger.debug(() -> "Stack is not empty. Will send decider response message");
             sendResponse = true;
         }

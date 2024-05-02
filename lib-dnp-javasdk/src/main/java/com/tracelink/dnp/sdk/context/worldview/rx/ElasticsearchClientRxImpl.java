@@ -450,29 +450,50 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             ? "*" : subTypeNameToSubstitute;
                     var includeFields = Optional.ofNullable(queryObject.getIncludeFields())
                             .orElse(new String[]{});
+                    var includeFieldsWithSubstitution = new ArrayList<String>(includeFields.length);
                     for (int index = 0; index < includeFields.length; index++) {
-                        includeFields[index] = performCommonCustomAttributeSubstitution(contextLogger,
+                        String transformedIncludeField = performCommonCustomAttributeSubstitution(contextLogger,
                                 includeExcludeCustomAttrRegex,
                                 dnpHeaderData.getProcessNetworkId(),
                                 subTypeNameForIncludeExcludeFields,
                                 includeFields[index], true);
+                        if (!transformedIncludeField.equals(includeFields[index])) {
+                            includeFieldsWithSubstitution.add(transformedIncludeField);
+                        }
+                        /***
+                         * Custom Type Def: base.ext_custTypeDef in request gets transformed to
+                         * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
+                         * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                         */
+                        includeFieldsWithSubstitution.add(includeFields[index]);
                     }
                     var defaultExcludeFields = new String[]{APP_NAME, DATASPACE, TIEBREAKER_ID};
                     var userExcludeFields = Optional.ofNullable(queryObject.getExcludeFields())
                             .orElse(new String[]{});
                     var excludeFields = ArrayUtils.addAll(defaultExcludeFields, userExcludeFields);
+                    var excludeFieldsWithSubstitution = new ArrayList<String>(excludeFields.length);
                     for (int index = 0; index < excludeFields.length; index++) {
-                        excludeFields[index] = performCommonCustomAttributeSubstitution(contextLogger,
+                        String transformedExcludeField = performCommonCustomAttributeSubstitution(contextLogger,
                                 includeExcludeCustomAttrRegex,
                                 dnpHeaderData.getProcessNetworkId(),
                                 subTypeNameForIncludeExcludeFields,
                                 excludeFields[index], true);
+                        if (!transformedExcludeField.equals(excludeFields[index])) {
+                            excludeFieldsWithSubstitution.add(transformedExcludeField);
+                        }
+                        /***
+                         * Custom Type Def: base.ext_custTypeDef in request gets transformed to
+                         * base.PN_ext_sub_ext_custTypeDef - which doesnt hold effective on ES.
+                         * So we hold both values(transformed and non transformed) in excludeFieldsWithSubstitution.
+                         */
+                        excludeFieldsWithSubstitution.add(excludeFields[index]);
                     }
                     SearchSourceBuilder searchSourceBuilder = new SearchSourceBuilder()
                             .query(boolQueryBuilder)
                             .from(queryObject.getResultFrom())
                             .size(queryObject.getResultSize())
-                            .fetchSource(includeFields, excludeFields);
+                            .fetchSource(includeFieldsWithSubstitution.toArray(String[]::new),
+                                    excludeFieldsWithSubstitution.toArray(String[]::new));
                     return searchSourceBuilder;
                 }).map((searchSourceBuilder) -> {
                     var sortingQuery = queryObject.getSortingQuery();

@@ -84,6 +84,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         return requestObject;
                     } else {
                         context.log().info("Hello from S3: " + existingObject);
+                        context.log().info("Hello from request: " + existingObject);
                         return populateExistingObjectFromRequestFields(context, existingObject, requestObject);
                     }
                 });

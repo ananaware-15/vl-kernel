@@ -97,28 +97,19 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param context DnpContext
      * @return the full picture for the transaction
      */
-    public TLJsonObject populateExistingObjectFromRequestFields(
+    private TLJsonObject populateExistingObjectFromRequestFields(
             DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
-        context.log().info("Hello World existingObject: " + existingObject);
-        context.log().info("Hello World requestObject: " + requestObject);
+        context.log().debug("Updating existing json object: {}, with request object {}");
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
-        TLJsonObject existingTransactionDetails = TLJsonObject
-                .tlFromJson(existingObject.getString(JsonAttributes.TRANSACTION_DETAILS)).get();
-        existingTransactionDetails.forEach(detail -> fullObject
-                .getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject())
-                .put(detail.getKey(), detail.getValue()));
-        TLJsonObject existingData = TLJsonObject.tlFromJson(existingObject.getString(JsonAttributes.DATA)).get();
-        existingData.forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
-                .put(attribute.getKey(), attribute.getValue()));
+        fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
+                TLJsonObject.of(
+                        existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
+        fullObject.put(JsonAttributes.DATA,
+                TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
 
-        context.log().info("/*-+-*/requestJsonObjectStuff");
-        context.log().info("/*-+-*/Full request: {}", requestObject.toString());
-        requestObject.getMap().forEach((key, value) ->
-                context.log().info(
-                        "Entry Key: {} - Entry Value: {} - Entry Class: {}", key, value, value.getClass().getName()));
-        TLJsonObject data = TLJsonObject.tlFromJson(requestObject.getString(JsonAttributes.DATA)).get();
-        data.forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
-                                .put(attribute.getKey(), attribute.getValue()));
+        requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+                .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+                        .put(attribute.getKey(), attribute.getValue()));
         return fullObject;
     }
 

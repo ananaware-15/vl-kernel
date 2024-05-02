@@ -48,6 +48,7 @@ public abstract class BaseWorldviewClient {
     public static final String LAST_UPDATED_BY_USER_ID = "lastUpdatedByUserId";
     public static final String CREATION_DATE_TIME = "creationDateTime";
     public static final String LAST_UPDATED_DATE_TIME = "lastUpdatedDateTime";
+    public static final String TRANSACTION_DETAILS = "transactionDetails";
     public static final String NAME = "name";
     public static final String ATTRIBUTES = "attributes";
     public static final String TYPE_DEF = "typedef";

@@ -1746,6 +1746,12 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                     jsonObject.put(key, Try.of(() -> (Object) Long.parseLong(valueAsString)).orElse(valueAsString));
                     break;
                 }
+                case TRANSACTION_DETAILS: {
+                    jsonObject.put(key, Try.of(() -> (Object) JsonObject.fromJson(valueAsString))
+                            .orElseThrow(e -> new InternalException("Failed to convert "
+                                    + "s3 transaction details to json", e)));
+                    break;
+                }
                 default: {
                     jsonObject.put(key, valueAsString);
                     break;

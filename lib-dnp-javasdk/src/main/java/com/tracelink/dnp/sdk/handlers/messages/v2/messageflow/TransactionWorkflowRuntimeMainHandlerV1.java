@@ -83,8 +83,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                         ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(null);
                         return requestObject;
                     } else {
-                        context.log().info("Hello from S3: " + existingObject);
-                        context.log().info("Hello from request: " + existingObject);
+                        context.log().debug("Existing Json object from S3: " + existingObject);
+                        context.log().debug("Request json object: " + requestObject);
                         return populateExistingObjectFromRequestFields(context, existingObject, requestObject);
                     }
                 });

@@ -271,7 +271,7 @@ public class OffsetTracker {
      * 2. Commit records through MPFKafkaConsumer
      */
     protected Completable executePreCommitHookAndCommitRecords(String lockGuid, boolean isSizeBased) {
-        if (!kafkaConsumer.isOuterBatchPollComplete() && tracker.size() == 0 || batchSizeCounter.get() == 0) {
+        if (!kafkaConsumer.isOuterBatchPollComplete() && (tracker.size() == 0 || batchSizeCounter.get() == 0)) {
             contextLogger.debug("MPF_BATCH: acquiring preCommitHook return without processing.tracker : {}, "
                     + "batchSizeCounter : {}", tracker.size(), batchSizeCounter.get());
             return Completable.complete();

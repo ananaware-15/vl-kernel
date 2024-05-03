@@ -71,7 +71,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.anyDouble;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyList;
 import static org.mockito.Mockito.atLeast;
@@ -144,8 +143,7 @@ public class OffsetTrackerTest {
         when(kafkaConsumer.setOffsetAndResumeConsumer()).thenReturn(Completable.complete());
         TLMessagePipeline messagePipeline = mock(TLMessagePipeline.class);
         when(messagePipeline.getConfig()).thenReturn(MPFBaseUtil.getMockMessagePipeline()
-                .withBatchMaxSize(3).withBatchIntervalMillisec(1000)
-                .withTrackerPauseSize(2));
+                .withBatchMaxSize(3).withBatchIntervalMillisec(1000));
 
         deleteCaptor = ArgumentCaptor.forClass(List.class);
         mpfSqsClient = mock(MPFSqsClient.class);
@@ -207,6 +205,37 @@ public class OffsetTrackerTest {
     }
 
     @Test
+    public void consumerCommitEmptyTracker() {
+        when(kafkaConsumer.isOuterBatchPollComplete())
+                .thenReturn(false)
+                .thenReturn(false)
+                .thenReturn(true);
+
+        offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), true)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, never()).consumerCommit(anyList());
+        offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), false)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, never()).consumerCommit(anyList());
+
+        offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), true)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, times(1)).consumerCommit(anyList());
+        offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), false)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, times(2)).consumerCommit(anyList());
+
+    }
+
+    @Test
     public void singleMessageProcess() {
         var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
 
@@ -220,6 +249,7 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
+        assertFalse(offsetTracker.hasPollFinishedProcessing());
 
         var recordTriple1 = getMockKafkaConsumerRecordsV2(1,1).get(0);
         subscriber = offsetTracker.appendRecord(recordTriple1.getLeft())
@@ -254,12 +284,14 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(recordTriple3.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
+        assertFalse(offsetTracker.hasPollFinishedProcessing());
 
         verify(processor1, times(1)).preCommitHook(any(), anyList());
         verify(processor2, times(1)).preCommitHook(any(), anyList());
 
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertEquals(0, offsetTracker.getBatchSizeCounter());
+        assertTrue(offsetTracker.hasPollFinishedProcessing());
         verify(processor1, times(2)).preCommitHook(any(), anyList());
         verify(processor2, times(2)).preCommitHook(any(), anyList());
 
@@ -658,7 +690,8 @@ public class OffsetTrackerTest {
         assertEquals(1, updateCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
 
         verify(pipelineManager, never()).handleSqsRateLimitError(anyList());
-        verify(kafkaConsumer, never()).consumerCommit(anyList());
+        verify(kafkaConsumer, atLeastOnce()).consumerCommit(commitCaptor.capture());
+        assertEquals(0, commitCaptor.getAllValues().stream().map(List::size).reduce(0, Integer::sum).intValue());
     }
 
     @Test

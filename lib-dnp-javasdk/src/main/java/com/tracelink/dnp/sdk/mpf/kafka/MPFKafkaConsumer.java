@@ -1263,7 +1263,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
         return Completable.fromAction(activePausesOrResumes::incrementAndGet)
                 .andThen(Completable.defer(this::getCommittedOffsetsForResume))
-                .andThen(Completable.defer(this::checkOffsetsForResume))
                 .andThen(Completable.defer(this::seekToPreviousPosition))
                 .doOnComplete(() -> {
                     isSeekNeededForResume.set(false);
@@ -1278,6 +1277,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * Find the committed offsets to seek to when resuming when batch processing is disabled.
+     * If committed offset is unavailable, falls back to beginning offset.
      *
      * @return Completable
      */
@@ -1295,44 +1295,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                             }
                         })
                         .ignoreElement()
-                        .onErrorComplete(err -> {
-                            if (partitionOffsetMapForResume.containsKey(partition)) {
-                                contextLogger.warn("Failed to find committed offset for partition "
-                                        + partition + ", will try to seek to offset "
-                                        + partitionOffsetMapForResume.get(partition) + " when resuming", err);
-                            } else {
-                                contextLogger.warn("Failed to find committed offset for partition "
-                                        + partition + ", will not seek when resuming", err);
-                            }
-                            return true;
+                        .onErrorResumeNext(err -> {
+                            contextLogger.warn("Failed to find committed offset for partition "
+                                        + partition + ", will seek to beginning offset", err);
+                            return kafkaConsumer.rxBeginningOffsets(partition)
+                                    .doOnSuccess(beginningOffset ->
+                                            partitionOffsetMapForResume.put(partition, beginningOffset))
+                                    .ignoreElement()
+                                    .onErrorComplete(errBeginningOffset -> {
+                                        contextLogger.warn("Failed to find beginning offset for partition "
+                                                + partition + ". Will not seek when resuming", errBeginningOffset);
+                                        return true;
+                                    });
                         }));
-    }
-
-    /**
-     * Check if offset polled while consumer was paused is still valid. If not, use beginning offset for partition
-     *
-     * @return Completable
-     */
-    private Completable checkOffsetsForResume() {
-        if (partitionOffsetMapForResume.isEmpty()) {
-            return Completable.complete();
-        }
-        return Observable.fromIterable(partitionOffsetMapForResume.keySet())
-                .flatMapSingle(partition -> kafkaConsumer.rxBeginningOffsets(partition)
-                        .doOnSuccess(beginningOffset -> {
-                            long currentOffset = partitionOffsetMapForResume.get(partition);
-                            if (beginningOffset > currentOffset) {
-                                contextLogger.warn("Offset {} is no longer valid for partition {}. Will resume at "
-                                                + "the beginning offset {} for the partition.",
-                                        currentOffset, partition, beginningOffset);
-                                partitionOffsetMapForResume.put(partition, beginningOffset);
-                            }
-                        })
-                        .onErrorReturn(err -> {
-                            contextLogger.warn("Failed to find beginning offset for partition " + partition, err);
-                            return partitionOffsetMapForResume.get(partition);
-                        }))
-                .ignoreElements();
     }
 
     /**

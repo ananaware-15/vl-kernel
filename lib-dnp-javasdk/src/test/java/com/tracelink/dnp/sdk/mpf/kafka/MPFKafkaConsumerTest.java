@@ -265,6 +265,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         doNothing().when(offsetTracker).disableTimeBasedBatching();
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any());
         doReturn(Completable.complete()).when(offsetTracker).postMessageProcessing(any(), anyBoolean());
+        doReturn(Completable.complete()).when(offsetTracker).executePreCommitHookAndCommitRecords(anyString(), anyBoolean());
         doAnswer(i -> Single.just(i.getArgument(1))).when(offsetTracker).setHandlers(any(), anyMap());
         doAnswer(i -> Single.just(i.getArgument(0))).when(offsetTracker).appendRecord(any());
         whenNew(OffsetTracker.class).withAnyArguments().thenReturn(offsetTracker);
@@ -330,8 +331,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.rxPaused()).thenReturn(Single.just(TOPIC_PARTITION_SET));
         when(kafkaConsumer.rxPoll(any(Duration.class)))
                 .thenReturn(Single.just(getMockEmptyKafkaConsumerRecords()));
-        when(kafkaConsumer.rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class)))
-                .thenReturn(Single.just(OFFSET));
         when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
                 .thenReturn(Single.just(new OffsetAndMetadata().setOffset(OFFSET)));
 
@@ -454,6 +453,79 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 anyDouble(), anyBoolean(), anyList());
         verify(pollCompletionTimer).record(anyLong(), any(TimeUnit.class));
         verify(messageIdleTimer).record(anyLong(), any(TimeUnit.class));
+    }
+
+    @Test
+    public void startPollTrueSuccessBatchTest() {
+        assertFalse(spiedBatchMpfKafkaConsumer.isShuttingDown());
+
+        when(controller.processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class), any(MessageAdapter.class),
+                any(OffsetTracker.class)))
+                .thenReturn(Single.just(false)
+                        .delay(TIME_TO_SLEEP, TimeUnit.MILLISECONDS, Schedulers.io()));
+
+        int numRecords = 11;
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.defer(() -> Observable.just(getMockKafkaConsumerRecord()))
+                .repeat(numRecords));
+
+        spiedBatchMpfKafkaConsumer.startPoll(true)
+                .test()
+                .assertResult()
+                .awaitCount(1);
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP/2, TimeUnit.MILLISECONDS);
+        assertFalse(spiedBatchMpfKafkaConsumer.isOuterBatchPollComplete());
+        verify(controller, times(5)).processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(pollCompletionTimer, times(0)).record(anyLong(), any(TimeUnit.class));
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(controller, times(10)).processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(pollCompletionTimer, times(1)).record(anyLong(), any(TimeUnit.class));
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(controller, times(numRecords)).processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(pollCompletionTimer, times(2)).record(anyLong(), any(TimeUnit.class));
+        verify(offsetTracker, times(0)).executePreCommitHookAndCommitRecords(anyString(), anyBoolean());
+        assertFalse(spiedBatchMpfKafkaConsumer.isOuterBatchPollComplete());
+        spiedBatchMpfKafkaConsumer.consumerCommit(List.of())
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, never()).resume();
+
+        testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
+        verify(controller, times(numRecords)).processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(pollCompletionTimer, times(3)).record(anyLong(), any(TimeUnit.class));
+        verify(offsetTracker, times(1)).executePreCommitHookAndCommitRecords(anyString(), anyBoolean());
+        assertTrue(spiedBatchMpfKafkaConsumer.isOuterBatchPollComplete());
+
+        spiedBatchMpfKafkaConsumer.consumerCommit(List.of())
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, never()).resume();
+        when(offsetTracker.hasPollFinishedProcessing()).thenReturn(true);
+
+        spiedBatchMpfKafkaConsumer.consumerCommit(List.of())
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(kafkaConsumer, atLeastOnce()).toObservable();
+        verify(kafkaConsumer, times(1)).resume();
+        verify(kafkaConsumer, times(1)).pause();
+        verify(kafkaConsumer, times(1)).rxSubscribe(anySet());
+        verify(controller, times(numRecords)).processConsumerRecordWithBatchProcessing(any(KafkaConsumerRecord.class),
+                any(MessageAdapter.class), any(OffsetTracker.class));
+        verify(kafkaConsumer, never()).rxCommit();
+        verify(kafkaConsumerDelegate, never()).commit(anyMap());
+        verify(registry, atLeastOnce()).summary(eq(MPFKafkaConsumer.class.getName()), eq(MESSAGE_FILE_SIZE_SUMMARY),
+                anyDouble(), anyBoolean(), anyList());
+        verify(messageIdleTimer, times(numRecords)).record(anyLong(), any(TimeUnit.class));
     }
 
     @Test
@@ -683,7 +755,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, never()).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).rxPaused();
         verify(kafkaConsumer, times(2)).rxAssignment();
-        verify(kafkaConsumer, times(0)).rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(0)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, times(1)).resume();
@@ -694,7 +765,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeNoCommittedOffsetTest() {
-        when(kafkaConsumer.rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class)))
+        when(kafkaConsumer.rxBeginningOffsets(any(io.vertx.kafka.client.common.TopicPartition.class)))
                 .thenReturn(Single.just(1L));
         when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
                 .thenReturn(Single.error(new Exception("Mock error getting committed offset")));
@@ -702,7 +773,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), eq(1L));
         verify(kafkaConsumer, times(1)).rxPaused();
         verify(kafkaConsumer, times(2)).rxAssignment();
-        verify(kafkaConsumer, times(1)).rxPosition(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(1)).rxBeginningOffsets(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, times(1)).resume();
@@ -772,28 +843,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     }
 
     @Test
-    public void resumeWithSeekToBeginningTest() {
-        io.vertx.kafka.client.common.TopicPartition topicPartition = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
-        long startingOffset1 = 3L;
-        long beginningOffset = 5L;
-        KafkaConsumerRecords<String, String> mockRecords = getMockKafkaConsumerRecords(new PartitionGroupConfiguration(),
-                false, TOPIC, PARTITION, startingOffset1, 5);
-        when(kafkaConsumer.rxPoll(Duration.ZERO)).thenReturn(Single.just(mockRecords));
-        when(kafkaConsumer.rxBeginningOffsets(eq(topicPartition))).thenReturn(Single.just(beginningOffset));
-        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
-        spiedMpfKafkaConsumer.startPoll(false)
-                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
-                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
-                .doOnComplete(() -> pollWhilePaused(1))
-                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
-                .test()
-                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
-                .assertResult();
-        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(beginningOffset));
-        verify(kafkaConsumer, times(1)).resume();
-    }
-
-    @Test
     public void resumeWithSeekMultiplePartitionsTest() {
         io.vertx.kafka.client.common.TopicPartition topicPartition1 = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
         long startingOffset1 = 3L;
@@ -815,13 +864,6 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         when(kafkaConsumer.rxAssignment())
                 .thenReturn(Single.just(Set.of(topicPartition1, topicPartition2, topicPartition3)));
 
-        when(kafkaConsumer.rxPosition(topicPartition1))
-                .thenReturn(Single.just(startingOffset1 + 1));
-        when(kafkaConsumer.rxPosition(topicPartition2))
-                .thenReturn(Single.just(OFFSET));
-        when(kafkaConsumer.rxPosition(topicPartition3))
-                .thenReturn(Single.just(startingOffset2 + 1));
-
         when(kafkaConsumer.rxCommitted(topicPartition1))
                 .thenReturn(Single.just(new OffsetAndMetadata().setOffset(startingOffset1 + 1)));
         when(kafkaConsumer.rxCommitted(topicPartition2))
@@ -841,8 +883,8 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .test()
                 .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
                 .assertResult();
-        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition1), eq(startingOffset1));
-        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition2), eq(OFFSET));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition1), eq(startingOffset1 + 1));
+        verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition2), eq(OFFSET + 1));
         verify(kafkaConsumer, times(1)).rxSeek(eq(topicPartition3), eq(startingOffset2 - 1));
         verify(kafkaConsumer, times(3)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), anyLong());
         verify(kafkaConsumer, times(1)).resume();

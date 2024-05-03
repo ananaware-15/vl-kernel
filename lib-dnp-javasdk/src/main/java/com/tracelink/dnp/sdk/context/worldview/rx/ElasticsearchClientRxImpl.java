@@ -376,7 +376,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
                                           long fromDate,
-                                          long toDate) throws BadRequestException {
+                                          long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
@@ -384,7 +384,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 .andThen(buildSearchSourceBuilder(indexType,
                         queryObject, fromDate, toDate, contextLogger))
                 .map((searchSourceBuilder) -> {
-                    contextLogger.info("Search : Final ES Query : " + searchSourceBuilder);
+                    contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
@@ -434,10 +434,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                  QueryObject queryObject,
                                                                  long fromDate,
                                                                  long toDate,
-                                                                 ContextLogger contextLogger)
-            throws BadRequestException {
-        String subTypeNameToSubstitute =
-                ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
+                                                                 ContextLogger contextLogger) {
+        String subTypeNameToSubstitute;
+        try {
+            subTypeNameToSubstitute =
+                    ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
+        } catch (Exception e) {
+            return Single.error(e);
+        }
+
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);

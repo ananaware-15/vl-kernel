@@ -41,7 +41,6 @@ import com.tracelink.dnp.sdk.utils.VertxHelper;
 import com.tracelink.dnp.testutils.UnitTestUtils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
-import com.tracelink.wv.utils.util.Guid;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
@@ -295,6 +294,24 @@ public class MPFErrorHandlingUtilTest extends MPFTestBaseHelper {
         JsonObject jsonObject = jsonObjectCaptor.getValue();
         assertEquals(TransactionProcessStatus.ERROR_RETRYABLE.toString(),
                 jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class).getString(PROCESS_STATUS));
+    }
+
+    @Test
+    public void testHandleTwrRetryableRequestStatusAlreadyUpdated() {
+        intermediateMessageV2.getMessage().setTransactionObjectId(getTransactionObjectId());
+
+        JsonObject jsonObject = getTransactionWorkflowObject().get();
+        JsonObject transactionDetails = jsonObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class);
+        transactionDetails.put(PROCESS_STATUS, TransactionProcessStatus.ERROR_RETRYABLE);
+
+        when(mpfS3Helper.getTransactionWorkflowObject(any(Message.class), anyString())).thenReturn(Maybe.just(jsonObject));
+
+        MPFErrorHandlingUtil.handleMessageError(intermediateMessageV2, intermediateMessageV2.getMessage().getStack(),
+                        moduleContext, true, new RetryableException("app.resource.err"), mpfS3Helper)
+                .test()
+                .assertNoErrors();
+
+        verify(mpfS3Helper, never()).saveTransactionWorkflowObject(any(Message.class), anyString(), any(JsonObject.class));
     }
 
     @Test

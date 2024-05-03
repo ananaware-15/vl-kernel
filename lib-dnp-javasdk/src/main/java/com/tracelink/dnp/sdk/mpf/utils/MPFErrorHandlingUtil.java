@@ -36,8 +36,8 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import io.reactivex.Completable;
 import io.reactivex.Flowable;
-import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.reactivex.functions.Function;
 import io.vertx.core.impl.logging.Logger;
@@ -335,14 +335,13 @@ public class MPFErrorHandlingUtil {
                                                               ModuleContext moduleContext, Throwable error,
                                                               ContextLogger logger) {
         return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
-                .flatMap(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext, error,
-                        workflowObject)
-                ).onErrorResumeNext(err -> {
+                .flatMapCompletable(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext,
+                        error, workflowObject)
+                ).onErrorComplete(err -> {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
-                    return Maybe.empty();
-                })
-                .switchIfEmpty(Single.just(messageInError));
+                    return true;
+                }).andThen(Single.just(messageInError));
     }
 
     /**
@@ -353,15 +352,20 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext     Module Context
      * @param error             Encountered Error
      * @param workflowObject    Object to update
-     * @return Maybe of message in error
+     * @return Completable
      */
-    private static Maybe<Message> updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
-                                                       ModuleContext moduleContext, Throwable error,
-                                                       JsonObject workflowObject) {
+    private static Completable updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
+                                                    ModuleContext moduleContext, Throwable error,
+                                                    JsonObject workflowObject) {
         JsonObject transactionDetails = workflowObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class);
-        transactionDetails.put(PROCESS_STATUS, getWorkflowStatus(messageInError, moduleContext, error));
-        return mpfS3Helper.saveTransactionWorkflowObject(messageInError, moduleContext.getAppName(), workflowObject)
-                .andThen(Maybe.just(messageInError));
+
+        TransactionProcessStatus status = getWorkflowStatus(messageInError, moduleContext, error);
+        if (status == TransactionProcessStatus.fromValue(transactionDetails.getString(PROCESS_STATUS))) {
+            return Completable.complete();
+        }
+
+        transactionDetails.put(PROCESS_STATUS, status);
+        return mpfS3Helper.saveTransactionWorkflowObject(messageInError, moduleContext.getAppName(), workflowObject);
     }
 
     /**
@@ -370,13 +374,14 @@ public class MPFErrorHandlingUtil {
      * @param messageInError    Message that resulted in error
      * @param moduleContext     Module Context
      * @param error             Encountered error
-     * @return String version of TransactionProcessStatus
+     * @return TransactionProcessStatus
      */
-    private static String getWorkflowStatus(Message messageInError, ModuleContext moduleContext, Throwable error) {
+    private static TransactionProcessStatus getWorkflowStatus(Message messageInError, ModuleContext moduleContext,
+                                                              Throwable error) {
         return !shouldFailImmediately(error, moduleContext)
                 && messageInError.getCurrentRetryCount() <= messageInError.getRetrialConfiguration().getMaxRetryCount()
-                ? TransactionProcessStatus.ERROR_RETRYABLE.value()
-                : TransactionProcessStatus.ERROR_FATAL.value();
+                ? TransactionProcessStatus.ERROR_RETRYABLE
+                : TransactionProcessStatus.ERROR_FATAL;
     }
 
     /**

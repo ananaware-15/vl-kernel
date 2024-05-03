@@ -297,35 +297,86 @@ public class MPFErrorHandlingUtil {
         .map(List::of);
     }
 
-    private static Single<Message> updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfs3Helper,
+    /**
+     * Check if the message in error has an associated transaction workflow object. If it does, update the processStatus
+     * to the appropriate error case.
+     *
+     * @param messageInError    Message that encountered an error
+     * @param mpfS3Helper       MPF S3 Helper
+     * @param moduleContext     Module Context
+     * @param error             Encountered Error
+     * @param logger            Context Logger
+     * @return Single of message in error
+     */
+    private static Single<Message> updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfS3Helper,
                                                                 ModuleContext moduleContext, Throwable error,
                                                                 ContextLogger logger) {
         return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
                 .flatMap(isTransactionWorkflow -> {
                     if (isTransactionWorkflow) {
-                        String workflowStatus = !shouldFailImmediately(error, moduleContext)
-                                && messageInError.getCurrentRetryCount()
-                                <= messageInError.getRetrialConfiguration().getMaxRetryCount()
-                                ? TransactionProcessStatus.ERROR_RETRYABLE.value()
-                                : TransactionProcessStatus.ERROR_FATAL.value();
-                        return mpfs3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
-                                .flatMap(workflowObject -> {
-                                    JsonObject transactionDetails = workflowObject.at(PAYLOAD_TRANSACTION_DETAILS,
-                                            JsonObject.class);
-                                    transactionDetails.put(PROCESS_STATUS, workflowStatus);
-                                    return mpfs3Helper.saveTransactionWorkflowObject(messageInError,
-                                                    moduleContext.getAppName(),
-                                                    workflowObject)
-                                            .andThen(Maybe.just(messageInError));
-                                }).onErrorResumeNext(err -> {
-                                    logger.error("Error updating transactionWorkflow object with "
-                                            + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
-                                    return Maybe.empty();
-                                }).switchIfEmpty(Single.just(messageInError));
+                        return getAndUpdateWorkflowStatus(messageInError, mpfS3Helper, moduleContext, error, logger);
                     } else {
                         return Single.just(messageInError);
                     }
                 });
+    }
+
+    /**
+     * Get the associated transaction workflow object and update its processStatus.
+     *
+     * @param messageInError    Message that encountered an error
+     * @param mpfS3Helper       MPF S3 Helper
+     * @param moduleContext     Module Context
+     * @param error             Encountered Error
+     * @param logger            Context Logger
+     * @return Single of message in error
+     */
+    private static Single<Message> getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
+                                                              ModuleContext moduleContext, Throwable error,
+                                                              ContextLogger logger) {
+        return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
+                .flatMap(workflowObject -> updateWorkflowStatus(messageInError, mpfS3Helper, moduleContext, error,
+                        workflowObject)
+                ).onErrorResumeNext(err -> {
+                    logger.error("Error updating transactionWorkflow object with "
+                            + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
+                    return Maybe.empty();
+                })
+                .switchIfEmpty(Single.just(messageInError));
+    }
+
+    /**
+     * Update the associated transaction workflow object.
+     *
+     * @param messageInError    Message that encountered an error
+     * @param mpfS3Helper       MPF S3 Helper
+     * @param moduleContext     Module Context
+     * @param error             Encountered Error
+     * @param workflowObject    Object to update
+     * @return Maybe of message in error
+     */
+    private static Maybe<Message> updateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
+                                                       ModuleContext moduleContext, Throwable error,
+                                                       JsonObject workflowObject) {
+        JsonObject transactionDetails = workflowObject.at(PAYLOAD_TRANSACTION_DETAILS, JsonObject.class);
+        transactionDetails.put(PROCESS_STATUS, getWorkflowStatus(messageInError, moduleContext, error));
+        return mpfS3Helper.saveTransactionWorkflowObject(messageInError, moduleContext.getAppName(), workflowObject)
+                .andThen(Maybe.just(messageInError));
+    }
+
+    /**
+     * Get the correct workflow status based on error type and number of retries.
+     *
+     * @param messageInError    Message that resulted in error
+     * @param moduleContext     Module Context
+     * @param error             Encountered error
+     * @return String version of TransactionProcessStatus
+     */
+    private static String getWorkflowStatus(Message messageInError, ModuleContext moduleContext, Throwable error) {
+        return !shouldFailImmediately(error, moduleContext)
+                && messageInError.getCurrentRetryCount() <= messageInError.getRetrialConfiguration().getMaxRetryCount()
+                ? TransactionProcessStatus.ERROR_RETRYABLE.value()
+                : TransactionProcessStatus.ERROR_FATAL.value();
     }
 
     /**

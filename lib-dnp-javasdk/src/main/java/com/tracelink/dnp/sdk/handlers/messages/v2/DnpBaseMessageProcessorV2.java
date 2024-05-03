@@ -457,7 +457,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      * @param type                   Type of message processor. Values are RX and JS
      * @param mpfIntermediateMessage the mpfIntermediateMessage
      * @param owner Owner for the S3 client
-     * @return Built DNPContext stored in a Maybe
+     * @return Built DNPContext stored in mpfIntermediateMessage
      */
     protected Single<MPFIntermediateMessageV2> buildTlContext(
             DnpContextBuilder.BuilderType type, MPFIntermediateMessageV2 mpfIntermediateMessage, S3ClientOwner owner) {

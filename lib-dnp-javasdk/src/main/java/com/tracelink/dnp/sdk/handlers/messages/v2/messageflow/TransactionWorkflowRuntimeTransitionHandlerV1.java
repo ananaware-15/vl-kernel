@@ -60,8 +60,6 @@ import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper
 public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransactionWorkflowRuntimeHandlerRx
         <SingleMessage<TLJsonObject>> {
 
-    private static final String PAUSE_ERROR = "0 or more than 1 condition evaluated true";
-
     private RedisClient redisClient;
 
     /**
@@ -343,28 +341,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.PAUSED);
         //TODO TL-30222 Pause Transactions Implicitly
-        /*
-        List<Pair<String, String>> possibleNextStates = conditions.stream().map(condition -> Pair.of(
-                condition.getData().getToState().getBaseState(), condition.getData().getToState().getSubState()))
-                .collect(Collectors.toList());
-        String pauseType = workflow.getPauseMessageFlowTypeFqn();
-        if (StringUtils.isEmpty(pauseType)) {
-            pauseType = MESSAGE_FLOW_DEFAULT_PAUSE_TYPE;
-        }
-        transaction.setPaused(true);
-        context.log().error("Message flow paused for object type {}, current base/sub state: {}/{}, conditions "
-                        + "evaluated true for {}. Publishing fact {}.",
-                transaction.getWorkflowObjectType(), transaction.getCurrentBaseState(),
-                transaction.getCurrentSubState(), possibleNextStates, pauseType);
-        //Don't do the intelliJ suggestion, we want the word 'null' instead of a literal null for the metric.
-        String subState = Optional.ofNullable(transaction.getCurrentSubState()).orElse("null");
-        context.metric().counter(TransactionWorkflowRuntimeTransitionHandlerV1.class, "PausedMessageFlowCounter",
-                List.of(Pair.of("objectTypeFqn", transaction.getWorkflowObjectType()),
-                        Pair.of("currentBaseState", transaction.getCurrentBaseState()),
-                        Pair.of("currentSubState", subState),
-                        Pair.of("nextPossibleStates", possibleNextStates.toString()),
-                        Pair.of("pauseFact", pauseType))).increment();
-         */
         return Single.error(new MessageFlowProcessingException("Pause isn't implemented yet oops"));
     }
 
@@ -690,6 +666,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
      * @param mfStatus        Message flow state information
      * @return Fact to publish
      */
+    //TODO TL-30222 rework pause
     private static Single<TLFactMessageV2> buildPauseFact(
             DnpContextRx context, SingleMessage<TLJsonObject> message, Pair<String, String> serviceTypePair,
             TLMessageFlowState mfStatus) {

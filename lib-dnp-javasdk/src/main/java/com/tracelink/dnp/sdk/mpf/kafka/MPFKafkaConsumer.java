@@ -1263,6 +1263,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         }
         return Completable.fromAction(activePausesOrResumes::incrementAndGet)
                 .andThen(Completable.defer(this::getCommittedOffsetsForResume))
+                .andThen(Completable.defer(this::checkOffsetsForResume))
                 .andThen(Completable.defer(this::seekToPreviousPosition))
                 .doOnComplete(() -> {
                     isSeekNeededForResume.set(false);
@@ -1289,25 +1290,49 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 })
                 .flattenAsObservable(partitions -> partitions)
                 .flatMapCompletable(partition -> kafkaConsumer.rxCommitted(partition)
-                        .doOnSuccess(offsetAndMetadata -> {
+                        .doOnError(err -> contextLogger.error("Failed to find committed offset for partition "
+                                + partition, err))
+                        .flatMap(offsetAndMetadata -> {
                             if (Objects.nonNull(offsetAndMetadata)) {
-                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min);
+                                return Single.fromCallable(offsetAndMetadata::getOffset);
+                            } else {
+                                contextLogger.warn("Failed to find committed offset for partition "
+                                        + partition + ", will seek to beginning offset");
+                                return kafkaConsumer.rxBeginningOffsets(partition)
+                                        .doOnError(err -> contextLogger.error("Failed to find beginning offset"
+                                                + " for partition " + partition, err));
                             }
                         })
+                        .doOnSuccess(offset -> partitionOffsetMapForResume.merge(partition, offset, Math::min))
                         .ignoreElement()
-                        .onErrorResumeNext(err -> {
-                            contextLogger.warn("Failed to find committed offset for partition "
-                                        + partition + ", will seek to beginning offset", err);
-                            return kafkaConsumer.rxBeginningOffsets(partition)
-                                    .doOnSuccess(beginningOffset ->
-                                            partitionOffsetMapForResume.put(partition, beginningOffset))
-                                    .ignoreElement()
-                                    .onErrorComplete(errBeginningOffset -> {
-                                        contextLogger.warn("Failed to find beginning offset for partition "
-                                                + partition + ". Will not seek when resuming", errBeginningOffset);
-                                        return true;
-                                    });
-                        }));
+                        .onErrorComplete());
+    }
+
+    /**
+     * Check if offset polled while consumer was paused is still valid. If not, use beginning offset for partition
+     *
+     * @return Completable
+     */
+    private Completable checkOffsetsForResume() {
+        if (partitionOffsetMapForResume.isEmpty()) {
+            return Completable.complete();
+        }
+        return Observable.fromIterable(partitionOffsetMapForResume.keySet())
+                .flatMapSingle(partition -> kafkaConsumer.rxBeginningOffsets(partition)
+                        .doOnSuccess(beginningOffset -> {
+                            long currentOffset = partitionOffsetMapForResume.get(partition);
+                            if (beginningOffset > currentOffset) {
+                                contextLogger.warn("Offset {} is no longer valid for partition {}. Will resume at "
+                                                + "the beginning offset {} for the partition.",
+                                        currentOffset, partition, beginningOffset);
+                                partitionOffsetMapForResume.put(partition, beginningOffset);
+                            }
+                        })
+                        .onErrorReturn(err -> {
+                            contextLogger.warn("Failed to find beginning offset for partition " + partition, err);
+                            return partitionOffsetMapForResume.get(partition);
+                        }))
+                .ignoreElements();
     }
 
     /**

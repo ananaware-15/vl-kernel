@@ -55,11 +55,13 @@ import io.reactivex.schedulers.Schedulers;
 import io.reactivex.schedulers.TestScheduler;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
+import io.vertx.core.impl.future.SucceededFuture;
 import io.vertx.core.json.Json;
 import io.vertx.kafka.client.consumer.OffsetAndMetadata;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordImpl;
 import io.vertx.kafka.client.consumer.impl.KafkaConsumerRecordsImpl;
 import io.vertx.reactivex.core.Vertx;
+import io.vertx.reactivex.impl.AsyncResultSingle;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumer;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecord;
 import io.vertx.reactivex.kafka.client.consumer.KafkaConsumerRecords;
@@ -765,15 +767,17 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
     @Test
     public void resumeNoCommittedOffsetTest() {
+        when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
+                .thenReturn(AsyncResultSingle.toSingle(handler -> handler.handle(new SucceededFuture<>(null))));
         when(kafkaConsumer.rxBeginningOffsets(any(io.vertx.kafka.client.common.TopicPartition.class)))
                 .thenReturn(Single.just(1L));
-        when(kafkaConsumer.rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class)))
-                .thenReturn(Single.error(new Exception("Mock error getting committed offset")));
+
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
         resumeKafkaConsumer();
         verify(kafkaConsumer, times(1)).rxSeek(any(io.vertx.kafka.client.common.TopicPartition.class), eq(1L));
         verify(kafkaConsumer, times(1)).rxPaused();
         verify(kafkaConsumer, times(2)).rxAssignment();
-        verify(kafkaConsumer, times(1)).rxBeginningOffsets(any(io.vertx.kafka.client.common.TopicPartition.class));
+        verify(kafkaConsumer, times(2)).rxBeginningOffsets(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(1)).rxCommitted(any(io.vertx.kafka.client.common.TopicPartition.class));
         verify(kafkaConsumer, times(1)).pause();
         verify(kafkaConsumer, times(1)).resume();
@@ -839,6 +843,26 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
                 .assertResult();
         verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(OFFSET));
+        verify(kafkaConsumer, times(1)).resume();
+    }
+
+    @Test
+    public void resumeWithSeekToBeginningTest() {
+        io.vertx.kafka.client.common.TopicPartition topicPartition = new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION);
+        long startingOffset1 = 3L;
+        long beginningOffset = 5L;
+        when(kafkaConsumer.rxCommitted(topicPartition)).thenReturn(Single.just(new OffsetAndMetadata()
+                .setOffset(startingOffset1)));
+        when(kafkaConsumer.rxBeginningOffsets(eq(topicPartition))).thenReturn(Single.just(beginningOffset));
+        when(kafkaConsumer.toObservable()).thenReturn(Observable.fromIterable(List.of())); // ensure not processing
+        spiedMpfKafkaConsumer.startPoll(false)
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.pauseMessageConsumption()))
+                .andThen(Completable.defer(() -> spiedMpfKafkaConsumer.resumeMessageConsumption()))
+                .test()
+                .awaitCount(1, () -> testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS))
+                .assertResult();
+        verify(kafkaConsumer, times(1)).rxSeek(eq(new io.vertx.kafka.client.common.TopicPartition(TOPIC, PARTITION)), eq(beginningOffset));
         verify(kafkaConsumer, times(1)).resume();
     }
 

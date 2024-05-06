@@ -89,13 +89,16 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     }
 
     Single<ExternalMessageClient> initialize() {
+        PrefixLookupManagerVertex prefixLookupManagerVertex =
+                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap());
         mpfContextReqsCarrier = new MPFContextReqsCarrier(
                 VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
-                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap()),
+                prefixLookupManagerVertex,
                 new PolicyVerifier(vertx),
                 null);
 
-        return createContext()
+        return prefixLookupManagerVertex.initializeRedisClient()
+                .flatMapMaybe(ign -> createContext())
                 .doOnSuccess(ctx -> context = ctx)
                 .doOnError(ex -> defaultLogger.error("Failed to create DNP context", ex))
                 .flatMapSingle(ctx -> Single.just(this));

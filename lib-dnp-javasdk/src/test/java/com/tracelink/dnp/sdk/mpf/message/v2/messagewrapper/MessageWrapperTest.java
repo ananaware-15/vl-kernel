@@ -9,7 +9,6 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.adminutils.mpf.message.MessageStackEntry;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
@@ -224,9 +223,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(DECIDER_MESSAGE_SERVICE, payloadWrapper.getMessageService());
         assertNull(payloadWrapper.getOriginatingTLRegion());
         assertNull(payloadWrapper.getDestinationTLRegion());
-        assertNotNull(payloadWrapper.getCurrentMessageFlowState());
-        assertNull(payloadWrapper.getMessageFlowState());
-        assertEquals("mpf-system/9c/dataspace=dataspace/ownerid=ownerId/"+messageProcessingId, payloadWrapper.getMessageS3Key());
+        assertNull(payloadWrapper.getTransactionObjectId());
         assertFalse(payloadWrapper.isPaused());
         assertEquals(2, payloadWrapper.getConsumedFromPartition());
         assertEquals(TOPIC, payloadWrapper.getConsumedFromTopic());
@@ -234,10 +231,8 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(pgConfig, payloadWrapper.getPartitionGroupConfiguration());
         assertFalse(payloadWrapper.hasCaller());
 
-        payloadWrapper.updateMessageFlowState(new TLMessageFlowState().withCurrentBaseState("base")
-                .withCurrentSubState("sub"));
-        assertEquals("base", payloadWrapper.getCurrentMessageFlowState().getLeft());
-        assertEquals("sub", payloadWrapper.getCurrentMessageFlowState().getRight());
+        payloadWrapper.setTransactionObjectId("some ID");
+        assertEquals("some ID", payloadWrapper.getTransactionObjectId());
 
         String errorCode = "500";
         String errorMessage = "Error occurred";
@@ -331,7 +326,7 @@ public class MessageWrapperTest extends MPFTestBaseHelper {
         assertEquals(DECIDER_MESSAGE_SERVICE, payloadWrapper.getMessageService());
         assertNull(payloadWrapper.getOriginatingTLRegion());
         assertNull(payloadWrapper.getDestinationTLRegion());
-        assertNotNull(payloadWrapper.getCurrentMessageFlowState());
+        assertNull(payloadWrapper.getTransactionObjectId());
         assertFalse(payloadWrapper.isPaused());
         assertNotNull(payloadWrapper.getRetryConfiguration());
         assertFalse(payloadWrapper.hasCaller());

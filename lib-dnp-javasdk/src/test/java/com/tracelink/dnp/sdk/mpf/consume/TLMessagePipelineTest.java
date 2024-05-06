@@ -68,6 +68,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.record.TimestampType;
 import org.junit.After;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -88,6 +89,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_POLL_RECORDS_KEY;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -319,6 +322,31 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @After
     public void afterEach() {
         ModuleCollection.removeAll(moduleContext);
+    }
+
+    @Test
+    public void testInvalidPipelineAppConfigTest() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, 0);
+        try {
+            new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+            Assert.fail();
+        } catch (IllegalStateException e) {
+            assertEquals(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY + " must be greater than 0", e.getMessage());
+        }
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 0);
+        try {
+            new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+            Assert.fail();
+        } catch (IllegalStateException e) {
+            assertEquals(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY + " must be greater than 0", e.getMessage());
+        }
+        messagePipelineConfig.setIsBatchProcessingEnabled(false);
+        try {
+            new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        } catch (IllegalStateException e) {
+            Assert.fail();
+        }
     }
 
     @Test

@@ -103,8 +103,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final TLMessagePipeline messagePipeline;
     private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
-    private static final int BATCH_PROCESS_MAX_POLL_RECORDS = 1000;
-    private static final int BATCH_PROCESS_MAX_PROCESS_RECORDS = 5;
 
     private final MPFKafkaConfig config;
     private String consumerClientId;
@@ -282,7 +280,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
 
             //TODO TLNK-56780 Replace this with a field in TLKafkaConsumerConfig
-            consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
+            int maxPollRecords = config.isBatchProcessingEnabled()
+                    ? config.getBatchConsumerMaxPollRecords() : config.getConsumerMaxPollRecords();
+            consumerConfigs.put("max.poll.records", String.valueOf(maxPollRecords));
             consumerConfigs.put(CONSUMER_CLIENT_ID_KEY, consumerClientId);
 
             kafkaConsumer = KafkaConsumer.create(messagePipeline.getPipelineManager().getVertx(), consumerConfigs);
@@ -544,14 +544,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return consumerRecordObservable
                 .buffer(config.getConsumerPollIntervalMs(),
                         TimeUnit.MILLISECONDS, Schedulers.io(),
-                        BATCH_PROCESS_MAX_POLL_RECORDS)
+                        config.getBatchConsumerMaxPollRecords())
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
                 .doOnNext(records -> pausePartitions())
                 .concatMapCompletable(recordsPolled -> Observable.fromIterable(recordsPolled)
                         .buffer(config.getConsumerPollIntervalMs(),
                                 TimeUnit.MILLISECONDS, Schedulers.io(),
-                                BATCH_PROCESS_MAX_PROCESS_RECORDS)
+                                config.getBatchConsumerMaxConcurrentMessages())
                         .filter(CollectionUtils::isNotEmpty)
                         .concatMapCompletable(records -> Observable.fromIterable(records)
                                 .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),

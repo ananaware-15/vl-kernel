@@ -91,12 +91,17 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
     Single<ExternalMessageClient> initialize() {
         PrefixLookupManagerVertex prefixLookupManagerVertex =
                 PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap());
-        mpfContextReqsCarrier = new MPFContextReqsCarrier(
+        MPFContextReqsCarrier contextReqsCarrier = new MPFContextReqsCarrier(
                 VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
                 prefixLookupManagerVertex,
                 new PolicyVerifier(vertx),
                 null);
+        return initialize(prefixLookupManagerVertex, contextReqsCarrier);
+    }
 
+    Single<ExternalMessageClient> initialize(PrefixLookupManagerVertex prefixLookupManagerVertex,
+                                             MPFContextReqsCarrier contextReqsCarrier) {
+        mpfContextReqsCarrier = contextReqsCarrier;
         return prefixLookupManagerVertex.initializeRedisClient()
                 .flatMapMaybe(ign -> createContext())
                 .doOnSuccess(ctx -> context = ctx)

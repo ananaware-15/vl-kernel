@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.context.worldview;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.worldview.tldb.context.ReadContext;
 import com.tracelink.dnp.api.context.worldview.tldb.context.WriteContext;
 import com.tracelink.dnp.api.context.worldview.tldb.query.Query;
@@ -40,6 +41,7 @@ import com.tracelink.dnp.sdk.context.worldview.rx.NoOpRxCacheAdapter;
 import com.tracelink.dnp.sdk.context.worldview.utils.ContextUtils;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.sdk.exceptions.TLDBServerBusyException;
+import com.tracelink.dnp.sdk.metrics.DefaultMetricRegistry;
 import com.tracelink.dnp.utils.functional.Try;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.client.admin.TLDBAdminClientRxImpl;
@@ -203,7 +205,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-            return worldviewClientRx.createDbRx(dbConfig, writeContext)
+            return worldviewClientRx.createDbRx(dbConfig, writeContext, DefaultMetricRegistry.instance(moduleContext))
                     .observeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
@@ -1557,6 +1559,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     public void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
+        MetricClient client = DefaultMetricRegistry.instance(moduleContext);
         tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 

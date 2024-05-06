@@ -483,6 +483,7 @@ public class MPFTestBaseHelper {
         when(MPFMessagePipelineManagerRegistry.getInstance()).thenReturn(msgPipelineManagerRegistry);
         when(msgPipelineManagerRegistry.checkAndUpdateSize(anyLong(), anyString(), any(ContextLogger.class), any())).thenReturn(true);
         when(msgPipelineManagerRegistry.getTlMessagePipelineManager(anyString())).thenReturn(messagePipelineManager);
+        when(msgPipelineManagerRegistry.getMaxConfiguredMemory()).thenReturn(2000000000L);
 
         prefixLookupManager = mock(PrefixLookupManager.class);
         when(prefixLookupManager.getMsgHandlerPrefix(anyString(), anyString(), anyString(),

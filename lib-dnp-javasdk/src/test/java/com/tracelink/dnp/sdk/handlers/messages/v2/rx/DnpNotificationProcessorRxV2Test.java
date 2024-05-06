@@ -370,7 +370,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertFailureAndMessage(MPFBadRequestException.class, String.format(MESSAGE_CLASS_MISSING,
+                .assertError(MPFBadRequestException.class)
+                .assertErrorMessage(String.format(MESSAGE_CLASS_MISSING,
                         MPFBaseUtil.FACT_MESSAGE_TYPE_NO_MESSAGE_CLASS));
     }
 
@@ -389,7 +390,8 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
         dnpNotificationProcessorRx
                 .processMessage(mpfIntermediateMessage, mpfS3Helper)
                 .test()
-                .assertFailureAndMessage(TimeoutException.class, String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
+                .assertError(TimeoutException.class)
+                .assertErrorMessage(String.format(EXPECTED_TIMEOUT_ERROR_MESSAGE,
                         notificationMessageHandlerRx.getClass().getSimpleName()));
         verify(notificationMessageHandlerRx, times(1)).processMessage(any(), any());
     }
@@ -1196,6 +1198,9 @@ public class DnpNotificationProcessorRxV2Test extends MPFTestBaseHelper {
                 .processMessage(any(), any());
         verify(mpfS3Helper, times(1)).copyPresignedUrlsToMPFS3Location(anyList(), anyMap(),
                 anyString(), any(Message.class), any(ContextLogger.class));
+
+        DnpActivityProcessorRxV2Test.assertMessageHandlerTimerCounter(notificationMessageHandlerRx.getClass(),
+                DnpActivityProcessorRxV2Test.SMALL_SIZE_BUCKET, true, 4, moduleContext);
     }
 
     @Test

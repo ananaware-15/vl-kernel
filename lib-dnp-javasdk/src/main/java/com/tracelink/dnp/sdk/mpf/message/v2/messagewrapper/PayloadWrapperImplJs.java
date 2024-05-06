@@ -8,7 +8,6 @@ package com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper;
 
 import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.TLObject;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageError;
 import com.tracelink.dnp.api.messages.v2.payload.PayloadWrapper;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
@@ -284,24 +283,12 @@ public class PayloadWrapperImplJs {
                 : message.getStack().size() > 1;
     }
 
-    /**
-     * This would not compile without a javadoc comment.
-     *
-     * @return Array of base state, sub state
-     */
-    @JsFunction(description = "Get the Base and sub state for a message flow",
+    @JsFunction(description = "Get the transaction object id",
             parameters = {},
-            returnType = @JsReturnType(
-                    type = String.class, isArray = true, description = "Message flow Base/Sub State"))
+            returnType = @JsReturnType(type = String.class, description = "Transaction Object id"))
     @HostAccess.Export
-    public String[] getCurrentMessageFlowState() {
-        String[] baseSubState = {"", ""};
-        TLMessageFlowState state = message.getMessageFlow();
-        if (Objects.nonNull(state)) {
-            baseSubState[0] = state.getCurrentBaseState();
-            baseSubState[1] = state.getCurrentSubState();
-        }
-        return baseSubState;
+    public String getTransactionObjectId() {
+        return message.getTransactionObjectId();
     }
 
     @JsFunction(description = "Get the ID for the request that spawned the message. Only used in Scatter/Gather",

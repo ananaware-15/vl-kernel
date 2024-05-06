@@ -17,13 +17,13 @@ public class MessageHandler extends HandlerInfo<MessageHandler> {
     private static final String HANDLER_TYPE_DECIDER = "decider";
     private static final String HANDLER_TYPE_NOTIFICATION = "notification";
     private static final String HANDLER_TYPE_ERROR = "error";
-    private static final String HANDLER_TYPE_MESSAGE_FLOW = "messageFlow";
+    private static final String HANDLER_TYPE_TRANSACTION = "transaction";
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_RX = Map.of(
             HANDLER_TYPE_ACTIVITY, MessageHandlerType.ACTIVITY_RX,
             HANDLER_TYPE_DECIDER, MessageHandlerType.DECIDER_RX,
             HANDLER_TYPE_NOTIFICATION, MessageHandlerType.NOTIFICATION_RX,
-            HANDLER_TYPE_MESSAGE_FLOW, MessageHandlerType.MESSAGE_FLOW_RX,
+            HANDLER_TYPE_TRANSACTION, MessageHandlerType.TRANSACTION_WORKFLOW_RX,
             HANDLER_TYPE_ERROR, MessageHandlerType.ERROR_RX);
 
     private static final Map<String, MessageHandlerType> HANDLER_TYPES_JS = Map.of(

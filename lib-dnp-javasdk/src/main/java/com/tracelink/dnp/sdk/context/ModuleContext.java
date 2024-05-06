@@ -10,6 +10,7 @@ import com.tracelink.dnp.utils.parser.TypeReferences;
 import io.vertx.core.json.JsonObject;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.builder.EqualsBuilder;
 import org.apache.commons.lang3.builder.HashCodeBuilder;
 
 import java.util.HashSet;
@@ -80,8 +81,8 @@ public class ModuleContext {
                 .flatMap(obj -> Json.convertValue(obj, ModuleHealthCheckConfig.class))
                 .getOrElseGet(ex -> new ModuleHealthCheckConfig());
 
-        this.moduleClassLoader = moduleContextBuilder.moduleClassLoader;
-        this.kernelConfiguration = moduleContextBuilder.kernelConfiguration;
+        this.moduleClassLoader = moduleContextBuilder.getModuleClassLoader();
+        this.kernelConfiguration = moduleContextBuilder.getKernelConfiguration();
     }
 
     /**
@@ -249,6 +250,15 @@ public class ModuleContext {
     }
 
     /**
+     * Get the artifact name, regardless of whether it is a Java or JavaScript module.
+     *
+     * @return Artifact name
+     */
+    public String getArtifactName() {
+        return moduleType == ModuleType.JAVASCRIPT ? getJsFile() : getJar();
+    }
+
+    /**
      * Get the prefix for event handlers of the module
      *
      * @return prefix   - prefix
@@ -277,6 +287,65 @@ public class ModuleContext {
                 .append(applicationId)
                 .append(manifestId)
                 .toHashCode();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+
+        if (other == null || getClass() != other.getClass()) {
+            return false;
+        }
+
+        ModuleContext that = (ModuleContext) other;
+        return new EqualsBuilder()
+                .append(provider, that.provider)
+                .append(moduleName, that.moduleName)
+                .append(moduleType, that.moduleType)
+                .append(buildName, that.buildName)
+                .append(appName, that.appName)
+                .append(applicationId, that.applicationId)
+                .append(manifestId, that.manifestId)
+                .append(projectId, that.projectId)
+                .append(jar, that.jar)
+                .append(jsFile, that.jsFile)
+                .isEquals();
+    }
+
+    @Override
+    public int hashCode() {
+        return new HashCodeBuilder(17, 37)
+                .append(provider)
+                .append(moduleName)
+                .append(moduleType)
+                .append(buildName)
+                .append(appName)
+                .append(applicationId)
+                .append(manifestId)
+                .append(projectId)
+                .append(jar)
+                .append(jsFile)
+                .toHashCode();
+    }
+
+    @Override
+    public String toString() {
+        return "ModuleContext{"
+                + "deploymentName='" + deploymentName + '\''
+                + ", provider='" + provider + '\''
+                + ", moduleName='" + moduleName + '\''
+                + ", moduleType=" + moduleType
+                + ", buildName='" + buildName + '\''
+                + ", appName='" + appName + '\''
+                + ", applicationId='" + applicationId + '\''
+                + ", manifestId='" + manifestId + '\''
+                + ", projectId='" + projectId + '\''
+                + ", jar='" + jar + '\''
+                + ", jsFile='" + jsFile + '\''
+                + ", deployedAt='" + deployedAt + '\''
+                + '}';
     }
 
     public static class ModuleContextBuilder {

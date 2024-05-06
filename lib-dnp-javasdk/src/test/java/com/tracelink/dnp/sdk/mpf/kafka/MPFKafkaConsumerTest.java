@@ -79,6 +79,7 @@ import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
@@ -127,6 +128,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.TOPIC;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockDeciderMessage;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockDefaultConfigMap;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockS3ThrottlingException;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_RESTART_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
@@ -203,6 +205,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
     private LivenessStatus livenessStatus;
     private Timer messageIdleTimer;
     private Timer pollCompletionTimer;
+    private Counter consumerRestartCounter;
     private static TestScheduler testScheduler;
     private static TestScheduler testComputationScheduler;
     private static Vertx vertx;
@@ -378,8 +381,10 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         pollCompletionTimer = mock(Timer.class);
         messageIdleTimer = mock(Timer.class);
+        consumerRestartCounter = mock(Counter.class);
         doReturn(pollCompletionTimer).when(registry).timer(any(Class.class), eq(POLL_COMPLETION_TIMER), anyList());
         doReturn(messageIdleTimer).when(registry).timer(any(Class.class), eq(MESSAGE_IDLE_TIMER), anyList());
+        doReturn(consumerRestartCounter).when(registry).counter(any(Class.class), eq(CONSUMER_RESTART_COUNTER), ArgumentMatchers.<Pair<String, String>>any());
         mpfKafkaConsumer = new MPFKafkaConsumer(messagePipeline, consumerConfig, controller, 0);
         assertEquals(Integer.valueOf(0), Whitebox.getInternalState(mpfKafkaConsumer, "consumerPosition"));
         spiedMpfKafkaConsumer = spy(mpfKafkaConsumer);
@@ -1001,6 +1006,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(vertx, times(2)).setPeriodic(anyLong(), any());
         verify(vertx).cancelTimer(expectedTimerIds.get(0));
         verify(vertx).cancelTimer(expectedTimerIds.get(1));
+        verify(consumerRestartCounter, times(1)).increment();
     }
 
     @Test
@@ -1027,6 +1033,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxClose();
         verify(offsetTracker, times(1)).disableTimeBasedBatching();
         verify(spiedBatchMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(consumerRestartCounter, times(1)).increment();
     }
 
     @Test
@@ -1050,6 +1057,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(offsetTracker, times(0)).disableTimeBasedBatching();
+        verify(consumerRestartCounter, times(1)).increment();
     }
 
     @Test
@@ -1071,6 +1079,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(consumerRestartCounter, times(1)).increment();
     }
 
     @Test
@@ -1107,6 +1116,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         verify(kafkaConsumer, never()).rxClose();
         verify(spiedMpfKafkaConsumer, times(1)).startPoll(true);
+        verify(consumerRestartCounter, never()).increment();
 
     }
 
@@ -1130,6 +1140,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumerDelegate, times(2)).commit(anyMap());
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
+        verify(consumerRestartCounter, times(1)).increment();
     }
 
     @Test
@@ -1154,6 +1165,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
         verify(kafkaConsumer, times(1)).rxClose();
         verify(spiedMpfKafkaConsumer, times(2)).startPoll(true);
         verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
+        verify(consumerRestartCounter, times(1)).increment();
     }
 
     @Test
@@ -1162,6 +1174,7 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
                 .thenReturn(Single.error(MPFBaseUtil.getMockS3ThrottlingException()));
 
         when(spiedPipelineManager.handleSqsRateLimitError(anyList()))
+                .thenReturn(Completable.error(new Exception("SQS error")))
                 .thenReturn(Completable.error(new Exception("SQS error")))
                 .thenReturn(Completable.complete());
 
@@ -1174,12 +1187,13 @@ public class MPFKafkaConsumerTest extends MPFTestBaseHelper {
 
         testScheduler.advanceTimeBy(TIME_TO_SLEEP, TimeUnit.MILLISECONDS);
 
-        verify(kafkaConsumer, times(1)).rxClose();
-        verify(spiedBatchMpfKafkaConsumer, times(2)).startPoll(true);
-        verify(spiedPipelineManager, times(2)).handleSqsRateLimitError(anyList());
+        verify(kafkaConsumer, times(2)).rxClose();
+        verify(spiedBatchMpfKafkaConsumer, times(3)).startPoll(true);
+        verify(spiedPipelineManager, times(3)).handleSqsRateLimitError(anyList());
         verify(offsetTracker, times(1)).setHandlers(any(), eq(Map.of()));
         verify(offsetTracker, times(1)).postMessageProcessing(any(), eq(true));
-        verify(offsetTracker, times(1)).disableTimeBasedBatching();
+        verify(offsetTracker, times(2)).disableTimeBasedBatching();
+        verify(consumerRestartCounter, times(2)).increment();
     }
 
     @Test

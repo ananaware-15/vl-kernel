@@ -74,6 +74,7 @@ import java.util.stream.Collectors;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.S3_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.CONSUMER_RESTART_COUNTER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_POSITION_TAG;
@@ -144,6 +145,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final Counter messageTooBigForMemoryAllocationCounter;
     private final Counter healthCheckFailureCounter;
     private final Counter s3ThrottlingExceptionCounter;
+    private final Counter consumerRestartCounter;
     private final Map<String, DistributionSummary> distributionSummaryByTopics = new HashMap<>();
     public static final String MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT = "mpf.consumer.health.check.failure";
     private static final String CONSUMER_CLIENT_ID_KEY = "client.id";
@@ -207,6 +209,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT);
         this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(),
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
+        this.consumerRestartCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, CONSUMER_RESTART_COUNTER);
         this.partitionOffsetMapForResume = new ConcurrentHashMap<>();
 
         double maxMemory = MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory();
@@ -1159,6 +1162,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (shuttingDown) {
             return Completable.complete();
         }
+        consumerRestartCounter.increment();
         return Completable.fromAction(this::initializeOffsetTracker)
                 .andThen(Completable.defer(() -> startPoll(true)));
     }

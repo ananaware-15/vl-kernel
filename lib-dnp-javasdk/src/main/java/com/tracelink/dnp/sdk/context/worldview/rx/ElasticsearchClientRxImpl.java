@@ -328,11 +328,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        try {
-            return search(indexType, queryObject, 0L, 0L);
-        } catch (Exception ex) {
-            return Single.error(ex);
-        }
+        return search(indexType, queryObject, 0L, 0L);
     }
 
     /**

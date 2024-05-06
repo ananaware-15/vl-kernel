@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.worldview.utils;
 
+import com.carrotsearch.hppc.procedures.ObjectProcedure;
 import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
@@ -13,6 +14,9 @@ import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.elasticsearch.action.admin.indices.settings.get.GetSettingsRequest;
+import org.elasticsearch.action.admin.indices.settings.get.GetSettingsResponse;
+import org.elasticsearch.action.admin.indices.settings.put.UpdateSettingsRequest;
 import org.elasticsearch.action.support.master.AcknowledgedResponse;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
@@ -23,6 +27,7 @@ import org.elasticsearch.client.indices.IndexTemplatesExistRequest;
 import org.elasticsearch.client.indices.PutIndexTemplateRequest;
 import org.elasticsearch.client.indices.PutMappingRequest;
 import org.elasticsearch.cluster.metadata.AliasMetadata;
+import org.elasticsearch.common.settings.Settings;
 import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
 
@@ -162,9 +167,69 @@ public class ElasticsearchUtils {
                 }
             }
             return response;
-        }).getOrElseGet(ex -> {
-            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
-            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
+        }).getOrElseGet(ex -> fallbackWithExceptionHandling(ex, restHighLevelClient, contextLogger, type, mapping));
+    }
+
+    /**
+     * To retry updating mapping in case of total field or nested field limit exceeded issue
+     *
+     * @param ex                  Exception to be checked if it is limit exceeeded or not
+     * @param restHighLevelClient The ES Client used to push the mapping.
+     * @param contextLogger       logger
+     * @param type                Index to which the mapping should be pushed.
+     * @param mapping             The ES Mapping to be pushed.
+     * @return response
+     */
+    public static AcknowledgedResponse fallbackWithExceptionHandling(Throwable ex,
+                                                                     RestHighLevelClient restHighLevelClient,
+                                                                     ContextLogger contextLogger,
+                                                                     ESIndexTypeEnum type,
+                                                                     String mapping) {
+        return Try.of(() -> {
+            GetSettingsResponse response = null;
+            GetSettingsRequest getSettingsRequest = new GetSettingsRequest();
+            getSettingsRequest.indices(BaseElasticsearchClient
+                    .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
+
+            response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
+
+            if (ex.getMessage().contains("Limit of total fields")) {
+                response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
+                        Try.of(() -> {
+                            int limit = settings.getAsInt("index.mapping.total_fields.limit", 1000);
+                            Settings.Builder settingsBuilder = Settings.builder()
+                                    .put("index.mapping.total_fields.limit",
+                                            limit + 100);
+                            Settings newSettings = settingsBuilder.build();
+                            UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
+                                    BaseElasticsearchClient.getIndexAliasByTypeAndAction(type,
+                                            ElasticsearchActionType.WRITE));
+                            return restHighLevelClient.indices().putSettings(updateSettingsRequest,
+                                    RequestOptions.DEFAULT);
+                        }));
+                return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
+            } else if (ex.getMessage().contains("Limit of nested fields")) {
+                response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
+                        Try.of(() -> {
+                            int limit = settings.getAsInt("index.mapping.nested_fields.limit", 50);
+                            Settings.Builder settingsBuilder = Settings.builder()
+                                    .put("index.mapping.nested_fields.limit", limit + 10);
+                            Settings newSettings = settingsBuilder.build();
+                            UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
+                                    BaseElasticsearchClient
+                                            .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
+                            return restHighLevelClient.indices().putSettings(updateSettingsRequest,
+                                    RequestOptions.DEFAULT);
+
+                        }));
+                return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
+            } else {
+                contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, ex);
+                throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", ex);
+            }
+        }).getOrElseGet(exc -> {
+            contextLogger.error("Exception thrown when writing Elasticsearch mapping " + mapping, exc);
+            throw new ElasticsearchInitializationException("Cannot initialize Elasticsearch mappings", exc);
         });
     }
 

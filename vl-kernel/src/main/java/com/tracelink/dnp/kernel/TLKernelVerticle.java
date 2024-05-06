@@ -103,6 +103,8 @@ import static software.amazon.awssdk.core.client.config.SdkAdvancedAsyncClientOp
 public class TLKernelVerticle extends TLBaseVerticle {
 
     private static final int MAX_PARALLEL_DEPLOYS = Runtime.getRuntime().availableProcessors() * 2;
+    private static final boolean DISABLE_KUBERNETES_PROBES =
+            EnvironmentUtils.getValue("DISABLE_KUBERNETES_PROBES", false);
     private static String bucket_name = "";
     private final Map<ModuleContext, DeploymentIdAndIsoGroup> mapModuleToDeployIdAndIsoGroup = Maps.newConcurrentMap();
     private static DeploymentConfig deploymentConfig;
@@ -157,9 +159,8 @@ public class TLKernelVerticle extends TLBaseVerticle {
         MessageRegistries.init();
 
         // Retrieve and process configuration
-        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger);
-        tlConfigRetriever.initialize(this::onConfigChange);
-        tlConfigRetriever.rxGetConfig()
+        TLConfigRetriever tlConfigRetriever = new TLConfigRetriever(vertx, kernelLogger, this::onConfigChange);
+        tlConfigRetriever.initialize().flatMap(TLConfigRetriever::rxGetConfig)
                 .doOnSuccess(x -> TitleBanner.logSection(kernelLogger, "BEGIN MODULE DEPLOYMENT"))
                 .doOnSuccess(x -> logRuntimeInfo())
                 .doOnSuccess(x -> kernelLogger.info("Config retrieved: {}", x.encodePrettily()))
@@ -192,9 +193,9 @@ public class TLKernelVerticle extends TLBaseVerticle {
 
         router.get("/reload").handler(this::sendReload);
 
-        router.get("/start").handler(this::getStart);
-        router.get("/ready").handler(this::getReady);
-        router.get("/alive").handler(this::getAlive);
+        router.get("/start").handler(DISABLE_KUBERNETES_PROBES ? this::probeDisabled : this::getStart);
+        router.get("/ready").handler(DISABLE_KUBERNETES_PROBES ? this::probeDisabled : this::getReady);
+        router.get("/alive").handler(DISABLE_KUBERNETES_PROBES ? this::probeDisabled : this::getAlive);
 
         router.get("/reset-cache").handler(this::resetWVcache);
 
@@ -283,6 +284,10 @@ public class TLKernelVerticle extends TLBaseVerticle {
         }
 
         routingContext.response().setStatusCode(livenessStatusCode).end(livenessStatusJson.toString());
+    }
+
+    private void probeDisabled(RoutingContext routingContext) {
+        routingContext.response().setStatusCode(200).end("Disabled via environment variable");
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -407,6 +412,7 @@ public class TLKernelVerticle extends TLBaseVerticle {
     }
 
     private void onConfigChange(ConfigChange configChange) {
+        kernelLogger.info("onConfigChange : notify : " + configChange.toJson().toString());
         if (!configChange.getNewConfiguration().isEmpty() && !this.isShutdown.get()) {
             configChangePublisher.onNext(configChange);
         }

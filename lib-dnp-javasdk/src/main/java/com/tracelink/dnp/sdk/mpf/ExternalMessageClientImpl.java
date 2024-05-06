@@ -82,9 +82,10 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
-        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
-        this.presignedS3MessageTimer = new MetricRegistry().timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
+        this.presignedS3MessageTimer = metricRegistry.timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
     }
 
     Single<ExternalMessageClient> initialize() {

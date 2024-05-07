@@ -185,6 +185,8 @@ public class ElasticsearchUtils {
                                                                      ContextLogger contextLogger,
                                                                      ESIndexTypeEnum type,
                                                                      String mapping) {
+        contextLogger.debug("Error in writing elasticsearch mapping with field limit exception handling "
+                + "this with fallback mechanism");
         return Try.of(() -> {
             GetSettingsResponse response = null;
             GetSettingsRequest getSettingsRequest = new GetSettingsRequest();

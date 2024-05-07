@@ -8,7 +8,6 @@ import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
-import com.tracelink.dnp.sdk.smclient.rx.SMClientRxFactory;
 import com.tracelink.dnp.sm.VaultClient;
 import io.reactivex.Completable;
 import org.junit.Before;
@@ -42,10 +41,27 @@ public class SMClientRxFactoryTest {
     private DnpContextBuilder dnpContextBuilder;
 
     @Mock
+    private DnpContextBuilder secondAppContext;
+
+
+    @Mock
     private HeadersInternalRequestHeaderV2 headersInternalRequestHeaderV2;
+
+
+    @Mock
+    private HeadersInternalRequestHeaderV2 secondAppInternalHeader;
 
     @Mock
     private HeaderContextV2 headerContextV2;
+
+    @Mock
+    private HeaderContextV2 secondAppHeaderCtx;
+
+    @Mock
+    private ModuleContext moduleContext1;
+
+    @Mock
+    private ModuleContext moduleContext2;
 
     @Mock
     private VaultClient vaultClient;
@@ -57,9 +73,17 @@ public class SMClientRxFactoryTest {
     public void beforeEach() throws Exception {
         when(dnpContextBuilder.getHeader()).thenReturn(headersInternalRequestHeaderV2);
         when(dnpContextBuilder.getLogger()).thenReturn(logger);
-        when(dnpContextBuilder.getModuleContext()).thenReturn(ModuleContext.builder().build());
+        when(dnpContextBuilder.getModuleContext()).thenReturn(moduleContext1);
         when(headersInternalRequestHeaderV2.getContext()).thenReturn(headerContextV2);
+        when(moduleContext1.getAppName()).thenReturn("testApp2");
         when(headerContextV2.getAppName()).thenReturn("testApp");
+
+        when(secondAppContext.getHeader()).thenReturn(secondAppInternalHeader);
+        when(secondAppContext.getLogger()).thenReturn(logger);
+        when(secondAppContext.getModuleContext()).thenReturn(moduleContext2);
+        when(secondAppInternalHeader.getContext()).thenReturn(secondAppHeaderCtx);
+        when(secondAppHeaderCtx.getAppName()).thenReturn("testApp2");
+        when(moduleContext2.getAppName()).thenReturn("testApp2");
         SMClientRxFactory.resetSecretClientRx();
 
         vaultClient = mock(VaultClient.class);
@@ -76,7 +100,7 @@ public class SMClientRxFactoryTest {
                 .assertNoErrors();
 
         verify(vaultClient, times(1)).initialize();
-        assertNotNull(SMClientRxFactory.getSecretClientRx());
+        assertNotNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getAppName()));
     }
 
     @Test
@@ -89,7 +113,7 @@ public class SMClientRxFactoryTest {
                 .assertNoErrors();
 
         verify(vaultClient, times(1)).initialize();
-        assertNotNull(SMClientRxFactory.getSecretClientRx());
+        assertNotNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getAppName()));
     }
 
     @Test
@@ -101,6 +125,18 @@ public class SMClientRxFactoryTest {
                 .test()
                 .assertError(BadRequestException.class);
 
-        assertNull(SMClientRxFactory.getSecretClientRx());
+        assertNull(SMClientRxFactory.getSecretClientRx(dnpContextBuilder.getModuleContext().getAppName()));
+    }
+
+    @Test
+    public void testGetInstance_appBundle() {
+        when(configurationClient.getValue("enableSMClient", Boolean.class)).thenReturn(true);
+        when(vaultClient.initialize()).thenReturn(Completable.complete());
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient).subscribe();
+        SMClientRxFactory.getInstance(dnpContextBuilder, transportClientRx, configurationClient)
+                .test()
+                .assertNoErrors();
+
+        verify(vaultClient, times(1)).initialize();
     }
 }

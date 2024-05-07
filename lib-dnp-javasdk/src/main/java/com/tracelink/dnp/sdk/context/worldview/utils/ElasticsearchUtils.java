@@ -32,6 +32,7 @@ import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.common.xcontent.XContentType;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
@@ -39,6 +40,9 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Collectors;
@@ -121,6 +125,7 @@ public class ElasticsearchUtils {
                                                            String mapping,
                                                            RestHighLevelClient restHighLevelClient,
                                                            ContextLogger contextLogger) {
+        AtomicReference<Map<String, Object>> mappingFromServer = new AtomicReference<>(new HashMap<>());
         return Try.of(() -> {
             PutMappingRequest request = new PutMappingRequest(BaseElasticsearchClient
                     .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
@@ -133,41 +138,67 @@ public class ElasticsearchUtils {
             var getMappingsResponse = restHighLevelClient.indices()
                     .getMapping(getMappingsRequest, RequestOptions.DEFAULT);
             var mappingMetadata = getMappingsResponse.mappings().values().stream().findFirst().get();
-            var mappingFromServer = mappingMetadata.getSourceAsMap();
-
-            var indexTemplate = BaseElasticsearchClient.getIndexByType(type) + "_template";
-            IndexTemplatesExistRequest indexTemplatesExistRequest =
-                    new IndexTemplatesExistRequest(indexTemplate);
-            boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
-                    RequestOptions.DEFAULT);
-
-            if (indexTemplateExists) {
-                GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
-                GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
-                        .indices()
-                        .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
-
-                if (getTemplatesResponse.getIndexTemplates().size() == 1) {
-                    var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
-                    var aliasesFromServer = templateFromServer.aliases()
-                            .get(BaseElasticsearchClient
-                                    .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.READ))
-                            .toXContent(XContentFactory.jsonBuilder().startObject(), AliasMetadata.EMPTY_PARAMS)
-                            .endObject();
-
-                    PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplate);
-                    putIndexTemplateRequest.settings(templateFromServer.settings());
-                    putIndexTemplateRequest.patterns(templateFromServer.patterns());
-                    putIndexTemplateRequest.aliases(aliasesFromServer);
-                    putIndexTemplateRequest.mapping(mappingFromServer);
-                    response = restHighLevelClient
-                            .indices()
-                            .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
-
-                }
-            }
+            mappingFromServer.set(mappingMetadata.getSourceAsMap());
+            updateTemplate(restHighLevelClient, mappingFromServer.get(), type);
             return response;
-        }).getOrElseGet(ex -> fallbackWithExceptionHandling(ex, restHighLevelClient, contextLogger, type, mapping));
+        }).getOrElseGet(ex -> fallbackWithExceptionHandling(ex, restHighLevelClient, contextLogger, type, mapping,
+                mappingFromServer.get()));
+    }
+
+    /**
+     * Updated the template if exists for elasticsearch index
+     * @param restHighLevelClient The ES Client used to push the mapping.
+     * @param mappingFromServer ES mapping
+     * @param type Index to which the mapping should be pushed.
+     * @param settings Index settings
+     * @throws IOException exception
+     */
+    public static void updateTemplate(RestHighLevelClient restHighLevelClient,
+                                      Map<String, Object> mappingFromServer,
+                                      ESIndexTypeEnum type,
+                                      Settings settings) throws IOException {
+        var indexTemplate = BaseElasticsearchClient.getIndexByType(type) + "_template";
+        IndexTemplatesExistRequest indexTemplatesExistRequest =
+                new IndexTemplatesExistRequest(indexTemplate);
+        boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
+                RequestOptions.DEFAULT);
+
+        if (indexTemplateExists) {
+            GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
+            GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
+                    .indices()
+                    .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
+
+            if (getTemplatesResponse.getIndexTemplates().size() == 1) {
+                var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
+                var aliasesFromServer = templateFromServer.aliases()
+                        .get(BaseElasticsearchClient
+                                .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.READ))
+                        .toXContent(XContentFactory.jsonBuilder().startObject(), AliasMetadata.EMPTY_PARAMS)
+                        .endObject();
+
+                PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplate);
+                if (settings != null) {
+                    putIndexTemplateRequest.settings(settings);
+                } else {
+                    putIndexTemplateRequest.settings(templateFromServer.settings());
+                }
+
+                putIndexTemplateRequest.patterns(templateFromServer.patterns());
+                putIndexTemplateRequest.aliases(aliasesFromServer);
+                putIndexTemplateRequest.mapping(mappingFromServer);
+                restHighLevelClient
+                        .indices()
+                        .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
+
+            }
+        }
+    }
+
+    public static void updateTemplate(RestHighLevelClient restHighLevelClient,
+                                      Map<String, Object> mappingFromServer,
+                                      ESIndexTypeEnum type) throws IOException {
+        updateTemplate(restHighLevelClient, mappingFromServer, type, null);
     }
 
     /**
@@ -178,13 +209,16 @@ public class ElasticsearchUtils {
      * @param contextLogger       logger
      * @param type                Index to which the mapping should be pushed.
      * @param mapping             The ES Mapping to be pushed.
+     * @param mappingFromServer   Mapping fetched from server
      * @return response
      */
     public static AcknowledgedResponse fallbackWithExceptionHandling(Throwable ex,
                                                                      RestHighLevelClient restHighLevelClient,
                                                                      ContextLogger contextLogger,
                                                                      ESIndexTypeEnum type,
-                                                                     String mapping) {
+                                                                     String mapping,
+                                                                     Map<String, Object> mappingFromServer) {
+
         contextLogger.info("Error in writing elasticsearch mapping with field limit exception handling "
                 + "this with fallback mechanism");
         return Try.of(() -> {
@@ -208,6 +242,7 @@ public class ElasticsearchUtils {
                             UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
                                     BaseElasticsearchClient.getIndexAliasByTypeAndAction(type,
                                             ElasticsearchActionType.WRITE));
+                            updateTemplate(restHighLevelClient,mappingFromServer , type, newSettings);
                             return restHighLevelClient.indices().putSettings(updateSettingsRequest,
                                     RequestOptions.DEFAULT);
                         }));

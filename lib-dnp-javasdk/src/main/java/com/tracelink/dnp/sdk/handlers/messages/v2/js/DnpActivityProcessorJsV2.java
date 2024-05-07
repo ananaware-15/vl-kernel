@@ -86,6 +86,11 @@ public class DnpActivityProcessorJsV2 extends DnpBaseActivityProcessorV2 impleme
     }
 
     @Override
+    protected String getHandlerClassName() {
+        return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
+
+    @Override
     public Completable preCommitHook(DnpContextRx dnpContextRx,
                                      List<Pair<String, String>> messageProcessingIdTypePairs) {
         return Completable.complete();

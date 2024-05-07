@@ -330,11 +330,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     @Override
     public Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject) {
-        try {
-            return search(indexType, queryObject, 0L, 0L);
-        } catch (Exception ex) {
-            return Single.error(ex);
-        }
+        return search(indexType, queryObject, 0L, 0L);
     }
 
     /**
@@ -348,15 +344,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      */
     private Single<SearchResponse> search(ESIndexTypeEnum indexType, QueryObject queryObject,
                                           long fromDate,
-                                          long toDate) throws BadRequestException {
+                                          long toDate) {
         // Use a flag to determine whether to retry with a new OpenSearch client if the token is expired.
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
                 .andThen(buildSearchSourceBuilder(indexType,
-                        queryObject, fromDate, toDate, contextLogger))
+                        queryObject, fromDate, toDate))
                 .map((searchSourceBuilder) -> {
-                    contextLogger.info("Search : Final ES Query : " + searchSourceBuilder);
+                    contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
                 })
                 .flatMap(searchRequest -> executeSearchRequest(searchRequest))
@@ -405,11 +401,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<SearchSourceBuilder> buildSearchSourceBuilder(ESIndexTypeEnum indexType,
                                                                  QueryObject queryObject,
                                                                  long fromDate,
-                                                                 long toDate,
-                                                                 ContextLogger contextLogger)
-            throws BadRequestException {
-        String subTypeNameToSubstitute =
-                ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
+                                                                 long toDate) {
+        String subTypeNameToSubstitute;
+        try {
+            subTypeNameToSubstitute =
+                    ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
+        } catch (Exception e) {
+            return Single.error(e);
+        }
+
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
@@ -737,22 +737,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
     /**
      * This converts a stringified json  to an XContentBuilder
+     *
      * @param sourceString stringified json to be converted
      * @return XContentBuilder
      */
-    private XContentBuilder stringToXContentBuilder(String sourceString)  {
-        XContentBuilder builder;
-        try {
-            builder = XContentFactory.jsonBuilder();
+    private XContentBuilder stringToXContentBuilder(String sourceString) {
+        try (XContentBuilder builder = XContentFactory.jsonBuilder()) {
             JSONObject jsonObject = new JSONObject(sourceString);
 
             builder.map(jsonObject.toMap());
-        } catch (Exception e) {
-            dnpContextRx.log().error("OS_SubType: Error while parsing source returned from opensearch response,",
+            return builder;
+        } catch (IOException e) {
+            contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
                     e.getMessage());
             throw new ElasticsearchException(e);
         }
-        return builder;
     }
 
     /**

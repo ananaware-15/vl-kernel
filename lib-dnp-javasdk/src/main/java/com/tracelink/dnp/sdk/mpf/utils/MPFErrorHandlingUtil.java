@@ -790,7 +790,7 @@ public class MPFErrorHandlingUtil {
                                             translateClient,
                                             originalRequestMessage.getStack(),
                                             originalRequestMessage.createMessageRequestDetailForSelf(),
-                                            originalRequestMessage.getMessageFlow(),
+                                            originalRequestMessage.getTransactionObjectId(),
                                             originalRequestMessage.getRetrialConfiguration())
                                     .withRetrialConfiguration(originalRequestMessage.getRetrialConfiguration())
                                     .withCurrentRetryCount(currentRetryCount)

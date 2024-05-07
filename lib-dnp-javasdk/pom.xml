@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.tracelink</groupId>
         <artifactId>vl-kernel-sdk</artifactId>
-        <version>4.43.0-SNAPSHOT</version>
+        <version>4.44.0-SNAPSHOT</version>
     </parent>
 
     <modelVersion>4.0.0</modelVersion>
@@ -114,7 +114,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>api-dnp-java</artifactId>
-            <version>4.52.0</version>
+            <version>4.54.0</version>
         </dependency>
 
         <dependency>
@@ -143,7 +143,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-admin-utils</artifactId>
-            <version>1.106.0</version>
+            <version>1.108.0</version>
             <exclusions>
                 <exclusion>
                     <artifactId>com.fasterxml.jackson.core</artifactId>
@@ -187,7 +187,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-utils</artifactId>
-            <version>1.73.0</version>
+            <version>1.74.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink.dnpproject</groupId>
@@ -322,7 +322,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.55.0</version>
+            <version>5.57.0</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>
@@ -771,7 +771,7 @@
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v3</param>

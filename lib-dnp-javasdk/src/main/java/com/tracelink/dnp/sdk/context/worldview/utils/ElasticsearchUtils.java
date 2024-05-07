@@ -233,6 +233,7 @@ public class ElasticsearchUtils {
     /**
      * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
      * from the provided source from search response
+     *
      * @param source source String from search response
      * @return modified source string
      */
@@ -249,6 +250,7 @@ public class ElasticsearchUtils {
 
     /**
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     *
      * @param logger The logger to record any errors or important information.
      * @param customAttributeRegex When a regex, include-exclude currently sends a *
      *                             While QsQ/Nested sends \\* instead.
@@ -301,7 +303,8 @@ public class ElasticsearchUtils {
     }
 
     /**
-     * It searchs for subType field and its in queryStringQuery and returns appropriate value based on conditions
+     * It searches for subType field and its in queryStringQuery and returns appropriate value based on conditions
+     *
      * @param queryObject queryObject
      * @return subType value
      * @throws BadRequestException if invalid combinations of subType passed

@@ -18,6 +18,7 @@ public class MetricUtils {
     // Summaries
     public static final String KAFKA_THROTTLE_TIME_SUMMARY = "kafka.throttle.time";
     public static final String KAFKA_REQUEST_SIZE_BYTES_SUMMARY = "kafka.request.size.bytes";
+    public static final String MESSAGE_FILE_SIZE_SUMMARY = "message.file.size.bytes";
 
     // Counters
     public static final String PARTITION_GROUP_INVALID_COUNTER = "partition.group.invalid.group";

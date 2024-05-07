@@ -322,9 +322,9 @@ public class PolicyVerifier {
                     return createDefaultAllowResults(eps);
                 }
 
-                if (eps.size() == 1 && opaInput.isMessageFlowCommonInvokedByThisApp(eps.get(0))) {
+                if (eps.size() == 1 && opaInput.isTransactionWorkflowCommonInvokedByThisApp(eps.get(0))) {
                     opaInput.getLogger().debug(() ->
-                            String.format("Allowing %s MessageFlow request", eps.get(0)));
+                            String.format("Allowing %s Transaction Workflow request", eps.get(0)));
                     return createDefaultAllowResults(eps);
                 }
 

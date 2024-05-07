@@ -37,8 +37,8 @@ import java.util.stream.IntStream;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.CONDITION_HANDLER_EVENT;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.ENV_MANAGER_APP_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.LIBRARY_SOURCE_EVENT_NAME;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MESSAGEFLOW_MAIN_HANDLER_MESSAGE;
-import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MESSAGEFLOW_TRANSITION_HANDLER_MESSAGE;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_MAIN_HANDLER_MESSAGE;
+import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSACTION_TRANSITION_HANDLER_MESSAGE;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_CONFIGURE_HOT_RELOAD;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.MODULE_SOURCE_EVENT_NAME;
 import static com.tracelink.dnp.sdk.context.transport.EventClientBase.TRANSITION_HANDLER_EVENT;
@@ -56,9 +56,9 @@ public class DnpOpaInput {
     private static final Set<String> WORKFLOW_COMMON_HANDLERS = Set.of(
             CONDITION_HANDLER_EVENT,
             TRANSITION_HANDLER_EVENT);
-    private static final Set<String> MESSAGEFLOW_COMMON_HANDLERS = Set.of(
-            MESSAGEFLOW_MAIN_HANDLER_MESSAGE,
-            MESSAGEFLOW_TRANSITION_HANDLER_MESSAGE);
+    private static final Set<String> TRANSACTION_WORKFLOW_COMMON_HANDLERS = Set.of(
+            TRANSACTION_MAIN_HANDLER_MESSAGE,
+            TRANSACTION_TRANSITION_HANDLER_MESSAGE);
     private static final Set<String> SYSTEM_DEBUG_HANDLERS = Set.of(
             LIBRARY_SOURCE_EVENT_NAME,
             MODULE_SOURCE_EVENT_NAME,
@@ -183,13 +183,13 @@ public class DnpOpaInput {
     }
 
     /**
-     * Determines if the passed in handler name is a MessageFlow common handler.
+     * Determines if the passed in handler name is a Transaction common handler.
      *
      * @param handlerName the name of the handler.
-     * @return true if the handlerName is a messageFlow common handler.
+     * @return true if the handlerName is a transaction common handler.
      */
-    public boolean isMessageFlowCommonInvokedByThisApp(String handlerName) {
-        return MESSAGEFLOW_COMMON_HANDLERS.contains(handlerName);
+    public boolean isTransactionWorkflowCommonInvokedByThisApp(String handlerName) {
+        return TRANSACTION_WORKFLOW_COMMON_HANDLERS.contains(handlerName);
     }
 
     /**

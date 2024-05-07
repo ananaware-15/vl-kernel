@@ -1,24 +1,26 @@
 package com.tracelink.dnp.sdk.mpf;
 
-import com.tracelink.dnp.adminutils.VertxUtils;
 import com.tracelink.dnp.adminutils.mpf.MessageClientProvider;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
 import com.tracelink.dnp.sdk.context.ContextTestHelper;
 import com.tracelink.dnp.sdk.context.ModuleContext;
+import com.tracelink.dnp.sdk.redis.RedisClient;
+import com.tracelink.dnp.sdk.redis.RedisClientHolder;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
-
-import io.vertx.reactivex.core.Vertx;
-
 import com.tracelink.dnp.sdk.utils.TestUtils;
+import com.tracelink.redisclient.utils.RedisEnvironment;
+import io.reactivex.Single;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.BlockJUnit4ClassRunner;
+import org.mockito.Mockito;
 import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PowerMockIgnore;
 import org.powermock.core.classloader.annotations.PrepareForTest;
@@ -33,6 +35,9 @@ import static com.tracelink.dnp.sdk.utils.GlobalConstants.DNP_RUNTIME_MODULE_NAM
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.Assert.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Matchers.anyString;
 
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
@@ -65,7 +70,6 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
                 "initialOwner", GlobalConstants.PROMETHEUS_OWNER_ID,
                 "initialOutboundDataSpace", GlobalConstants.STARTUP_DATASPACE);
 
-        this.vertx = VertxUtils.getInstance().getVertx().orElseGet(Vertx::vertx);
         this.moduleContext = ModuleContext.builder()
                 .withConfigMap(moduleConfigMap)
                 .withModuleClassLoader(this.getClass().getClassLoader())
@@ -76,7 +80,14 @@ public class MessageClientProviderImplTest extends ContextTestHelper {
         VaultKeyLoader loader = TestVaultKeyLoaderProvider.DEFAULT_KEY_LOADER;
         PowerMockito.mockStatic(VaultKeyLoaderFactory.class);
         PowerMockito.when(VaultKeyLoaderFactory.getVaultKeyLoader()).thenReturn(Optional.of(loader));
-        mockFeatureToggleClient();
+
+        PowerMockito.when(RedisClientHolder.getInstance(anyString(), anyInt(), any())).thenCallRealMethod();
+        PowerMockito.when(RedisClientHolder.setInstance(anyString(), anyInt(), any(), any())).thenCallRealMethod();
+        PowerMockito.when(RedisClientHolder.class, "getKey", anyString(), anyInt(), any()).thenCallRealMethod();
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        RedisClient redisClient = Mockito.mock(RedisClient.class);
+        Mockito.when(redisClient.init()).thenReturn(Single.just(tlRedisClient));
+        RedisClientHolder.setInstance(RedisEnvironment.getRedisAddr(), RedisEnvironment.getRedisPort(), vertx, redisClient);
     }
 
     @Test

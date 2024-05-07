@@ -23,22 +23,29 @@ public class TLConfigRetriever {
 
     private final Vertx vertx;
     private final ContextLogger contextLogger;
-    private Single<ConfigRetriever> k8sRetrieverRx;
+    private final Handler<ConfigChange> onChangeHandler;
     private ConfigRetriever k8sRetriever;
     private String mapName = ":";
-    private Handler<ConfigChange> onChangeHandler = null;
 
-    public TLConfigRetriever(Vertx vertx, ContextLogger contextLogger) {
+    /**
+     * Construct TLConfigRetriever.
+     *
+     * @param vertx         - Vertx instance
+     * @param contextLogger - Context logger
+     * @param handler       - Handler for onConfigChange events
+     */
+    public TLConfigRetriever(Vertx vertx, ContextLogger contextLogger, Handler<ConfigChange> handler) {
         this.vertx = vertx;
         this.contextLogger = contextLogger;
+        this.onChangeHandler = handler;
     }
 
     /**
-     * Initialize the config retrievers
-     * @param handler - Handler to register as a listener
+     * Initialize the config retrievers.
+     *
+     * @return The current instance, for chaining
      */
-    public void initialize(Handler<ConfigChange> handler)  {
-        this.onChangeHandler = handler;
+    public Single<TLConfigRetriever> initialize()  {
         String configFilename = System.getProperty("config.file", "config.json");
         File configFile = new File(configFilename);
 
@@ -66,11 +73,12 @@ public class TLConfigRetriever {
         options = options.addStore(envStore);
 
         ConfigRetriever retriever = ConfigRetriever.create(vertx, options);
-
-        k8sRetrieverRx = retriever.rxGetConfig()
+        return retriever.rxGetConfig()
                 .map(this::updateLocatorFromEnv)
                 .map(this::createConfigRetriever)
-                .doOnError(e -> contextLogger.error("Failed to get config", e));
+                .doOnSuccess(configRetriever -> k8sRetriever = configRetriever)
+                .doOnError(e -> contextLogger.error("Failed to initialize config retriever", e))
+                .map(ign -> this);
     }
 
     /**
@@ -78,8 +86,7 @@ public class TLConfigRetriever {
      * @return A Single of the config
      */
     public Single<JsonObject> rxGetConfig() {
-        return k8sRetrieverRx
-                .flatMap(ConfigRetriever::rxGetConfig)
+        return k8sRetriever.rxGetConfig()
                 .doOnError(e -> contextLogger.error("Failed to get config for [" + mapName + "]", e));
     }
 
@@ -115,10 +122,9 @@ public class TLConfigRetriever {
         ConfigRetrieverOptions options = new ConfigRetrieverOptions()
                 .setScanPeriod(2000)
                 .addStore(store);
-        k8sRetriever = ConfigRetriever.create(vertx, options);
-        Optional.ofNullable(this.onChangeHandler)
-                .ifPresent(h -> k8sRetriever.getDelegate().listen(h));
-        return k8sRetriever;
+        ConfigRetriever retriever = ConfigRetriever.create(vertx, options);
+        Optional.ofNullable(this.onChangeHandler).ifPresent(retriever::listen);
+        return retriever;
     }
 
     private LocatorInfo updateLocatorFromEnv(JsonObject jsonObject) {

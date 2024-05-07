@@ -766,7 +766,8 @@ public class RequestMessageUtils {
                         stack,
                         null, /* messageRequestDetail will be set from original message */
                         timerHolder.getMessageKey(),
-                        "messageFlow TODO replace with transactionObjectId from timer when it's there",
+                        //TODO TL-31138 add transaction id for timers
+                        "",
                         retrialConfig)
                             // Preserve the origin of the original message in case failure happened within destination.
                             .map(message -> message.withOriginatingTLRegion(

@@ -280,6 +280,7 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withMaxRetryCount(maxRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                        .withTransactionObjectS3FilePath(transactionObjectId)
                                         .withPartitionGroupName(
                                                 hasPartitionGroupName(timerMessage)
                                                         ? timerMessage.getMessageOptions()

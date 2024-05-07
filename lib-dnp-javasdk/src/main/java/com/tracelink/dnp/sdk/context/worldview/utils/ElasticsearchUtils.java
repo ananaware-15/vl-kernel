@@ -194,7 +194,7 @@ public class ElasticsearchUtils {
             response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
 
             if (ex.getMessage().contains("Limit of total fields")) {
-                contextLogger.debug("Updating Limit of total fields for index:{}", BaseElasticsearchClient
+                contextLogger.debug("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
                 response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
                         Try.of(() -> {
@@ -211,7 +211,7 @@ public class ElasticsearchUtils {
                         }));
                 return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
-                contextLogger.debug("Updating Limit of nested fields for index:{}", BaseElasticsearchClient
+                contextLogger.debug("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
                 response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
                         Try.of(() -> {

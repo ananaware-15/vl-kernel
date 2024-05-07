@@ -290,9 +290,16 @@ public class TLMessagePipeline {
                 });
     }
 
+    /**
+     * Get the max number of messages that can be received in an SQS poll.
+     *
+     * @return Maximum number of messages that can be received in an SQS poll.
+     */
     public int getMaxNumberSqsMessages() {
-        return config.getConsumerMaxPollRecords() > 10 ? 10
-                : config.getConsumerMaxPollRecords();
+        int maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()
+                ? consumerConfig.getBatchConsumerMaxConcurrentMessages()
+                : consumerConfig.getConsumerMaxPollRecords();
+        return Math.min(maxPollSqsRecords, 10);
     }
 
     /**

@@ -350,6 +350,20 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void testGetMaxNumberSqsMessages() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 7);
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(7, pipeline.getMaxNumberSqsMessages());
+        messagePipelineConfig.setIsBatchProcessingEnabled(false);
+        pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(10, pipeline.getMaxNumberSqsMessages());
+        messagePipelineConfig.setConsumerMaxPollRecords(5);
+        pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(5, pipeline.getMaxNumberSqsMessages());
+    }
+
+    @Test
     public void healthCheckSuccessTest() throws InterruptedException {
         spiedMessagePipeline.start().subscribe();
 

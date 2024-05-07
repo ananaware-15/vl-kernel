@@ -135,7 +135,7 @@ public class DnpBaseActivityProcessorV2Test {
         DnpBaseActivityProcessorV2 dnpBaseActivityProcessor2 =
                 new ActivityTestProcessorV2(messageProcessorBuilder, "a2");
 
-        Assert.assertEquals(dnpBaseActivityProcessor1.getPrefix(), moduleContext.getPrefix());
+        Assert.assertEquals(dnpBaseActivityProcessor1.getPrefix(), moduleContext.getMessageHandlerPrefix());
         dnpBaseActivityProcessor1.register(tlContext, handlerRegistry).test();
         dnpBaseActivityProcessor2.register(tlContext, handlerRegistry).test();
 
@@ -164,8 +164,8 @@ public class DnpBaseActivityProcessorV2Test {
         String fqn = dnpBaseActivityProcessor1.getFQN();
         String name = dnpBaseActivityProcessor1.getName();
 
-        Assert.assertEquals(prefix, moduleContext.getPrefix());
-        Assert.assertEquals(fqn, moduleContext.getPrefix() + name);
+        Assert.assertEquals(prefix, moduleContext.getMessageHandlerPrefix());
+        Assert.assertEquals(fqn, moduleContext.getMessageHandlerPrefix() + name);
 
         PowerMockito.when(System.getProperty("disableRouting", "false")).thenReturn("true");
 

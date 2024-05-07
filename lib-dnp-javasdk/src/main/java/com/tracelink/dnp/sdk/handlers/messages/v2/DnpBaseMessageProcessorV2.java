@@ -809,7 +809,7 @@ public abstract class DnpBaseMessageProcessorV2<T> extends DnpBaseProcessor impl
      */
     @Override
     public String getPrefix() {
-        return moduleContext.getPrefix();
+        return moduleContext.getMessageHandlerPrefix();
     }
 
     @Override

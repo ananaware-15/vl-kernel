@@ -185,7 +185,7 @@ public class ElasticsearchUtils {
                                                                      ContextLogger contextLogger,
                                                                      ESIndexTypeEnum type,
                                                                      String mapping) {
-        contextLogger.debug("Error in writing elasticsearch mapping with field limit exception handling "
+        contextLogger.info("Error in writing elasticsearch mapping with field limit exception handling "
                 + "this with fallback mechanism");
         return Try.of(() -> {
             GetSettingsResponse response = null;
@@ -196,7 +196,7 @@ public class ElasticsearchUtils {
             response = restHighLevelClient.indices().getSettings(getSettingsRequest, RequestOptions.DEFAULT);
 
             if (ex.getMessage().contains("Limit of total fields")) {
-                contextLogger.debug("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
+                contextLogger.info("Increasing Limit of total fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
                 response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
                         Try.of(() -> {
@@ -213,7 +213,7 @@ public class ElasticsearchUtils {
                         }));
                 return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
-                contextLogger.debug("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
+                contextLogger.info("Increasing Limit of nested fields for index:{}", BaseElasticsearchClient
                         .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
                 response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
                         Try.of(() -> {

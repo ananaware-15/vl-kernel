@@ -210,6 +210,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         this.s3ThrottlingExceptionCounter = defaultMetricRegistry.counter(this.getClass(),
                 MESSAGE_S3_THROTTLING_ERROR_COUNTER);
         this.consumerRestartCounter = defaultMetricRegistry.counter(MPFKafkaConsumer.class, CONSUMER_RESTART_COUNTER);
+        this.consumerRestartCounter.increment(0.0);
         this.partitionOffsetMapForResume = new ConcurrentHashMap<>();
 
         double maxMemory = MPFMessagePipelineManagerRegistry.getInstance().getMaxConfiguredMemory();
@@ -1162,9 +1163,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (shuttingDown) {
             return Completable.complete();
         }
-        consumerRestartCounter.increment();
         return Completable.fromAction(this::initializeOffsetTracker)
-                .andThen(Completable.defer(() -> startPoll(true)));
+                .andThen(Completable.defer(() -> startPoll(true)))
+                .doOnComplete(consumerRestartCounter::increment);
     }
 
     /**

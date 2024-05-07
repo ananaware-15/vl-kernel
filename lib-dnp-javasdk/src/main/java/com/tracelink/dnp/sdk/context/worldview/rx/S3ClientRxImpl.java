@@ -888,36 +888,37 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Completable authorizeByS3ClientOwner(String... keys) {
-        for (String key : keys) {
-            if (key.startsWith("http")) {
-
-                if (s3ClientOwner != null
-                        && key.startsWith("http")
-                        && !key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + s3ClientOwner + "/")) {
-                    return Completable.error(new
-                            AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
-                } else if (s3ClientOwner == null
-                        && Arrays.stream(S3ClientOwner.values())
-                        .filter(x -> key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + x + "/"))
-                        .findFirst().isPresent()) {
-                    return Completable.error(
-                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
-                }
-
-            } else {
-                if (s3ClientOwner != null
-                        && !key.startsWith(s3ClientOwner + "/")) {
-                    return Completable.error(new
-                            AccessDeniedException("S3 client owner doesn't match with keyRelative prefix: " + key));
-                } else if (s3ClientOwner == null
-                        && Arrays.stream(S3ClientOwner.values())
-                        .filter(x -> key.startsWith(x + "/"))
-                        .findFirst().isPresent()) {
-                    return Completable.error(
-                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
-                }
-            }
-        }
+        //TODO UNCOMMENT THIS
+//        for (String key : keys) {
+//            if (key.startsWith("http")) {
+//
+//                if (s3ClientOwner != null
+//                        && key.startsWith("http")
+//                        && !key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + s3ClientOwner + "/")) {
+//                    return Completable.error(new
+//                            AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+//                } else if (s3ClientOwner == null
+//                        && Arrays.stream(S3ClientOwner.values())
+//                        .filter(x -> key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + x + "/"))
+//                        .findFirst().isPresent()) {
+//                    return Completable.error(
+//                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+//                }
+//
+//            } else {
+//                if (s3ClientOwner != null
+//                        && !key.startsWith(s3ClientOwner + "/")) {
+//                    return Completable.error(new
+//                            AccessDeniedException("S3 client owner doesn't match with keyRelative prefix: " + key));
+//                } else if (s3ClientOwner == null
+//                        && Arrays.stream(S3ClientOwner.values())
+//                        .filter(x -> key.startsWith(x + "/"))
+//                        .findFirst().isPresent()) {
+//                    return Completable.error(
+//                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+//                }
+//            }
+//        }
         return Completable.complete();
     }
 

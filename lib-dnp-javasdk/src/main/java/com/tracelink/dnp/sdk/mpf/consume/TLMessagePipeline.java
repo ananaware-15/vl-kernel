@@ -64,6 +64,8 @@ public class TLMessagePipeline {
     private boolean areConsumersPaused;
     private long healthCheckTimerId;
     private static final String BYPASS_HEALTH_CHECK_PAUSE_CONFIG_KEY = "bypassHealthCheckPause";
+    public static final String BATCH_CONSUMER_MAX_POLL_RECORDS_KEY = "batchConsumerMaxPollRecords";
+    public static final String BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY = "batchConsumerMaxConcurrentMessages";
     private static final boolean BYPASS_HEALTH_CHECK_PAUSE_DEFAULT = false;
 
     private final MPFKafkaConfig consumerConfig;
@@ -145,8 +147,23 @@ public class TLMessagePipeline {
                 .map(TLMPFKafkaUtils::convertMPFTopicFQNToKafkaTopic)
                 .collect(Collectors.toSet());
 
+        int batchConsumerMaxConcurrentMessages = (int) pipelineManager.getModuleContext().getConfigMap()
+                .getOrDefault(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, config.getConsumerMaxPollRecords());
+        if (config.getIsBatchProcessingEnabled() && batchConsumerMaxConcurrentMessages <= 0) {
+            throw new IllegalStateException(String.format("%s must be greater than 0",
+                    BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY));
+        }
+        int batchConsumerMaxPollRecords = (int) pipelineManager.getModuleContext().getConfigMap()
+                .getOrDefault(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY,
+                        config.getBatchMaxSize() * batchConsumerMaxConcurrentMessages);
+        if (config.getIsBatchProcessingEnabled() && batchConsumerMaxPollRecords <= 0) {
+            throw new IllegalStateException(String.format("%s must be greater than 0",
+                    BATCH_CONSUMER_MAX_POLL_RECORDS_KEY));
+        }
         return new MPFKafkaConfig()
                 .withConsumerMaxPollRecords(config.getConsumerMaxPollRecords())
+                .withBatchConsumerMaxPollRecords(batchConsumerMaxPollRecords)
+                .withBatchConsumerMaxConcurrentMessages(batchConsumerMaxConcurrentMessages)
                 .withConsumerPollIntervalMs(config.getConsumerPollIntervalMs())
                 .withMaxMessageProcessingTimeInMins(config.getMaxMessageProcessingTimeInMins())
                 .withConsumerGroupName(this.name)
@@ -202,8 +219,7 @@ public class TLMessagePipeline {
         if (PropertiesUtils.isLocal()) {
             return Single.just(0);
         }
-        if (!activePauseTypes.isEmpty() && activePauseTypes.stream().anyMatch(type -> type != PauseType.SQS_POLL)
-                || consumer.isMessageConsumptionPausedForBackPressure()) {
+        if (!activePauseTypes.isEmpty() && activePauseTypes.stream().anyMatch(type -> type != PauseType.SQS_POLL)) {
             return Single.just(-1);
         }
         return mpfSqsClient.receiveMessagesInMpfSqsQueue(getMaxNumberSqsMessages())
@@ -274,9 +290,16 @@ public class TLMessagePipeline {
                 });
     }
 
+    /**
+     * Get the max number of messages that can be received in an SQS poll.
+     *
+     * @return Maximum number of messages that can be received in an SQS poll.
+     */
     public int getMaxNumberSqsMessages() {
-        return config.getConsumerMaxPollRecords() > 10 ? 10
-                : config.getConsumerMaxPollRecords();
+        int maxPollSqsRecords = consumerConfig.isBatchProcessingEnabled()
+                ? consumerConfig.getBatchConsumerMaxConcurrentMessages()
+                : consumerConfig.getConsumerMaxPollRecords();
+        return Math.min(maxPollSqsRecords, 10);
     }
 
     /**

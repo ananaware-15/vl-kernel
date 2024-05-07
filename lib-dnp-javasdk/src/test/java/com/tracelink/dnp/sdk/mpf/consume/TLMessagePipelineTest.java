@@ -68,6 +68,7 @@ import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.record.TimestampType;
 import org.junit.After;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -88,6 +89,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY;
+import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.BATCH_CONSUMER_MAX_POLL_RECORDS_KEY;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING_EXCEPTION_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DEAD_LETTER_QUEUE;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.DECIDER_MESSAGE_SERVICE;
@@ -288,7 +291,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         when(mpfKafkaConsumer.pauseMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.resumeMessageConsumption()).thenReturn(Completable.complete());
         when(mpfKafkaConsumer.isMessageConsumptionPaused()).thenReturn(Single.just(false));
-        when(mpfKafkaConsumer.isMessageConsumptionPausedForBackPressure()).thenReturn(false);
         when(mpfKafkaConsumer.processSqsMessages(anyList())).thenReturn(Single.just(List.of()));
 
         mockStatic(CircuitBreakerProxy.class);
@@ -320,6 +322,45 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
     @After
     public void afterEach() {
         ModuleCollection.removeAll(moduleContext);
+    }
+
+    @Test
+    public void testInvalidPipelineAppConfigTest() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY, 0);
+        try {
+            new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+            Assert.fail();
+        } catch (IllegalStateException e) {
+            assertEquals(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY + " must be greater than 0", e.getMessage());
+        }
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 0);
+        try {
+            new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+            Assert.fail();
+        } catch (IllegalStateException e) {
+            assertEquals(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY + " must be greater than 0", e.getMessage());
+        }
+        messagePipelineConfig.setIsBatchProcessingEnabled(false);
+        try {
+            new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        } catch (IllegalStateException e) {
+            Assert.fail();
+        }
+    }
+
+    @Test
+    public void testGetMaxNumberSqsMessages() {
+        ActionFetchAppMessageInfoMessagePipelineTypeDef messagePipelineConfig = getMockMessagePipeline();
+        pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 7);
+        TLMessagePipeline pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(7, pipeline.getMaxNumberSqsMessages());
+        messagePipelineConfig.setIsBatchProcessingEnabled(false);
+        pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(10, pipeline.getMaxNumberSqsMessages());
+        messagePipelineConfig.setConsumerMaxPollRecords(5);
+        pipeline = new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
+        assertEquals(5, pipeline.getMaxNumberSqsMessages());
     }
 
     @Test
@@ -622,19 +663,6 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
         spiedMessagePipeline.clearPauseType(TLMessagePipeline.PauseType.SQS_POLL);
         spiedMessagePipeline.start().test().assertNoErrors();
 
-        spiedMessagePipeline.pollSqs().test().assertNoErrors().assertValue(value -> value.get(0).equals(-1));
-
-        verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(any());
-        verify(mpfKafkaConsumer, never()).processSqsMessages(anyList());
-        verify(mpfKafkaConsumer, never()).resumeMessageConsumption();
-        verify(mpfKafkaConsumer, never()).pauseMessageConsumption();
-    }
-
-    @Test
-    public void pollSqsBackpressurePauseTest() {
-        when(mpfKafkaConsumer.isMessageConsumptionPausedForBackPressure()).thenReturn(true);
-
-        spiedMessagePipeline.start().test().assertNoErrors();
         spiedMessagePipeline.pollSqs().test().assertNoErrors().assertValue(value -> value.get(0).equals(-1));
 
         verify(mpfSqsClient, never()).receiveMessagesInMpfSqsQueue(any());

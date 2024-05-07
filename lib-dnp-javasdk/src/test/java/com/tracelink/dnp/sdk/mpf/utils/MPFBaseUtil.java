@@ -174,7 +174,9 @@ public class MPFBaseUtil {
     public static final String OUTBOUND_TOPIC = "forwarding:outbound-topic";
     public static final String MESSAGE_PIPELINE_NAME = "messagePipelineName";
     public static final int MAX_MESSAGE_PROCESSING_TIME_IN_MINS = 5;
+    public static final int BATCH_CONSUMER_MAX_POLL_RECORDS = 500;
     public static final int CONSUMER_MAX_POLL_RECORDS = 100;
+    public static final int BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES = 5;
     public static final int CONSUMER_POLL_INTERVAL_MS = 5000;
     public static final Integer BATCH_MAX_SIZE = 100;
     public static final Integer BATCH_INTERVAL_MILLISEC = 20000;

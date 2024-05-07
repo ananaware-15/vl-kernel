@@ -233,6 +233,27 @@ public class OffsetTrackerTest {
                 .assertResult();
         verify(kafkaConsumer, times(2)).consumerCommit(anyList());
 
+        var handlerMap = Map.of(processor1, payloadBase, processor2, payloadBase);
+        var recordTriple0 = getMockKafkaConsumerRecordsV2(0,1).get(0);
+        var subscriber = offsetTracker.appendRecord(recordTriple0.getLeft())
+                .flatMapCompletable(record -> executeBatch(recordTriple0.getLeft(), handlerMap,
+                        Pair.of(recordTriple0.getMiddle(), recordTriple0.getRight())))
+                .test();
+        subscriber.awaitTerminalEvent();
+        subscriber.assertComplete();
+        subscriber.assertNoErrors();
+        when(processor1.preCommitHook(any(DnpContextRx.class), anyList())).thenReturn(Completable.complete()
+                .delay(TIME_TO_SLEEP_MS * 3, TimeUnit.MILLISECONDS, Schedulers.computation()));
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
+
+        offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), false)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+        verify(kafkaConsumer, times(2)).consumerCommit(anyList());
+        testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS * 4, TimeUnit.MILLISECONDS);
+        verify(kafkaConsumer, atLeast(3)).consumerCommit(anyList());
+
     }
 
     @Test
@@ -374,8 +395,6 @@ public class OffsetTrackerTest {
         assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
 
-        offsetTracker.disableTimeBasedBatching();
-
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertEquals(0, offsetTracker.getBatchSizeCounter());
         verify(processor1, times(1)).preCommitHook(any(), anyList());
@@ -389,6 +408,8 @@ public class OffsetTrackerTest {
         subscriber.assertNoErrors();
         assertEquals(recordTriple0.getLeft(), offsetTracker.getCommitPointer());
         assertEquals(1, offsetTracker.getBatchSizeCounter());
+
+        offsetTracker.disableTimeBasedBatching();
 
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS, TimeUnit.MILLISECONDS);
         assertEquals(1, offsetTracker.getBatchSizeCounter());

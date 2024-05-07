@@ -20,8 +20,10 @@ import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.Data;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
 import com.tracelink.dnp.pojos.headers.HeaderContextV2;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
+import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.authzclient.TestVaultKeyLoaderProvider;
 import com.tracelink.dnp.sdk.authzclient.VaultKeyLoader;
+import com.tracelink.dnp.sdk.authzclient.opa.PolicyVerifier;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenClient;
 import com.tracelink.dnp.sdk.authzclient.token.TLAuthzTokenFactory;
 import com.tracelink.dnp.sdk.config.KernelConfigMonitor;
@@ -31,6 +33,7 @@ import com.tracelink.dnp.sdk.context.DnpContextBuilder;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.transport.rx.MessageClientRxImpl;
 import com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil;
+import com.tracelink.dnp.sdk.prefixlookup.PrefixLookupManagerVertex;
 import com.tracelink.dnp.sdk.smclient.rx.VaultKeyLoaderFactory;
 import com.tracelink.dnp.sdk.utils.GlobalConstants;
 import com.tracelink.dnp.sdk.utils.TestUtils;
@@ -617,8 +620,17 @@ public class ExternalMessageClientImplTest extends ContextTestHelper {
     }
 
     private Single<ExternalMessageClient> createClient() {
+        PrefixLookupManagerVertex prefixLookupManagerVertex = Mockito.mock(PrefixLookupManagerVertex.class);
+        Mockito.when(prefixLookupManagerVertex.initializeRedisClient()).thenReturn(Single.just(prefixLookupManagerVertex));
+
+        MPFContextReqsCarrier carrier = new MPFContextReqsCarrier(
+                VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
+                prefixLookupManagerVertex,
+                new PolicyVerifier(vertx),
+                null);
+
         return Single.just(new ExternalMessageClientImpl())
-                .flatMap(ExternalMessageClientImpl::initialize);
+                .flatMap(client -> client.initialize(prefixLookupManagerVertex, carrier));
     }
 
     private DnpContextRx getContextFromClient(ExternalMessageClient client) {

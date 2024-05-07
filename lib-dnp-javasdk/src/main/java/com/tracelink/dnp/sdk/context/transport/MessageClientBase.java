@@ -130,6 +130,10 @@ public class MessageClientBase {
 
         //Metrics
         metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
+        if (Objects.isNull(metricRegistry)) {
+            metricRegistry = new MetricRegistry(moduleContext);
+            ModuleCollection.addItems(moduleContext, metricRegistry);
+        }
         kafkaMetricTimer = metricRegistry.timer("kafka.request.latency");
         kafkaMetricRecordSize = metricRegistry.summary("kafka.request.size.bytes");
         kafkaMetricThrottle = metricRegistry.summary("kafka.throttle.time");
@@ -546,6 +550,7 @@ public class MessageClientBase {
     }
 
     /**
+     * TODO remove this, unpause is no longer an mpf request invoked
      * Unpauses a message flow with an updated payload.
      *
      * @param payload               Updated object information
@@ -876,6 +881,7 @@ public class MessageClientBase {
     }
 
     /**
+     * //TODO remove this, users will not send an MPF request to unpause
      * Unpauses a message flow.
      *
      * @param payload               Updated payload info for unpause

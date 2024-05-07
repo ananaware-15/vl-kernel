@@ -440,7 +440,7 @@ public class TLDBTestUtils {
                 + "\"connectedSolution\":\"connectedSolutionId\",\"baseWorkflowId\":\"baseWorkflowId\"}";
     }
 
-    public static String messageflowBlob() {
+    public static String workflowBlob() {
         return "{\"baseStates\":["
                 + "{\"baseStateName\":\"firstState\",\"displayName\":\"displayFirst\"},"
                 + "{\"baseStateName\":\"secondState\",\"displayName\":\"displaySecond\"},"

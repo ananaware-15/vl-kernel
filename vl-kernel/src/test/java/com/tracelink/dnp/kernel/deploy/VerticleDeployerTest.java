@@ -33,8 +33,6 @@ import static org.powermock.api.mockito.PowerMockito.verifyNew;
 @PrepareForTest({VerticleDeployer.class, TLMessageHandlerRegistry.class})
 public class VerticleDeployerTest {
 
-    private static final String ARTIFACT_BUCKET = "test-artifact-bucket";
-
     @Mock
     private Vertx vertx;
 
@@ -44,19 +42,17 @@ public class VerticleDeployerTest {
     @Mock
     private TLLoaderManager loaderManager;
 
-    @Mock
-    private ModuleContext moduleContext;
-
     private VerticleDeployer deployer;
     private ContextLogger logger;
 
     @Before
     public void beforeEach() {
         logger = UnitTestUtils.createUnitTestLogger(getClass());
-        moduleContext = genModuleContext();
 
-        deployer = new VerticleDeployer(vertx, ARTIFACT_BUCKET, deploymentConfig, logger,
-                loaderManager, moduleContext);
+        DeploymentData deploymentData = new DeploymentData()
+                .withModuleContext(genModuleContext());
+
+        deployer = new VerticleDeployer(vertx, deploymentConfig, logger, loaderManager, deploymentData);
     }
 
     @Test

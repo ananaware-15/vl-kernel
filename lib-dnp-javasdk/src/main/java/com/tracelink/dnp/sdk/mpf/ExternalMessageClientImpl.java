@@ -1,6 +1,8 @@
 package com.tracelink.dnp.sdk.mpf;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.collect.Maps;
+import com.tracelink.dnp.adminutils.FactGeneratorUtils;
 import com.tracelink.dnp.adminutils.TimerFactHolder;
 import com.tracelink.dnp.adminutils.TimerRequestHolder;
 import com.tracelink.dnp.adminutils.VertxUtils;
@@ -35,12 +37,15 @@ import com.tracelink.dnp.sdk.utils.ModuleCollection;
 import com.tracelink.dnp.sdk.utils.Utils;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
+import com.tracelink.wv.utils.factgen.DeltaCalculator;
+import com.tracelink.wv.utils.factgen.FactGenerator;
 import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Maybe;
 import io.reactivex.Single;
 import io.vertx.reactivex.core.Vertx;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.Pair;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -448,6 +453,38 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                     + "publishing owner id and contextual owner id is null"));
         }
         return Completable.complete();
+    }
+
+    @Override
+    public Completable publishDataMeshFactUnsafe(HeadersInternalRequestHeaderV2 header,
+                                                 FactGeneratorUtils.FactGenerator factGenerator,
+                                                 String messageType) {
+        return Single.fromCallable(() -> {
+            ContextLogger logger = Utils.createLogger(header, ExternalMessageClient.class, moduleContext);
+            JsonNode deltaCalculator = DeltaCalculator.calculateDelta(
+                    Json.IMPL.getMapper().readTree(factGenerator.getOriginalPayload()),
+                    Json.IMPL.getMapper().readTree(factGenerator.getUpdatedPayload())
+            );
+            FactGenerator factGeneratorObject = FactGenerator.builder(logger)
+                    .withOnBehalfOfApplication(factGenerator.getOnBehalfOfApplication())
+                    .withObjectId(factGenerator.getObjectId())
+                    .withObjectSchemaName(factGenerator.getBusinessObjectName())
+                    .withObjectSchemaVersion(factGenerator.getBusinessObjectVersion())
+                    .withAction(FactGenerator.Action.valueOf(factGenerator.getFactGeneratorAction()))
+                    .withModifiedData(deltaCalculator.toString())
+                    .withUpdatedData(factGenerator.getUpdatedPayload())
+                    .withReasonForChange(factGenerator.getReasonForChange())
+                    .build();
+            //ToDo : Transition to DatameshPipelineManagerDataMeshFactV2
+            // and set isAudited once lib-admin-utils changes are done
+            return Pair.of(factGeneratorObject.generateDataMeshFactMessage(), logger);
+        }).flatMapCompletable(dataMeshFactMessageLoggerPair ->
+                Json.encode(dataMeshFactMessageLoggerPair.getLeft()).toSingle()
+                        .flatMapCompletable(encodedPayload -> {
+                            var client = new MessageClientRxImpl(dataMeshFactMessageLoggerPair.getRight(), header,
+                                    moduleContext, vertx, null, mpfContextReqsCarrier);
+                            return client.publishFactBaseUnsafe(messageType, encodedPayload);
+                        }));
     }
 
     /**

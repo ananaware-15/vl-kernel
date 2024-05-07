@@ -12,7 +12,6 @@ import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.response.TLTimerMessageV2;
@@ -45,7 +44,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
+import static com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef.MessageClass.FACT;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.populateRetrialDefaultsIfNeeded;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validateMessageOptions;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.validatePublishFactRequest;
@@ -188,7 +187,8 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                 .andThen(Single.defer(() -> createTimerMessagePayload(header,
                                         message.getCurrentRetryCount(), timerMessage, translateClient, disableTranslate,
                                         contextLogger, finalProcessNetworkId, maxRetryCount, parkBackOffInSeconds,
-                                        updatedMessageStack, mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                        updatedMessageStack,
+                                        mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         destinationRegion.orElse(null),
                                         messageKey)
                                 )));
@@ -231,24 +231,24 @@ public class MessageTimerUtils extends NotificationMessageUtils {
      * Creates a timer message for a request or fact to be.
      * The message is sent to the v3 timer submit handler in MSM
      *
-     * @param header                    -internal request header
-     * @param currentRetryCount         -Current retry count of message
-     * @param timerMessage              -Timer Object used to create message
-     * @param translateClient           -translateClient
-     * @param disableTranslate          -boolean for disabling translate
-     * @param contextLogger             -logger to use
-     * @param finalProcessNetworkId     -final process network id
-     * @param maxRetryCount             -max retry count
-     * @param parkBackOffInSeconds      -pack back off in seconds
-     * @param updatedMessageStack       -updated message stack
-     * @param messageFlowState          -the message flow state
-     * @return  New Fact Timer with a request payload.
+     * @param header                -internal request header
+     * @param currentRetryCount     -Current retry count of message
+     * @param timerMessage          -Timer Object used to create message
+     * @param translateClient       -translateClient
+     * @param disableTranslate      -boolean for disabling translate
+     * @param contextLogger         -logger to use
+     * @param finalProcessNetworkId -final process network id
+     * @param maxRetryCount         -max retry count
+     * @param parkBackOffInSeconds  -pack back off in seconds
+     * @param updatedMessageStack   -updated message stack
+     * @param transactionObjectId   -S3 location of Transaction object
+     * @return New Fact Timer with a request payload.
      */
     private static Single<Message> createTimerMessagePayload(
             HeadersInternalRequestHeaderV2 header, int currentRetryCount, TLTimerMessageV2 timerMessage,
             TranslateClient translateClient, boolean disableTranslate, ContextLogger contextLogger,
             String finalProcessNetworkId, Integer maxRetryCount, Long parkBackOffInSeconds,
-            List<MessageStackEntry> updatedMessageStack, TLMessageFlowState messageFlowState,
+            List<MessageStackEntry> updatedMessageStack, String transactionObjectId,
             String destinationRegion, String messageKey) {
 
         return Json.encode(timerMessage.getPayload()).toSingle()
@@ -280,14 +280,13 @@ public class MessageTimerUtils extends NotificationMessageUtils {
                                         .withCurrentRetryCount(currentRetryCount)
                                         .withMaxRetryCount(maxRetryCount)
                                         .withParkBackOffInSeconds(parkBackOffInSeconds)
+                                        .withTransactionObjectS3FilePath(transactionObjectId)
                                         .withPartitionGroupName(
                                                 hasPartitionGroupName(timerMessage)
                                                         ? timerMessage.getMessageOptions()
                                                         .getPartitionGroupConfiguration().getPartitionGroupName()
                                                         : null)
-                                        .withMessageFlowStatus(Json.convertValue(messageFlowState,
-                                                        MessageFlowStatusTypeDefinition.class)
-                                                .getOrElseGet(er -> new MessageFlowStatusTypeDefinition()))
+                                        .withMessageFlowStatus(new MessageFlowStatusTypeDefinition())
                                 ),
                         header,
                         disableTranslate ? Optional.empty() : Optional.ofNullable(translateClient),

@@ -39,14 +39,12 @@ import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static org.apache.commons.lang3.StringUtils.isEmpty;
 
 public class ElasticsearchUtils {
 
@@ -236,6 +234,7 @@ public class ElasticsearchUtils {
     /**
      * This will remove the prefix like PN_ext_subTypeNAme from custom attributes provided in queryObject
      * from the provided source from search response
+     *
      * @param source source String from search response
      * @return modified source string
      */
@@ -252,6 +251,7 @@ public class ElasticsearchUtils {
 
     /**
      * It adds PN_ext_subTYpe prefix to custom attribute provided in queryObject
+     *
      * @param logger The logger to record any errors or important information.
      * @param   pnToSubstitute PN to substitute
      * @param   subTypeNameToSubstitute subType to substitute
@@ -319,7 +319,8 @@ public class ElasticsearchUtils {
     }
 
     /**
-     * It searchs for subType field and its in queryStringQuery and returns appropriate value based on conditions
+     * It searches for subType field and its in queryStringQuery and returns appropriate value based on conditions
+     *
      * @param queryObject queryObject
      * @return subType value
      * @throws BadRequestException if invalid combinations of subType passed

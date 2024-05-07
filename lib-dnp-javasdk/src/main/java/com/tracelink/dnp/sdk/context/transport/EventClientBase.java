@@ -64,9 +64,9 @@ public class EventClientBase {
     private static final String HEADER_VERSION_FIELD = "headerVersion";
     public static final String CONDITION_HANDLER_EVENT = "common:condition:v1";
     public static final String TRANSITION_HANDLER_EVENT = "common:transition:v1";
-    public static final String MESSAGEFLOW_MAIN_HANDLER_MESSAGE = "*:workflow-manager:generic-message-flow:v1";
-    public static final String MESSAGEFLOW_TRANSITION_HANDLER_MESSAGE =
-            "workflow-manager:messageFlowTransitionDecider:workflow-manager:generic-message-flow:v1";
+    public static final String TRANSACTION_MAIN_HANDLER_MESSAGE = "*:workflow-manager:generic-transaction-workflow:v1";
+    public static final String TRANSACTION_TRANSITION_HANDLER_MESSAGE =
+            "workflow-manager:TwrTransitionDecider:workflow-manager:generic-transaction-workflow:v1";
     private static final String INVALID_EVENT = "Invalid Event";
     private static final String NETWORK_ADMIN_APP_NAME = "network-administration";
     private static final String GET_TL_REGION_EVENT_NAME = NETWORK_ADMIN_APP_NAME + ":get-tlRegion:v1";

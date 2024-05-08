@@ -332,14 +332,14 @@ public class TLMessagePipelineTest extends MPFTestBaseHelper {
             new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
             Assert.fail();
         } catch (IllegalStateException e) {
-            assertEquals(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY + " must be greater than 0", e.getMessage());
+            assertEquals(BATCH_CONSUMER_MAX_POLL_RECORDS_KEY + " was given as 0, but must be greater than 0", e.getMessage());
         }
         pipelineManager.getModuleContext().getConfigMap().put(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY, 0);
         try {
             new TLMessagePipeline(pipelineManager, messagePipelineConfig, DEAD_LETTER_QUEUE, mpfSqsClient);
             Assert.fail();
         } catch (IllegalStateException e) {
-            assertEquals(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY + " must be greater than 0", e.getMessage());
+            assertEquals(BATCH_CONSUMER_MAX_CONCURRENT_MESSAGES_KEY + " was given as 0, but must be greater than 0", e.getMessage());
         }
         messagePipelineConfig.setIsBatchProcessingEnabled(false);
         try {

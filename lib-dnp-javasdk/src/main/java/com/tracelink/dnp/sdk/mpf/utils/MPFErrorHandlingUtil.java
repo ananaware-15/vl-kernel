@@ -254,21 +254,11 @@ public class MPFErrorHandlingUtil {
                     messageV2.getMessage().getS3MessageKey(), err);
             return messageV2.getMessage().withStack(messageInErrorMessageStack);
         }).flatMap(messageInError -> unwrapMessageIfOutbound(messageInError, mpfS3Helper, messageV2.getContextLogger()))
-        .flatMap(messageInError -> {
-            if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
-                return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
-            } else if (!shouldFailImmediately(err, moduleContext)
-                    && CollectionUtils.isEmpty(messageInError.getStack())) {
-                return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
-            } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
-                return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
-                        moduleContext);
-            } else {
-                return Single.error(err);
-            }
-        })
-        .flatMap(messageResponse -> updateWorkflowStatusIfNeeded(messageV2.getMessage(), mpfS3Helper, moduleContext, err,
-                messageV2.getContextLogger()).toSingleDefault(messageResponse))
+        .flatMap(messageInError ->
+                getErrorResponseMessage(messageV2, moduleContext, disableTranslate, err, mpfS3Helper, messageInError)
+                        .flatMap(errorResponseMessage -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper,
+                        moduleContext, err, messageV2.getContextLogger())
+                                .toSingleDefault(errorResponseMessage)))
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {
@@ -295,6 +285,36 @@ public class MPFErrorHandlingUtil {
         .map(errorResponseMessage -> setOriginatingRegionForOutboundErrorResponse(errorResponseMessage,
                 messageV2.getMessage()))
         .map(List::of);
+    }
+
+    /**
+     * Get the error response message to be published.
+     *
+     * @param messageV2         Intermediate message that caused the error
+     * @param moduleContext     Module context for handler
+     * @param disableTranslate  Disable translate for handler
+     * @param err               encountered Throwable
+     * @param mpfS3Helper       MPF s3 helper
+     * @param messageInError    Message that caused the error
+     * @return  Single of error message response
+     */
+    private static Single<Message> getErrorResponseMessage(MPFIntermediateMessageV2 messageV2,
+                                                           ModuleContext moduleContext,
+                                                           boolean disableTranslate,
+                                                           Throwable err,
+                                                           MPFS3Helper mpfS3Helper,
+                                                           Message messageInError) {
+        if (messageInError.getMessageClass().isRequest && CollectionUtils.isNotEmpty(messageInError.getStack())) {
+            return handleRequestError(messageV2, messageInError, err, disableTranslate, mpfS3Helper, moduleContext);
+        } else if (!shouldFailImmediately(err, moduleContext)
+                && CollectionUtils.isEmpty(messageInError.getStack())) {
+            return handleRetryForError(messageV2, messageInError, err, disableTranslate, mpfS3Helper);
+        } else if (RequestMessageUtils.isResponseOrErrorMessageClass(messageInError.getMessageClass())) {
+            return handleResponseError(messageV2, messageInError, err, disableTranslate, mpfS3Helper,
+                    moduleContext);
+        } else {
+            return Single.error(err);
+        }
     }
 
     /**

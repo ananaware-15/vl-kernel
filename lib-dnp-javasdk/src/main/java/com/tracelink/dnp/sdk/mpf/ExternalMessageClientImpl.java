@@ -82,19 +82,28 @@ public class ExternalMessageClientImpl implements ExternalMessageClient {
                 .withAppName(DNP_RUNTIME_APP_NAME)
                 .withModuleName(String.join(".", DNP_RUNTIME_APP_NAME, DNP_RUNTIME_MODULE_NAME))
                 .build();
-        ModuleCollection.addItems(moduleContext, new MetricRegistry(moduleContext));
+        MetricRegistry metricRegistry = new MetricRegistry(moduleContext);
+        ModuleCollection.addItems(moduleContext, metricRegistry);
         this.defaultLogger = Utils.createStartUpLogger(getClass(), moduleContext);
-        this.presignedS3MessageTimer = new MetricRegistry().timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
+        this.presignedS3MessageTimer = metricRegistry.timer(MULTIREGION_GET_PRESIGNED_MESSAGE_TIMER);
     }
 
     Single<ExternalMessageClient> initialize() {
-        mpfContextReqsCarrier = new MPFContextReqsCarrier(
+        PrefixLookupManagerVertex prefixLookupManagerVertex =
+                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap());
+        MPFContextReqsCarrier contextReqsCarrier = new MPFContextReqsCarrier(
                 VaultKeyLoaderFactory.getVaultKeyLoader().orElse(null),
-                PrefixLookupManagerVertex.build(vertx, defaultLogger, moduleContext.getConfigMap()),
+                prefixLookupManagerVertex,
                 new PolicyVerifier(vertx),
                 null);
+        return initialize(prefixLookupManagerVertex, contextReqsCarrier);
+    }
 
-        return createContext()
+    Single<ExternalMessageClient> initialize(PrefixLookupManagerVertex prefixLookupManagerVertex,
+                                             MPFContextReqsCarrier contextReqsCarrier) {
+        mpfContextReqsCarrier = contextReqsCarrier;
+        return prefixLookupManagerVertex.initializeRedisClient()
+                .flatMapMaybe(ign -> createContext())
                 .doOnSuccess(ctx -> context = ctx)
                 .doOnError(ex -> defaultLogger.error("Failed to create DNP context", ex))
                 .flatMapSingle(ctx -> Single.just(this));

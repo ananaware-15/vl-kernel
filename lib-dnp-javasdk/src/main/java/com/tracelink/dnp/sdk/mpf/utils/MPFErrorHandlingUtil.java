@@ -267,8 +267,8 @@ public class MPFErrorHandlingUtil {
                 return Single.error(err);
             }
         })
-        .flatMap(messageInError -> updateWorkflowStatusIfNeeded(messageInError, mpfS3Helper, moduleContext, err,
-                messageV2.getContextLogger()))
+        .flatMap(messageResponse -> updateWorkflowStatusIfNeeded(messageV2.getMessage(), mpfS3Helper, moduleContext, err,
+                messageV2.getContextLogger()).toSingleDefault(messageResponse))
         .flatMap(errorResponseMessage ->
                 handlePayloadUpdateIfNeeded(messageV2, mpfS3Helper, errorResponseMessage))
         .map(errorResponseMessage -> {
@@ -306,17 +306,17 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext     Module Context
      * @param error             Encountered Error
      * @param logger            Context Logger
-     * @return Single of message in error
+     * @return Completable
      */
-    private static Single<Message> updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfS3Helper,
+    private static Completable updateWorkflowStatusIfNeeded(Message messageInError, MPFS3Helper mpfS3Helper,
                                                                 ModuleContext moduleContext, Throwable error,
                                                                 ContextLogger logger) {
         return Single.fromCallable(() -> StringUtils.isNotBlank(messageInError.getTransactionObjectId()))
-                .flatMap(isTransactionWorkflow -> {
+                .flatMapCompletable(isTransactionWorkflow -> {
                     if (isTransactionWorkflow) {
                         return getAndUpdateWorkflowStatus(messageInError, mpfS3Helper, moduleContext, error, logger);
                     } else {
-                        return Single.just(messageInError);
+                        return Completable.complete();
                     }
                 });
     }
@@ -329,9 +329,9 @@ public class MPFErrorHandlingUtil {
      * @param moduleContext     Module Context
      * @param error             Encountered Error
      * @param logger            Context Logger
-     * @return Single of message in error
+     * @return Completable
      */
-    private static Single<Message> getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
+    private static Completable getAndUpdateWorkflowStatus(Message messageInError, MPFS3Helper mpfS3Helper,
                                                               ModuleContext moduleContext, Throwable error,
                                                               ContextLogger logger) {
         return mpfS3Helper.getTransactionWorkflowObject(messageInError, moduleContext.getAppName())
@@ -341,7 +341,7 @@ public class MPFErrorHandlingUtil {
                     logger.error("Error updating transactionWorkflow object with "
                             + "transactionWorkflowId: " + messageInError.getTransactionObjectId(), err);
                     return true;
-                }).andThen(Single.just(messageInError));
+                });
     }
 
     /**
@@ -379,7 +379,7 @@ public class MPFErrorHandlingUtil {
     private static TransactionProcessStatus getWorkflowStatus(Message messageInError, ModuleContext moduleContext,
                                                               Throwable error) {
         return !shouldFailImmediately(error, moduleContext)
-                && messageInError.getCurrentRetryCount() <= messageInError.getRetrialConfiguration().getMaxRetryCount()
+                && messageInError.getCurrentRetryCount() < messageInError.getRetrialConfiguration().getMaxRetryCount()
                 ? TransactionProcessStatus.ERROR_RETRYABLE
                 : TransactionProcessStatus.ERROR_FATAL;
     }

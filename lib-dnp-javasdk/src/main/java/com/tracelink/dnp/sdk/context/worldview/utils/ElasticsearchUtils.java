@@ -259,6 +259,7 @@ public class ElasticsearchUtils {
                             UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
                                     BaseElasticsearchClient
                                             .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
+                            updateTemplate(restHighLevelClient,mappingFromServer , type, newSettings);
                             return restHighLevelClient.indices().putSettings(updateSettingsRequest,
                                     RequestOptions.DEFAULT);
 

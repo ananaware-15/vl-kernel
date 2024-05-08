@@ -4,6 +4,8 @@ import com.tracelink.dnp.adminutils.WorkflowUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.adminutils.workflow.WorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
+import com.tracelink.dnp.api.context.worldview.elasticsearch.ESIndexTypeEnum;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MessageFlowProcessingException;
 import com.tracelink.dnp.api.exceptions.NotFoundException;
@@ -493,9 +495,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         String keyRelative = String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
                 StringUtils.substring(id, 0, 2), "objectType=" + schemaId, "id=" + id);
         removeTransactionNullOrEmptyFields(transaction);
-        return isBeginTransition
-                ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
-                : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
+        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE, 
+                        List.of(transaction.toString()), ESApiVersionEnum.V2)
+                .flatMap(thing -> isBeginTransition
+                        ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
+                        : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction));
     }
 
     /**

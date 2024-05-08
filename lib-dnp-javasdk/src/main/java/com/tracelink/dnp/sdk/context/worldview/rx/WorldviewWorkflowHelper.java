@@ -132,6 +132,13 @@ public class WorldviewWorkflowHelper {
             + "be removed and only if the process state is PAUSED";
     public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
             + "PENDING_START or SUBMITTED";
+    public enum S3WriteOperation {
+        CREATE,
+        UPDATE,
+        COPY,
+        DELETE,
+        PRESIGNED_URL
+    }
 
 
     /**
@@ -2345,15 +2352,24 @@ public class WorldviewWorkflowHelper {
      *
      * @param transactionWorkflowJson - transaction workflow json to be added to the db
      * @param jsonFromStore           - transaction workflow json from the db
-     * @param isUpdate                - flag if update or create
+     * @param operation               - type of s3 operation
      * @return something
      */
     public static Single<JsonObject> validateTransactionWorkflow(JsonObject transactionWorkflowJson,
-                                                                 JsonObject jsonFromStore, boolean isUpdate) {
-        if (isUpdate) {
+                                                                 JsonObject jsonFromStore,
+                                                                 WorldviewWorkflowHelper.S3WriteOperation operation) {
+        if (operation == S3WriteOperation.UPDATE) {
             return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore);
-        } else {
+        } else if (operation == S3WriteOperation.CREATE) {
             return validateNewTransactionWorkflow(transactionWorkflowJson);
+        } else if (operation == S3WriteOperation.DELETE) {
+            return Single.just(new JsonObject());
+        } else if (operation == S3WriteOperation.COPY) {
+            return Single.just(new JsonObject());
+        } else if (operation == S3WriteOperation.PRESIGNED_URL) {
+            return Single.just(new JsonObject());
+        } else {
+            return Single.error(new BadRequestException("hi"));
         }
     }
 

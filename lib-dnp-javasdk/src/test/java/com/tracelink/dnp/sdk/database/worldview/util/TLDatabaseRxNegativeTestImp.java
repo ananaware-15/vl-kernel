@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.wv.client.api.TLDBWriteBatch;
 import com.tracelink.wv.client.api.TLDatabaseRx;
@@ -125,5 +126,10 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     @Override
     public SchemaManager getSchemaManager() {
         return null;
+    }
+
+    @Override
+    public void withMetricCLient(MetricClient metricClient) {
+
     }
 }

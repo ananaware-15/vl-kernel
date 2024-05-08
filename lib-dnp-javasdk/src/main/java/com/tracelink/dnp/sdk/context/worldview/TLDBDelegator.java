@@ -252,19 +252,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
                         .map(dw::setWorkingBatch)
                 )
                 .flatMap(dw -> {
+
                     db.withMetricCLient(DefaultMetricRegistry.instance(moduleContext));
                     return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
-                                    TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
-                                    .map(bwr -> {
-                                        defaultLogger.info("publishing client metrics: {}",
-                                                bwr.getTldbMetricsCollector().getMetricTimeStampMap());
-                                        publishLibMetrics(bwr.getTldbMetricsCollector());
-                                        return new WorldviewWriteResultImpl(bwr, true);
-                                    })
-                                    .map(res -> (WriteResult) res)
-                                    .map(wr -> dw.setWriteResult(wr));
-                        }
+                            TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
+                            .map(bwr -> {
+                                defaultLogger.info("publishing client metrics: {}",
+                                        bwr.getTldbMetricsCollector().getMetricTimeStampMap());
+                                publishLibMetrics(bwr.getTldbMetricsCollector());
+                                return new WorldviewWriteResultImpl(bwr, true);
+                            })
+                            .map(res -> (WriteResult) res)
+                            .map(wr -> dw.setWriteResult(wr));
+                }
                 )
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);

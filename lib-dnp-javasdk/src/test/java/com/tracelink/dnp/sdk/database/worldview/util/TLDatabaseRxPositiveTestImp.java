@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.database.worldview.util;
 
+import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.worldview.tldb.result.BatchWriteResult;
 import com.tracelink.dnp.sdk.context.worldview.utils.WvUtils;
 import com.tracelink.dnp.utils.ResourceUtils;
@@ -177,6 +178,11 @@ public class TLDatabaseRxPositiveTestImp implements TLDatabaseRx {
     @Override
     public SchemaManager getSchemaManager() {
         return null;
+    }
+
+    @Override
+    public void withMetricCLient(MetricClient metricClient) {
+
     }
 
     @Override

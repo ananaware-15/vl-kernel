@@ -263,7 +263,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                         return new WorldviewWriteResultImpl(bwr, true);
                                     })
                                     .map(res -> (WriteResult) res)
-                                    .map(wr -> dw.setWriteResult(wr))
+                                    .map(wr -> dw.setWriteResult(wr));
                         }
                 )
                 .flatMap(dw -> Single.just(dw.getWriteResult()))

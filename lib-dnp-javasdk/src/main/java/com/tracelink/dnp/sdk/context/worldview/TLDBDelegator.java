@@ -205,7 +205,11 @@ public class TLDBDelegator implements SchemaRepoObserver {
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-            return worldviewClientRx.createDbRx(dbConfig, writeContext, DefaultMetricRegistry.instance(moduleContext))
+            MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
+            if (metricClient == null) {
+                logger.info("Fatal: metric client is null");
+            }
+            return worldviewClientRx.createDbRx(dbConfig, writeContext, metricClient)
                     .observeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;

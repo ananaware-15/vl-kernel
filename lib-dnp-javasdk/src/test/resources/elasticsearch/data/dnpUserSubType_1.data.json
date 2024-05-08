@@ -2,14 +2,14 @@
   "appName": "tracelinkHikingApp",
   "dataspace": "default",
   "ownerId": "123456",
-  "id": "4564",
+  "id": "34",
   "schemaId": "tlqe:dnpUser",
   "subType": "ext_custom_1",
   "schemaVersion": 1,
   "dataVersion": 0,
   "objectType": "tlqe:dnpUser",
   "tlqe:dnpUser": {
-    "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_CustAttr": "cust",
+    "ext_CustAttr": "cust",
     "username": "pulpit",
     "age": 20,
     "high-school": "school1",
@@ -53,7 +53,7 @@
       {
         "tlqeS3OrderMemberShipEndDate": "start",
         "tlqeS3OrderMemberShipStartDate": "end",
-        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_membershipType": "type1"
+        "ext_membershipType": "type1"
 
       }
     ]

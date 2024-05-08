@@ -205,11 +205,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
             logger.info("Start TLDB client initialization. DB name is {}.", dbName);
             com.tracelink.wv.common.model.context.WriteContext writeContext =
                     new com.tracelink.wv.common.model.context.WriteContext(logger.createChildLogger());
-            MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
-            if (metricClient == null) {
-                logger.info("Fatal: metric client is null");
-            }
-            return worldviewClientRx.createDbRx(dbConfig, writeContext, metricClient)
+            return worldviewClientRx.createDbRx(dbConfig, writeContext)
                     .observeOn(Schedulers.io())
                     .doOnSuccess(db -> {
                         internalDatabase = db;
@@ -255,17 +251,20 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                 TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_CREATE_BATCH))
                         .map(dw::setWorkingBatch)
                 )
-                .flatMap(dw -> wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
-                                ContextUtils.getChildWriteContext(params.getRight())),
-                        TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
-                        .map(bwr -> {
-                            defaultLogger.info("publishing client metrics: {}",
-                                    bwr.getTldbMetricsCollector().getMetricTimeStampMap());
-                            publishLibMetrics(bwr.getTldbMetricsCollector());
-                            return new WorldviewWriteResultImpl(bwr, true);
-                        })
-                        .map(res -> (WriteResult) res)
-                        .map(wr -> dw.setWriteResult(wr))
+                .flatMap(dw -> {
+                    db.withMetricCLient(DefaultMetricRegistry.instance(moduleContext));
+                    return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
+                                            ContextUtils.getChildWriteContext(params.getRight())),
+                                    TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
+                                    .map(bwr -> {
+                                        defaultLogger.info("publishing client metrics: {}",
+                                                bwr.getTldbMetricsCollector().getMetricTimeStampMap());
+                                        publishLibMetrics(bwr.getTldbMetricsCollector());
+                                        return new WorldviewWriteResultImpl(bwr, true);
+                                    })
+                                    .map(res -> (WriteResult) res)
+                                    .map(wr -> dw.setWriteResult(wr))
+                        }
                 )
                 .flatMap(dw -> Single.just(dw.getWriteResult()))
                 .onErrorResumeNext(TLDBDelegator::toSingleDnpException);

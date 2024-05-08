@@ -151,48 +151,49 @@ public class ElasticsearchUtils {
      * @param mappingFromServer ES mapping
      * @param type Index to which the mapping should be pushed.
      * @param settings Index settings
+     * @return Response
      * @throws IOException exception
      */
-    public static void updateTemplate(RestHighLevelClient restHighLevelClient,
-                                      Map<String, Object> mappingFromServer,
-                                      ESIndexTypeEnum type,
-                                      Settings settings) throws IOException {
+    public static AcknowledgedResponse updateTemplate(RestHighLevelClient restHighLevelClient,
+                                                      Map<String, Object> mappingFromServer,
+                                                      ESIndexTypeEnum type,
+                                                      Settings settings) throws IOException {
         var indexTemplate = BaseElasticsearchClient.getIndexByType(type) + "_template";
         IndexTemplatesExistRequest indexTemplatesExistRequest =
                 new IndexTemplatesExistRequest(indexTemplate);
+
+        var response = new AcknowledgedResponse(false);
         boolean indexTemplateExists = restHighLevelClient.indices().existsTemplate(indexTemplatesExistRequest,
                 RequestOptions.DEFAULT);
-
         if (indexTemplateExists) {
             GetIndexTemplatesRequest getIndexTemplatesRequest = new GetIndexTemplatesRequest(indexTemplate);
             GetIndexTemplatesResponse getTemplatesResponse = restHighLevelClient
                     .indices()
                     .getIndexTemplate(getIndexTemplatesRequest, RequestOptions.DEFAULT);
-
             if (getTemplatesResponse.getIndexTemplates().size() == 1) {
                 var templateFromServer = getTemplatesResponse.getIndexTemplates().get(0);
+                PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplate);
+                Settings.Builder settingsBuilder = Settings.builder();
+                settingsBuilder.put(templateFromServer.settings());
+                if (settings != null) {
+                    settingsBuilder.put(settings);
+                }
+                Settings newSettings = settingsBuilder.build();
                 var aliasesFromServer = templateFromServer.aliases()
                         .get(BaseElasticsearchClient
                                 .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.READ))
                         .toXContent(XContentFactory.jsonBuilder().startObject(), AliasMetadata.EMPTY_PARAMS)
                         .endObject();
-
-                PutIndexTemplateRequest putIndexTemplateRequest = new PutIndexTemplateRequest(indexTemplate);
-                if (settings != null) {
-                    putIndexTemplateRequest.settings(settings);
-                } else {
-                    putIndexTemplateRequest.settings(templateFromServer.settings());
-                }
-
                 putIndexTemplateRequest.patterns(templateFromServer.patterns());
                 putIndexTemplateRequest.aliases(aliasesFromServer);
                 putIndexTemplateRequest.mapping(mappingFromServer);
-                restHighLevelClient
+                putIndexTemplateRequest.settings(newSettings);
+                response = restHighLevelClient
                         .indices()
                         .putTemplate(putIndexTemplateRequest, RequestOptions.DEFAULT);
-
             }
         }
+        return response;
     }
 
     public static void updateTemplate(RestHighLevelClient restHighLevelClient,
@@ -235,16 +236,16 @@ public class ElasticsearchUtils {
                 response.getIndexToSettings().values().forEach((ObjectProcedure<? super Settings>) settings ->
                         Try.of(() -> {
                             int limit = settings.getAsInt("index.mapping.total_fields.limit", 1000);
-                            Settings.Builder settingsBuilder = Settings.builder()
-                                    .put("index.mapping.total_fields.limit",
-                                            limit + 100);
+                            Settings.Builder settingsBuilder = Settings.builder();
+                            settingsBuilder.put("index.mapping.total_fields.limit", limit + 100);
                             Settings newSettings = settingsBuilder.build();
                             UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
                                     BaseElasticsearchClient.getIndexAliasByTypeAndAction(type,
                                             ElasticsearchActionType.WRITE));
-                            updateTemplate(restHighLevelClient,mappingFromServer , type, newSettings);
-                            return restHighLevelClient.indices().putSettings(updateSettingsRequest,
+
+                            restHighLevelClient.indices().putSettings(updateSettingsRequest,
                                     RequestOptions.DEFAULT);
+                            return updateTemplate(restHighLevelClient, mappingFromServer, type, newSettings);
                         }));
                 return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
             } else if (ex.getMessage().contains("Limit of nested fields")) {
@@ -259,10 +260,9 @@ public class ElasticsearchUtils {
                             UpdateSettingsRequest updateSettingsRequest = new UpdateSettingsRequest(newSettings,
                                     BaseElasticsearchClient
                                             .getIndexAliasByTypeAndAction(type, ElasticsearchActionType.WRITE));
-                            updateTemplate(restHighLevelClient,mappingFromServer , type, newSettings);
-                            return restHighLevelClient.indices().putSettings(updateSettingsRequest,
+                            restHighLevelClient.indices().putSettings(updateSettingsRequest,
                                     RequestOptions.DEFAULT);
-
+                            return updateTemplate(restHighLevelClient, mappingFromServer, type, newSettings);
                         }));
                 return makeMappingRequest(type, mapping, restHighLevelClient, contextLogger);
             } else {

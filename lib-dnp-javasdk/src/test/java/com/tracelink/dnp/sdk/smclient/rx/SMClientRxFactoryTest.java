@@ -30,7 +30,7 @@ import static org.powermock.api.mockito.PowerMockito.when;
 @RunWith(PowerMockRunner.class)
 @PowerMockRunnerDelegate(BlockJUnit4ClassRunner.class)
 @PrepareForTest({VaultClient.class, SMClientRxFactory.class})
-public class SMClientRxFactoryTestTemp {
+public class SMClientRxFactoryTest {
     @Mock
     private ConfigurationClient configurationClient;
 

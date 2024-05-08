@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.ENV_MANAGER_APP_NAME;
 
-public class SMClientRxFactoryTemp {
+public class SMClientRxFactory {
     private static final String AUTHZ_MANAGER_APP_NAME = "authorization-manager";
 
     private static final Object CREATE_LOCK = new Object();
@@ -34,7 +34,7 @@ public class SMClientRxFactoryTemp {
 
     // Used by unit tests
     static void resetSecretClientRx() {
-        SMClientRxFactoryTemp.secretClientRx = new ConcurrentHashMap<>();
+        SMClientRxFactory.secretClientRx = new ConcurrentHashMap<>();
     }
 
     /**

@@ -793,8 +793,12 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
          * Regex Explanation:
          * For Sorting(nested path)/Aggregation(field):
          *            Allow matches for attr ending with "(Double Quote).
+         * For keyword/normalized:
+         *            Allow for an optional keyword/normalized to follow custom attribute name.
+         *            Example: It should match baseType.ext_cust.keyword and baseType.ext_cust.normalized
+         *            But not .ext_cust.someAttr in baseType.ext_cust.someAttr
          */
-        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+[\\s]*[:\"]{1}";
+        String customAttributeRegex = "\\.{1}(ext_){1}[\\w\\d]+([.]{1}(keyword|normalized){1})*[\\s]*[:\"]{1}";
 
         //Sorting and Aggregation Queries do not support regex in fieldNames.
         String updatedQueryAfterSubstitution = ElasticsearchUtils

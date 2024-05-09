@@ -186,8 +186,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
-    private final List<String> defaultDataSybType = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
-    private final List<String> defaultDataSybType2 = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
+    private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
+    private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
 
     private String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
     private final List<String> defaultKeys = List.of(compartmentPrefix + "dnpPlayer_00001",
@@ -410,11 +410,14 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
         String dnpNoMappingSchemaStr = ResourceUtils.loadResource(
                 "/elasticsearch/schemas/dnpNoMapping.schema.json");
+        String dnpUserSubtype = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/tlqe:dnpUser.schema.json");
         schemas.add(playerSchemaStr);
         schemas.add(citySchemaStr);
         schemas.add(dnpUserSchemaStr);
         schemas.add(dnpHikeSchemaStr);
         schemas.add(dnpNoMappingSchemaStr);
+        schemas.add(dnpUserSubtype);
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(List.of(playerVersion2SchemaStr)).get());
@@ -3719,7 +3722,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
-        loadData(defaultElasticsearchClientRx, defaultDataSybType);
+        loadData(defaultElasticsearchClientRx, defaultSubTypeData);
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245"))
                 .blockingGet();
@@ -3733,6 +3736,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
         Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
         map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
@@ -3760,7 +3764,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
                 .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
                         anyString(), anyString(), anyString(), any(), any());
 
-        loadData(defaultElasticsearchClientRx, defaultDataSybType2);
+        loadData(defaultElasticsearchClientRx, defaultMultiSubTypeData);
         MultiGetResponse getResponse = defaultElasticsearchClientRx
                 .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245", "00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_4564"))
                 .blockingGet();
@@ -3778,6 +3782,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
         Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
         map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
         String obj = JsonObject.of(map).toString();
@@ -3789,6 +3794,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.APP_NAME));
         Assert.assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
         assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.SUBTYPE));
         Map<String, Object> map2 = JsonObject.fromJson(sourceAsString2).get().getMap();
         map2.remove(BaseWorldviewClient.CREATION_DATE_TIME);
         String obj2 = JsonObject.of(map2).toString();

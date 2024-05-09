@@ -257,12 +257,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                     return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
-                            .map(bwr -> {
-//                                defaultLogger.info("publishing client metrics: {}",
-//                                        bwr.getTldbMetricsCollector().getMetricTimeStampMap());
-                                //publishLibMetrics(bwr.getTldbMetricsCollector());
-                                return new WorldviewWriteResultImpl(bwr, true);
-                            })
+                            .map(bwr -> new WorldviewWriteResultImpl(bwr, true))
                             .map(res -> (WriteResult) res)
                             .map(wr -> dw.setWriteResult(wr));
                 }
@@ -1567,14 +1562,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
         tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 
-    private void publishLibMetrics(TLDBMetricsCollector tldbMetricsCollector) {
-        Map<String,Long> metricTimestampMap = tldbMetricsCollector.getMetricTimeStampMap();
-        metricTimestampMap.forEach((metric,time) -> {
-            defaultLogger.info("publishing client metric: {}", metric);
-            TLDBMetricRegistry.TLDBMetricsEnum metricEnum = TLDBMetricRegistry.TLDBMetricsEnum.valueOf(metric);
-            tldbMetricRegistry.getTimer(metricEnum).record(time, TimeUnit.MILLISECONDS);
-        });
-    }
 
     private Single<ReadResult> sendQuery(Query query, com.tracelink.wv.common.model.context.ReadContext context) {
         return getDbInstance(context.getLogger())

@@ -86,7 +86,7 @@
       "index": false,
       "store": false
     },
-    "dnpUser1": {
+    "dnpUserWithNestedType": {
       "properties": {
         "fkPartnerNetworkNodeId": {
           "type": "text",
@@ -232,6 +232,11 @@
           "type": "nested",
           "properties": {
             "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_Phone": {
+              "type": "search_as_you_type",
+              "index": true,
+              "store": true
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_Phone": {
               "type": "search_as_you_type",
               "index": true,
               "store": true

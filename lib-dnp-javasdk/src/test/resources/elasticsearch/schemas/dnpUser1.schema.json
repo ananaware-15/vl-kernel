@@ -2,13 +2,13 @@
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "dnp-user-schema",
   "javaType": "com.tracelink.dnp.user",
-  "id": "dnpUser1",
+  "id": "dnpUserWithNestedType",
   "schemaId": "masterSchema",
   "schemaType": "es",
   "schemaVersion": 1,
   "objectTypeSchemaVersion": 1,
   "dataVersion": 1,
-  "objectType": "dnpUser1",
+  "objectType": "dnpUserWithNestedType",
   "javaInterfaces": [
     "com.tracelink.dnp.api.TLObject",
     "com.tracelink.dnp.api.TLPersistence"
@@ -61,7 +61,7 @@
     "description": {
       "es_type": "text"
     },
-    "dnpUser1": {
+    "dnpUserWithNestedType": {
       "es_type": "object",
       "properties": {
         "partnerNetworkNodeId": {
@@ -107,7 +107,7 @@
         "college": {
           "es_type": "text"
         },
-        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_CustAttr": {
+        "ext_CustAttr": {
           "es_type": "text"
         },
         "phones": {
@@ -115,7 +115,7 @@
           "items": {
             "es_type": "object",
             "properties": {
-              "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_Phone": {
+              "ext_Phone": {
                 "es_type": "text"
               },
               "phoneNumberType": {
@@ -129,7 +129,7 @@
                 "items": {
                   "es_type": "object",
                   "properties": {
-                    "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_1_ext_Line": {
+                    "ext_Line": {
                       "es_type": "text"
                     },
                     "lineType": {
@@ -184,7 +184,7 @@
       "category": "ELASTICSEARCH_FTS",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/username"
+        "/dnpUserWithNestedType/username"
       ]
     },
     {
@@ -192,7 +192,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
-        "/dnpUser1/age"
+        "/dnpUserWithNestedType/age"
       ]
     },
     {
@@ -208,7 +208,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/phones/*/phoneNumberValue"
+        "/dnpUserWithNestedType/phones/*/phoneNumberValue"
       ]
     },
     {
@@ -216,7 +216,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
-        "/dnpUser1/phones/*/lines/*/lineValue"
+        "/dnpUserWithNestedType/phones/*/lines/*/lineValue"
       ]
     },
     {
@@ -224,7 +224,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/hobbies/*/tag"
+        "/dnpUserWithNestedType/hobbies/*/tag"
       ]
     },
     {
@@ -232,7 +232,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/hobbies/*/location"
+        "/dnpUserWithNestedType/hobbies/*/location"
       ]
     },
     {
@@ -240,7 +240,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/hobbies/*/organization/*/name"
+        "/dnpUserWithNestedType/hobbies/*/organization/*/name"
       ]
     },
     {
@@ -248,7 +248,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "long",
       "fields": [
-        "/dnpUser1/hobbies/*/organization/*/founded"
+        "/dnpUserWithNestedType/hobbies/*/organization/*/founded"
       ]
     },
     {
@@ -256,7 +256,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/high-school"
+        "/dnpUserWithNestedType/high-school"
       ]
     },
     {
@@ -264,7 +264,7 @@
       "category": "ELASTICSEARCH_NORMAL",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/college"
+        "/dnpUserWithNestedType/college"
       ]
     },
     {
@@ -272,7 +272,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/address/country"
+        "/dnpUserWithNestedType/address/country"
       ]
     },
     {
@@ -280,7 +280,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/address/state"
+        "/dnpUserWithNestedType/address/state"
       ]
     },
     {
@@ -288,7 +288,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/address/city"
+        "/dnpUserWithNestedType/address/city"
       ]
     },
     {
@@ -296,7 +296,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/birthday/year"
+        "/dnpUserWithNestedType/birthday/year"
       ]
     },
     {
@@ -304,7 +304,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/birthday/month"
+        "/dnpUserWithNestedType/birthday/month"
       ]
     },
     {
@@ -312,7 +312,7 @@
       "category": "ELASTICSEARCH_KEYWORD",
       "dataType": "string",
       "fields": [
-        "/dnpUser1/birthday/day"
+        "/dnpUserWithNestedType/birthday/day"
       ]
     }
   ]

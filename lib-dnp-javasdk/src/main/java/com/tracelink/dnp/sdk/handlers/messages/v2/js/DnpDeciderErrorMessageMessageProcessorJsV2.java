@@ -102,6 +102,11 @@ public class DnpDeciderErrorMessageMessageProcessorJsV2 extends DnpBaseDeciderEr
                 });
     }
 
+    @Override
+    protected String getHandlerClassName() {
+        return moduleContext.getModuleName() + "." + entity.getLoggerName();
+    }
+
     /**
      * Create a new default error handler with timer name and wait interval from custom error handler overrides
      *

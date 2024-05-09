@@ -8,15 +8,16 @@
 
 package com.tracelink.dnp.sdk.handlers.messages;
 
+import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
+import com.tracelink.dnp.adminutils.mpf.message.Message;
 import com.tracelink.dnp.api.context.TLContext;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.mpf.message.MPFIntermediateMessageBase;
-import com.tracelink.dnp.adminutils.mpf.message.MPFPayloadBase;
 import com.tracelink.dnp.sdk.mpf.repo.TLMessageHandlerRegistry;
 import com.tracelink.dnp.sdk.mpf.utils.MPFS3Helper;
 import com.tracelink.dnp.sdk.utils.PropertiesUtils;
-
+import io.micrometer.core.instrument.Timer;
 import io.reactivex.Completable;
 import io.reactivex.Single;
 import org.apache.commons.lang3.tuple.Pair;
@@ -68,6 +69,15 @@ public interface TLMessageProcessor {
      * @return list of generic MPF payload messages going out
      */
     Single<List<MPFPayloadBase>> processMessage(MPFIntermediateMessageBase message, MPFS3Helper mpfS3Helper);
+
+    /**
+     * Get the timer for measuring the processing time of the given message.
+     *
+     * @param message   Message to measure for processing time
+     * @param timerName Name to use for timer measuring processing time
+     * @return Timer to track processing time for given message
+     */
+    Timer getProcessMessageTimer(Message message, String timerName);
 
     /**
      * Batch processing support. This method passes all messages that are ready for processing

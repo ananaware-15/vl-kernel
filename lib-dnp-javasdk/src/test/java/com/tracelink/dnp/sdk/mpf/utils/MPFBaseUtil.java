@@ -27,7 +27,7 @@ import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.MpfSqsConfigurationTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchappmessageinforesponsev3.ThrottlingOptOutTypeDefinition;
 import com.tracelink.dnp.pojos.applicationmanager.fetchmessageservicesresponsev1.ActionFetchMessageServiceMessageServiceTypeDef;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.Data;
 import com.tracelink.dnp.pojos.environmentmanager.mpferrorpayloadv2.EnvironmentManagerMpfErrorPayloadV2;
 import com.tracelink.dnp.pojos.forwarding.outboundmpfmessagev1.ForwardingOutboundMpfMessageV1;
@@ -69,7 +69,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
-import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_MESSAGE_FLOW_MESSAGE_TYPE;
+import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.INITIAL_DELAY_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.MESSAGE_ID_HEADER;
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.QUEUE_URL_HEADER;
@@ -78,7 +78,7 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.RECEIVE_COUNT_
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.FORWARDING_OUTBOUND_MESSAGE_PAYLOAD_SCHEMA_FQN;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.DEFAULT_PARTITION_GROUP;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_REQUEST_MESSAGE_SERVICE;
-import static com.tracelink.dnp.sdk.utils.GlobalConstants.MESSAGE_FLOW_MESSAGE_SERVICE;
+import static com.tracelink.dnp.sdk.utils.GlobalConstants.TRANSACTION_WORKFLOW_MESSAGE_SERVICE;
 import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -582,7 +582,7 @@ public class MPFBaseUtil {
                 .get();
     }
 
-    public static Message createMockMessageFlowMessage(ContextLogger contextLogger) {
+    public static Message createMockTransactionWorkflowMessage(ContextLogger contextLogger) {
         Message message = new Message();
         MessageS3Detail s3Detail = new MessageS3Detail();
         MessageChildListEntry childListEntry = new MessageChildListEntry().withS3MessageKey("s3Key");
@@ -599,9 +599,9 @@ public class MPFBaseUtil {
         message.withPayloadSchemaName("somePayloadSchemaName");
         message.withS3MessageFile(message.getMessageProcessingId())
                 .withS3Details(s3Detail)
-                .withMessageClass(MPFMessageClass.MESSAGEFLOW_REQUEST)
-                .withMessageService(MESSAGE_FLOW_MESSAGE_SERVICE)
-                .withMessageType(MPF_MESSAGE_FLOW_MESSAGE_TYPE);
+                .withMessageClass(MPFMessageClass.TRANSACTION_REQUEST)
+                .withMessageService(TRANSACTION_WORKFLOW_MESSAGE_SERVICE)
+                .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE);
         return message;
     }
 
@@ -718,11 +718,10 @@ public class MPFBaseUtil {
         return createMockDeciderMessage(logger, messagePayload).withMessageProcessingId(messageProcessingId);
     }
 
-    public static Message createMockDeciderMessageWithMessageFlowState(
+    public static Message createMockDeciderMessageWithTransactionObjectId(
             ContextLogger logger, TLObject messagePayload, boolean isPaused) {
-        TLMessageFlowState mfState = new TLMessageFlowState().withPaused(isPaused);
         return createMockDeciderMessage(logger, messagePayload)
-                .withMessageFlow(mfState);
+                .withTransactionObjectId("new transaction workflow (shiny)");
     }
 
     public static Message createMockDeciderResponseMessage(ContextLogger logger) {

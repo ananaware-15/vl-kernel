@@ -9,7 +9,6 @@ import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryObject;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.QueryStringParamKey;
 import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.exceptions.InternalServerErrorException;
 import com.tracelink.dnp.api.exceptions.SchemaValidationException;
 import com.tracelink.dnp.sdk.context.SchemasRepo;
 import com.tracelink.dnp.sdk.context.worldview.common.DnpHeaderData;
@@ -776,7 +775,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
     protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
                               String query,
                               String subTypeNameToSubstitute,
-                              boolean isSortQuery) throws IOException, InternalServerErrorException {
+                              boolean isSortQuery) throws IOException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
         String updatedQueryAfterSubstitution = ElasticsearchUtils
                 .performCommonCustomAttributeSubstitution(contextLogger,

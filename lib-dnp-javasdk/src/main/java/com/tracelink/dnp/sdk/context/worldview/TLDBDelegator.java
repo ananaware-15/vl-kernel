@@ -1558,7 +1558,6 @@ public class TLDBDelegator implements SchemaRepoObserver {
     }
 
     public void recordRequestCount(TLDBMetricRegistry.TLDBMetricsEnum metricEnum) {
-        MetricClient client = DefaultMetricRegistry.instance(moduleContext);
         tldbMetricRegistry.getCounter(metricEnum).increment();
     }
 

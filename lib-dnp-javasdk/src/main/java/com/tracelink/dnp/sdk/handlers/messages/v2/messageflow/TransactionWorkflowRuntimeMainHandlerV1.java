@@ -166,10 +166,11 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      * @param message        Incoming message
      * @param deciderMessage Outgoing response
      * @param transaction    Current state information
-     * @param context
+     * @param context        DNP Context
      */
     private void handleBtpaOperations(
-            SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction, DnpContextRx context) {
+            SingleMessage<TLJsonObject> message, TLRequestMessageV2 deciderMessage, TLJsonObject transaction,
+            DnpContextRx context) {
         if (StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE,
                 message.getPayloadWrapper().getMessageType())) {
             String[] serviceAndType = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
@@ -217,12 +218,13 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     /**
      *
      * Start a transaction from the workflow last state to End state and notify caller
-     * @param transaction
-     * @param context
-     * @param deciderMessage
-     * @param message
+     * @param transaction      workflow object
+     * @param context          DNP Context
+     * @param deciderMessage   Outgoing response
+     * @param message          Message being processed
      */
-    private void endTransactionWorkflow(TLJsonObject transaction, DnpContextRx context, TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
+    private void endTransactionWorkflow(TLJsonObject transaction, DnpContextRx context,
+                                        TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
         WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, transaction, redisClient, false)
                 .map(subWorkflowVersionOwner -> {
                     // Create and configure the condition object for the workflow transition
@@ -239,7 +241,8 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 })
                 .flatMap(entry -> WorldviewWorkflowHelper.getWorkflowData(
                                 context, entry.getKey().getLeft(), entry.getKey().getMiddle(), redisClient)
-                        .flatMap(workflowData -> WorldviewWorkflowHelper.invokeTransitionMessage(entry.getValue(), context)
+                        .flatMap(workflowData ->
+                                WorldviewWorkflowHelper.invokeTransitionMessage(entry.getValue(), context)
                                 .andThen(Single.just(deciderMessage
                                         .withMessageService(workflowData.getEndMessageFlowService())
                                         .withMessageType(workflowData.getEndMessageFlowTypeFqn())))))

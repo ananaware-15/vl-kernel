@@ -1567,7 +1567,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
                     isWorkflowObject.set(StringUtils.isNotEmpty(subWorkflowAndVersion.getRight()));
-                    if (isWorkflowObject.get() && s3ClientOwner != S3ClientOwner.TRACELINK_TWF) {
+                    if (isWorkflowObject.get() && !WorldviewWorkflowHelper.isTransactionWorkflow(originalJsonObject)) {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,

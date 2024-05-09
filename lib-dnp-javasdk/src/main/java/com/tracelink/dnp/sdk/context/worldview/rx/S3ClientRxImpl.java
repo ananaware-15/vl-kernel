@@ -1597,7 +1597,8 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                                                 .withSubState(jsonObject
                                                         .getString(JsonAttributes.WORKFLOW_SUB_STATE))));
                     }
-                    if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)
+                    if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject) && (objectFromStore == null
+                            || WorldviewWorkflowHelper.isTransactionWorkflow(objectFromStore))
                             && s3ClientOwner != S3ClientOwner.TRACELINK_TWF) {
                         return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject, objectFromStore, update);
                     } else {

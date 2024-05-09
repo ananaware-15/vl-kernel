@@ -12,9 +12,7 @@ import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
-import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -31,7 +29,6 @@ import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
 import io.micrometer.core.instrument.DistributionSummary;
-import io.reactivex.Maybe;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.junit.After;
@@ -122,6 +119,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(context.headers().event()).thenReturn(eventHeaders);
         when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any()))
+                .thenReturn(Single.just(putObjectResponse));
+        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any()))
+                .thenReturn(Single.just(putObjectResponse));
         MetricClient metric = spy(MetricClient.class);
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
@@ -166,9 +168,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         existing.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.ACTIVE.value());
         when(s3ClientRx.putModeledObject(any(), any(), any()))
-                .thenReturn(createPutObjectResponse());
+                .thenReturn(Single.just(createPutObjectResponse()));
         when(s3ClientRx.updateModeledObject(any(), any(), any()))
-                .thenReturn(createPutObjectResponse());
+                .thenReturn(Single.just(createPutObjectResponse()));
     }
 
     @After
@@ -742,12 +744,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         return subWorkflowData;
     }
 
-    private Single<PutObjectResponse> createPutObjectResponse() {
-        return Single.just(PutObjectResponse.builder()
+    private PutObjectResponse createPutObjectResponse() {
+        return PutObjectResponse.builder()
                 .eTag("my-tag")
                 .expiration(Instant.now().toString())
                 .requestCharged(RequestCharged.REQUESTER)
                 .versionId(uuid())
-                .build());
+                .build();
     }
 }

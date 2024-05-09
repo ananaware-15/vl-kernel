@@ -1,5 +1,6 @@
 package com.tracelink.dnp.sdk.context.translate.js;
 
+import com.google.common.collect.Maps;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.sdk.annotations.js.JsClass;
 import com.tracelink.dnp.sdk.annotations.js.JsFunction;
@@ -10,6 +11,9 @@ import com.tracelink.dnp.sdk.polyglot.PolyglotInterop;
 import io.vertx.core.json.JsonObject;
 import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.Value;
+
+import java.util.Map;
+import java.util.Optional;
 
 @JsClass(displayName = "TranslateClient")
 public class TranslateClientJs {
@@ -237,6 +241,7 @@ public class TranslateClientJs {
                            String locale,
                            JsonObject payload,
                            String... keys) {
-        return interop.toGuestObject(delegate.translate(solutionId, language, locale, payload.getMap(), keys));
+        Map<String, Object> payloadMap = Optional.ofNullable(payload).map(JsonObject::getMap).orElse(Maps.newHashMap());
+        return interop.toGuestObject(delegate.translate(solutionId, language, locale, payloadMap, keys));
     }
 }

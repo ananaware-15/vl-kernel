@@ -42,6 +42,7 @@ import org.powermock.api.mockito.PowerMockito;
 import org.powermock.core.classloader.annotations.PrepareForTest;
 import org.powermock.modules.junit4.PowerMockRunner;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -49,10 +50,13 @@ import java.util.Objects;
 import io.micrometer.core.instrument.Counter;
 import io.reactivex.Completable;
 import io.reactivex.Single;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
+import software.amazon.awssdk.services.s3.model.RequestCharged;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE;
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_TRANSACTION_WORKFLOW_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper.INVALID_TRANSITION;
+import static com.tracelink.dnp.utils.DnpUtils.uuid;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -114,6 +118,11 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         when(context.headers().event()).thenReturn(eventHeaders);
         when(context.worldview()).thenReturn(mock(WorldviewClientRx.class));
         when(context.worldview().s3()).thenReturn(s3ClientRx);
+        PutObjectResponse putObjectResponse = createPutObjectResponse();
+        PowerMockito.when(s3ClientRx.putModeledObject(any(), anyString(), any()))
+                .thenReturn(Single.just(putObjectResponse));
+        PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any()))
+                .thenReturn(Single.just(putObjectResponse));
         MetricClient metric = spy(MetricClient.class);
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
@@ -481,4 +490,12 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         return subWorkflowData;
     }
 
+    private PutObjectResponse createPutObjectResponse() {
+        return PutObjectResponse.builder()
+                .eTag("my-tag")
+                .expiration(Instant.now().toString())
+                .requestCharged(RequestCharged.REQUESTER)
+                .versionId(uuid())
+                .build();
+    }
 }

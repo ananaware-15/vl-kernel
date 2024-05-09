@@ -46,7 +46,7 @@ import static org.apache.commons.lang3.StringUtils.isEmpty;
 public class PrefixLookupManagerVertex implements PrefixLookupManager {
 
     static final String REDIS_GLOBAL_MESSAGE_ROUTING_HASH = "GLOBAL_MESSAGE_ROUTING_TABLE";
-    static final String REDIS_MESSAGE_ROUTING_HASH = "MESSAGE_ROUTING_TABLE";
+    static final String REDIS_MESSAGE_ROUTING_HASH = "MESSAGE_ROUTING_TABLE:";
     static final String REDIS_HOME_REGION_ROUTING_HASH = "HOME_REGION_ROUTING";
     static final String REDIS_GLOBAL_OLYMPUS_APPS_HASH = "GLOBAL_OLYMPUS_APPS";
     static final String EVENT_ROUTING_HASH = "EVENT_ROUTING_TABLE:";
@@ -380,7 +380,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         String wildCardKey = StringUtils.joinWith(COLON_DELIMITER, appName, messageService,
                 DEFAULT_DECIDER_MESSAGE_TYPE);
 
-        List<String> values = new ArrayList<>(Arrays.asList(key, wildCardKey));
+        List<String> values = List.of(key, wildCardKey);
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
                 .map(results -> setMsgHandlerPrefixWithOwner(results, owner, key, wildCardKey, isDecider))
                 .onErrorResumeNext(err -> redisClient.rxGetMultiHashFieldValue(
@@ -468,7 +468,7 @@ public class PrefixLookupManagerVertex implements PrefixLookupManager {
         }
         boolean isOwnerPrometheus = PROMETHEUS_OWNER_ID.equals(owner);
         String key = StringUtils.joinWith(COLON_DELIMITER, appName, messageService, MPF_DECIDER_ERROR_MESSAGE_TYPE);
-        List<String> values = new ArrayList<>(Collections.singletonList(key));
+        List<String> values = List.of(key);
         return redisClient.rxGetMultiHashFieldValue(REDIS_MESSAGE_ROUTING_HASH + owner, values, logger)
                 .map(results -> {
                     String prefix;

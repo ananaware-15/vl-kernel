@@ -95,7 +95,13 @@ public class EventClientBase {
         this.utils = new EventUtils(builder);
         this.prefixLookupManager = builder.getPrefixLookupManager();
         this.moduleContext = builder.getModuleContext();
-        this.metricRegistry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
+
+        MetricRegistry registry = ModuleCollection.getItem(builder.getModuleContext(), MetricRegistry.class);
+        if (Objects.isNull(registry)) {
+            registry = new MetricRegistry(moduleContext);
+            ModuleCollection.addItems(moduleContext, registry);
+        }
+        this.metricRegistry = registry;
     }
 
     protected EventClientBase(EventClientBase client, HeadersImpl headers, ContextLogger logger) {

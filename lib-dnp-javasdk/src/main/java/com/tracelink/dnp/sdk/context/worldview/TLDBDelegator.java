@@ -258,9 +258,9 @@ public class TLDBDelegator implements SchemaRepoObserver {
                                             ContextUtils.getChildWriteContext(params.getRight())),
                             TLDBMetricRegistry.TLDBMetricsEnum.INSERT_ONE_WV_CLIENT_SAVE_MANY)
                             .map(bwr -> {
-                                defaultLogger.info("publishing client metrics: {}",
-                                        bwr.getTldbMetricsCollector().getMetricTimeStampMap());
-                                publishLibMetrics(bwr.getTldbMetricsCollector());
+//                                defaultLogger.info("publishing client metrics: {}",
+//                                        bwr.getTldbMetricsCollector().getMetricTimeStampMap());
+                                //publishLibMetrics(bwr.getTldbMetricsCollector());
                                 return new WorldviewWriteResultImpl(bwr, true);
                             })
                             .map(res -> (WriteResult) res)

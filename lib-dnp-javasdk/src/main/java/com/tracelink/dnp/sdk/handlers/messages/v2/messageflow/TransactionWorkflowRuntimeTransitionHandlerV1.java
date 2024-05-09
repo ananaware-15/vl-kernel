@@ -488,10 +488,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         if (StringUtils.isEmpty(transaction.getString(JsonAttributes.ID))) {
             transaction.put(JsonAttributes.ID, UUID.randomUUID().toString());
         }
-        String id = transaction.getString(JsonAttributes.ID);
-        String schemaId = transaction.getString(JsonAttributes.SCHEMA_ID);
-        String keyRelative = String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
-                StringUtils.substring(id, 0, 2), "objectType=" + schemaId, "id=" + id);
+        String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(
+                transaction.getString(JsonAttributes.ID), transaction.getString(JsonAttributes.SCHEMA_ID));
         removeTransactionNullOrEmptyFields(transaction);
         return isBeginTransition
                 ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
@@ -633,12 +631,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         return Single.just(new TLDeciderReturnV2().withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE))
                 .flatMap(response -> {
                     if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
-                        String guid = transaction.getString(JsonAttributes.ID);
-                        String id = String.join("/", "tracelink_twf",
-                                StringUtils.substring(guid, 0, 2),
-                                "objectType=" + transaction.getString(JsonAttributes.OBJECT_TYPE),
-                                "id=" + guid);
-                        ((PayloadWrapperImpl<?>) message.getPayloadWrapper()).setTransactionObjectId(id);
+                        String id = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(
+                                transaction.getString(JsonAttributes.ID),
+                                transaction.getString(JsonAttributes.SCHEMA_ID));
+                        ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(id);
                         context.log().debug("Adding Transaction reference {} to new transaction.", id);
                     }
                     context.log().debug("Where is MF going now? : {}=|={}",

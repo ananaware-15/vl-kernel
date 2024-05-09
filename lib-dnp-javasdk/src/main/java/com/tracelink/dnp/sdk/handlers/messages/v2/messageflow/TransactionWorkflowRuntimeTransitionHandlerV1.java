@@ -495,11 +495,13 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         String keyRelative = String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
                 StringUtils.substring(id, 0, 2), "objectType=" + schemaId, "id=" + id);
         removeTransactionNullOrEmptyFields(transaction);
-        return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE, 
-                        List.of(transaction.toString()), ESApiVersionEnum.V2)
-                .flatMap(thing -> isBeginTransition
+        return Single.just(isBeginTransition)
+                .flatMap(isBegin -> isBegin
                         ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
-                        : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction));
+                        : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction))
+                .flatMap(putResponse -> context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
+                                List.of(transaction.toString()), ESApiVersionEnum.V2)
+                        .map(bulkResponse -> putResponse));
     }
 
     /**

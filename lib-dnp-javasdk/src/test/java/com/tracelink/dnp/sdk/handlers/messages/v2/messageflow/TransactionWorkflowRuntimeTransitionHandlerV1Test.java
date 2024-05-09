@@ -18,6 +18,7 @@ import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -86,7 +87,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
-    private final ElasticsearchClientRx elasticSearchClientRx = mock(ElasticsearchClientRx.class);
+    private final ElasticsearchClientRxImpl elasticSearchClientRx = mock(ElasticsearchClientRxImpl.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
     private static MetricClient metrics;
     private static DistributionSummary summary;
@@ -128,8 +129,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any()))
                 .thenReturn(Single.just(putObjectResponse));
         when(context.worldview().elasticsearch()).thenReturn(elasticSearchClientRx);
-//        when(elasticSearchClientRx.index(any(), any())).thenReturn(Single.just(spy(BulkResponse.class)));
-//        when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(Single.just(spy(BulkResponse.class)));
+        when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
+        when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());
         MetricClient metric = spy(MetricClient.class);
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
@@ -504,5 +505,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .requestCharged(RequestCharged.REQUESTER)
                 .versionId(uuid())
                 .build();
+    }
+
+    private Single<BulkResponse> mockBulkResponse() {
+        return Single.just(new BulkResponse(new BulkItemResponse[1], 0));
     }
 }

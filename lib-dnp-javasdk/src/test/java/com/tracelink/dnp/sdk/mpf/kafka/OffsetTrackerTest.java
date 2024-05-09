@@ -103,7 +103,7 @@ public class OffsetTrackerTest {
     private static Map<String, Double> counterValue;
     private static Map<String, Counter> counters;
     private static TestScheduler testComputationScheduler;
-    private static final int TIME_TO_SLEEP_MS = 3000;
+    private static final int TIME_TO_SLEEP_MS = 1200;
 
     @BeforeClass
     public static void before() {
@@ -205,7 +205,7 @@ public class OffsetTrackerTest {
     }
 
     @Test
-    public void consumerCommitEmptyTracker() {
+    public void consumerCommitEmptyTracker() throws InterruptedException {
         when(kafkaConsumer.isOuterBatchPollComplete())
                 .thenReturn(false)
                 .thenReturn(false)
@@ -252,8 +252,9 @@ public class OffsetTrackerTest {
                 .assertResult();
         verify(kafkaConsumer, times(2)).consumerCommit(anyList());
         testComputationScheduler.advanceTimeBy(TIME_TO_SLEEP_MS * 4, TimeUnit.MILLISECONDS);
+        // Allow time for time-based commit to execute
+        Thread.sleep(TIME_TO_SLEEP_MS);
         verify(kafkaConsumer, atLeast(3)).consumerCommit(anyList());
-
     }
 
     @Test

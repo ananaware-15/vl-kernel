@@ -18,6 +18,8 @@ import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ForbiddenException;
 import com.tracelink.dnp.pojos.common.conditionv1.CommonConditionV1;
+import com.tracelink.dnp.pojos.common.conditionv1.Data;
+import com.tracelink.dnp.pojos.common.conditionv1.WorkflowState;
 import com.tracelink.dnp.sdk.context.ModuleContext;
 import com.tracelink.dnp.sdk.context.worldview.BaseS3Client;
 import com.tracelink.dnp.sdk.context.worldview.CacheInvalidator;
@@ -1565,7 +1567,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
                     isWorkflowObject.set(StringUtils.isNotEmpty(subWorkflowAndVersion.getRight()));
-                    if (isWorkflowObject.get()) {
+                    if (isWorkflowObject.get() && s3ClientOwner != S3ClientOwner.TRACELINK_TWF) {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,
@@ -1582,10 +1584,21 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 })
                 .flatMap(jsonObject -> {
-                    //TODO UNCOMMENT THIS 
-//                    if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)
-//                            && StringUtils.isBlank(s3ClientOwner.toString())) {
                     if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)) {
+                        condition.withId(jsonObject.getString("id"))
+                                .withData(new Data()
+                                        .withObjectType(jsonObject.getString(JsonAttributes.OBJECT_TYPE))
+                                        .withPayloadRef(jsonObject.toString())
+                                        .withToState(new WorkflowState()
+                                                .withBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                                .withSubState(jsonObject.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                                        .withFromState(new WorkflowState()
+                                                .withBaseState(jsonObject.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                                .withSubState(jsonObject
+                                                        .getString(JsonAttributes.WORKFLOW_SUB_STATE))));
+                    }
+                    if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)
+                            && s3ClientOwner != S3ClientOwner.TRACELINK_TWF) {
                         return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject, objectFromStore, update);
                     } else {
                         return Single.just(jsonObject);

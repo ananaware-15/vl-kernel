@@ -322,7 +322,7 @@
         <dependency>
             <groupId>com.tracelink</groupId>
             <artifactId>lib-wv-client</artifactId>
-            <version>5.58.0-integration-TL-35066-client-metrics-SNAPSHOT</version>
+            <version>5.58.0-CB-PR-288-STAGED-SNAPSHOT</version>
             <exclusions>
                 <exclusion>
                     <groupId>com.tracelink</groupId>

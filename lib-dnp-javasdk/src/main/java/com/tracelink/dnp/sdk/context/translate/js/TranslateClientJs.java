@@ -88,7 +88,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(JsonObject payload, String... keys) {
-        return interop.toGuestObject(delegate.translate(payload.getMap(), keys));
+        return interop.toGuestObject(delegate.translate(getMap(payload), keys));
     }
 
     /**
@@ -156,7 +156,7 @@ public class TranslateClientJs {
             returnType = @JsReturnType(type = GenericTLObject.class, description = "Map of keys, translated values"))
     @HostAccess.Export
     public Value translate(String language, String locale, JsonObject payload, String... keys) {
-        return interop.toGuestObject(delegate.translate(language, locale, payload.getMap(), keys));
+        return interop.toGuestObject(delegate.translate(language, locale, getMap(payload), keys));
     }
 
     /**
@@ -241,7 +241,10 @@ public class TranslateClientJs {
                            String locale,
                            JsonObject payload,
                            String... keys) {
-        Map<String, Object> payloadMap = Optional.ofNullable(payload).map(JsonObject::getMap).orElse(Maps.newHashMap());
-        return interop.toGuestObject(delegate.translate(solutionId, language, locale, payloadMap, keys));
+        return interop.toGuestObject(delegate.translate(solutionId, language, locale, getMap(payload), keys));
+    }
+
+    private static Map<String, Object> getMap(JsonObject payload) {
+        return Optional.ofNullable(payload).map(JsonObject::getMap).orElseGet(Maps::newHashMap);
     }
 }

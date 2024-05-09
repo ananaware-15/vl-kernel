@@ -805,7 +805,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             String updatedQueryAfterSubstitution = ElasticsearchUtils
                     .performCommonCustomAttributeSubstitution(contextLogger,
                             custAttrRegex,
-                            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a",
+                            dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
                             false);
@@ -840,7 +840,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             String updatedQueryAfterSubstitution = ElasticsearchUtils
                     .performCommonCustomAttributeSubstitution(contextLogger,
                             custAttrRegex,
-                            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a",
+                            dnpHeaderData.getProcessNetworkId(),
                             subTypeNameToSubstitute,
                             query,
                             false);

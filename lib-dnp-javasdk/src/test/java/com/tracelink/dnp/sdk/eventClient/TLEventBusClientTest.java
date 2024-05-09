@@ -3,6 +3,7 @@ package com.tracelink.dnp.sdk.eventClient;
 import com.github.fppt.jedismock.RedisServer;
 import com.google.common.collect.Maps;
 import com.tracelink.dnp.adminutils.VertxUtils;
+import com.tracelink.dnp.adminutils.redis.TLRedisClient;
 import com.tracelink.dnp.api.TLObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
@@ -239,7 +240,8 @@ public class TLEventBusClientTest {
                         .appendSchemasForApp("demo", map))
                 .test().awaitDone(10, TimeUnit.SECONDS);
 
-        doReturn(Single.just(redisClient))
+        TLRedisClient tlRedisClient = Mockito.mock(TLRedisClient.class);
+        doReturn(Single.just(tlRedisClient))
                 .when(redisClient).init();
         Mockito.when(redisClient.rxGetHashFieldValue(eq("GLOBAL_MESSAGE_FLOW_SERVICES"), anyString()))
                 .thenReturn(Single.just("[mockedMessageServiceFQN]"));

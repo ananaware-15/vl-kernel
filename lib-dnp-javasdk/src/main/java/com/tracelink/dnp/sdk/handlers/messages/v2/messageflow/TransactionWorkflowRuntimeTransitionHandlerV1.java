@@ -107,13 +107,10 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                         context.log().debug("TWF NO NEXT STATE WE'RE DONE");
                         transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                                 .put(JsonAttributes.PROCESS_STATUS, TransactionProcessStatus.SUCCESS);
-                        String id = transaction.getString(JsonAttributes.ID);
-                        String schemaId = transaction.getString(JsonAttributes.SCHEMA_ID);
-                        String keyRelative = String.join("/", S3ClientOwner.TRACELINK_TWF.toString(),
-                                StringUtils.substring(id, 0, 2), "objectType=" + schemaId, "id=" + id);
                         removeTransactionNullOrEmptyFields(transaction);
 
-                        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
+                        return context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC,
+                                        message.getPayloadWrapper().getTransactionObjectId(), transaction)
                                 .flatMap(response -> Single.just(Pair.of(null, transaction)));
                     } else if (useBeginState) {
                         return handleBeginTransaction(context, transaction, workflowNextStatesOwner);

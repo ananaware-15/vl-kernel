@@ -52,6 +52,7 @@ import org.elasticsearch.action.bulk.BulkRequest;
 import org.elasticsearch.action.bulk.BulkResponse;
 import org.elasticsearch.action.delete.DeleteRequest;
 import org.elasticsearch.action.delete.DeleteResponse;
+import org.elasticsearch.action.get.GetResponse;
 import org.elasticsearch.action.get.MultiGetItemResponse;
 import org.elasticsearch.action.get.MultiGetRequest;
 import org.elasticsearch.action.get.MultiGetResponse;
@@ -63,6 +64,7 @@ import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.common.bytes.BytesReference;
 import org.elasticsearch.common.xcontent.XContentBuilder;
 import org.elasticsearch.common.xcontent.XContentFactory;
+import org.elasticsearch.index.get.GetResult;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.MultiMatchQueryBuilder;
@@ -272,8 +274,35 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     var filtered = Arrays.stream(multiGetResponse.getResponses())
                             .filter(multiGetItemResponse -> multiGetItemResponse.getResponse().isExists())
                             .toArray(MultiGetItemResponse[]::new);
-
                     return new MultiGetResponse(filtered);
+                })
+                .map(multiGetResponse -> {
+                    List<MultiGetItemResponse> multiGetItemResponseList = Arrays.stream(multiGetResponse.getResponses())
+                            .map(response -> {
+                                String newSourceAsString = ElasticsearchUtils
+                                        .revertCustomAttributeSubstitution(response.getResponse().getSourceAsString());
+                                XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
+                                GetResult getResult = new GetResult(response.getIndex(),
+                                        response.getType(),
+                                        response.getId(),
+                                        response.getResponse().getSeqNo(),
+                                        response.getResponse().getPrimaryTerm(),
+                                        response.getResponse().getVersion(),
+                                        response.getResponse().isExists(),
+                                        BytesReference.bytes(xcontentBuilder),
+                                        response.getResponse().getFields(),
+                                        response.getResponse().getFields());
+                                GetResponse getResponse = new GetResponse(getResult);
+                                MultiGetItemResponse multiGetItemResponse = new MultiGetItemResponse(getResponse,
+                                        response.getFailure());
+                                return multiGetItemResponse;
+                            }).collect(Collectors.toList());
+                    MultiGetItemResponse[] getItemResponses = new MultiGetItemResponse[multiGetItemResponseList.size()];
+                    for (int i = 0; i < multiGetItemResponseList.size(); i++) {
+                        getItemResponses[i] = multiGetItemResponseList.get(i);
+                    }
+
+                    return new MultiGetResponse(getItemResponses);
                 })
                 .retry(err -> isTokenExpiryError(err, isRetryWithNewESClient));
 

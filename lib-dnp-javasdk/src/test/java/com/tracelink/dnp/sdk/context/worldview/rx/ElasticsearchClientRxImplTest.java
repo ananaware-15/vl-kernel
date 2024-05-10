@@ -186,6 +186,9 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
     private final List<String> defaultData = List.of("/elasticsearch/data/dnpPlayer1.data.json",
             "/elasticsearch/data/dnpPlayer2.data.json",
             "/elasticsearch/data/dnpPlayer3.data.json");
+    private final List<String> defaultSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json");
+    private final List<String> defaultMultiSubTypeData = List.of("/elasticsearch/data/dnpUserSubType_2.data.json", "/elasticsearch/data/dnpUserSubType_1.data.json");
+
     private String compartmentPrefix = defaultOwnerId + "_" + defaultAppName + "_" + defaultDataspace + "_";
     private final List<String> defaultKeys = List.of(compartmentPrefix + "dnpPlayer_00001",
             compartmentPrefix + "dnpPlayer_00002",
@@ -411,6 +414,8 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         String dnpHikeSchemaStr = ResourceUtils.loadResource("/elasticsearch/schemas/dnpHike.schema.json");
         String dnpNoMappingSchemaStr = ResourceUtils.loadResource(
                 "/elasticsearch/schemas/dnpNoMapping.schema.json");
+        String dnpUserSubtype = ResourceUtils.loadResource(
+                "/elasticsearch/schemas/tlqe:dnpUser.schema.json");
         String dnpUserNested = ResourceUtils.loadResource(
                 "/elasticsearch/schemas/dnpUser1.schema.json");
         schemas.add(playerSchemaStr);
@@ -418,6 +423,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         schemas.add(dnpUserSchemaStr);
         schemas.add(dnpHikeSchemaStr);
         schemas.add(dnpNoMappingSchemaStr);
+        schemas.add(dnpUserSubtype);
         schemas.add(dnpUserNested);
 
         schemaValidator.loadSchema(schemaValidator.toRegistryInfoList(schemas).get());
@@ -3746,6 +3752,104 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
         assertEquals(3, searchResponse.getHits().getTotalHits().value);
         deleteData(defaultElasticsearchClientRx, defaultKeysSubType);
     }
+
+    @Test
+    public void testGetWithSubType() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String result = "{\"createdByUserId\":\"Test-User-Id\",\"schemaVersion\":1,\"tlqe:dnpUser\":{\"college\":null,\"birthday\":{\"month\":null,\"year\":null,\"day\":null},\"address\":{\"country\":null,\"city\":null,\"state\":null},\"hobbies\":[{\"name\":null,\"location\":null,\"tag\":null},{\"name\":null,\"location\":null,\"tag\":null}],\"ext_membershipDetails\":[{\"tlqeS3OrderMemberShipStartDate\":\"end\",\"ext_membershipType\":\"type1\",\"tlqeS3OrderMemberShipEndDate\":\"start\"}],\"phones\":[{\"phoneNumberValue\":null,\"phoneNumberType\":null,\"lines\":[{\"lineType\":null,\"lineValue\":null},{\"lineType\":null,\"lineValue\":null}]},{\"phoneNumberValue\":null,\"phoneNumberType\":null}],\"high-school\":null,\"fkPartnerNetworkNodeId\":null,\"age\":null,\"ext_CustAttr\":\"cust\",\"username\":null},\"dataVersion\":0,\"schemaId\":\"tlqe:dnpUser\",\"subType\":\"ext_custom\",\"contextualOwnerId\":\"contextualOwnerId\",\"id\":\"45623423424245\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"objectType\":\"tlqe:dnpUser\"}";
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+
+        loadData(defaultElasticsearchClientRx, defaultSubTypeData);
+        MultiGetResponse getResponse = defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245"))
+                .blockingGet();
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertEquals(1, getResponse.getResponses().length);
+        var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
+        map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
+        String obj = JsonObject.of(map).toString();
+        assertEquals(result, obj);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
+    @Test
+    public void testGetWithSubTypeWithMultipleKeys() throws Exception {
+        System.out.println("***** " + name.getMethodName() + " *****");
+
+        String result = "{\"createdByUserId\":\"Test-User-Id\",\"schemaVersion\":1,\"tlqe:dnpUser\":{\"college\":null,\"birthday\":{\"month\":null,\"year\":null,\"day\":null},\"address\":{\"country\":null,\"city\":null,\"state\":null},\"hobbies\":[{\"name\":null,\"location\":null,\"tag\":null},{\"name\":null,\"location\":null,\"tag\":null}],\"ext_membershipDetails\":[{\"tlqeS3OrderMemberShipStartDate\":\"end\",\"ext_membershipType\":\"type1\",\"tlqeS3OrderMemberShipEndDate\":\"start\"}],\"phones\":[{\"phoneNumberValue\":null,\"phoneNumberType\":null,\"lines\":[{\"lineType\":null,\"lineValue\":null},{\"lineType\":null,\"lineValue\":null}]},{\"phoneNumberValue\":null,\"phoneNumberType\":null}],\"high-school\":null,\"fkPartnerNetworkNodeId\":null,\"age\":null,\"ext_CustAttr\":\"cust\",\"username\":null},\"dataVersion\":0,\"schemaId\":\"tlqe:dnpUser\",\"subType\":\"ext_custom\",\"contextualOwnerId\":\"contextualOwnerId\",\"id\":\"45623423424245\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"objectType\":\"tlqe:dnpUser\"}";
+        String result2 = "{\"createdByUserId\":\"Test-User-Id\",\"schemaVersion\":1,\"tlqe:dnpUser\":{\"college\":null,\"birthday\":{\"month\":null,\"year\":null,\"day\":null},\"address\":{\"country\":null,\"city\":null,\"state\":null},\"hobbies\":[{\"name\":null,\"location\":null,\"tag\":null},{\"name\":null,\"location\":null,\"tag\":null}],\"ext_membershipDetails\":[{\"tlqeS3OrderMemberShipStartDate\":\"end\",\"ext_membershipType\":\"type1\",\"tlqeS3OrderMemberShipEndDate\":\"start\"}],\"phones\":[{\"phoneNumberValue\":null,\"phoneNumberType\":null,\"lines\":[{\"lineType\":null,\"lineValue\":null},{\"lineType\":null,\"lineValue\":null}]},{\"phoneNumberValue\":null,\"phoneNumberType\":null}],\"high-school\":null,\"fkPartnerNetworkNodeId\":null,\"age\":null,\"username\":null,\"ext_CustAttr\":\"cust\"},\"dataVersion\":0,\"schemaId\":\"tlqe:dnpUser\",\"subType\":\"ext_custom_1\",\"contextualOwnerId\":\"contextualOwnerId\",\"id\":\"34\",\"ownerId\":\"00000000-0000-0000-0000-000000000000\",\"objectType\":\"tlqe:dnpUser\"}";
+
+        // get previous metrics
+        var previousCounterValues = getCounterValues(ElasticsearchMetricsEnum.GET);
+        var previousTimerValues = getTimerValues(ElasticsearchMetricsEnum.GET);
+        String subTypeMapping = ResourceUtils.loadResource("/elasticsearch/mappings/dnpUserSubType.mapping.json");
+        PowerMockito.mockStatic(SubTypeUtils.class, InvocationOnMock::callRealMethod);
+        PowerMockito.doReturn(Maybe.just(subTypeMapping))
+                .when(SubTypeUtils.class, "getSubTypeMappingFromRedisWithSubTypeName",
+                        anyString(), anyString(), anyString(), any(), any());
+
+        loadData(defaultElasticsearchClientRx, defaultMultiSubTypeData);
+        MultiGetResponse getResponse = defaultElasticsearchClientRx
+                .get(ESIndexTypeEnum.MUTABLE, List.of("00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_45623423424245", "00000000-0000-0000-0000-000000000000_ESClientAppRx-Tester_default_tlqe:dnpUser_34"))
+                .blockingGet();
+        Assert.assertEquals(1, getResponse.getResponses()[0].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[0].getResponse().isExists());
+        Assert.assertEquals(1, getResponse.getResponses()[1].getResponse().getSourceAsMap().get("schemaVersion"));
+        Assert.assertTrue(getResponse.getResponses()[1].getResponse().isExists());
+        Assert.assertEquals(2, getResponse.getResponses().length);
+        var sourceAsString = getResponse.getResponses()[0].getResponse().getSourceAsString();
+        var sourceAsString2 = getResponse.getResponses()[1].getResponse().getSourceAsString();
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString).get().getString(BaseWorldviewClient.SUBTYPE));
+        Map<String, Object> map = JsonObject.fromJson(sourceAsString).get().getMap();
+        map.remove(BaseWorldviewClient.CREATION_DATE_TIME);
+        String obj = JsonObject.of(map).toString();
+        assertEquals(result, obj);
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.OWNER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CONTEXTUAL_OWNER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.TIEBREAKER_ID));
+        assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.DATASPACE));
+        assertNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.APP_NAME));
+        Assert.assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATION_DATE_TIME));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.CREATED_BY_USER_ID));
+        assertNotNull(JsonObject.fromJson(sourceAsString2).get().getString(BaseWorldviewClient.SUBTYPE));
+        Map<String, Object> map2 = JsonObject.fromJson(sourceAsString2).get().getMap();
+        map2.remove(BaseWorldviewClient.CREATION_DATE_TIME);
+        String obj2 = JsonObject.of(map2).toString();
+        assertEquals(result2, obj2);
+        deleteData(defaultElasticsearchClientRx, defaultKeys);
+
+        // verify metrics
+        verifyMetrics(ElasticsearchMetricsEnum.GET, previousCounterValues, previousTimerValues, 1, 0);
+    }
+
 
     @Test
     public void testSearchWithNestedQueryWithSubType() throws Exception {

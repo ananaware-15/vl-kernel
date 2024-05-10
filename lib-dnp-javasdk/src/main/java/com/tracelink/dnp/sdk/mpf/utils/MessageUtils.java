@@ -23,7 +23,6 @@ import com.tracelink.dnp.api.context.messages.MPFMessageClass;
 import com.tracelink.dnp.api.context.translate.TranslateClient;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
 import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
-import com.tracelink.dnp.api.messages.TLMessageFlowState;
 import com.tracelink.dnp.api.messages.v2.payload.MessageOptions;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
@@ -413,27 +412,21 @@ public class MessageUtils {
      * The method to create a v2 Message from an executed Request timer.
      *
      * @param logger              - contextLogger to log errors
-     * @param messageType         - message type
-     * @param messageService      - message service
-     * @param payload             - payload
      * @param header              - Header for the message being sent
      * @param redisMessageType    - Message type from Redis
      * @param messageProcessingId - Message ID based off the GUID and type/service
      * @param translateClient     - translateClient
      * @param stack               - message stack to persist
      * @param timerHolder         - holder for timer values
-     * @param messageFlowState    - message flow state
      * @return Message object for sending an MPF request
      */
-    public static Single<Message> createTimerRequestMessage(ContextLogger logger, String messageType,
-                                                            String messageService, TLObject payload,
+    public static Single<Message> createTimerRequestMessage(ContextLogger logger,
                                                             HeadersInternalRequestHeaderV2 header,
                                                             ActionFetchMessageTypeMessageTypeTypeDef redisMessageType,
                                                             String messageProcessingId,
                                                             Optional<TranslateClient> translateClient,
                                                             List<MessageStackEntry> stack,
-                                                            TimerRequestHolder timerHolder,
-                                                            TLMessageFlowState messageFlowState) {
+                                                            TimerRequestHolder timerHolder) {
         long timeNow = MessageUtils.getTimeNow();
         List<MessageStackEntry> finalStack;
         finalStack = Objects.requireNonNullElseGet(stack, ArrayList::new);
@@ -442,7 +435,7 @@ public class MessageUtils {
                         .withS3MessageFile(messageProcessingId)
                         .withSchemaVersion("2")
                         .withStack(finalStack)
-                        .withMessageFlow(messageFlowState)
+                        .withMessageFlow(timerHolder.getMessageFlowState())
                         .withContext(new MessageContext()
                                 .withHeaders(header)
                                 .withPublishingOwnerId(header.getContext().getOwnerId()))
@@ -453,8 +446,8 @@ public class MessageUtils {
                         .withCurrentRetryCount(timerHolder.getCurrentRetryCount())
                         //All BaseMessageDetail setters below this line
                         .withMessageProcessingId(messageProcessingId)
-                        .withMessageType(messageType)
-                        .withMessageService(messageService)
+                        .withMessageType(timerHolder.getMessageType())
+                        .withMessageService(timerHolder.getMessageService())
                         .withStepName(null)
                         .withMessagePublishedTime(timeNow)
                         .withMessageProcessingStartedTime(timeNow)
@@ -466,9 +459,11 @@ public class MessageUtils {
                         .withContextVariables(new HashMap<>())
                         .withMessageClass(redisMessageType.getMessageClass())
                         .withPayloadSchemaName(redisMessageType.getPayloadSchemaName())
-                        .withPayload(MessageUtils.getPayload(logger, payload, "sendRequest", translateClient))
+                        .withPayload(MessageUtils.getPayload(logger, timerHolder.getPayload(), "sendRequest",
+                                translateClient))
                         .withPartitionGroupConfiguration(new PartitionGroupConfiguration()
-                                .withPartitionGroupName(timerHolder.getPartitionGroup())))
+                                .withPartitionGroupName(timerHolder.getPartitionGroup()))
+                        .withTransactionObjectId(timerHolder.getTransactionObjectId()))
                 );
     }
 

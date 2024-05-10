@@ -10,6 +10,7 @@ import com.tracelink.dnp.api.messages.v2.payload.SingleMessage;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.messages.v2.response.TLRequestMessageV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
+import com.tracelink.dnp.sdk.mpf.message.v2.messagewrapper.PayloadWrapperImpl;
 import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
@@ -78,11 +79,12 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .toSingle(new JsonObject())
                 .map(existingObject -> {
                     if (0 == existingObject.size()) {
-                        //TODO TL-30218 The object doesnt exist yet so we don't need to set this and infinite loop
-                        //((PayloadWrapperImpl<?>) message.getPayloadWrapper()).setTransactionObjectId(null);
+                        ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(null);
                         return requestObject;
                     } else {
-                        return populateExistingObjectFromRequestFields(existingObject, requestObject);
+                        context.log().debug("Existing Json object from S3: " + existingObject);
+                        context.log().debug("Request json object: " + requestObject);
+                        return populateExistingObjectFromRequestFields(context, existingObject, requestObject);
                     }
                 });
     }
@@ -92,14 +94,22 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
      *
      * @param existingObject Saved in S3
      * @param requestObject Sparsely populated request
+     * @param context DnpContext
      * @return the full picture for the transaction
      */
     private TLJsonObject populateExistingObjectFromRequestFields(
-            JsonObject existingObject, TLJsonObject requestObject) {
+            DnpContextRx context, JsonObject existingObject, TLJsonObject requestObject) {
+        context.log().debug("Updating existing json object: {}, with request object {}");
         TLJsonObject fullObject = TLJsonObject.of(existingObject.getMap());
-        Optional.ofNullable(requestObject.getJsonObject(JsonAttributes.DATA)).orElse(new TLJsonObject())
-                .forEach(attribute ->
-                        fullObject.getJsonObject(JsonAttributes.DATA).put(attribute.getKey(), attribute.getValue()));
+        fullObject.put(JsonAttributes.TRANSACTION_DETAILS,
+                TLJsonObject.of(
+                        existingObject.getJsonObject(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject()).getMap()));
+        fullObject.put(JsonAttributes.DATA,
+                TLJsonObject.of(existingObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject()).getMap()));
+
+        requestObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+                .forEach(attribute -> fullObject.getJsonObject(JsonAttributes.DATA, new TLJsonObject())
+                        .put(attribute.getKey(), attribute.getValue()));
         return fullObject;
     }
 
@@ -167,7 +177,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
             deciderMessage.setMessageType(serviceAndType[1]);
         } else {
             transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
-                    .putNull(JsonAttributes.BASE_TRANSITION_POST_ACTION);
+                    .remove(JsonAttributes.BASE_TRANSITION_POST_ACTION);
         }
     }
 

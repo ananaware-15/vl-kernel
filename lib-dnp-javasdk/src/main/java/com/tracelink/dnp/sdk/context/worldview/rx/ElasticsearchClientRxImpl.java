@@ -277,9 +277,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     return new MultiGetResponse(filtered);
                 })
                 .map(multiGetResponse -> {
-                    List<MultiGetItemResponse> multiGetItemResponseList = new ArrayList<>();
-                    Arrays.stream(multiGetResponse.getResponses())
-                            .forEach(response -> {
+                    List<MultiGetItemResponse> multiGetItemResponseList = Arrays.stream(multiGetResponse.getResponses())
+                            .map(response -> {
                                 String newSourceAsString = ElasticsearchUtils
                                         .revertCustomAttributeSubstitution(response.getResponse().getSourceAsString());
                                 XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
@@ -296,8 +295,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                 GetResponse getResponse = new GetResponse(getResult);
                                 MultiGetItemResponse multiGetItemResponse = new MultiGetItemResponse(getResponse,
                                         response.getFailure());
-                                multiGetItemResponseList.add(multiGetItemResponse);
-                            });
+                                return multiGetItemResponse;
+                            }).collect(Collectors.toList());
                     MultiGetItemResponse[] getItemResponses = new MultiGetItemResponse[multiGetItemResponseList.size()];
                     for (int i = 0; i < multiGetItemResponseList.size(); i++) {
                         getItemResponses[i] = multiGetItemResponseList.get(i);

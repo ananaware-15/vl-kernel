@@ -153,7 +153,6 @@ public abstract class TLBaseVerticle extends AbstractVerticle {
         metricRegistry = new MetricRegistry(moduleContext);
         circuitBreakerRegistry = new ModuleCircuitBreakerRegistry(moduleContext, metricRegistry, verticleMessenger);
 
-        baseLogger.info("ADDING METRIC REGISTRY!!!!");
         ModuleCollection.addItems(moduleContext,
                 verticleMessenger,
                 metricRegistry,

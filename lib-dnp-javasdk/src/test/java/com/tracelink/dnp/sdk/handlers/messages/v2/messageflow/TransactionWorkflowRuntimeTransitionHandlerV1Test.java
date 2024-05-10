@@ -161,6 +161,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         transformablePayload = new TLJsonObject();
         transformablePayload.put(JsonAttributes.SCHEMA_ID, "testSchema");
         transformablePayload.put(JsonAttributes.OBJECT_TYPE, DEFAULT_OBJECT_TYPE);
+        transformablePayload.put(JsonAttributes.SCHEMA_ID, DEFAULT_OBJECT_TYPE);
         transformablePayload.put(JsonAttributes.ID, "00000000-0000-0000-0000-000000000000");
         transformablePayload.put(JsonAttributes.WORKFLOW_BASE_STATE, "whatever");
         transformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
@@ -179,6 +180,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(Single.just(createPutObjectResponse()));
         when(s3ClientRx.updateModeledObject(any(), any(), any()))
                 .thenReturn(Single.just(createPutObjectResponse()));
+        transformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
+        transformablePayload.getJsonObject(JsonAttributes.DATA).put("title","imatitle");
     }
 
     @After

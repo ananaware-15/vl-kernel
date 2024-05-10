@@ -203,12 +203,6 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         if (startingState.isEmpty()) {
             return Single.error(new ValidationException(INVALID_TRANSITION));
         }
-        if (StringUtils.isNotBlank(startingState.get().getBaseState())) {
-            transaction.put(JsonAttributes.WORKFLOW_BASE_STATE, startingState.get().getBaseState());
-        }
-        if (StringUtils.isNotBlank(startingState.get().getSubState())) {
-            transaction.put(JsonAttributes.WORKFLOW_SUB_STATE, startingState.get().getSubState());
-        }
         CommonConditionV1 condition = new CommonConditionV1().withData(new Data()
                         .withToState(new WorkflowState()
                                 .withBaseState(startingState.get().getBaseState())

@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2023. TraceLink Inc.
+ * Copyright (C) 2024. TraceLink Inc.
  * All rights reserved.
  * www.tracelink.com
  */
@@ -21,7 +21,7 @@ import com.tracelink.dnp.api.exceptions.MPFBadRequestException;
 import com.tracelink.dnp.api.messages.v2.payload.MessageRetrialConfiguration;
 import com.tracelink.dnp.api.messages.v2.payload.PartitionGroupConfiguration;
 import com.tracelink.dnp.featureflags.FeatureToggleClient;
-import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev2.ActionFetchMessageTypeMessageTypeTypeDef;
+import com.tracelink.dnp.pojos.applicationmanager.fetchmessagetypesresponsev3.ActionFetchMessageTypeMessageTypeTypeDef;
 import com.tracelink.dnp.pojos.headers.internalrequestheaderv2.HeadersInternalRequestHeaderV2;
 import com.tracelink.dnp.sdk.MPFContextReqsCarrier;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
@@ -53,6 +53,7 @@ import io.vertx.reactivex.kafka.client.producer.KafkaProducerRecord;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.kafka.clients.producer.Producer;
 import org.junit.AfterClass;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -98,6 +99,7 @@ import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.createMockNotification
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundAppS3Message;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.decodeOutboundPayload;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getMockRecordMetadata;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.getTransactionObjectId;
 import static com.tracelink.dnp.sdk.mpf.utils.MessageUtils.MAX_PAYLOAD_SIZE_KAFKA_STORAGE_DEFAULT;
 import static com.tracelink.dnp.sdk.mpf.utils.MultiRegionMessageUtils.MULTIREGION_PROCESSOR_MESSAGE_COUNT;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.FORWARDING_OUTBOUND_FACT_MESSAGE_TYPE;
@@ -238,12 +240,11 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 any(MPFContextReqsCarrier.class), any(ContextLogger.class))).thenReturn(Single.just(adapter));
 
         TransportClientRx clients = mock(TransportClientRx.class);
-        EventClientRx eventClient = mock(EventClientRx.class);
         DnpContextRx context = mock(DnpContextRx.class);
         when(context.log()).thenReturn(contextLogger);
 
         doReturn(clients).when(context).transport();
-        doReturn(eventClient).when(clients).events();
+        doReturn(eventClientRx).when(clients).events();
 
         Vertx vertx = mock(Vertx.class);
         HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
@@ -251,7 +252,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 messageClientHeaders,
                 moduleContext,
                 vertx,
-                eventClient, contextReqs);
+                eventClientRx, contextReqs);
         spiedMessageClientBase = spy(messageClientBase);
         spiedMessageClientBase.initialize(context);
 
@@ -266,6 +267,22 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
         when(MPFPayloadScanner.getInstance()).thenReturn(mpfPayloadScanner);
         when(mpfPayloadScanner.getPreSignedUrlFields(any(EventClientHolder.class), anyString()))
                 .thenReturn(Single.just(Collections.emptyList()));
+    }
+
+    @Test
+    public void messageClientBaseInitUndeployedModuleTest() {
+        ModuleCollection.removeAll(moduleContext);
+        multiRegionMessageCount = 0;
+        Vertx vertx = mock(Vertx.class);
+        HeadersInternalRequestHeaderV2 messageClientHeaders = createMockHeadersInternalRequestHeaderV2();
+        try {
+            new MessageClientBase(contextLogger,
+                    messageClientHeaders,
+                    moduleContext,
+                    vertx, contextReqs);
+        } catch (Exception e) {
+            Assert.fail(String.format("Failed to initialize MessageClientBase: %s", e.getMessage()));
+        }
     }
 
     @Test
@@ -348,7 +365,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void timerPublishRequestTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -386,11 +403,47 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     }
 
     @Test
+    public void timerPublishRequestTwrTest() {
+        String transactionObjectId = getTransactionObjectId();
+        MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
+        String stackJson = Json.encode(List.of(messageStackEntry));
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
+                .setMaxRetryCount(100)
+                .setCurrentRetryCount(0)
+                .setParkBackOffInSeconds(1000L)
+                .setTlMessageFlowState(null)
+                .setMessageService(ACTIVITY_MESSAGE_SERVICE)
+                .setMessageClient(null)
+                .setMessageType(ACTIVITY_MESSAGE_TYPE)
+                .setPayload(new HelloRequest())
+                .setAuthzToken("authz")
+                .setLicensePlate("lp")
+                .setLocalizationCode("lc")
+                .setProcessNetworkId("procNetworkId")
+                .setContextualOwner("contextualOwner")
+                .setOwnerId("ownerId")
+                .setStack(stackJson)
+                .setHeaderStack("headerStack")
+                .setDestinationRegion(CURRENT_TL_REGION)
+                .setTransactionObjectId(transactionObjectId)
+                .build();
+
+        spiedMessageClientBase.timerPublishRequestBase(timerRequestHolder)
+                .test()
+                .awaitCount(1)
+                .assertResult();
+
+        verify(adapter, times(1)).uploadMessageToS3(s3MessageCaptor.capture());
+        Message capturedMessage = s3MessageCaptor.getValue();
+        assertEquals(transactionObjectId, capturedMessage.getTransactionObjectId());
+    }
+
+    @Test
     public void timerPublishRequestTestWithKey() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(DECIDER_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
         String messageKey = MPFBaseUtil.createMockActivityMessage(contextLogger).getS3MessageKey();
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -439,7 +492,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
                 .withMessageProcessingStartedTime(Instant.now().toEpochMilli())
                 .withOwnerId("owner");
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)
@@ -485,7 +538,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
     public void timerPublishRequestFactInStackTest() {
         MessageStackEntry messageStackEntry = new MessageStackEntry().withMessageType(FACT_MESSAGE_TYPE);
         String stackJson = Json.encode(List.of(messageStackEntry));
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMessageService(ACTIVITY_MESSAGE_SERVICE)
                 .setTlMessageFlowState(null)
                 .setParkBackOffInSeconds(1000L)
@@ -521,7 +574,7 @@ public class MessageClientBaseTest extends MPFTestBaseHelper {
 
     @Test
     public void timerPublishRequestEmptyStackTest() {
-        TimerRequestHolder timerRequestHolder = (TimerRequestHolder) new TimerRequestHolder.Builder()
+        TimerRequestHolder timerRequestHolder = new TimerRequestHolder.Builder()
                 .setMaxRetryCount(100)
                 .setCurrentRetryCount(0)
                 .setParkBackOffInSeconds(1000L)

@@ -165,18 +165,18 @@ public interface MessageAdapter {
     Single<MPFPayloadBase> updateAndReturnMessageForError(Throwable error);
 
     /**
-     * Checks if the message has a message flow state attached.
+     * Checks if the message has a transaction attached.
      *
-     * @return true is MessageFlowState is not null
+     * @return true is transaction object id is not null
      */
-    boolean hasMessageFlowState();
+    boolean hasTransactionObjectId();
 
     /**
-     * Checks if the message has a message flow state attached.
+     * Checks if the message has a transaction with SUCCESS status attached.
      *
-     * @return true is MessageFlowState is not null
+     * @return true if completed transaction
      */
-    boolean hasCompletedMessageFlow();
+    boolean hasCompletedTransactionWorkflow();
 
     /**
      * Processes message for the processor.

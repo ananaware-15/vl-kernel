@@ -782,7 +782,7 @@
                         <param>schemas/types/workflow-manager:pausedMessageFlow:v2</param>
 
                         <param>schemas/events/application-manager:fetch-message-services-response:v1</param>
-                        <param>schemas/events/application-manager:fetch-message-types-response:v2</param>
+                        <param>schemas/events/application-manager:fetch-message-types-response:v3</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v1</param>
                         <param>schemas/events/application-manager:fetch-message-topics-response:v2</param>
                         <param>schemas/events/application-manager:fetch-app-message-info-response:v3</param>

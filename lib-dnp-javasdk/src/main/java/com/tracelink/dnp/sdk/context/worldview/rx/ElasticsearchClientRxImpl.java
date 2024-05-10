@@ -1,6 +1,7 @@
 package com.tracelink.dnp.sdk.context.worldview.rx;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.oracle.truffle.tools.utils.json.JSONObject;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.elasticsearch.ESApiVersionEnum;
@@ -43,6 +44,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.lucene.search.join.ScoreMode;
+import org.elasticsearch.ElasticsearchException;
 import org.elasticsearch.action.DocWriteRequest;
 import org.elasticsearch.action.admin.indices.alias.get.GetAliasesRequest;
 import org.elasticsearch.action.bulk.BulkItemResponse;
@@ -58,6 +60,9 @@ import org.elasticsearch.action.search.SearchRequest;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.client.GetAliasesResponse;
 import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.common.bytes.BytesReference;
+import org.elasticsearch.common.xcontent.XContentBuilder;
+import org.elasticsearch.common.xcontent.XContentFactory;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.MatchQueryBuilder;
 import org.elasticsearch.index.query.MultiMatchQueryBuilder;
@@ -342,7 +347,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
         AtomicBoolean isRetryWithNewESClient = new AtomicBoolean(false);
 
         Single<SearchResponse> action = initialize(isRetryWithNewESClient)
-                .andThen(buildSearchSourceBuilder(indexType, queryObject, fromDate, toDate))
+                .andThen(buildSearchSourceBuilder(indexType,
+                        queryObject, fromDate, toDate))
                 .map((searchSourceBuilder) -> {
                     contextLogger.debug("Search : Final ES Query : " + searchSourceBuilder);
                     return buildSearchRequest(indexType, searchSourceBuilder, fromDate, toDate);
@@ -394,6 +400,14 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                                                                  QueryObject queryObject,
                                                                  long fromDate,
                                                                  long toDate) {
+        String subTypeNameToSubstitute;
+        try {
+            subTypeNameToSubstitute =
+                    ElasticsearchUtils.getSubTypeNameFromQueryStringQuery(queryObject);
+        } catch (Exception e) {
+            return Single.error(e);
+        }
+
 
         // Build acl query builder
         Single<QueryStringQueryBuilder> singleAclQueryBuilder = buildAclQueryBuilder(queryObject);
@@ -404,7 +418,7 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
 
         // Build inner boolean query builder
         Single<BoolQueryBuilder> singleInnerBoolQueryBuilder = buildInnerBoolQueryBuilder(
-                queryObject);
+                queryObject, subTypeNameToSubstitute);
 
         Single<BoolQueryBuilder> singleTypeAheadQueryBuilder = buildTypeAheadQueryBuilder(
                 queryObject);
@@ -437,13 +451,15 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }).map((searchSourceBuilder) -> {
                     var sortingQuery = queryObject.getSortingQuery();
                     if (sortingQuery != null) {
-                        parseQuery(searchSourceBuilder, sortingQuery, true);
+                        parseQuery(searchSourceBuilder, sortingQuery,
+                                subTypeNameToSubstitute, true);
                     }
 
                     // Add aggregation query
                     var aggregationQuery = queryObject.getAggregationQuery();
                     if (aggregationQuery != null) {
-                        parseQuery(searchSourceBuilder, aggregationQuery, false);
+                        parseQuery(searchSourceBuilder, aggregationQuery,
+                                subTypeNameToSubstitute, false);
                     }
 
                     // Add search after
@@ -486,17 +502,21 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
      * @param queryObject The {@link QueryObject} for which the {@link BoolQueryBuilder} needs to be constructed
      * @return The constructed Inner Boolean Query {@link BoolQueryBuilder}
      */
-    private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject) {
+    private Single<BoolQueryBuilder> buildInnerBoolQueryBuilder(QueryObject queryObject,
+                                                                String subTypeNameToSubstitute) {
         return Single.fromCallable(() -> {
             var innerBoolQueryBuilder = QueryBuilders.boolQuery();
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
-                var queryStringSB = new StringBuilder();
                 var nestedQueryString = queryObject.getQuery().getNestedQuery();
                 if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
-                    queryStringSB.append(" (").append(queryObject.getQuery().getQueryStringQuery()).append(")");
+                    String updatedQueryStringQuery = ElasticsearchUtils
+                            .performCommonCustomAttributeSubstitution(contextLogger,
+                            dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                            queryObject.getQuery().getQueryStringQuery());
+                    updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryStringSB.toString()), queryObject);
+                            QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
                     if (logicalOperator == ESLogicalOperatorEnum.OR) {
                         innerBoolQueryBuilder.should(innerQueryStringBuilder);
                     } else {
@@ -504,7 +524,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     }
                 }
                 if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
-                    return buildNestedQuery(nestedQueryString)
+                    String updatedNestedQuery = ElasticsearchUtils
+                            .performCommonCustomAttributeSubstitution(contextLogger,
+                                    dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                                    nestedQueryString);
+                    return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
                                 if (logicalOperator == ESLogicalOperatorEnum.OR) {
                                     innerBoolQueryBuilder.should(nestedQueryBuilder);
@@ -516,10 +540,13 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 }
             } else {
                 if (!isEmpty(queryObject.getQueryStringQuery())) {
-                    var queryStringSB = new StringBuilder();
-                    queryStringSB.append(" (").append(queryObject.getQueryStringQuery()).append(")");
+                    String updatedQueryStringQuery = ElasticsearchUtils
+                            .performCommonCustomAttributeSubstitution(contextLogger,
+                            dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                            queryObject.getQueryStringQuery());
+                    updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
                     var innerQueryStringBuilder = constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryStringSB.toString()), queryObject);
+                            QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
                     innerBoolQueryBuilder.must(innerQueryStringBuilder);
                 }
                 var nestedQueries = queryObject.getNestedQueries();
@@ -527,7 +554,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 if (nestedQueriesPresent) {
                     for (var nestedQuery : nestedQueries.entrySet()) {
                         var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
-                                QueryBuilders.queryStringQuery(nestedQuery.getValue()), ScoreMode.Avg);
+                                QueryBuilders.queryStringQuery(ElasticsearchUtils
+                                        .performCommonCustomAttributeSubstitution(contextLogger,
+                                                dnpHeaderData.getProcessNetworkId(),
+                                                subTypeNameToSubstitute,
+                                                nestedQuery.getValue())),
+                                ScoreMode.Avg);
                         innerBoolQueryBuilder.must(nestedQueryBuilder);
                     }
                 }
@@ -535,6 +567,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             contextLogger.debug("Elasticsearch inner bool query : " + innerBoolQueryBuilder.toString());
             return Single.just(innerBoolQueryBuilder);
         }).flatMap(builder -> builder);
+    }
+
+    private String handleExplicitNullInQuery(String queryStringQuery) {
+        String regex = "(subType){1}[\\s]*(:){1}[\\s]*(null){1}";
+        Pattern pattern = Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(queryStringQuery);
+        //Its a conscious decision to do replace on the first match,
+        //it incurs us additional costs to traverse the entire string if we use a while loop here.
+        if (matcher.find()) {
+            queryStringQuery = queryStringQuery.replace(matcher.group(),
+                    "(!_exists_:subType)");
+        }
+        return queryStringQuery;
     }
 
 
@@ -629,6 +674,25 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     }
 
     /**
+     * This converts a stringified json  to an XContentBuilder
+     *
+     * @param sourceString stringified json to be converted
+     * @return XContentBuilder
+     */
+    private XContentBuilder stringToXContentBuilder(String sourceString) {
+        try (XContentBuilder builder = XContentFactory.jsonBuilder()) {
+            JSONObject jsonObject = new JSONObject(sourceString);
+
+            builder.map(jsonObject.toMap());
+            return builder;
+        } catch (IOException e) {
+            contextLogger.error("OS_SubType: Error while parsing source returned from opensearch response,",
+                    e.getMessage());
+            throw new ElasticsearchException(e);
+        }
+    }
+
+    /**
      * Executes a {@link SearchRequest} asynchronously using the RestHighLevelClientRx and returns a Single
      * of {@link SearchResponse}.
      *
@@ -638,7 +702,19 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
     private Single<SearchResponse> executeSearchRequest(SearchRequest searchRequest) {
         return restHighLevelClientRx.rxSearchAsync(searchRequest, RequestOptions.DEFAULT)
                 .doOnError(error -> contextLogger.error("Error executing search request: {}",
-                        error.getMessage(), error));
+                        error.getMessage(), error))
+                .map(searchResponse -> {
+                    Arrays.stream(searchResponse.getHits().getHits())
+                            .forEach(hit -> {
+                                String newSourceAsString = ElasticsearchUtils
+                                        .revertCustomAttributeSubstitution(hit
+                                        .getSourceAsString());
+                                XContentBuilder xcontentBuilder = stringToXContentBuilder(newSourceAsString);
+                                hit.sourceRef(BytesReference.bytes(xcontentBuilder));
+                            });
+                    return searchResponse;
+                });
+
     }
 
     /**

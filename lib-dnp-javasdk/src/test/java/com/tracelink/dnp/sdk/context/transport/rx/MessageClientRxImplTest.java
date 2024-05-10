@@ -216,7 +216,7 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
                 .thenReturn(Completable.complete());
         when(mpfs3Helper.saveMPFMessageToS3(any(Message.class), anyString())).thenReturn(Single.just("s3_id"));
         when(mpfs3Helper.saveMPFMessageToTransferS3(any(Message.class))).thenReturn(Single.just("s3_id"));
-        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithMessageFlowState(contextLogger, new HelloRequest(), true);
+        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithTransactionObjectId(contextLogger, new HelloRequest(), true);
         when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class))).thenReturn(Single.just(s3Message));
 
         whenNew(MPFS3Helper.class).withAnyArguments().thenReturn(mpfs3Helper);
@@ -523,121 +523,6 @@ public class MessageClientRxImplTest extends MPFTestBaseHelper {
 
         verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
         verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
-    public void sendUnpauseMessageFlowSuccessTest() {
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertResult();
-
-        verify(adapter, times(1)).uploadMessageToS3(any(MPFPayloadBase.class));
-        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
-    public void sendUnpauseMessageFlowSuccessLegacyS3Test() {
-        String messageProcessingId = "Message-Flow-Request-" + Guid.type1();
-        String key = MPFS3Helper.generateStaticS3KeyForV2Message(messageProcessingId, OWNER_ID, PUBLISH_DATE, MPFBaseUtil.DATASPACE);
-        when(mpfs3Helper.getAndDecodeS3File(eq(key), any()))
-                .thenReturn(Single.error(new NotFoundException("Not Found")));
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertResult();
-
-        verify(adapter, times(1)).uploadMessageToS3(
-                any(MPFPayloadBase.class));
-        verify(mpfKafkaProducer, times(1)).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper, times(2)).getAndDecodeS3File(anyString(), any());
-    }
-
-    @Test
-    public void sendUnpauseMessageFlowEmptyFieldsErrorTest() {
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, null, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "messageProcessingId"));
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, null, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "originalPublishedDate"));
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, null)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "ownerId"));
-        spiedMessageClientRx.unpauseMessageFlow(null, messageProcessingId, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "payload"));
-
-        verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
-        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-        verify(mpfs3Helper, never()).getAndDecodeS3File(anyString(), any());
-    }
-
-    @Test
-    public void sendUnpauseMessageFlowErrorEmptyPathResultTest() {
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any())).thenReturn(Single.error(new NotFoundException("Not Found")));
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "Message being unpaused does not exist for"));
-
-        verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
-        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
-    public void sendUnpauseMessageFlowErrorNotPausedTest() {
-        TLObject tlObject = new HelloRequest();
-        Message s3Message = MPFBaseUtil.createMockDeciderMessageWithMessageFlowState(contextLogger, new HelloRequest(), false);
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any(ContextLogger.class))).thenReturn(Single.just(s3Message));
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "Message flow being unpaused is not in a paused state:"));
-
-        verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
-        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
-    }
-
-    @Test
-    public void sendUnpauseMessageFlowErrorNotAMessageFlowTest() {
-        Message message = MPFBaseUtil.createMockDeciderMessage(contextLogger, new MPFBaseUtil.MessagePayload());
-        when(mpfs3Helper.getAndDecodeS3File(anyString(), any()))
-                .thenReturn(Single.just(message));
-        TLObject tlObject = new HelloRequest();
-        spiedMessageClientRx.unpauseMessageFlow(tlObject, messageProcessingId, PUBLISH_DATE, OWNER_ID)
-                .doOnComplete(() -> System.out.println("Send Request succeeded."))
-                .doOnError(e -> System.out.println("Send Request error encountered: " + e))
-                .test()
-                .awaitDone(5, TimeUnit.SECONDS)
-                .assertError(error -> StringUtils.contains(error.getMessage(), "Message being unpaused is not a message flow:"));
-
-        verify(adapter, never()).uploadMessageToS3(any(MPFPayloadBase.class));
-        verify(mpfKafkaProducer, never()).publishKafkaMessageNonTransactional(any(KafkaOutboundMessageWrapper.class));
     }
 
     @Test

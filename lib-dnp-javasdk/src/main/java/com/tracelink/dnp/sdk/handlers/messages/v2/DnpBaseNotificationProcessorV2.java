@@ -168,7 +168,7 @@ public abstract class DnpBaseNotificationProcessorV2 extends DnpBaseMessageProce
                                         disableTranslate ? Optional.empty() : Optional.of(translateClient),
                                         new ArrayList<>(),
                                         tlRequestMessage.getMessageOptions(),
-                                        mpfIntermediateMessage.getMessage().getMessageFlow(),
+                                        mpfIntermediateMessage.getMessage().getTransactionObjectId(),
                                         false))))
                         .toList());
     }

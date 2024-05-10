@@ -20,11 +20,11 @@ import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpActivityProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderErrorMessageMessageProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpDeciderProcessorJsV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.js.DnpNotificationProcessorJsV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLMessageFlowRuntimeHandlerRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.messageflow.TLTransactionWorkflowRuntimeHandlerRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpActivityProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderProcessorRxV2;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpDeciderErrorMessageProcessorRxV2;
-import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpMessageFlowProcessorRx;
+import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpTransactionWorkflowProcessorRx;
 import com.tracelink.dnp.sdk.handlers.messages.v2.rx.DnpNotificationProcessorRxV2;
 import com.tracelink.dnp.utils.functional.Try;
 import io.reactivex.Single;
@@ -91,15 +91,16 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
     }
 
     /**
-     * Pass TLMessageFlowHandlerRx to reactive message processor
+     * Pass TLTransactionWorkflowHandlerRx to reactive message processor
      *
-     * @param messageFlowHandlerRx - reactive message handler
+     * @param transactionWorkflowHandlerRx - reactive message handler
      * @return DnpMessageProcessorV2Builder
      */
-    public DnpMessageProcessorV2Builder withMessageHandler(TLMessageFlowRuntimeHandlerRx messageFlowHandlerRx) {
+    public DnpMessageProcessorV2Builder withMessageHandler(
+            TLTransactionWorkflowRuntimeHandlerRx transactionWorkflowHandlerRx) {
         preflightCheckMessageHandlerNotAssigned();
-        messageHandlerRx = messageFlowHandlerRx;
-        messageHandlerType = MessageHandlerType.MESSAGE_FLOW_RX;
+        messageHandlerRx = transactionWorkflowHandlerRx;
+        messageHandlerType = MessageHandlerType.TRANSACTION_WORKFLOW_RX;
         return this;
     }
 
@@ -111,8 +112,8 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
      * @return DnpMessageProcessorBuilder
      */
     public DnpMessageProcessorV2Builder withMessageHandler(Object messageHandler) {
-        if (messageHandler instanceof TLMessageFlowRuntimeHandlerRx) {
-            return withMessageHandler((TLMessageFlowRuntimeHandlerRx) messageHandler);
+        if (messageHandler instanceof TLTransactionWorkflowRuntimeHandlerRx) {
+            return withMessageHandler((TLTransactionWorkflowRuntimeHandlerRx) messageHandler);
         } else if (messageHandler instanceof TLDeciderMessageHandlerRxV2) {
             return withMessageHandler((TLDeciderMessageHandlerRxV2) messageHandler);
         } else if (messageHandler instanceof TLActivityMessageHandlerRxV2) {
@@ -159,8 +160,8 @@ public class DnpMessageProcessorV2Builder extends DnpMessageProcessorBuilderBase
             case ERROR_RX:
                 messageProcessor = new DnpDeciderErrorMessageProcessorRxV2(this);
                 break;
-            case MESSAGE_FLOW_RX:
-                messageProcessor = new DnpMessageFlowProcessorRx(this);
+            case TRANSACTION_WORKFLOW_RX:
+                messageProcessor = new DnpTransactionWorkflowProcessorRx(this);
                 break;
             default:
                 throw new IllegalArgumentException("Invalid messageHandlerType: " + messageHandlerType);

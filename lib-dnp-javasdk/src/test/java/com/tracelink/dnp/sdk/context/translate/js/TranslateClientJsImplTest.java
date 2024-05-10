@@ -806,6 +806,30 @@ public class TranslateClientJsImplTest extends JsTestBase {
     }
 
     @Test
+    public void testPayloadSubstitutionNull() {
+        String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey1);
+        String k2 = String.format(SOLUTION_KEY_FORMAT, detailedKey2);
+        String v1 = "hello apt";
+        String v2 = "bye apt";
+        initTranslateTests(v1, v2, "Hallo apt", "Tschüss apt");
+        final String message = "getValue";
+        HelloRequest request = new HelloRequest(message);
+        final String funcName = "testPayloadSubstitutionNull";
+        JsTestEntity jsEntity = createEntity(dnpContextJs, funcName);
+        asyncExecute(request, jsEntity)
+                .doOnSuccess(res -> JsonObject.fromJson(res)
+                        .onSuccess(x -> {
+                            assertEquals(v1, x.getString(k1));
+                            assertEquals(v2, x.getString(k2));
+                        })
+                        .onFailure(ex -> fail("Failed parsing response: " + ex.getMessage())))
+                .doOnError(Throwable::printStackTrace)
+                .test()
+                .awaitCount(1)
+                .assertNoErrors();
+    }
+
+    @Test
     public void testLocaleAndLanguageKeysOnlyTranslateSuccess() {
         String k1 = String.format(SOLUTION_KEY_FORMAT, detailedKey3);
         String v1 = "Your total is {{numberFormat unitPrice \"currency\" locale}}";

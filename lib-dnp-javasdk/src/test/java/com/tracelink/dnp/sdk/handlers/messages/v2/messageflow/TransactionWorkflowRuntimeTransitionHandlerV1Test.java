@@ -10,12 +10,14 @@ import com.tracelink.dnp.api.context.headers.Headers;
 import com.tracelink.dnp.api.context.logging.ContextLogger;
 import com.tracelink.dnp.api.context.metric.MetricClient;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
+import com.tracelink.dnp.api.context.worldview.rx.ElasticsearchClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.S3ClientRx;
 import com.tracelink.dnp.api.context.worldview.rx.WorldviewClientRx;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.messages.v2.response.TLDeciderReturnV2;
 import com.tracelink.dnp.api.models.TLJsonObject;
 import com.tracelink.dnp.sdk.context.MPFTestBaseHelper;
+import com.tracelink.dnp.sdk.context.worldview.rx.ElasticsearchClientRxImpl;
 import com.tracelink.dnp.sdk.context.worldview.rx.WorldviewWorkflowHelper;
 import com.tracelink.dnp.sdk.handlers.messages.v2.DnpBaseMessageProcessorV2;
 import com.tracelink.dnp.sdk.mpf.message.v2.MPFIntermediateMessageV2;
@@ -31,6 +33,8 @@ import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.micrometer.core.instrument.DistributionSummary;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
+import org.elasticsearch.action.bulk.BulkItemResponse;
+import org.elasticsearch.action.bulk.BulkResponse;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
@@ -72,7 +76,7 @@ import static org.mockito.Mockito.when;
  * Created by jlamendola on 08Feb2023
  */
 @PrepareForTest({JsonSchemaManager.class, MPFS3Helper.class, DnpBaseMessageProcessorV2.class, MessageUtils.class,
-WorldviewWorkflowHelper.class})
+        WorldviewWorkflowHelper.class})
 @RunWith(PowerMockRunner.class)
 public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBaseHelper {
     public static final String TRANSACTION_ID = "tracelink_twf/00/objectType=appName:objectType"
@@ -84,6 +88,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
     private final Headers headers = mock(Headers.class);
     private final EventHeaders eventHeaders = mock(EventHeaders.class);
     private final S3ClientRx s3ClientRx = mock(S3ClientRx.class);
+    private final ElasticsearchClientRxImpl elasticSearchClientRx = mock(ElasticsearchClientRxImpl.class);
     private final String DEFAULT_OBJECT_TYPE = "appname:objectType";
     private static MetricClient metrics;
     private static DistributionSummary summary;
@@ -124,6 +129,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .thenReturn(Single.just(putObjectResponse));
         PowerMockito.when(s3ClientRx.updateModeledObject(any(), anyString(), any()))
                 .thenReturn(Single.just(putObjectResponse));
+        when(context.worldview().elasticsearch()).thenReturn(elasticSearchClientRx);
+        when(elasticSearchClientRx.index(any(), any())).thenReturn(mockBulkResponse());
+        when(elasticSearchClientRx.index(any(), any(), any())).thenReturn(mockBulkResponse());
         MetricClient metric = spy(MetricClient.class);
         when(context.metric()).thenReturn(metric);
         Counter counter = mock(Counter.class);
@@ -751,5 +759,9 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
                 .requestCharged(RequestCharged.REQUESTER)
                 .versionId(uuid())
                 .build();
+    }
+
+    private Single<BulkResponse> mockBulkResponse() {
+        return Single.just(new BulkResponse(new BulkItemResponse[1], 0));
     }
 }

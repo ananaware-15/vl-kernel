@@ -340,7 +340,6 @@ public class ElasticsearchUtils {
             while (matcher.find()) {
                 String matchedValue = matcher.group();
                 if (StringUtils.isNotEmpty(matchedValue) && !matchedValue.contains(":")) {
-                    //Something went wrong
                     return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
                 }
                 String subTypeValue = matcher.group().split(":")[1];
@@ -348,7 +347,8 @@ public class ElasticsearchUtils {
                 //A. Handle Explicit Error Conditions.
                 if (subTypeValue == null) {
                     //Something went wrong, value of subType shouldn't be null here.
-                    return BaseWorldviewClient.QUERY_ALL_SUBTYPE;
+                    throw new BadRequestException("Please provide a valid value for subType against which the "
+                            + "search should be performed");
                 } else if (subTypeValue.trim().startsWith("(")) {
                     //this operation is currently not supported.
                     throw new BadRequestException("This format of querying is not currently supported for subType. "

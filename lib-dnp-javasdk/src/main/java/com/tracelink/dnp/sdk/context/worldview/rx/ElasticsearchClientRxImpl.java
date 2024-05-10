@@ -538,7 +538,6 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
             var innerBoolQueryBuilder = QueryBuilders.boolQuery();
             if (queryObject.getQuery() != null) {
                 var logicalOperator = queryObject.getQuery().getLogicalOperator();
-                var queryStringSB = new StringBuilder();
                 var nestedQueryString = queryObject.getQuery().getNestedQuery();
                 if (!isEmpty(queryObject.getQuery().getQueryStringQuery())) {
                     String updatedQueryStringQuery = ElasticsearchUtils
@@ -546,9 +545,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
                             queryObject.getQuery().getQueryStringQuery());
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
-                    queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");
                     var innerQueryStringBuilder = constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryStringSB.toString()), queryObject);
+                            QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
                     if (logicalOperator == ESLogicalOperatorEnum.OR) {
                         innerBoolQueryBuilder.should(innerQueryStringBuilder);
                     } else {
@@ -573,10 +571,8 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                             dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
                             queryObject.getQueryStringQuery());
                     updatedQueryStringQuery = handleExplicitNullInQuery(updatedQueryStringQuery);
-                    var queryStringSB = new StringBuilder();
-                    queryStringSB.append(" (").append(updatedQueryStringQuery).append(")");
                     var innerQueryStringBuilder = constructQueryStringParams(
-                            QueryBuilders.queryStringQuery(queryStringSB.toString()), queryObject);
+                            QueryBuilders.queryStringQuery(" (" + updatedQueryStringQuery + ")"), queryObject);
                     innerBoolQueryBuilder.must(innerQueryStringBuilder);
                 }
                 var nestedQueries = queryObject.getNestedQueries();

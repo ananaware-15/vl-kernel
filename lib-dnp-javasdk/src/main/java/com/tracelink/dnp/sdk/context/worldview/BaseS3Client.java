@@ -1715,10 +1715,10 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
      * For data - convert the input jsonString to a JsonObject and add it to "data" element
      *
      * @param metadata    metadata
-     * @param dataJsonStr data as json string
+     * @param jsonStr data as json string
      * @return a json object
      */
-    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String dataJsonStr) {
+    protected JsonObject constructJsonObjectInternal(Map<String, String> metadata, String jsonStr) {
         // construct the json object
         JsonObject jsonObject = new JsonObject();
 
@@ -1752,15 +1752,19 @@ public abstract class BaseS3Client extends BaseWorldviewClient {
                 }
             }
         });
-        var dataJson = JsonObject.fromJson(dataJsonStr)
+        var jsonFromStore = JsonObject.fromJson(jsonStr)
                 .orElseThrow(e -> {
                     contextLogger.error("PutModeledS3Object: failed to convert S3 object to json");
                     throw new InternalException("Failed to convert S3 data to json", e);
                 });
-        if (dataJson.containsKey(DATA_NODE) && dataJson.containsKey(SCHEMA_ID)) {
-            jsonObject.put(JsonAttributes.DATA, dataJson.getJsonObject(DATA_NODE));
+        if (jsonFromStore.containsKey(JsonAttributes.TRANSACTION_DETAILS)) {
+            jsonObject.put(JsonAttributes.TRANSACTION_DETAILS,
+                    jsonFromStore.getJsonObject(JsonAttributes.TRANSACTION_DETAILS));
+        }
+        if (jsonFromStore.containsKey(DATA_NODE) && jsonFromStore.containsKey(SCHEMA_ID)) {
+            jsonObject.put(JsonAttributes.DATA, jsonFromStore.getJsonObject(DATA_NODE));
         } else {
-            jsonObject.put(JsonAttributes.DATA, dataJson);
+            jsonObject.put(JsonAttributes.DATA, jsonFromStore);
         }
         return jsonObject;
     }

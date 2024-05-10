@@ -53,7 +53,7 @@
       {
         "tlqeS3OrderMemberShipEndDate": "start",
         "tlqeS3OrderMemberShipStartDate": "end",
-        "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_membershipType": "type1"
+        "ext_membershipType": "type1"
 
       }
     ]

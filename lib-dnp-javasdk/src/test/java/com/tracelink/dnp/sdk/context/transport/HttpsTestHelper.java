@@ -41,17 +41,17 @@ public class HttpsTestHelper {
      * Mock the usage of the Metric Client for HTTPS methods.
      */
     public void mockMetrics() {
-        PowerMockito.mockStatic(Timer.class);
-        Timer.Sample mockedSample = Mockito.mock(Timer.Sample.class);
-        PowerMockito.when(Timer.start()).thenReturn(mockedSample);
+//        PowerMockito.mockStatic(Timer.class);
+//        Timer.Sample mockedSample = Mockito.mock(Timer.Sample.class);
+//        PowerMockito.when(Timer.start()).thenReturn(mockedSample);
 
         PowerMockito.mockStatic(DefaultMetricRegistry.class);
         DefaultMetricRegistry mockedDefaultMetricRegistry = Mockito.mock(DefaultMetricRegistry.class,
                 Mockito.withSettings().verboseLogging());
 
-        Timer mockedTimer = Mockito.mock(Timer.class);
-        Mockito.when(mockedDefaultMetricRegistry.timer(Mockito.any(Class.class), Mockito.isA(String.class),
-                Mockito.any(Pair.class))).thenReturn(mockedTimer);
+//        Timer mockedTimer = Mockito.mock(Timer.class);
+//        Mockito.when(mockedDefaultMetricRegistry.timer(Mockito.any(Class.class), Mockito.isA(String.class),
+//                Mockito.any(Pair.class))).thenReturn(mockedTimer);
 
         Counter mockedCounter = Mockito.mock(Counter.class, Mockito.withSettings().verboseLogging());
         Mockito.when(mockedDefaultMetricRegistry.counter(Mockito.any(Class.class), Mockito.isA(String.class),

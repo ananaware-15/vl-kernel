@@ -932,37 +932,36 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
     }
 
     private Completable authorizeByS3ClientOwner(String... keys) {
-        //TODO UNCOMMENT THIS
-//        for (String key : keys) {
-//            if (key.startsWith("http")) {
-//
-//                if (s3ClientOwner != null
-//                        && key.startsWith("http")
-//                        && !key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + s3ClientOwner + "/")) {
-//                    return Completable.error(new
-//                            AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
-//                } else if (s3ClientOwner == null
-//                        && Arrays.stream(S3ClientOwner.values())
-//                        .filter(x -> key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + x + "/"))
-//                        .findFirst().isPresent()) {
-//                    return Completable.error(
-//                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
-//                }
-//
-//            } else {
-//                if (s3ClientOwner != null
-//                        && !key.startsWith(s3ClientOwner + "/")) {
-//                    return Completable.error(new
-//                            AccessDeniedException("S3 client owner doesn't match with keyRelative prefix: " + key));
-//                } else if (s3ClientOwner == null
-//                        && Arrays.stream(S3ClientOwner.values())
-//                        .filter(x -> key.startsWith(x + "/"))
-//                        .findFirst().isPresent()) {
-//                    return Completable.error(
-//                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
-//                }
-//            }
-//        }
+        for (String key : keys) {
+            if (key.startsWith("http")) {
+
+                if (s3ClientOwner != null
+                        && key.startsWith("http")
+                        && !key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + s3ClientOwner + "/")) {
+                    return Completable.error(new
+                            AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+                } else if (s3ClientOwner == null
+                        && Arrays.stream(S3ClientOwner.values())
+                        .filter(x -> key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + x + "/"))
+                        .findFirst().isPresent()) {
+                    return Completable.error(
+                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+                }
+
+            } else {
+                if (s3ClientOwner != null
+                        && !key.startsWith(s3ClientOwner + "/")) {
+                    return Completable.error(new
+                            AccessDeniedException("S3 client owner doesn't match with keyRelative prefix: " + key));
+                } else if (s3ClientOwner == null
+                        && Arrays.stream(S3ClientOwner.values())
+                        .filter(x -> key.startsWith(x + "/"))
+                        .findFirst().isPresent()) {
+                    return Completable.error(
+                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+                }
+            }
+        }
         return Completable.complete();
     }
 
@@ -1609,7 +1608,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     Pair<String, String> subWorkflowAndVersion = Pair.of(
                             subWorkflowVersionOwner.getLeft(), subWorkflowVersionOwner.getMiddle());
                     isWorkflowObject.set(StringUtils.isNotEmpty(subWorkflowAndVersion.getRight()));
-                    if (isWorkflowObject.get() && !WorldviewWorkflowHelper.isTransactionWorkflow(originalJsonObject)) {
+                    if (isWorkflowObject.get() && s3ClientOwner != S3ClientOwner.TRACELINK_TWF) {
                         if (update) {
                             return WorldviewWorkflowHelper.processWorkflow(originalJsonObject,
                                     this.dnpContextRx, bypassWorkflow, condition, workflowS3Adapter,

@@ -192,6 +192,7 @@ public class ElasticsearchClientRxImplTest extends WorldviewClientTestBase {
             compartmentPrefix + "dnpPlayer_00003");
     private final List<String> defaultKeysNested = List.of(compartmentPrefix + "dnpUserWithNestedType_4564345345343535",
             compartmentPrefix + "dnpUserWithNestedType_4564000353450");
+    private final List<String> defaultKeysSubType = List.of(compartmentPrefix + "tlqe:dnpUser_34", compartmentPrefix + "tlqe:dnpUser_12", compartmentPrefix + "tlqe:dnpUser_324");
 
 
     private static final String defaultAppName = "ESClientAppRx-Tester";

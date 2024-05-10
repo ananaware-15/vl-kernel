@@ -137,6 +137,21 @@
                   "normalizer": "lowercase"
                 }
               }
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom_ext_membershipPrice": {
+              "index": true,
+              "store": true,
+              "type": "long"
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom1_ext_membershipPrice": {
+              "index": true,
+              "store": true,
+              "type": "long"
+            },
+            "e45b8bd8-1b95-4b4e-9f7e-da1071ac3b0a_ext_custom2_ext_membershipPrice": {
+              "index": true,
+              "store": true,
+              "type": "long"
             }
           }
         },

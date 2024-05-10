@@ -308,16 +308,12 @@ public class RequestMessageUtils {
                     }
 
                     return MessageUtils.createTimerRequestMessage(logger,
-                                    timerHolder.getMessageType(),
-                                    timerHolder.getMessageService(),
-                                    timerHolder.getPayload(),
                                     requestHeader,
                                     redisMessageType,
                                     messageProcessingId,
                                     translateClient,
                                     stack,
-                                    timerHolder,
-                                    timerHolder.getMessageFlowState())
+                                    timerHolder)
                             .map(message -> message.withRetrialConfiguration(retrialConfig));
                         }
                 );

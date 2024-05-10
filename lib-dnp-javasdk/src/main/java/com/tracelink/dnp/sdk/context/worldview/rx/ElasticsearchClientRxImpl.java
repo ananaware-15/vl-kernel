@@ -524,7 +524,11 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                     }
                 }
                 if (null != nestedQueryString && !nestedQueryString.isEmpty()) {
-                    return buildNestedQuery(nestedQueryString)
+                    String updatedNestedQuery = ElasticsearchUtils
+                            .performCommonCustomAttributeSubstitution(contextLogger,
+                                    dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                                    nestedQueryString);
+                    return buildNestedQuery(updatedNestedQuery)
                             .flatMap(nestedQueryBuilder -> {
                                 if (logicalOperator == ESLogicalOperatorEnum.OR) {
                                     innerBoolQueryBuilder.should(nestedQueryBuilder);
@@ -550,7 +554,12 @@ public class ElasticsearchClientRxImpl extends BaseElasticsearchClient implement
                 if (nestedQueriesPresent) {
                     for (var nestedQuery : nestedQueries.entrySet()) {
                         var nestedQueryBuilder = QueryBuilders.nestedQuery(nestedQuery.getKey(),
-                                QueryBuilders.queryStringQuery(nestedQuery.getValue()), ScoreMode.Avg);
+                                QueryBuilders.queryStringQuery(ElasticsearchUtils
+                                        .performCommonCustomAttributeSubstitution(contextLogger,
+                                                dnpHeaderData.getProcessNetworkId(),
+                                                subTypeNameToSubstitute,
+                                                nestedQuery.getValue())),
+                                ScoreMode.Avg);
                         innerBoolQueryBuilder.must(nestedQueryBuilder);
                     }
                 }

@@ -114,6 +114,7 @@ import java.util.Objects;
 
 import static com.tracelink.dnp.adminutils.mpf.MPFConstants.MPF_DECIDER_ERROR_MESSAGE_TYPE;
 import static com.tracelink.dnp.sdk.mpf.kafka.MPFKafkaConsumer.MPF_CONSUMER_HEALTH_CHECK_FAILURE_COUNT;
+import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.APP_NAME;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_AWS_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.CURRENT_TL_REGION;
 import static com.tracelink.dnp.sdk.mpf.utils.MPFBaseUtil.EXPECTED_ERROR_MESSAGE;
@@ -146,6 +147,7 @@ public class MPFTestBaseHelper {
     protected static ModuleContext moduleContext = ModuleContext.builder()
             .withApplicationId(uuid())
             .withManifestId(uuid())
+            .withAppName(APP_NAME)
             .withModuleName("MPFTestBaseHelper").build();
     protected RedisClient redisClient;
     protected static RegionUtils regionUtils;

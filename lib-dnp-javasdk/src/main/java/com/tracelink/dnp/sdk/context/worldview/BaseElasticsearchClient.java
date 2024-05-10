@@ -1005,6 +1005,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     JsonObject payloadJson = JsonObject.fromJson(payload).get();
                     return stripOffAttributesFromPayload(payloadJson,
                             fieldSet, null,
+                            payloadJson.getString(SCHEMA_ID),
                             payloadJson.getString(SUBTYPE));
                 })
                 .map(JsonObject::toString);
@@ -1021,6 +1022,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
      */
     private static JsonObject stripOffAttributesFromPayload(JsonObject jsonObject, Set<String> storedFields,
                                                             String parentField,
+                                                            String basetypeName,
                                                             String subtypeName) {
         Iterator<String> fieldIterator = jsonObject.fieldNames().iterator();
         Map<String, Pair<String, Object>> subTypeFieldModifications = new HashMap<>();
@@ -1031,6 +1033,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             if (jsonObject.getValue(field) instanceof JsonObject) {
                 stripOffAttributesFromPayload(jsonObject.getJsonObject(field), storedFields,
                         absoluteField,
+                        basetypeName,
                         subtypeName);
             } else if (jsonObject.getValue(field) instanceof JsonArray) {
                 // If the field is an array, validate each item in the array
@@ -1040,6 +1043,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                     if (jsonArray.getValue(i) instanceof JsonObject) {
                         stripOffAttributesFromPayload(jsonArray.getJsonObject(i), storedFields,
                                 absoluteField,
+                                basetypeName,
                                 subtypeName);
                     } else {
                         doesJsonArrayNotContainJsonObject = true;
@@ -1104,7 +1108,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
             } else {
                 // This field is not valid, remove it from the object
                 // Skip top level (metadata fields)
-                if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                     Object currentValueOfField = jsonObject.getValue(field);
                     jsonObject.putNull(field);
 

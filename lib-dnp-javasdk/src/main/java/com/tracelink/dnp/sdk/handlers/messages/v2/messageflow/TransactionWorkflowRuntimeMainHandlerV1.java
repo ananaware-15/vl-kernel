@@ -17,7 +17,6 @@ import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 
-import java.util.Optional;
 import java.util.UUID;
 
 import io.reactivex.Single;
@@ -242,7 +241,7 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     private void setTransactionIdIfObjectIsPrepopulated(SingleMessage<TLJsonObject> message) {
         String guid = message.getPayload().getString(JsonAttributes.ID);
         String objectType = message.getPayload().getString(JsonAttributes.SCHEMA_ID);
-        if (StringUtils.isNotEmpty(message.getPayloadWrapper().getTransactionObjectId())
+        if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())
                 && StringUtils.isNotEmpty(guid) && StringUtils.isNotEmpty(objectType)) {
             String keyRelative = WorldviewWorkflowHelper.buildTransactionObjectKeyRelative(guid, objectType);
             ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).setTransactionObjectId(keyRelative);

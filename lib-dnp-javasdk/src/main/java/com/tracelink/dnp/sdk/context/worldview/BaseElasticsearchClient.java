@@ -1052,7 +1052,7 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
                 }
 
                 if (doesJsonArrayNotContainJsonObject) {
-                    if (absoluteField.contains(".") && !storedFields.contains(absoluteField)) {
+                    if (absoluteField.startsWith(basetypeName) && !storedFields.contains(absoluteField)) {
                         Object currentValueOfField = jsonObject.getValue(field);
                         jsonObject.putNull(field);
 

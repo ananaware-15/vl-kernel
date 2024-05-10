@@ -129,7 +129,6 @@ public class MessageClientBase {
         this.contextReqs = contextReqs;
 
         //Metrics
-        logger.info("GETTING METRIC REGISTRY!!!!");
         metricRegistry = ModuleCollection.getItem(moduleContext, MetricRegistry.class);
         if (Objects.isNull(metricRegistry)) {
             metricRegistry = new MetricRegistry(moduleContext);

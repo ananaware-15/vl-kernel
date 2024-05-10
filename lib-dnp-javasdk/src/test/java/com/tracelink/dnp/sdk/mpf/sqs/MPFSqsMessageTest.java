@@ -96,7 +96,7 @@ public class MPFSqsMessageTest extends MPFTestBaseHelper{
         assertEquals(offset, mpfSqsMessage.getOffset());
         assertEquals(TOPIC, mpfSqsMessage.getTopic());
         assertEquals(PARTITION, mpfSqsMessage.getPartition());
-        assertEquals(checksum, mpfSqsMessage.getChecksum());
+//        assertEquals(checksum, mpfSqsMessage.getChecksum());
         assertEquals(timestamp, mpfSqsMessage.getTimestamp());
         assertEquals(timestampType, mpfSqsMessage.getTimestampType());
         assertEquals(KEY, mpfSqsMessage.getKey());

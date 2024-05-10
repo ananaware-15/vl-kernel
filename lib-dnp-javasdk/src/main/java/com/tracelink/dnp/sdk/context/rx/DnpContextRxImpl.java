@@ -215,9 +215,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     return this;
                 })
                 .flatMap(this::validateFieldsMaybe)
-                .doOnEvent((resp, err) -> contextInitializeSample.stop(contextInitializeTimer))
-                .doOnError(ex -> logger.error("HORRIFIC FAILURE", ex))
-                .doOnSuccess(ctx -> logger.info("SUCCEEDED AGAIN!!"));
+                .doOnEvent((resp, err) -> contextInitializeSample.stop(contextInitializeTimer));
     }
 
     /**
@@ -336,9 +334,7 @@ public class DnpContextRxImpl implements DnpContextRx {
                     }
                 })
                 .map(WorldviewClientRxImpl.WALRxClientBuilder::build)
-                .doOnEvent((ign, ex) -> fullSample.stop(metricRegistry.timer(getClass(), metric)))
-                .doOnSuccess(wv -> logger.info("SUCCEEDED!!!!"))
-                .doOnError(ex -> logger.error("HORRIFIC FAILURE", ex));
+                .doOnEvent((ign, ex) -> fullSample.stop(metricRegistry.timer(getClass(), metric)));
     }
 
     private boolean excludeTldbForApp(Headers headers) {

@@ -717,7 +717,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-                    return authorizeByS3ClientOwner(jsonObject, null,
+                    return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
                             WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
                             .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
                                     jsonObject, false, null));

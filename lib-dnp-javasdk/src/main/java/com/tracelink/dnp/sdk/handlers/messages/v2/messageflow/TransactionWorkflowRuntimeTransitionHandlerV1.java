@@ -504,6 +504,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
                     elasticSearchJson.remove(JsonAttributes.DATA);
                     elasticSearchJson.put(schemaId, data);
+                    context.log().info("HELLO, sending ES index: " + elasticSearchJson);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                     List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
                             .map(bulkResponse -> putResponse);

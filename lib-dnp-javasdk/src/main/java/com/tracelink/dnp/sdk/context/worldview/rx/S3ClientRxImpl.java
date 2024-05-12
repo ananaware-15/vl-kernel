@@ -709,8 +709,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
         }
 
         // check if object already exists
-        Single<PutObjectResponse> action = authorizeByS3ClientOwner(keyRelative)
-                .andThen(doesObjectExistInternal(s3TypeEnum, keyRelative)
+        Single<PutObjectResponse> action = doesObjectExistInternal(s3TypeEnum, keyRelative)
                 .flatMap(exists -> {
                     if (exists) {
                         throw keyAlreadyExistsException(keyRelative);
@@ -718,12 +717,15 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     //To ensure, new s3 object always gets stored on s3 path - partitioned by ownerId
                     s3FileToBeCheckedOnOldPath.remove(keyRelative);
                     generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, false, null);
+                    return authorizeByS3ClientOwner(jsonObject, new JsonObject(),
+                            WorldviewWorkflowHelper.S3WriteOperation.CREATE, keyRelative)
+                            .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative,
+                                    jsonObject, false, null));
                 })
                 .onErrorResumeNext(e -> {
                     contextLogger.error("Error in putModeledObject: {}", e.getMessage(), e);
                     return Single.error(e);
-                }));
+                });
         return wrapInMetricsSingle(action, S3MetricsEnum.PUT_MODELED_OBJECT);
     }
 
@@ -798,8 +800,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
             return Single.error(emptyKeyRelativeException());
         }
         generateDefaultIdIfIdNotPresent(jsonObject, s3TypeEnum, keyRelative);
-        Single<PutObjectResponse> action = authorizeByS3ClientOwner(keyRelative)
-                .andThen(getObjectMetadata(s3TypeEnum, keyRelative)
+        Single<PutObjectResponse> action = getObjectMetadata(s3TypeEnum, keyRelative)
                 .map(metadata -> {
                     boolean hasAccess = hasAccess(keyRelative, metadata, true);
                     if (!hasAccess) {
@@ -811,9 +812,10 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     return metadata;
                 })
                 .flatMap(metadata -> getModeledObjectInternal(s3TypeEnum, keyRelative))
-                .flatMap(objectFromStore -> {
-                    return putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject, true, objectFromStore);
-                })
+                .flatMap(objectFromStore -> authorizeByS3ClientOwner(jsonObject, objectFromStore,
+                        WorldviewWorkflowHelper.S3WriteOperation.UPDATE, keyRelative)
+                        .flatMap(authorizedJsonObject -> putModeledObjectInternal(s3TypeEnum, keyRelative, jsonObject,
+                                true, objectFromStore)))
                 .onErrorResumeNext(ex -> fallbackWithExceptionHandling(ex, keyRelative,
                         () -> updateModeledObject(s3TypeEnum, keyRelative, jsonObject, s3Options),
                         () -> {
@@ -823,7 +825,7 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                             contextLogger.error("Error in putModeledObject: {}", ex.getMessage(), ex);
                             return Single.error(ex);
                         },
-                        Single.class)));
+                        Single.class));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_MODELED_OBJECT);
     }
@@ -885,6 +887,46 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                         }));
 
         return wrapInMetricsSingle(action, S3MetricsEnum.UPDATE_UNMODELED_OBJECT_AS_BYTES);
+    }
+
+    /**
+     * Authorization of the incoming write request to S3.
+     *
+     * @param jsonObject - incoming object
+     * @param existingObject - existing object if applicable
+     * @param operation - type of s3 operation
+     * @param keys - s3 relative key
+     * @return incoming object
+     */
+    private Single<JsonObject> authorizeByS3ClientOwner(JsonObject jsonObject, JsonObject existingObject,
+                                                        WorldviewWorkflowHelper.S3WriteOperation operation,
+                                                        String... keys) {
+        for (String key : keys) {
+            if (key.startsWith("http")) {
+                if (s3ClientOwner != null
+                        && key.startsWith("http")
+                        && !key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + s3ClientOwner + "/")) {
+                    return Single.error(new
+                            AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+                } else if (s3ClientOwner == null
+                        && Arrays.stream(S3ClientOwner.values())
+                        .anyMatch(x -> key.contains(OWNER_ID_IN_PRESIGNEDURL + ownerId + "/" + x + "/"))) {
+                    return Single.error(
+                            new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + key));
+                }
+            } else {
+                if (key.contains(S3ClientOwner.TRACELINK_TWF.toString())) {
+                    if (s3ClientOwner != null && !key.startsWith(s3ClientOwner + "/")) {
+                        return Single.error(new AccessDeniedException("S3 client owner "
+                                + "doesn't match with keyRelative prefix: " + key));
+                    } else if (s3ClientOwner == null) {
+                        return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject,
+                                existingObject, operation, key);
+                    }
+                }
+            }
+        }
+        return Single.just(existingObject);
     }
 
     private Completable authorizeByS3ClientOwner(String... keys) {
@@ -1581,15 +1623,6 @@ public class S3ClientRxImpl extends BaseS3Client implements S3ClientRx {
                     }
                 })
                 .flatMap(jsonObject -> {
-                    if (WorldviewWorkflowHelper.isTransactionWorkflow(jsonObject)
-                            && (objectFromStore == null
-                            || WorldviewWorkflowHelper.isTransactionWorkflow(objectFromStore))
-                            && StringUtils.isBlank(s3ClientOwner.toString())) {
-                        return WorldviewWorkflowHelper.validateTransactionWorkflow(jsonObject, objectFromStore, update);
-                    } else {
-                        return Single.just(jsonObject);
-                    }
-                }).flatMap(jsonObject -> {
                     String fullKey = generateKey(s3TypeEnum, keyRelative);
                     String schemaId = getSchemaIdFromJsonObject(jsonObject);
                     String subType = getSubtypeFromJsonObject(jsonObject);

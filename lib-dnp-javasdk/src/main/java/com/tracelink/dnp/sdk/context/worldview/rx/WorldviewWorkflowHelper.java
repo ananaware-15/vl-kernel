@@ -15,6 +15,7 @@ import com.tracelink.dnp.adminutils.workflow.SubWorkflowData;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.request.WriteBatch;
 import com.tracelink.dnp.api.context.worldview.tldb.result.WriteResultEntry;
+import com.tracelink.dnp.api.exceptions.AccessDeniedException;
 import com.tracelink.dnp.api.exceptions.BadRequestException;
 import com.tracelink.dnp.api.exceptions.ValidationException;
 import com.tracelink.dnp.api.exceptions.WorkflowProcessingException;
@@ -68,6 +69,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.tracelink.dnp.sdk.context.worldview.BaseWorldviewClient.AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG;
 import static com.tracelink.dnp.sdk.utils.GlobalConstants.PROMETHEUS_OWNER_ID;
 
 public class WorldviewWorkflowHelper {
@@ -132,6 +134,11 @@ public class WorldviewWorkflowHelper {
             + "be removed and only if the process state is PAUSED";
     public static final String TRANSACTION_WORKFLOW_CREATE_FAILED = "New Transaction Workflows must be set to "
             + "PENDING_START or SUBMITTED";
+
+    public enum S3WriteOperation {
+        CREATE,
+        UPDATE
+    }
 
 
     /**
@@ -2345,15 +2352,20 @@ public class WorldviewWorkflowHelper {
      *
      * @param transactionWorkflowJson - transaction workflow json to be added to the db
      * @param jsonFromStore           - transaction workflow json from the db
-     * @param isUpdate                - flag if update or create
+     * @param operation               - type of s3 operation
+     * @param keyRelative             - s3 key relative
      * @return something
      */
     public static Single<JsonObject> validateTransactionWorkflow(JsonObject transactionWorkflowJson,
-                                                                 JsonObject jsonFromStore, boolean isUpdate) {
-        if (isUpdate) {
+                                                                 JsonObject jsonFromStore,
+                                                                 WorldviewWorkflowHelper.S3WriteOperation operation,
+                                                                 String keyRelative) {
+        if (operation == S3WriteOperation.UPDATE) {
             return validateTransactionWorkflowUpdate(transactionWorkflowJson, jsonFromStore);
-        } else {
+        } else if (operation == S3WriteOperation.CREATE) {
             return validateNewTransactionWorkflow(transactionWorkflowJson);
+        } else {
+            return Single.error(new AccessDeniedException(AUTHORIZE_S3_CLIENT_OWNER_ERR_MSG + keyRelative));
         }
     }
 

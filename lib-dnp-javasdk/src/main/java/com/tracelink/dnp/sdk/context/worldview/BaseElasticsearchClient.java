@@ -774,13 +774,19 @@ public abstract class BaseElasticsearchClient extends BaseWorldviewClient {
 
     protected void parseQuery(SearchSourceBuilder searchSourceBuilder,
                               String query,
+                              String subTypeNameToSubstitute,
                               boolean isSortQuery) throws IOException {
         SearchModule searchModule = new SearchModule(Settings.EMPTY, false, Collections.emptyList());
+        String updatedQueryAfterSubstitution = ElasticsearchUtils
+                .performCommonCustomAttributeSubstitution(contextLogger,
+                dnpHeaderData.getProcessNetworkId(), subTypeNameToSubstitute,
+                query);
+
         XContentParser parser = XContentFactory
                 .xContent(XContentType.JSON)
                 .createParser(new NamedXContentRegistry(searchModule.getNamedXContents()),
                         null,
-                        query);
+                        updatedQueryAfterSubstitution);
         if (isSortQuery) {
             // To maintain API consistency with aggregation query, we require user to pass the sort field name
             // Prior to passing it to the builder, we have to skip the first three tokens

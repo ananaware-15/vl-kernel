@@ -497,7 +497,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
         removeTransactionNullOrEmptyFields(transaction);
         return Single.just(isBeginTransition)
                 .flatMap(isBegin -> {
-                    context.log().info("Hello, writing to " + keyRelative);
+                    context.log().debug("Writing transaction workflow to " + keyRelative);
                     return isBegin
                             ? context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, keyRelative, transaction)
                             : context.worldview().s3().updateModeledObject(S3TypeEnum.STATIC, keyRelative, transaction);
@@ -507,7 +507,7 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1 implements TLTransact
                     JsonObject data = transaction.getJsonObject(JsonAttributes.DATA);
                     elasticSearchJson.remove(JsonAttributes.DATA);
                     elasticSearchJson.put(schemaId, data);
-                    context.log().info("Hello, upserting index to ES: " + elasticSearchJson);
+                    context.log().debug("Upserting transaction workflow index to ES: " + elasticSearchJson);
                     return context.worldview().elasticsearch().index(ESIndexTypeEnum.MUTABLE,
                                     List.of(elasticSearchJson.toString()), ESApiVersionEnum.V2)
                             .map(bulkResponse -> putResponse);

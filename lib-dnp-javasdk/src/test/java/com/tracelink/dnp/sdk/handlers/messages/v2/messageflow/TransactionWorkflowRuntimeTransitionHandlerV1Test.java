@@ -166,6 +166,8 @@ public class TransactionWorkflowRuntimeTransitionHandlerV1Test extends MPFTestBa
         transformablePayload.put(JsonAttributes.TRANSACTION_DETAILS, new TLJsonObject());
         transformablePayload.getJsonObject(JsonAttributes.TRANSACTION_DETAILS).put(JsonAttributes.PROCESS_STATUS,
                 TransactionProcessStatus.SUBMITTED.value());
+        transformablePayload.put(JsonAttributes.DATA, new TLJsonObject());
+        transformablePayload.getJsonObject(JsonAttributes.DATA).put("title","imatitle");
     }
 
     @After

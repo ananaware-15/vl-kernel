@@ -106,6 +106,7 @@ function testInvalidIETFLanguageKey(context, event) {
         result: translationResult
     };
 }
+
 /**
  * Handle incoming event.
  *
@@ -130,6 +131,26 @@ function testPayloadSubstitutionSuccess(context, event) {
         [k2]: translationResult[k2],
         result: translationResult
     }
+}
+
+/**
+ * Handle incoming event.
+ *
+ * @param {*} context - DNP context
+ * @param {*} event - Event data
+ */
+function testPayloadSubstitutionNull(context, event) {
+    const k1 = "i18n.solution.incident.welcomeMessage.i18n";
+    let k2 = "i18n.solution.incident.farewellMessage.i18n";
+    keys = [k1, k2];
+    const translationResult = context.translate().translate("solutionId", null, null, null, keys);
+    context.log().trace('* translationResult=' + JSON.stringify(translationResult));
+    translationResult.forEach((translation, resourceKey) => context.log().trace(`**** ${resourceKey} => ${translation}`));
+    return {
+        [k1]: translationResult[k1],
+        [k2]: translationResult[k2],
+        result: translationResult
+    };
 }
 
 /**

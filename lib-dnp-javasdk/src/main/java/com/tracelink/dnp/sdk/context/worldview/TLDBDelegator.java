@@ -253,7 +253,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(dw -> {
                     MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
                     if (metricClient != null) {
-                        db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
+                        //db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
                     }
                     return  wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                             ContextUtils.getChildWriteContext(params.getRight())),
@@ -362,7 +362,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(dw -> {
                     MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
                     if (metricClient != null) {
-                        db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
+                        //db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
                     }
                     return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
@@ -590,7 +590,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(dw -> {
                     MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
                     if (metricClient != null) {
-                        db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
+                        //db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
                     }
                     return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
@@ -619,7 +619,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(dw -> {
                     MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
                     if (metricClient != null) {
-                        db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
+                        //db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
                     }
                     return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),
@@ -708,7 +708,7 @@ public class TLDBDelegator implements SchemaRepoObserver {
                 .flatMap(dw -> {
                     MetricClient metricClient = DefaultMetricRegistry.instance(moduleContext);
                     if (metricClient != null) {
-                        db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
+                        //db.withMetricClient(DefaultMetricRegistry.instance(moduleContext));
                     }
                     return wrapInMetricsSingle(db.saveMany(((WriteBatchImpl) dw.workingBatch).toTLDBWriteBatch(),
                                     ContextUtils.getChildWriteContext(params.getRight())),

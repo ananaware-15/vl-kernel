@@ -8,6 +8,7 @@ import com.tracelink.wv.client.result.DeleteResult;
 import com.tracelink.wv.client.result.ReadResult;
 import com.tracelink.wv.client.result.WorldviewBatchWriteResult;
 import com.tracelink.wv.client.result.WriteResult;
+import com.tracelink.wv.client.utils.MetricUtil;
 import com.tracelink.wv.common.model.context.ReadContext;
 import com.tracelink.wv.common.model.context.WriteContext;
 import com.tracelink.wv.common.model.query.Query;
@@ -41,7 +42,8 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
     public static String INVALID_TRANSITION = "Invalid transition";
     public static String TRANSITION_FAILED = "The event saved changes to your object and transitioned, "
             + "but post-transition events failed.";
-
+    private boolean enableMetrics = false;
+    private MetricUtil metricUtil;
     @Override
     public Single<WriteResult> insertOne(String s, WriteContext writeContext) {
         return Single.error(new InternalServerErrorException(INSERT_ONE_ERROR_MSG));
@@ -130,6 +132,6 @@ public class TLDatabaseRxNegativeTestImp implements TLDatabaseRx {
 
     @Override
     public void withMetricClient(MetricClient metricClient) {
-
+        this.enableMetrics = false;
     }
 }

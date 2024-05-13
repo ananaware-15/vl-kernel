@@ -1,6 +1,5 @@
 package com.tracelink.dnp.sdk.handlers.messages.v2.messageflow;
 
-import com.github.jknack.handlebars.internal.lang3.StringUtils;
 import com.tracelink.dnp.adminutils.workflow.TransactionProcessStatus;
 import com.tracelink.dnp.api.context.rx.DnpContextRx;
 import com.tracelink.dnp.api.context.worldview.tldb.S3TypeEnum;
@@ -17,6 +16,7 @@ import com.tracelink.dnp.sdk.redis.RedisClient;
 import com.tracelink.dnp.utils.parser.JsonObject;
 import com.tracelink.wv.common.util.json.JsonAttributes;
 import io.reactivex.Single;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.AbstractMap;
 import java.util.UUID;
@@ -135,28 +135,32 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
                 .withPayload(transaction);
         String processStatus = transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.PROCESS_STATUS);
+        Single<TLRequestMessageV2> modifiedDeciderMessage = Single.just(deciderMessage);
         if (StringUtils.isEmpty(message.getPayloadWrapper().getTransactionObjectId())) {
             context.log().debug("TWF Start the workflow for: {}", message.getMessageProcessingId());
             beginTransactionWorkflow(context, message, transaction);
+            modifiedDeciderMessage = Single.just(deciderMessage);
         } else if (StringUtils.equals(TransactionProcessStatus.SUCCESS.value(), processStatus)) {
-            deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
-            endTransactionWorkflow(transaction, context, deciderMessage, message);
+            modifiedDeciderMessage = endTransactionWorkflow(transaction, context, deciderMessage, message);
         } else if (StringUtils.equals(TransactionProcessStatus.PAUSED.value(), processStatus)) {
             //TODO TL-30222 pause transaction workflow
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+            modifiedDeciderMessage = Single.just(deciderMessage);
         } else if (StringUtils.isNotEmpty(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
                 .getString(JsonAttributes.BASE_TRANSITION_POST_ACTION))) {
             //TODO TL-[number pending] Add CTPA check to if and handling here
             handleBtpaOperations(message, deciderMessage, transaction, context);
+            modifiedDeciderMessage = Single.just(deciderMessage);
         } else if (!StringUtils.equals(TransactionProcessStatus.ACTIVE.value(), processStatus)
                 && !StringUtils.equals(TransactionProcessStatus.SUBMITTED.value(), processStatus)) {
             //TODO TL-30219 Error handling for invalid responses of some kind
             deciderMessage = new TLRequestMessageV2();
             response.withActionType(TLDeciderReturnV2.ActionType.DECIDER_RESPONSE);
+            modifiedDeciderMessage = Single.just(deciderMessage);
         }
-        return Single.just(deciderMessage);
+        return modifiedDeciderMessage;
     }
 
     /**
@@ -216,46 +220,68 @@ public class TransactionWorkflowRuntimeMainHandlerV1 implements TLTransactionWor
     }
 
     /**
-     *
      * Start a transaction from the workflow last state to End state and notify caller
-     * @param transaction      workflow object
-     * @param context          DNP Context
-     * @param deciderMessage   Outgoing response
-     * @param message          Message being processed
+     *
+     * @param transaction    workflow object
+     * @param context        DNP Context
+     * @param deciderMessage Outgoing response
+     * @param message        Message being processed
+     * @return Modified TLRequestMessage
      */
-    private void endTransactionWorkflow(TLJsonObject transaction, DnpContextRx context,
-                                        TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
-        WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, transaction, redisClient, false)
-                .map(subWorkflowVersionOwner -> {
-                    // Create and configure the condition object for the workflow transition
-                    CommonConditionV1 condition = new CommonConditionV1()
-                            .withData(new Data()
-                                    .withToState(new WorkflowState().withBaseState(END_STATE))
-                                    .withFromState(new WorkflowState()
-                                            .withBaseState(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
-                                            .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
-                                    .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
-                                    .withPayloadRef(transaction.toString()))
-                            .withAdditionalProperty(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
-                    return new AbstractMap.SimpleEntry<>(subWorkflowVersionOwner, condition);
-                })
-                .flatMap(entry -> WorldviewWorkflowHelper.getWorkflowData(
-                                context, entry.getKey().getLeft(), entry.getKey().getMiddle(), redisClient)
-                        .flatMap(workflowData ->
-                                WorldviewWorkflowHelper.invokeTransitionMessage(entry.getValue(), context)
-                                .andThen(Single.just(deciderMessage
-                                        .withMessageService(workflowData.getEndMessageFlowService())
-                                        .withMessageType(workflowData.getEndMessageFlowTypeFqn())))))
-                .doOnSuccess(decider -> {
-                    // Persist transaction object and log success
-                    String objectId = message.getPayloadWrapper().getTransactionObjectId();
-                    context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction);
-                    context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
-                })
-                .doOnError(error -> {
-                    // Log errors to help with debugging and traceability
-                    context.log().error("Failed in end transaction workflow: ", error.getMessage());
-                });
+    private Single<TLRequestMessageV2> endTransactionWorkflow(TLJsonObject transaction, DnpContextRx context,
+                                                              TLRequestMessageV2 deciderMessage, SingleMessage<TLJsonObject> message) {
+        boolean isRequest = ((PayloadWrapperImpl<TLJsonObject>) message.getPayloadWrapper()).getMessage().getMessageClass().isRequest;
+        TransactionProcessStatus requestStatus = TransactionProcessStatus
+                .fromValue(message.getPayload().getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .getString(JsonAttributes.PROCESS_STATUS));
+        TransactionProcessStatus existingStatus = TransactionProcessStatus
+                .fromValue(transaction.getJsonObject(JsonAttributes.TRANSACTION_DETAILS)
+                        .getString(JsonAttributes.PROCESS_STATUS));
+        if (isRequest || StringUtils.equals(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE, message.getPayloadWrapper().getMessageType())
+                ||  (requestStatus.equals(TransactionProcessStatus.SUCCESS) && !existingStatus.equals(TransactionProcessStatus.SUCCESS))) {
+            return WorldviewWorkflowHelper.getSubWorkflowAndVersionAndOwner(context, transaction, redisClient, false)
+                    .map(subWorkflowVersionOwner -> {
+                        context.log().info("Retrieved subWorkflow details: " + subWorkflowVersionOwner);
+                        // Create and configure the condition object for the workflow transition
+                        CommonConditionV1 condition = new CommonConditionV1()
+                                .withData(new Data()
+                                        .withToState(new WorkflowState().withBaseState(END_STATE))
+                                        .withFromState(new WorkflowState()
+                                                .withBaseState(transaction.getString(JsonAttributes.WORKFLOW_BASE_STATE))
+                                                .withSubState(transaction.getString(JsonAttributes.WORKFLOW_SUB_STATE)))
+                                        .withObjectType(transaction.getString(JsonAttributes.OBJECT_TYPE))
+                                        .withPayloadRef(transaction.toString()))
+                                .withAdditionalProperty(ROUTE_OWNER_ID, subWorkflowVersionOwner.getRight());
+                        context.log().debug("Configured transition condition: " + condition);
+                        return new AbstractMap.SimpleEntry<>(subWorkflowVersionOwner, condition);
+                    })
+                    .flatMap(entry -> {
+                        context.log().info("Processing workflow transition for: " + entry.getKey()); // Log processing start
+                        return WorldviewWorkflowHelper.getWorkflowData(
+                                        context, entry.getKey().getLeft(), entry.getKey().getMiddle(), redisClient)
+                                .flatMap(workflowData -> {
+                                    context.log().debug("Workflow data retrieved: " + workflowData); // Log workflow data retrieval
+                                    return WorldviewWorkflowHelper.invokeTransitionMessage(entry.getValue(), context)
+                                            .andThen(Single.just(deciderMessage
+                                                    .withMessageService(workflowData.getEndMessageFlowService())
+                                                    .withMessageType(workflowData.getPauseMessageFlowTypeFqn())));
+                                });
+                    })
+                    .doOnSuccess(decider -> {
+                        // Persist transaction object and log success
+                        String objectId = message.getPayloadWrapper().getTransactionObjectId();
+                        context.worldview().s3().putModeledObject(S3TypeEnum.STATIC, objectId, transaction);
+                        context.log().debug("Transaction moved to End state and object stored with ID: " + objectId);
+                    })
+                    .doOnError(error -> {
+                        // Log errors to help with debugging and traceability
+                        context.log().error("Failed in end transaction workflow: ", error.getMessage());
+                    });
+        } else {
+            return Single.just(deciderMessage
+                    .withMessageService(message.getPayloadWrapper().getMessageService())
+                    .withMessageType(MPF_TRANSACTION_WORKFLOW_MESSAGE_RESPONSE_TYPE));
+        }
     }
 
 }

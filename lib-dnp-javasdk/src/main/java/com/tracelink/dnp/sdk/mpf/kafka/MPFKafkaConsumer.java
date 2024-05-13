@@ -34,6 +34,7 @@ import com.tracelink.dnp.utils.DnpUtils;
 import com.tracelink.dnp.utils.ExponentialRetryRx;
 import com.tracelink.dnp.utils.parser.Json;
 import com.tracelink.kafka.client.config.TLKafkaConsumerConfig;
+import com.tracelink.wv.common.util.Guid;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
@@ -54,7 +55,6 @@ import org.reactivestreams.Publisher;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
@@ -76,8 +76,8 @@ import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_PROCESSING
 import static com.tracelink.dnp.sdk.mpf.consume.TLMessagePipeline.SQS_THROTTLING_ERROR_ENCOUNTERED_HEADER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.KAFKA_OFFSET_REQUEST_LATENCY_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_GROUP_NAME_TAG;
-import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_POSITION_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_PARTITION_COUNTER;
+import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_CONSUMER_POSITION_TAG;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_FILE_SIZE_SUMMARY;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_IDLE_TIMER;
 import static com.tracelink.dnp.sdk.mpf.utils.MetricUtils.MESSAGE_OVER_MEMORY_LIMIT_COUNTER;
@@ -103,6 +103,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     private final TLMessagePipeline messagePipeline;
     private static final int MAX_PROCESSING_TIME_BUFFER = 5000;
+
     private final MPFKafkaConfig config;
     private String consumerClientId;
     private final int consumerPosition;
@@ -127,6 +128,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private final AtomicInteger activePausesOrResumes = new AtomicInteger(0);
     private final AtomicInteger isProcessing = new AtomicInteger(0);
     private final AtomicBoolean arePartitionsRevoked = new AtomicBoolean(false);
+    private final AtomicBoolean isOuterBatchPollComplete = new AtomicBoolean(false);
     private long pollWhileConsumerIsPausedTimerId;
     private long healthCheckTimerId;
     private final long healthCheckPollIntervalMs;
@@ -278,7 +280,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             Map<String, String> consumerConfigs = kafkaConsumerConfig.toMap();
 
             //TODO TLNK-56780 Replace this with a field in TLKafkaConsumerConfig
-            consumerConfigs.put("max.poll.records", String.valueOf(config.getConsumerMaxPollRecords()));
+            int maxPollRecords = config.isBatchProcessingEnabled()
+                    ? config.getBatchConsumerMaxPollRecords() : config.getConsumerMaxPollRecords();
+            consumerConfigs.put("max.poll.records", String.valueOf(maxPollRecords));
             consumerConfigs.put(CONSUMER_CLIENT_ID_KEY, consumerClientId);
 
             kafkaConsumer = KafkaConsumer.create(messagePipeline.getPipelineManager().getVertx(), consumerConfigs);
@@ -316,48 +320,21 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     private Completable pollWhilePaused() {
         return Single.fromCallable(() -> {
             contextLogger.debug(() -> "Check condition for zero polling:"
-                    + " isBackPressurePaused: " + isMessageConsumptionPausedForBackPressure()
                     + ", isConsumerPaused: " + isConsumerPaused.get()
                     + ", isProcessing: " + isProcessing());
-            return activePausesOrResumes.get() == 0
-                    && ((isConsumerPaused.get() && (!isProcessing() || config.isBatchProcessingEnabled()))
-                    || (isMessageConsumptionPausedForBackPressure()));
+            return activePausesOrResumes.get() == 0 && (isConsumerPaused.get() && !isProcessing());
         }).flatMapCompletable(shouldPoll -> {
             if (shouldPoll) {
                 return kafkaConsumer.rxPoll(Duration.ZERO)
                         .observeOn(Schedulers.io())
                         .doOnError(err -> contextLogger.error("Failed to poll kafka to keep the consumer alive "
                                 + " while it is paused.", err))
-                        .doOnSuccess(records -> {
-                            contextLogger.debug(
-                                    () -> "Polling while paused to prevent consumer poll timeout expiration");
-                            if (records.size() > 0) {
-                                List<KafkaConsumerRecord<String, String>> recordList = new ArrayList<>();
-                                for (int recordIndex = 0; recordIndex < records.size(); recordIndex++) {
-                                    recordList.add(records.recordAt(recordIndex));
-                                }
-                                trackEarliestPolledOffsetsWhilePaused(recordList);
-                            }
-                        }).ignoreElement();
+                        .doOnSuccess(records -> contextLogger.debug(() -> "Polling while paused to prevent consumer "
+                                + "poll timeout expiration returned " + records.size() + " records"))
+                        .ignoreElement();
             }
             return Completable.complete();
         });
-    }
-
-    /**
-     * Track the earliest offset polled for a partition while the consumer is paused.
-     *
-     * @param polledRecords Records polled while the consumer is paused
-     */
-    private void trackEarliestPolledOffsetsWhilePaused(List<KafkaConsumerRecord<String, String>> polledRecords) {
-        List<String> topicPartitionOffsets = new ArrayList<>();
-        polledRecords.forEach(record -> {
-            TopicPartition topicPartition = new TopicPartition(record.topic(), record.partition());
-            partitionOffsetMapForResume.merge(topicPartition, record.offset(), Math::min);
-            topicPartitionOffsets.add(topicPartition + ", Offset: " + record.offset());
-        });
-        contextLogger.debug(() -> "Polling while paused returned " + polledRecords.size() + " records with offsets: "
-                + topicPartitionOffsets);
     }
 
     /**
@@ -516,8 +493,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     private Completable poll() {
         if (isBatchProcessing()) {
-            // In case of MPF Batch processing Polling and Processing are done simultaneously.
-            isProcessing.incrementAndGet();
             return pollWithBatchProcessing();
         } else {
             return pollWithoutBatchProcessing();
@@ -569,17 +544,26 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         return consumerRecordObservable
                 .buffer(config.getConsumerPollIntervalMs(),
                         TimeUnit.MILLISECONDS, Schedulers.io(),
-                        config.getConsumerMaxPollRecords())
+                        config.getBatchConsumerMaxPollRecords())
                 .takeUntil(ign -> shuttingDown)
                 .filter(this::shouldProcessRecords)
-                .concatMapCompletable(records -> Observable.fromIterable(records)
-                        .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
-                                "append.record"))
-                        .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
-                                .map(adapter -> Pair.of(record, adapter)))
-                        .toList()
-                        .flatMap(this::processPoll)
-                        .flatMapCompletable(this::sendMessagesToSqs))
+                .doOnNext(records -> pausePartitions())
+                .concatMapCompletable(recordsPolled -> Observable.fromIterable(recordsPolled)
+                        .buffer(config.getConsumerPollIntervalMs(),
+                                TimeUnit.MILLISECONDS, Schedulers.io(),
+                                config.getBatchConsumerMaxConcurrentMessages())
+                        .filter(CollectionUtils::isNotEmpty)
+                        .concatMapCompletable(records -> Observable.fromIterable(records)
+                                .concatMapSingle(record -> wrapInMetricsSingle(offsetTracker.appendRecord(record),
+                                        "append.record"))
+                                .flatMapSingle(record -> decodeMessageAndCreateAdapter(record)
+                                        .map(adapter -> Pair.of(record, adapter)))
+                                .toList()
+                                .flatMap(this::processPoll)
+                                .flatMapCompletable(this::sendMessagesToSqs))
+                        .doOnEvent(err -> isOuterBatchPollComplete.set(true))
+                        .andThen(Completable.defer(() ->
+                                offsetTracker.executePreCommitHookAndCommitRecords(Guid.type1(), true))))
                 .onErrorResumeNext(th -> {
                     contextLogger.warn("Error encountered while consuming messages", th);
                     isProcessing.set(0);
@@ -1002,17 +986,14 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (isConsumerPaused.get()) {
             contextLogger.warn("Message processing should be paused");
         }
-        // In case of MPF Batch processing Polling and Processing are done simultaneously.
-        if (!isBatchProcessing()) {
-            isProcessing.incrementAndGet();
-        }
+        isProcessing.incrementAndGet();
 
         contextLogger.debug(() -> "Pausing consumption");
         kafkaConsumer.pause();
     }
 
     /**
-     * The partitions that were paused as part of the batch processing are resumed here.
+     * The partitions that were paused as part of the poll processing are resumed here.
      *
      * @return Completable
      */
@@ -1021,10 +1002,7 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             if (isProcessing.get() < 1) {
                 contextLogger.warn("Processing is not started to resume");
             }
-            // In case of MPF Batch processing Polling and Processing are done simultaneously.
-            if (!isBatchProcessing()) {
-                isProcessing.decrementAndGet();
-            }
+            isProcessing.decrementAndGet();
 
             contextLogger.debug("isConsumerPaused : {}", isConsumerPaused);
             boolean shouldResume = !shuttingDown && !isConsumerPaused.get();
@@ -1041,6 +1019,19 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
     }
 
     /**
+     * The partitions that were paused as part of the batch poll processing are resumed here.
+     *
+     * @return Completable
+     */
+    private Completable resumePartitionsAfterCommit() {
+        if (!config.isBatchProcessingEnabled() || !offsetTracker.hasPollFinishedProcessing()
+                || !isOuterBatchPollComplete.getAndSet(false)) {
+            return Completable.complete();
+        }
+        return resumePartition();
+    }
+
+    /**
      * Filter if the records should continue processing either if the records are available
      * or if the consumers are not paused
      *
@@ -1052,11 +1043,10 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
         if (records == null || records.isEmpty()) {
             contextLogger.trace("Records are empty. Skipping to poll next records");
             return false;
-        } else if (isConsumerPaused.get() || isMessageConsumptionPausedForBackPressure()) {
+        } else if (isConsumerPaused.get()) {
             contextLogger.warn("{} messages were polled before the consumer was paused because of "
-                    + "HEALTH-CHECK/DEPLOYMENT{}. These messages will be re-polled when the consumer is resumed",
-                    records.size(), isBatchProcessing() ? "/BACKPRESSURE" : "");
-            trackEarliestPolledOffsetsWhilePaused(records);
+                    + "HEALTH-CHECK/DEPLOYMENT. These messages will be re-polled when the consumer is resumed",
+                    records.size());
             return false;
         } else if (arePartitionsRevoked.get()) {
             contextLogger.warn(KAFKA_CONSUMER_RE_BALANCING_WARNING_LOG);
@@ -1072,6 +1062,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return a Completable
      */
     protected Completable consumerCommit(List<KafkaConsumerRecord<String, String>> records) {
+        if (CollectionUtils.isEmpty(records)) {
+            return resumePartitionsAfterCommit();
+        }
         return Completable.defer(this::isReBalancingInProgress)
                 .doOnError(err -> contextLogger.error("Retrying commit message failure due to ", err))
                 .retryWhen(retryWhileReBalancingInProgress())
@@ -1093,7 +1086,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                                 records.size());
                     }
                     return shouldSwallowError;
-                });
+                })
+                .onErrorResumeNext(err -> resumePartitionsAfterCommit()
+                        .onErrorComplete()
+                        .andThen(Completable.defer(() -> Completable.error(err))))
+                .andThen(Completable.defer(this::resumePartitionsAfterCommit));
     }
 
     protected Completable isReBalancingInProgress() {
@@ -1191,16 +1188,6 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     @Override
     public Completable pauseMessageConsumption() {
-        return pauseMessageConsumption(false);
-    }
-
-    /**
-     * Pauses message consumption until resumed with resumeMessageConsumption.
-     *
-     * @param isBackPressurePause True if consumer is being paused for backPressure. False if paused by the pipeline.
-     * @return Completable
-     */
-    public Completable pauseMessageConsumption(boolean isBackPressurePause) {
         if (kafkaConsumer == null) {
             return Completable.complete();
         }
@@ -1209,36 +1196,16 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 .onErrorReturn(err -> {
                     contextLogger.warn("Failed to determine assignment for kafka consumer", err);
                     return Set.of();
-                }).flatMapCompletable(partitions -> trackPositionForResume(partitions)
-                        .doOnComplete(() -> {
-                            activePausesOrResumes.incrementAndGet();
-                            if (isBackPressurePause || !isConsumerPaused.getAndSet(true)) {
-                                kafkaConsumer.pause();
-                                contextLogger.debug(() -> "Kafka consumer paused for " + (isBackPressurePause
-                                        ? "backPressure" : "either a health check or deployment."));
-                            }
-                        })
-                        .andThen(Completable.defer(() -> kafkaConsumer.rxPause(partitions))))
+                }).flatMapCompletable(partitions -> Completable.fromAction(() -> {
+                    activePausesOrResumes.incrementAndGet();
+                    if (!isConsumerPaused.getAndSet(true)) {
+                        kafkaConsumer.pause();
+                        contextLogger.debug(() -> "Kafka consumer paused for either a health check or deployment.");
+                    }
+                }).andThen(Completable.defer(() -> kafkaConsumer.rxPause(partitions))))
                 .observeOn(Schedulers.io())
                 .doOnDispose(activePausesOrResumes::decrementAndGet)
                 .doOnEvent(err -> activePausesOrResumes.decrementAndGet());
-    }
-
-    /**
-     * Track the current position of assigned partitions as the offsets to resume consumption from.
-     *
-     * @return Completable
-     */
-    private Completable trackPositionForResume(Set<TopicPartition> partitions) {
-        return Observable.fromIterable(partitions)
-                .flatMapCompletable(partition -> kafkaConsumer.rxPosition(partition)
-                        .doOnSuccess(offset -> partitionOffsetMapForResume.merge(partition, offset, Math::min))
-                        .ignoreElement()
-                        .onErrorComplete(err -> {
-                            contextLogger.warn("Error when trying to read position for topic partition "
-                                    + partition, err);
-                            return true;
-                        }));
     }
 
     /**
@@ -1248,6 +1215,15 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      */
     public boolean isProcessing() {
         return isProcessing.get() > 0;
+    }
+
+    /**
+     * True if outer poll for batch processing has completed, indicating the consumer can resume once tracker is empty.
+     *
+     * @return True if outer poll for batch processing has completed. False if resuming or still processing.
+     */
+    public boolean isOuterBatchPollComplete() {
+        return isOuterBatchPollComplete.get();
     }
 
     /**
@@ -1281,9 +1257,8 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
      * @return Completable
      */
     protected Completable setOffsetAndResumeConsumer() {
-        // Only resume if not paused for pipeline, processing (non-batch), or backpressure (batch)
-        if (isConsumerPaused.get() || (!config.isBatchProcessingEnabled() && isProcessing())
-                || isMessageConsumptionPausedForBackPressure() || shuttingDown) {
+        // Only resume if not paused for pipeline or processing
+        if (isConsumerPaused.get() || isProcessing() || shuttingDown) {
             return Completable.fromAction(() -> isSeekNeededForResume.set(true));
         }
         return Completable.fromAction(activePausesOrResumes::incrementAndGet)
@@ -1303,13 +1278,11 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
 
     /**
      * Find the committed offsets to seek to when resuming when batch processing is disabled.
+     * If committed offset is unavailable, falls back to beginning offset.
      *
      * @return Completable
      */
     private Completable getCommittedOffsetsForResume() {
-        if (config.isBatchProcessingEnabled()) {
-            return Completable.complete();
-        }
         return kafkaConsumer.rxAssignment()
                 .onErrorReturn(err -> {
                     contextLogger.warn("Failed to determine assignment for kafka consumer when resuming", err);
@@ -1317,23 +1290,22 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
                 })
                 .flattenAsObservable(partitions -> partitions)
                 .flatMapCompletable(partition -> kafkaConsumer.rxCommitted(partition)
-                        .doOnSuccess(offsetAndMetadata -> {
+                        .doOnError(err -> contextLogger.error("Failed to find committed offset for partition "
+                                + partition, err))
+                        .flatMap(offsetAndMetadata -> {
                             if (Objects.nonNull(offsetAndMetadata)) {
-                                partitionOffsetMapForResume.merge(partition, offsetAndMetadata.getOffset(), Math::min);
-                            }
-                        })
-                        .ignoreElement()
-                        .onErrorComplete(err -> {
-                            if (partitionOffsetMapForResume.containsKey(partition)) {
-                                contextLogger.warn("Failed to find committed offset for partition "
-                                        + partition + ", will try to seek to offset "
-                                        + partitionOffsetMapForResume.get(partition) + " when resuming", err);
+                                return Single.fromCallable(offsetAndMetadata::getOffset);
                             } else {
                                 contextLogger.warn("Failed to find committed offset for partition "
-                                        + partition + ", will not seek when resuming", err);
+                                        + partition + ", will seek to beginning offset");
+                                return kafkaConsumer.rxBeginningOffsets(partition)
+                                        .doOnError(err -> contextLogger.error("Failed to find beginning offset"
+                                                + " for partition " + partition, err));
                             }
-                            return true;
-                        }));
+                        })
+                        .doOnSuccess(offset -> partitionOffsetMapForResume.merge(partition, offset, Math::min))
+                        .ignoreElement()
+                        .onErrorComplete());
     }
 
     /**
@@ -1390,19 +1362,9 @@ public class MPFKafkaConsumer implements TLKafkaConsumer {
             if (kafkaConsumer == null) {
                 return false;
             } else {
-                return !(kafkaConsumer.demand() > 0 || isProcessing() || isMessageConsumptionPausedForBackPressure());
+                return !(kafkaConsumer.demand() > 0 || isProcessing());
             }
         });
-    }
-
-    /**
-     * Checks if message consumption should be paused for back pressure if batch processing is enabled.
-     *
-     * @return True if a batch processing consumer should be paused for backPressure
-     */
-    @Override
-    public boolean isMessageConsumptionPausedForBackPressure() {
-        return config.isBatchProcessingEnabled() && offsetTracker.isBackPressurePaused();
     }
 
     private void resumeKafkaConsumer() {
